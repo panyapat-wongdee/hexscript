@@ -1,0 +1,49 @@
+# HexScript Monorepo Root .gitignore
+
+# === Agentic SDD Scratch ===
+.superpowers/
+
+# === Java / Gradle (apps/server) ===
+.gradle/
+build/
+out/
+*.class
+*.jar
+*.war
+*.ear
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# === Node / Next.js / TypeScript (apps/web) ===
+node_modules/
+.next/
+dist/
+.turbo/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.vercel
+
+# === IDEs & Editors ===
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.classpath
+.project
+.apt_generated
+.factorypath
+
+# === Environment & Secrets ===
+.env
+.env*.local
+!.env.example
+
+# === OS Files ===
+.DS_Store
+Thumbs.db
