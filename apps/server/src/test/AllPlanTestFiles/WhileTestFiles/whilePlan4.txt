@@ -1,0 +1,13 @@
+i = 500
+counter = 10000
+
+while (i) {
+    i = i - 1
+    j = 5
+
+    while(j){
+        j = j - 1
+        counter = counter - 1
+    }
+}
+invest counter

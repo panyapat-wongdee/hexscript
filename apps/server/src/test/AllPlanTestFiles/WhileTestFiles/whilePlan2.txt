@@ -1,0 +1,9 @@
+i = 10
+counter = 0
+
+while (i) {
+    i = i - 1
+    counter = counter + 1
+    relocate
+}
+done

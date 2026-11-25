@@ -1,0 +1,79 @@
+t = t + 1
+m = 0
+
+Deposit = 200
+Budget = 1000
+
+nearbyUpleft = 101
+nearbyDownleft = 102
+nearbyDown = 103
+nearbyDownright = 104
+nearbyUpright = 105
+nearbyUp = 106
+
+while (Deposit) {
+    if (Deposit - 100)
+    then {
+        collect (Deposit / 4)
+        Deposit = Deposit - Deposit / 4
+        Budget = Budget + Deposit / 4 - 1
+    } else if (Budget - 25)
+    then {
+        invest 25
+        Deposit = Deposit + 25
+        Budget = Budget - 25 -1
+    } else {}
+    if (Budget - 100) then {} else done
+
+    opponentLoc = 45
+    if (opponentLoc / 10 - 1)
+    then
+        if (opponentLoc % 10 - 5) then move downleft
+        else if (opponentLoc % 10 - 4) then move down
+        else if (opponentLoc % 10 - 3) then move downright
+        else if (opponentLoc % 10 - 2) then move upright
+        else if (opponentLoc % 10 - 1) then move up
+        else move upleft
+
+  else if (opponentLoc)
+  then
+      if (opponentLoc % 10 - 5) then {
+        cost = 10 ^ (nearbyUpleft % 100 + 1)
+        if (Budget - cost) then shoot upleft cost else {}
+      }
+      else if (opponentLoc % 10 - 4) then {
+        cost = 10 ^ (nearbyDownleft % 100 + 1)
+        if (Budget - cost) then shoot downleft cost else {}
+      }
+      else if (opponentLoc % 10 - 3) then {
+        cost = 10 ^ (nearbyDown % 100 + 1)
+        if (Budget - cost) then shoot down cost else {}
+      }
+      else if (opponentLoc % 10 - 2) then {
+        cost = 10 ^ (nearbyDownright % 100 + 1)
+        if (Budget - cost) then shoot downright cost else {}
+      }
+      else if (opponentLoc % 10 - 1) then {
+        cost = 10 ^ (nearbyUpright % 100 + 1)
+        if (Budget - cost) then shoot upright cost else {}
+      }
+      else {
+        cost = 10 ^ (nearbyUp % 100 + 1)
+        if (Budget - cost) then shoot up cost else {}
+      }
+
+    else {
+        Random = 100 + 101*i^4
+        dir = Random % 6
+
+        if (dir - 4) then move upleft
+        else if (dir - 3) then move downleft
+        else if (dir - 2) then move down
+        else if (dir - 1) then move downright
+        else if (dir) then move upright
+        else move up
+        m = m + 1
+    }
+}
+
+if (Budget - 1) then invest 1 else {}

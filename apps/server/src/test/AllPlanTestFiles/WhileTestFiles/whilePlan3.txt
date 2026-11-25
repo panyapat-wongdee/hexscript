@@ -1,0 +1,10 @@
+i = 20000
+counter = 0
+
+while (i) {
+    collect i
+    i = i - 1
+    counter = counter + 1
+}
+invest 555555
+done
