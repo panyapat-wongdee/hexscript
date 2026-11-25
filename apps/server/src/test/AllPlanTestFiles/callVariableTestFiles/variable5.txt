@@ -1,0 +1,6 @@
+invest 5000
+move up
+invest budget
+invest budget
+
+collect maxdeposit

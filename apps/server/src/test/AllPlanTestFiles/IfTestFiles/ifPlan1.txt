@@ -1,0 +1,11 @@
+budget = 10000
+i = budget / 100 * 5 + 500
+if(i)
+then j = 1
+else j = 0-1
+invest i invest j
+
+if(budget / 100 * 5 + 500)
+then k = 1
+else k = 0-1
+collect k
