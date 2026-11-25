@@ -1,0 +1,57 @@
+name: HexScript CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  server-baseline:
+    name: Backend Compile, Package & Baseline Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/server
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      # Phase 0 compiles all Java sources/tests, verifies Spring Boot packaging, and runs each passing baseline suite independently.
+      # Full `./gradlew test` gate is enabled in Phase 1 after remediating legacy coursework tests.
+      - name: Compile backend, tests, and bootJar
+        run: ./gradlew compileJava compileTestJava bootJar --no-daemon
+
+      - name: Run PlanTokenizerTest suite
+        run: ./gradlew test --no-daemon --tests PlanTokenizerTest
+
+      - name: Run callVariableTest suite
+        run: ./gradlew test --no-daemon --tests callVariableTest
+
+  repo-hygiene:
+    name: Monorepo Structure & Git Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required files and no tracked build/cache/env artifacts
+        run: |
+          test -f README.md
+          test -f docs/architecture.md
+          test -f docs/language-spec.md
+          test -f apps/web/package.json
+          test -f apps/web/.env.example
+          test -f apps/server/gradle/wrapper/gradle-wrapper.jar
+          test -x apps/server/gradlew
+          if git ls-files | grep -E '(^|/)(node_modules|\.next|build|\.gradle|\.idea|\.superpowers)/|(^|/)\.env(\.local)?$'; then
+            echo "Forbidden generated/cache/env files are tracked in git!"
+            exit 1
+          fi
