@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -125,5 +126,39 @@ class RoomWebSocketControllerTest {
                 new IllegalRoomStateException("Wrong turn"));
         assertEquals(409, stateErr.status());
         assertEquals("ILLEGAL_ROOM_STATE", stateErr.error());
+    }
+
+    @Test
+    void playbackRejectsUnauthorizedSeatInTwoPlayerOnlineAndAllowsActiveSeat() {
+        controller.submitPlan(roomA.roomId(), new PlanSubmitRequest("invest 10\ndone"), seat0Principal);
+        controller.submitPlan(roomA.roomId(), new PlanSubmitRequest("done"), seat1Principal);
+        controller.executeTurn(roomA.roomId(), seat0Principal);
+
+        GameSession session = roomManager.findSession(roomA.roomId()).orElseThrow();
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+        assertEquals(0, session.activeSeatIndex());
+
+        reset(messagingTemplate);
+        assertThrows(IllegalRoomStateException.class, () -> controller.setPlayback(
+                roomA.roomId(), new PlaybackRequest(true, PlaybackSpeed.X4), seat1Principal));
+        assertFalse(session.isPaused());
+        assertEquals(PlaybackSpeed.X1, session.speed());
+        verify(messagingTemplate, never()).convertAndSendToUser(any(), any(), any());
+
+        controller.setPlayback(roomA.roomId(), new PlaybackRequest(true, PlaybackSpeed.X4), seat0Principal);
+        assertTrue(session.isPaused());
+        assertEquals(PlaybackSpeed.X4, session.speed());
+
+        // Complete Seat 0 turn -> Seat 1 becomes active and can control playback while Seat 0 cannot
+        controller.setPlayback(roomA.roomId(), new PlaybackRequest(false, PlaybackSpeed.INSTANT), seat0Principal);
+        session.stepExecution(51_000L);
+        assertEquals(1, session.activeSeatIndex());
+        assertEquals(TurnPhase.REVISION, session.phase());
+
+        assertThrows(IllegalRoomStateException.class, () -> controller.setPlayback(
+                roomA.roomId(), new PlaybackRequest(true, PlaybackSpeed.X1), seat0Principal));
+        controller.setPlayback(roomA.roomId(), new PlaybackRequest(true, PlaybackSpeed.X2), seat1Principal);
+        assertTrue(session.isPaused());
+        assertEquals(PlaybackSpeed.X2, session.speed());
     }
 }

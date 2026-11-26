@@ -102,7 +102,7 @@ class StompMultiRoomIntegrationTest {
 
     @Test
     void onePlayerVsBotLifecycleProgressesTurnsAndHidesBotPlan() throws Exception {
-        GameConfig config = new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameConfig config = new GameConfig(15, 15, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
         CreateRoomResponse created = createRoom(new CreateRoomRequest(
                 GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.BALANCED, config, true));
         assertEquals(0, created.seatIndex());
@@ -137,7 +137,9 @@ class StompMultiRoomIntegrationTest {
                 v -> v.phase() == TurnPhase.REVISION && v.realTurn() == 2 && v.activeSeatIndex() == 0,
                 Duration.ofSeconds(8));
         assertEquals(humanPlan, turn2Revision.myPlan());
+        assertNotNull(turn2Revision.players().get(0).budget());
         assertTrue(turn2Revision.players().get(0).budget() < 10_000);
+        assertNotNull(turn2Revision.players().get(1).budget());
 
         String botScript = BotPlanLibrary.planSource(BotDifficulty.BALANCED);
         for (RoomViewResponse snapshot : seat0.receivedStates()) {
@@ -167,8 +169,8 @@ class StompMultiRoomIntegrationTest {
         SeatStompConnection seat1 = connectAndSubscribe(created.roomId(), joined.seatToken(), false);
         seat1.awaitState(v -> v.phase() == TurnPhase.INIT_PLANNING && v.viewerSeat() == 1, Duration.ofSeconds(5));
 
-        String secretPlan0 = "secretVar0 = 111\ninvest 20\ndone";
-        String secretPlan1 = "secretVar1 = 222\ninvest 30\ndone";
+        String secretPlan0 = "secretVar0 = 9111911\ninvest 20\ndone";
+        String secretPlan1 = "secretVar1 = 9222922\ninvest 30\ndone";
         seat0.send("/app/rooms/" + created.roomId() + "/plan", new PlanSubmitRequest(secretPlan0));
         seat1.send("/app/rooms/" + created.roomId() + "/plan", new PlanSubmitRequest(secretPlan1));
 
@@ -199,13 +201,13 @@ class StompMultiRoomIntegrationTest {
         for (RoomViewResponse snapshot : seat0.receivedStates()) {
             String json = objectMapper.writeValueAsString(snapshot);
             assertFalse(json.contains("secretVar1"), "Seat 0 received Seat 1's secret script");
-            assertFalse(json.contains("222"), "Seat 0 received Seat 1's secret constant");
+            assertFalse(json.contains("9222922"), "Seat 0 received Seat 1's secret constant");
             assertFalse(json.contains(joined.seatToken()), "Seat 0 received Seat 1's token");
         }
         for (RoomViewResponse snapshot : seat1.receivedStates()) {
             String json = objectMapper.writeValueAsString(snapshot);
             assertFalse(json.contains("secretVar0"), "Seat 1 received Seat 0's secret script");
-            assertFalse(json.contains("111"), "Seat 1 received Seat 0's secret constant");
+            assertFalse(json.contains("9111911"), "Seat 1 received Seat 0's secret constant");
             assertFalse(json.contains(created.seatToken()), "Seat 1 received Seat 0's token");
         }
 
@@ -336,6 +338,62 @@ class StompMultiRoomIntegrationTest {
         assertEquals(2, turn2Revision.realTurn());
         assertTrue(seat0.receivedStates().stream().anyMatch(v -> v.phase() == TurnPhase.EXECUTING));
         assertTrue(seat0.receivedStates().stream().anyMatch(v -> v.activeSeatIndex() == 1));
+    }
+
+    @Test
+    void twoPlayerOnlineRejectsUnauthorizedSeatPlaybackChangesOverStomp() throws Exception {
+        GameConfig config = new GameConfig(8, 8, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+        CreateRoomResponse created = createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, config, true));
+        SeatStompConnection seat0 = connectAndSubscribe(created.roomId(), created.seatToken(), true);
+        seat0.awaitState(v -> v.phase() == TurnPhase.LOBBY, Duration.ofSeconds(5));
+
+        JoinRoomResponse joined = joinRoom(created.roomId(), "Bob");
+        SeatStompConnection seat1 = connectAndSubscribe(created.roomId(), joined.seatToken(), true);
+        seat1.awaitState(v -> v.phase() == TurnPhase.INIT_PLANNING && v.viewerSeat() == 1, Duration.ofSeconds(5));
+
+        seat0.send("/app/rooms/" + created.roomId() + "/plan",
+                new PlanSubmitRequest("invest 5\ninvest 5\ninvest 5\ninvest 5\ndone"));
+        seat1.send("/app/rooms/" + created.roomId() + "/plan", new PlanSubmitRequest("done"));
+
+        seat0.awaitState(v -> v.phase() == TurnPhase.REVISION && v.activeSeatIndex() == 0, Duration.ofSeconds(5));
+        seat0.send("/app/rooms/" + created.roomId() + "/turn/execute", "");
+        seat0.awaitState(v -> v.phase() == TurnPhase.EXECUTING && v.activeSeatIndex() == 0, Duration.ofSeconds(5));
+
+        // Seat 1 attempts to pause/change speed during Seat 0's EXECUTING turn -> rejected via /user/queue/errors
+        seat1.send("/app/rooms/" + created.roomId() + "/playback", new PlaybackRequest(true, PlaybackSpeed.X4));
+        JsonNode errNode = seat1.awaitErrorPayload(Duration.ofSeconds(5));
+        ApiErrorResponse error = objectMapper.treeToValue(errNode, ApiErrorResponse.class);
+        assertEquals(409, error.status());
+        assertEquals("ILLEGAL_ROOM_STATE", error.error());
+
+        // Active Seat 0 CAN pause and change speed
+        seat0.send("/app/rooms/" + created.roomId() + "/playback", new PlaybackRequest(true, PlaybackSpeed.X4));
+        RoomViewResponse pausedView = seat0.awaitState(
+                v -> v.paused() && v.speed() == PlaybackSpeed.X4, Duration.ofSeconds(5));
+        assertTrue(pausedView.paused());
+        assertEquals(PlaybackSpeed.X4, pausedView.speed());
+    }
+
+    @Test
+    void thirtyByThirtyRoomDeliversFullSnapshotAndLargePlanOverStomp() throws Exception {
+        GameConfig largeConfig = new GameConfig(30, 30, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+        CreateRoomResponse created = createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.DEFENSIVE, largeConfig, true));
+
+        SeatStompConnection seat0 = connectAndSubscribe(created.roomId(), created.seatToken(), true);
+        RoomViewResponse initial = seat0.awaitState(v -> v.phase() == TurnPhase.INIT_PLANNING, Duration.ofSeconds(5));
+        assertEquals(30, initial.rows());
+        assertEquals(30, initial.cols());
+        assertEquals(900, initial.tiles().size());
+
+        // Also verify a large Construction Plan (> 64 KB) + 900-tile snapshot round-trips cleanly over STOMP
+        String largePlan = "x = 1\n".repeat(12_000) + "done";
+        assertTrue(largePlan.length() > 65_536);
+        seat0.send("/app/rooms/" + created.roomId() + "/plan", new PlanSubmitRequest(largePlan));
+        RoomViewResponse revision = seat0.awaitState(v -> v.phase() == TurnPhase.REVISION, Duration.ofSeconds(5));
+        assertEquals(900, revision.tiles().size());
+        assertEquals(largePlan, revision.myPlan());
     }
 
     private CreateRoomResponse createRoom(CreateRoomRequest request) {
@@ -480,7 +538,9 @@ class StompMultiRoomIntegrationTest {
     }
 
     private static void assertFogProjectionHidesOpponent(RoomViewResponse view, int opponentSeat) {
+        assertNotNull(view.players().get(view.viewerSeat()).budget());
         PlayerSummaryView opponent = view.players().get(opponentSeat);
+        assertNull(opponent.budget());
         assertTrue(opponent.ownedRegionCount() >= 1);
         assertNull(opponent.cityCenterRow());
         assertNull(opponent.cityCenterCol());

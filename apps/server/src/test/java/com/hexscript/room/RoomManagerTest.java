@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -240,5 +241,74 @@ class RoomManagerTest {
         assertEquals(24, manager.activeSessions().size());
         assertEquals(24, roomIds.size());
         assertEquals(48, tokens.size());
+    }
+
+    @Test
+    void joinRoomOnAlreadyEvictedRoomThrowsRoomNotFoundAndLeavesZeroOrphanedTokens() {
+        MutableClock clock = new MutableClock(1_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse room = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(), true));
+        assertEquals(1, manager.seatTokenCount());
+
+        assertEquals(1, manager.evictIdleRooms(2_000L));
+        assertTrue(manager.activeSessions().isEmpty());
+        assertEquals(0, manager.seatTokenCount());
+
+        assertThrows(RoomNotFoundException.class, () -> manager.joinRoom(room.roomId(), "Bob"));
+        assertTrue(manager.activeSessions().isEmpty());
+        assertEquals(0, manager.seatTokenCount());
+    }
+
+    @Test
+    void concurrentJoinAndEvictIdleRoomsNeverReturnsTokenForEvictedRoomOrLeaksTokens() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 50; round++) {
+                MutableClock clock = new MutableClock(1_000L);
+                RoomManager manager = new RoomManager(clock);
+                CreateRoomResponse room = manager.createRoom(new CreateRoomRequest(
+                        GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(), true));
+
+                // Advance wall clock beyond eviction cutoff while session lastActivity remains 1_000L
+                clock.advanceMillis(9_000L); // clock = 10_000L, cutoff = 5_000L
+                CyclicBarrier barrier = new CyclicBarrier(2);
+
+                Future<JoinRoomResponse> joinFuture = pool.submit(() -> {
+                    barrier.await();
+                    try {
+                        return manager.joinRoom(room.roomId(), "Bob");
+                    } catch (RoomNotFoundException notFound) {
+                        return null;
+                    }
+                });
+                Future<Integer> evictFuture = pool.submit(() -> {
+                    barrier.await();
+                    return manager.evictIdleRooms(5_000L);
+                });
+
+                JoinRoomResponse joined = joinFuture.get();
+                int evicted = evictFuture.get();
+
+                if (joined == null) {
+                    assertEquals(1, evicted);
+                    assertTrue(manager.findSession(room.roomId()).isEmpty());
+                    assertTrue(manager.resolveSeat(room.seatToken()).isEmpty());
+                    assertEquals(0, manager.seatTokenCount());
+                } else {
+                    assertEquals(0, evicted);
+                    assertTrue(manager.findSession(room.roomId()).isPresent());
+                    assertTrue(manager.resolveSeat(room.seatToken()).isPresent());
+                    assertTrue(manager.resolveSeat(joined.seatToken()).isPresent());
+                    assertEquals(2, manager.seatTokenCount());
+
+                    assertEquals(1, manager.evictIdleRooms(Long.MAX_VALUE));
+                    assertEquals(0, manager.seatTokenCount());
+                }
+            }
+        } finally {
+            pool.shutdown();
+        }
     }
 }
