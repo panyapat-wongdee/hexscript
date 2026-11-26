@@ -1,0 +1,160 @@
+package com.hexscript.room;
+
+import com.hexscript.bot.BotDifficulty;
+import com.hexscript.bot.BotPlanLibrary;
+import com.hexscript.lang.PlanExecutor;
+import com.hexscript.lang.PlanProgram;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Per-seat metadata, private script storage, persistent variable map, and execution cursor.
+ */
+public final class PlayerSeat {
+
+    private final int seatIndex;
+    private final boolean bot;
+    private final BotDifficulty botDifficulty;
+    private final Map<String, Integer> variables = new HashMap<>();
+
+    private String displayName;
+    private String seatToken;
+    private boolean joined;
+    private boolean submittedInitialPlan;
+    private String planSource = "";
+    private PlanProgram compiledPlan;
+    private PlanExecutor activeExecutor;
+    private boolean autoPlay;
+
+    private PlayerSeat(
+            int seatIndex,
+            boolean bot,
+            BotDifficulty botDifficulty,
+            String displayName,
+            String seatToken,
+            boolean joined,
+            boolean submittedInitialPlan,
+            String planSource,
+            PlanProgram compiledPlan,
+            boolean autoPlay
+    ) {
+        this.seatIndex = seatIndex;
+        this.bot = bot;
+        this.botDifficulty = botDifficulty;
+        this.displayName = displayName;
+        this.seatToken = seatToken;
+        this.joined = joined;
+        this.submittedInitialPlan = submittedInitialPlan;
+        this.planSource = planSource == null ? "" : planSource;
+        this.compiledPlan = compiledPlan;
+        this.autoPlay = autoPlay;
+    }
+
+    public static PlayerSeat humanJoined(int seatIndex, String displayName, String seatToken) {
+        Objects.requireNonNull(seatToken, "seatToken must not be null");
+        String resolvedName = (displayName == null || displayName.isBlank())
+                ? "Player " + (seatIndex + 1)
+                : displayName.trim();
+        return new PlayerSeat(seatIndex, false, null, resolvedName, seatToken, true, false, "", null, false);
+    }
+
+    public static PlayerSeat humanPending(int seatIndex) {
+        return new PlayerSeat(seatIndex, false, null, null, null, false, false, "", null, false);
+    }
+
+    public static PlayerSeat bot(int seatIndex, BotDifficulty difficulty) {
+        BotDifficulty resolved = difficulty != null ? difficulty : BotDifficulty.BALANCED;
+        return new PlayerSeat(
+                seatIndex,
+                true,
+                resolved,
+                "HexBot (" + resolved.name() + ")",
+                null,
+                true,
+                true,
+                BotPlanLibrary.planSource(resolved),
+                BotPlanLibrary.planProgram(resolved),
+                true
+        );
+    }
+
+    public int seatIndex() {
+        return seatIndex;
+    }
+
+    public boolean isBot() {
+        return bot;
+    }
+
+    public BotDifficulty botDifficulty() {
+        return botDifficulty;
+    }
+
+    public String displayName() {
+        return displayName;
+    }
+
+    public String seatToken() {
+        return seatToken;
+    }
+
+    public boolean isJoined() {
+        return joined;
+    }
+
+    public boolean hasSubmittedInitialPlan() {
+        return submittedInitialPlan;
+    }
+
+    public String planSource() {
+        return planSource;
+    }
+
+    public PlanProgram compiledPlan() {
+        return compiledPlan;
+    }
+
+    public Map<String, Integer> variables() {
+        return Map.copyOf(variables);
+    }
+
+    Map<String, Integer> mutableVariables() {
+        return variables;
+    }
+
+    public PlanExecutor activeExecutor() {
+        return activeExecutor;
+    }
+
+    public boolean isAutoPlay() {
+        return autoPlay;
+    }
+
+    void markJoined(String displayName, String seatToken) {
+        this.displayName = (displayName == null || displayName.isBlank())
+                ? "Player " + (seatIndex + 1)
+                : displayName.trim();
+        this.seatToken = Objects.requireNonNull(seatToken, "seatToken must not be null");
+        this.joined = true;
+    }
+
+    void setPlan(String source, PlanProgram program) {
+        this.planSource = Objects.requireNonNull(source, "source must not be null");
+        this.compiledPlan = Objects.requireNonNull(program, "program must not be null");
+        this.submittedInitialPlan = true;
+    }
+
+    void setSubmittedInitialPlan(boolean submittedInitialPlan) {
+        this.submittedInitialPlan = submittedInitialPlan;
+    }
+
+    void setActiveExecutor(PlanExecutor activeExecutor) {
+        this.activeExecutor = activeExecutor;
+    }
+
+    void setAutoPlay(boolean autoPlay) {
+        this.autoPlay = autoPlay;
+    }
+}

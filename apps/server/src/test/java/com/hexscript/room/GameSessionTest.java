@@ -1,0 +1,480 @@
+package com.hexscript.room;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hexscript.api.dto.PlayerSummaryView;
+import com.hexscript.api.dto.RoomViewResponse;
+import com.hexscript.api.dto.TileView;
+import com.hexscript.api.dto.TurnEventView;
+import com.hexscript.bot.BotDifficulty;
+import com.hexscript.engine.GameConfig;
+import com.hexscript.engine.HexGrid;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class GameSessionTest {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private static GameConfig configWith(int rows, int cols, int budget, int revCost, boolean unlimitedTimers) {
+        return new GameConfig(rows, cols, 30, 60, budget, 100, revCost, 1_000_000, 5, unlimitedTimers, 10_000);
+    }
+
+    @Test
+    void onePlayerBotStartsInInitPlanningAndAdvancesThroughHumanAndBotTurns() {
+        GameSession session = GameSession.withSpawns(
+                "BOT101",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(8, 8, 10_000, 100, true),
+                BotDifficulty.BALANCED,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(6, 6))
+        );
+
+        assertEquals(TurnPhase.INIT_PLANNING, session.phase());
+        assertTrue(session.seat(1).isBot());
+        assertTrue(session.seat(1).hasSubmittedInitialPlan());
+        assertFalse(session.seat(0).hasSubmittedInitialPlan());
+
+        // Invalid syntax throws InvalidPlanException without mutating state
+        InvalidPlanException invalid = assertThrows(InvalidPlanException.class,
+                () -> session.submitPlan(0, "if (1) then done", 1_100L));
+        assertFalse(invalid.diagnostics().isEmpty());
+        assertEquals(TurnPhase.INIT_PLANNING, session.phase());
+
+        // Valid plan enters REVISION for Seat 0
+        session.submitPlan(0, "invest 20\ndone", 1_200L);
+        assertEquals(TurnPhase.REVISION, session.phase());
+        assertEquals(1, session.realTurn());
+        assertEquals(0, session.activeSeatIndex());
+
+        // Clicking Run Turn transitions to EXECUTING with 0 extra cost
+        int budgetBeforeExecute = session.engine().player(0).budget();
+        session.executeTurn(0, 1_300L);
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+        assertEquals(budgetBeforeExecute, session.engine().player(0).budget());
+
+        // Action 1: invest 20
+        assertTrue(session.stepExecution(1_900L));
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+        assertEquals(120.0, session.engine().territory().regionAt(2, 2).deposit(), 1e-9);
+
+        // Action 2: done -> advances to Bot Seat 1 -> immediately EXECUTING without REVISION pause!
+        assertTrue(session.stepExecution(2_500L));
+        assertEquals(1, session.activeSeatIndex());
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+
+        // Bot runs at INSTANT or step-by-step until returning to Human Seat 0 REVISION
+        int guard = 0;
+        while (session.phase() == TurnPhase.EXECUTING && guard < 100) {
+            session.stepExecution(3_000L + guard * 600L);
+            guard++;
+        }
+        assertEquals(0, session.activeSeatIndex());
+        assertEquals(2, session.realTurn());
+        assertEquals(TurnPhase.REVISION, session.phase());
+    }
+
+    @Test
+    void twoPlayerOnlineLobbyInitAndRevisionCostAndAutoPlayRules() {
+        GameSession session = GameSession.withSpawns(
+                "ONL202",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 150, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6))
+        );
+
+        assertEquals(TurnPhase.LOBBY, session.phase());
+        assertThrows(IllegalRoomStateException.class, () -> session.submitPlan(0, "done", 1_100L));
+
+        session.joinSecondPlayer("Bob", "tok-1", 1_200L);
+        assertEquals(TurnPhase.INIT_PLANNING, session.phase());
+
+        // Seat 0 submits, still waiting for Seat 1
+        session.submitPlan(0, "invest 10\ndone", 1_300L);
+        assertEquals(TurnPhase.INIT_PLANNING, session.phase());
+
+        // Seat 0 may adjust initial plan in INIT_PLANNING at 0 revision cost
+        session.submitPlan(0, "invest 15\ndone", 1_400L);
+        assertEquals(150, session.engine().player(0).budget());
+
+        // Seat 1 submits -> Turn 1 REVISION for Seat 0
+        session.submitPlan(1, "done", 1_500L);
+        assertEquals(TurnPhase.REVISION, session.phase());
+        assertEquals(0, session.activeSeatIndex());
+        assertEquals(1, session.realTurn());
+
+        // Seat 1 cannot revise during Seat 0's turn
+        assertThrows(IllegalRoomStateException.class, () -> session.submitPlan(1, "invest 5\ndone", 1_600L));
+
+        // Submitting identical plan charges 0 revCost
+        session.submitPlan(0, "invest 15\ndone", 1_700L);
+        assertEquals(150, session.engine().player(0).budget());
+
+        // Submitting modified plan charges revCost (100) once -> remaining budget 50
+        session.submitPlan(0, "invest 5\ndone", 1_800L);
+        assertEquals(50, session.engine().player(0).budget());
+        assertEquals("invest 5\ndone", session.viewForSeat(0).myPlan());
+
+        // Modifying again when budget (50) < revCost (100) is rejected cleanly without mutating plan or budget
+        assertThrows(IllegalRoomStateException.class, () -> session.submitPlan(0, "done", 1_900L));
+        assertEquals(50, session.engine().player(0).budget());
+        assertEquals("invest 5\ndone", session.viewForSeat(0).myPlan());
+
+        // Enable autoPlay for Seat 1 ahead of time, and enable autoPlay for Seat 0 during REVISION -> immediately EXECUTING
+        session.setAutoPlay(1, true, 2_000L);
+        session.setAutoPlay(0, true, 2_100L);
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+
+        // Step Seat 0 (invest 5, done) -> Seat 1 auto-enters EXECUTING without REVISION
+        session.stepExecution(2_700L); // invest 5
+        session.stepExecution(3_300L); // done
+        assertEquals(1, session.activeSeatIndex());
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+
+        // Disable autoPlay on Seat 0 while Seat 1 executes -> Seat 0 Turn 2 pauses at REVISION
+        session.setAutoPlay(0, false, 3_400L);
+        session.stepExecution(3_900L); // Seat 1 done
+        assertEquals(0, session.activeSeatIndex());
+        assertEquals(2, session.realTurn());
+        assertEquals(TurnPhase.REVISION, session.phase());
+    }
+
+    @Test
+    void playbackSpeedRespectsIntervalsPauseAndInstantTurnCompletion() {
+        GameSession session = GameSession.withSpawns(
+                "SPD303",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(8, 8, 10_000, 100, true),
+                BotDifficulty.DEFENSIVE,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(6, 6))
+        );
+
+        session.submitPlan(0, """
+                invest 10
+                invest 10
+                invest 10
+                done
+                """, 1_100L);
+        session.executeTurn(0, 1_200L); // lastTick = 1200, speed = X1 (600ms)
+
+        // Not due before 600ms
+        assertFalse(session.stepExecutionIfDue(1_500L));
+        // Paused blocks tick even after interval
+        session.setPlayback(true, PlaybackSpeed.X4, 1_500L);
+        assertFalse(session.stepExecutionIfDue(2_000L));
+
+        // Unpause at X4 (150ms): executes 1 action
+        session.setPlayback(false, PlaybackSpeed.X4, 2_000L);
+        assertTrue(session.stepExecutionIfDue(2_150L));
+        assertEquals(110.0, session.engine().territory().regionAt(2, 2).deposit(), 1e-9);
+
+        // Switch to INSTANT -> finishes all remaining actions of Turn 1 Seat 0 in a single stepExecution call
+        session.setPlayback(false, PlaybackSpeed.INSTANT, 2_200L);
+        assertTrue(session.stepExecutionIfDue(2_200L));
+        assertEquals(130.0, session.engine().territory().regionAt(2, 2).deposit(), 1e-9);
+        assertEquals(1, session.activeSeatIndex());
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+    }
+
+    @Test
+    void twoPlayerOnlineEnforcesStrictPlanPrivacyAndFogOfWar() throws Exception {
+        GameSession session = GameSession.withSpawns(
+                "FOG404",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+
+        String secretPlan0 = "secretAlphaZero = 111\ninvest 10\ndone";
+        String secretPlan1 = "secretBravoOne = 222\nmove up\ninvest 50\ndone";
+        session.submitPlan(0, secretPlan0, 1_200L);
+        session.submitPlan(1, secretPlan1, 1_300L);
+
+        // Seat 0 executes turn (invest 10, done)
+        session.executeTurn(0, 1_400L);
+        session.stepExecution(2_000L);
+        session.stepExecution(2_600L);
+
+        // Seat 1 executes turn (move up to (5,6), invest 50, done) - all in Seat 0's fog!
+        assertEquals(1, session.activeSeatIndex());
+        session.executeTurn(1, 2_700L);
+        session.stepExecution(3_300L); // move up
+        session.stepExecution(3_900L); // invest 50 at (5,6)
+        session.stepExecution(4_500L); // done
+
+        RoomViewResponse view0 = RoomViewProjection.project(session, 0);
+        RoomViewResponse view1 = RoomViewProjection.project(session, 1);
+
+        // 1. Strict Plan Privacy & no seatToken exposure
+        assertEquals(secretPlan0, view0.myPlan());
+        assertEquals(secretPlan1, view1.myPlan());
+        String json0 = MAPPER.writeValueAsString(view0);
+        String json1 = MAPPER.writeValueAsString(view1);
+        assertFalse(json0.contains("secretBravoOne"));
+        assertFalse(json0.contains("222"));
+        assertFalse(json0.contains("tok-0"));
+        assertFalse(json0.contains("tok-1"));
+        assertFalse(json1.contains("secretAlphaZero"));
+        assertFalse(json1.contains("111"));
+
+        // 2. Tile Visibility for Seat 0 (owns (1,1), crew at (1,1))
+        Map<HexGrid.Coord, TileView> tiles0 = view0.tiles().stream()
+                .collect(Collectors.toMap(t -> new HexGrid.Coord(t.row(), t.col()), Function.identity()));
+        TileView ownCenter = tiles0.get(new HexGrid.Coord(1, 1));
+        assertEquals("OWNED", ownCenter.visibility());
+        assertEquals(0, ownCenter.ownerSeat());
+        assertEquals("CITY_CENTER", ownCenter.type());
+        // Turn 1 invested 10 (100 -> 110); Turn 2 start added compound interest (~7.07 -> int 117)
+        assertEquals(117, ownCenter.deposit());
+
+        // Adjacent to (1,1) is SCOUTED (e.g., (0,1) UP from (1,1))
+        TileView adjacent = tiles0.get(new HexGrid.Coord(0, 1));
+        assertEquals("SCOUTED", adjacent.visibility());
+        assertNull(adjacent.ownerSeat());
+        assertEquals("NEUTRAL", adjacent.type());
+        assertEquals(0, adjacent.deposit());
+
+        // Distant opponent center (6,6) and claimed tile (5,6) are in FOG
+        TileView fogOpponentCenter = tiles0.get(new HexGrid.Coord(6, 6));
+        assertEquals("FOG", fogOpponentCenter.visibility());
+        assertNull(fogOpponentCenter.ownerSeat());
+        assertEquals("HIDDEN", fogOpponentCenter.type());
+        assertNull(fogOpponentCenter.deposit());
+
+        TileView fogOpponentClaimed = tiles0.get(new HexGrid.Coord(5, 6));
+        assertEquals("FOG", fogOpponentClaimed.visibility());
+        assertNull(fogOpponentClaimed.ownerSeat());
+        assertEquals("HIDDEN", fogOpponentClaimed.type());
+        assertNull(fogOpponentClaimed.deposit());
+
+        // 3. Opponent coordinates nulled in PlayerSummaryView when outside vision
+        PlayerSummaryView opponentFrom0 = view0.players().get(1);
+        assertNull(opponentFrom0.cityCenterRow());
+        assertNull(opponentFrom0.cityCenterCol());
+        assertNull(opponentFrom0.crewRow());
+        assertNull(opponentFrom0.crewCol());
+
+        // Self coordinates remain visible
+        PlayerSummaryView selfFrom0 = view0.players().get(0);
+        assertEquals(1, selfFrom0.cityCenterRow());
+        assertEquals(1, selfFrom0.cityCenterCol());
+        assertEquals(1, selfFrom0.crewRow());
+        assertEquals(1, selfFrom0.crewCol());
+
+        // 4. Opponent position-sensitive events in fog have coordinates nulled and messages redacted
+        List<TurnEventView> seat1MoveInvestEvents = view0.recentEvents().stream()
+                .filter(e -> e.seatIndex() == 1 && (e.type().equals("MOVE") || e.type().equals("INVEST")))
+                .toList();
+        assertEquals(2, seat1MoveInvestEvents.size());
+        for (TurnEventView ev : seat1MoveInvestEvents) {
+            assertTrue(ev.redacted());
+            assertNull(ev.row());
+            assertNull(ev.col());
+            assertFalse(ev.message().contains("(5, 6)"));
+        }
+    }
+
+    @Test
+    void scoutedVisionRevealsOpponentWhenCrewOrTerritoryIsAdjacentAndBotModeShowsFullBoard() {
+        // Adjacent spawns: Seat 0 at (3,3), Seat 1 at (3,5) -> distance 2.
+        // When Seat 0 moves upright to (2,4), (2,4) is neutral and adjacent to (3,5)!
+        GameSession online = GameSession.withSpawns(
+                "SCT505",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(6, 6, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(3, 3), new HexGrid.Coord(3, 5))
+        );
+        online.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        online.submitPlan(0, "move upright\ndone", 1_200L);
+        online.submitPlan(1, "done", 1_300L);
+
+        // Before moving: (3,5) is in FOG for Seat 0
+        RoomViewResponse beforeMove = RoomViewProjection.project(online, 0);
+        TileView enemyBefore = beforeMove.tiles().stream()
+                .filter(t -> t.row() == 3 && t.col() == 5)
+                .findFirst().orElseThrow();
+        assertEquals("FOG", enemyBefore.visibility());
+        assertNull(beforeMove.players().get(1).cityCenterRow());
+
+        // Execute Seat 0 move upright -> crew moves to (2,4), which is adjacent to (3,5)
+        online.executeTurn(0, 1_400L);
+        online.stepExecution(2_000L); // move upright to (2,4)
+
+        RoomViewResponse afterMove = RoomViewProjection.project(online, 0);
+        Map<HexGrid.Coord, TileView> tiles = afterMove.tiles().stream()
+                .collect(Collectors.toMap(t -> new HexGrid.Coord(t.row(), t.col()), Function.identity()));
+
+        // Crew's own standing tile (2,4) is SCOUTED (distance 0 from crew)
+        assertEquals("SCOUTED", tiles.get(new HexGrid.Coord(2, 4)).visibility());
+        assertEquals("NEUTRAL", tiles.get(new HexGrid.Coord(2, 4)).type());
+
+        // Opponent center (3,5) is now adjacent to crew at (2,4) -> SCOUTED!
+        TileView enemyAfter = tiles.get(new HexGrid.Coord(3, 5));
+        assertEquals("SCOUTED", enemyAfter.visibility());
+        assertEquals(1, enemyAfter.ownerSeat());
+        assertEquals("CITY_CENTER", enemyAfter.type());
+        assertEquals(100, enemyAfter.deposit());
+        assertEquals(3, afterMove.players().get(1).cityCenterRow());
+        assertEquals(5, afterMove.players().get(1).cityCenterCol());
+
+        // ONE_PLAYER_BOT exposes full board inspection (OWNED, ENEMY, NEUTRAL) while hiding bot plan
+        GameSession botSession = GameSession.withSpawns(
+                "BOT506",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(6, 6, 10_000, 100, true),
+                BotDifficulty.AGGRESSIVE,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5))
+        );
+        botSession.submitPlan(0, "done", 1_100L);
+        RoomViewResponse botView = RoomViewProjection.project(botSession, 0);
+        assertEquals("done", botView.myPlan());
+        TileView botCenter = botView.tiles().stream()
+                .filter(t -> t.row() == 5 && t.col() == 5)
+                .findFirst().orElseThrow();
+        assertEquals("ENEMY", botCenter.visibility());
+        assertEquals(1, botCenter.ownerSeat());
+        assertEquals("CITY_CENTER", botCenter.type());
+        assertEquals(100, botCenter.deposit());
+        assertEquals(5, botView.players().get(1).cityCenterRow());
+    }
+
+    @Test
+    void optionalTimersHandleUnlimitedAndDeadlineFallbacks() {
+        // Unlimited timers -> deadline is null and checkDeadline does nothing
+        GameSession unlimited = GameSession.withSpawns(
+                "TIM601",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(6, 6, 10_000, 100, true),
+                BotDifficulty.BALANCED,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(4, 4))
+        );
+        assertNull(unlimited.phaseDeadlineEpochMs());
+        assertFalse(unlimited.checkDeadline(999_999_999L));
+        assertEquals(TurnPhase.INIT_PLANNING, unlimited.phase());
+
+        // Finite timers -> INIT_PLANNING fallback plan and REVISION auto-execute
+        GameConfig timedConfig = new GameConfig(6, 6, 10, 20, 10_000, 100, 100, 1_000_000, 5, false, 10_000);
+        GameSession timed = GameSession.withSpawns(
+                "TIM602",
+                GameMode.TWO_PLAYER_ONLINE,
+                timedConfig,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(4, 4))
+        );
+        assertNull(timed.phaseDeadlineEpochMs()); // Still in LOBBY
+
+        timed.joinSecondPlayer("Bob", "tok-1", 2_000L);
+        assertEquals(TurnPhase.INIT_PLANNING, timed.phase());
+        assertEquals(2_000L + 10_000L, timed.phaseDeadlineEpochMs());
+
+        // Only Seat 0 submits before deadline
+        timed.submitPlan(0, "invest 15\ndone", 5_000L);
+        assertFalse(timed.checkDeadline(11_999L));
+        assertEquals(TurnPhase.INIT_PLANNING, timed.phase());
+
+        // Deadline expires at 12_000L -> Seat 1 auto-filled with valid fallback plan, enters Turn 1 REVISION for Seat 0
+        assertTrue(timed.checkDeadline(12_000L));
+        assertTrue(timed.seat(1).hasSubmittedInitialPlan());
+        assertEquals("done", timed.viewForSeat(1).myPlan());
+        assertEquals(TurnPhase.REVISION, timed.phase());
+        assertEquals(0, timed.activeSeatIndex());
+        assertEquals(12_000L + 20_000L, timed.phaseDeadlineEpochMs());
+
+        // Revision deadline expires at 32_000L -> auto-enters EXECUTING with Seat 0's saved plan
+        assertFalse(timed.checkDeadline(31_999L));
+        assertTrue(timed.checkDeadline(32_000L));
+        assertEquals(TurnPhase.EXECUTING, timed.phase());
+        assertNull(timed.phaseDeadlineEpochMs());
+    }
+
+    @Test
+    void fatalCombatTransitionsToGameOverWithWinner() {
+        GameSession session = GameSession.withSpawns(
+                "WIN707",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(6, 6, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2)) // Seat 1 is UP from Seat 0
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, "shoot up 100\ndone", 1_200L);
+        session.submitPlan(1, "done", 1_300L);
+
+        session.executeTurn(0, 1_400L);
+        assertTrue(session.stepExecution(2_000L)); // shoot up 100 destroys Seat 1 City Center
+
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+        assertEquals(0, session.winnerSeat().orElseThrow());
+        RoomViewResponse view0 = session.viewForSeat(0);
+        assertEquals(0, view0.winnerSeat());
+        assertTrue(view0.recentEvents().stream().anyMatch(e -> e.type().equals("VICTORY")));
+
+        // No further turn execution or revision allowed after GAME_OVER
+        assertFalse(session.stepExecution(2_600L));
+        assertThrows(IllegalRoomStateException.class, () -> session.executeTurn(0, 2_700L));
+    }
+
+    @Test
+    void runtimeScriptErrorEmitsScriptErrorEventAndAdvancesTurnCleanly() {
+        GameSession session = GameSession.withSpawns(
+                "ERR808",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(6, 6, 10_000, 100, true),
+                BotDifficulty.DEFENSIVE,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(4, 4))
+        );
+        session.submitPlan(0, "bad = 10 / 0\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+
+        assertTrue(session.stepExecution(1_800L));
+        assertEquals(1, session.activeSeatIndex());
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+
+        RoomViewResponse view0 = session.viewForSeat(0);
+        assertTrue(view0.recentEvents().stream().anyMatch(e -> e.type().equals("SCRIPT_ERROR")));
+    }
+}
