@@ -1,0 +1,235 @@
+package com.hexscript.lang;
+
+import com.hexscript.engine.GameContext;
+import com.hexscript.lang.ast.Expr;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class PlanParserTest {
+
+    private static final GameContext STUB_CONTEXT = new GameContext() {
+        @Override public int rows() { return 20; }
+        @Override public int cols() { return 15; }
+        @Override public int curRow() { return 4; }
+        @Override public int curCol() { return 7; }
+        @Override public int budget() { return 5000; }
+        @Override public int deposit() { return 200; }
+        @Override public int interest() { return 5; }
+        @Override public int maxDeposit() { return 1_000_000; }
+        @Override public int random() { return 42; }
+        @Override public int opponent() { return 23; }
+        @Override public int nearby(Direction direction) { return direction.code() * 100 + 2; }
+    };
+
+    private static Path resolveRepoPath(String serverRelative) {
+        Path direct = Path.of(serverRelative);
+        if (Files.exists(direct)) {
+            return direct;
+        }
+        return Path.of("apps/server").resolve(serverRelative);
+    }
+
+    @Test
+    void directionContractMatchesSixHexDirections() {
+        assertEquals(1, Direction.UP.code());
+        assertEquals("up", Direction.UP.keyword());
+        assertEquals(2, Direction.UP_RIGHT.code());
+        assertEquals("upright", Direction.UP_RIGHT.keyword());
+        assertEquals(3, Direction.DOWN_RIGHT.code());
+        assertEquals("downright", Direction.DOWN_RIGHT.keyword());
+        assertEquals(4, Direction.DOWN.code());
+        assertEquals("down", Direction.DOWN.keyword());
+        assertEquals(5, Direction.DOWN_LEFT.code());
+        assertEquals("downleft", Direction.DOWN_LEFT.keyword());
+        assertEquals(6, Direction.UP_LEFT.code());
+        assertEquals("upleft", Direction.UP_LEFT.keyword());
+
+        for (Direction dir : Direction.values()) {
+            assertEquals(Optional.of(dir), Direction.fromKeyword(dir.keyword()));
+        }
+        assertEquals(Optional.empty(), Direction.fromKeyword("UP"));
+        assertEquals(Optional.empty(), Direction.fromKeyword("north"));
+        assertEquals(Optional.empty(), Direction.fromKeyword(null));
+    }
+
+    @Test
+    void evaluatesExpressionPrecedenceAssociativityAndInfoExpressions() throws SyntaxError {
+        assertEquals(123, PlanParser.parseExpression(" 123 ").eval(Map.of(), null));
+        assertEquals(9, PlanParser.parseExpression("((((0009))))").eval(Map.of(), null));
+        assertEquals(-9, PlanParser.parseExpression("0 - 9").eval(Map.of(), null));
+        assertEquals(134_217_728, PlanParser.parseExpression("2 ^ 3 ^ 3").eval(Map.of(), null));
+        assertEquals(512, PlanParser.parseExpression("(2 ^ 3) ^ 3").eval(Map.of(), null));
+        assertEquals(50, PlanParser.parseExpression("2 ^ 3 * 5 + 10").eval(Map.of(), null));
+        assertEquals(50, PlanParser.parseExpression("10 + 5 * 2 ^ 3").eval(Map.of(), null));
+        assertEquals(6, PlanParser.parseExpression("10 + 20 - 30 * 40 / 50 % 60").eval(Map.of(), null));
+        assertEquals(6, PlanParser.parseExpression("10 - 5 * (22 / 11) + 47 / 7").eval(Map.of(), null));
+        assertEquals(-15, PlanParser.parseExpression("(1 + 2) * (3 - 4) * 5").eval(Map.of(), null));
+
+        Map<String, Integer> vars = Map.of("x", 2, "y", 3, "z", 4);
+        assertEquals(-1, PlanParser.parseExpression("(x + y) * (x - y) + z").eval(vars, null));
+        assertEquals(0, PlanParser.parseExpression("undefinedVar").eval(vars, null));
+
+        Expr infoExpr = PlanParser.parseExpression("opponent + nearby downleft + rows + int");
+        assertEquals(23 + 502 + 20 + 5, infoExpr.eval(Map.of(), STUB_CONTEXT));
+    }
+
+    @Test
+    void directExpressionEvalPropagatesArithmeticAndNullContextErrors() throws SyntaxError {
+        Expr divZero = PlanParser.parseExpression("7 / 0");
+        assertThrows(ArithmeticException.class, () -> divZero.eval(Map.of(), null));
+
+        Expr modZero = PlanParser.parseExpression("7 % 0");
+        assertThrows(ArithmeticException.class, () -> modZero.eval(Map.of(), null));
+
+        Expr needsContext = PlanParser.parseExpression("deposit + 1");
+        assertThrows(EvalError.class, () -> needsContext.eval(Map.of(), null));
+    }
+
+    @Test
+    void rejectsEmptyBlankCommentOnlyAndBareExpressionsWithSyntaxErrorNeverClassCastException() {
+        SyntaxError nullErr = assertThrows(SyntaxError.class, () -> PlanParser.parse(null));
+        assertEquals(1, nullErr.line());
+        assertEquals(1, nullErr.column());
+
+        SyntaxError emptyErr = assertThrows(SyntaxError.class, () -> PlanParser.parse(""));
+        assertEquals(1, emptyErr.line());
+        assertEquals(1, emptyErr.column());
+
+        SyntaxError blankErr = assertThrows(SyntaxError.class, () -> PlanParser.parse("   \r\n\t "));
+        assertEquals(1, blankErr.line());
+        assertEquals(1, blankErr.column());
+
+        SyntaxError commentOnlyErr = assertThrows(SyntaxError.class, () -> PlanParser.parse("# only comment\n# second line"));
+        assertEquals(1, commentOnlyErr.line());
+        assertEquals(1, commentOnlyErr.column());
+
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("123"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("a + b"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("a"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("budget"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("opponent"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("nearby up"));
+    }
+
+    @Test
+    void rejectsReservedWordsAsVariablesAndReportsExactLineAndColumn() {
+        SyntaxError ifAssign = assertThrows(SyntaxError.class, () -> PlanParser.parse("if = 1"));
+        assertEquals(1, ifAssign.line());
+        assertEquals(4, ifAssign.column());
+
+        SyntaxError doneAssign = assertThrows(SyntaxError.class, () -> PlanParser.parse("done = 2"));
+        assertEquals(1, doneAssign.line());
+        assertEquals(6, doneAssign.column());
+
+        SyntaxError upAssign = assertThrows(SyntaxError.class, () -> PlanParser.parse("t = 1\nup = 3"));
+        assertEquals(2, upAssign.line());
+        assertEquals(1, upAssign.column());
+
+        SyntaxError rhsReserved = assertThrows(SyntaxError.class, () -> PlanParser.parse("x = while"));
+        assertEquals(1, rhsReserved.line());
+        assertEquals(5, rhsReserved.column());
+    }
+
+    @Test
+    void rejectsInvalidStatementAndExpressionForms() {
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("if (1) then move up"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("if 1 then move up else done"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("while (1)"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("{ move up"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("move north"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("move"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("invest"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("collect"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("shoot up"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("shoot north 10"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("x = -1"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("x = +1"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("x = 99999999999999"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("done }"));
+
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression(null));
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression(""));
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("-1"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("1 + 2 )"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("1 0 + 5"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("A + 2BC"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("nearby"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("nearby north"));
+    }
+
+    @Test
+    void validateReturnsDiagnosticsForErrorsAndEmptyListForValidPlans() {
+        assertTrue(PlanParser.validate("t = t + 1\nif (deposit) then invest 10 else done").isEmpty());
+
+        List<SyntaxDiagnostic> nullDiag = PlanParser.validate(null);
+        assertEquals(List.of(new SyntaxDiagnostic(1, 1, "Construction plan cannot be empty")), nullDiag);
+
+        List<SyntaxDiagnostic> emptyDiag = PlanParser.validate("   \n# comment");
+        assertEquals(List.of(new SyntaxDiagnostic(1, 1, "Construction plan cannot be empty")), emptyDiag);
+
+        List<SyntaxDiagnostic> lexDiag = PlanParser.validate("x = 1\ny = x ~ 2");
+        assertEquals(1, lexDiag.size());
+        assertEquals(2, lexDiag.get(0).line());
+        assertEquals(7, lexDiag.get(0).column());
+
+        List<SyntaxDiagnostic> synDiag = PlanParser.validate("x = 1\nmove north");
+        assertEquals(1, synDiag.size());
+        assertEquals(2, synDiag.get(0).line());
+        assertEquals(6, synDiag.get(0).column());
+    }
+
+    @Test
+    void parsesAllGoldenFixtureFilesReadOnlyWithoutErrors() throws IOException, SyntaxError {
+        List<String> fixturePaths = List.of(
+                "src/ConstructionPlan.txt",
+                "src/ConfigurationFile.txt",
+                "src/test/AllPlanTestFiles/PlanTestFiles/examplePlan.txt",
+                "src/test/AllPlanTestFiles/IfTestFiles/ifPlan0.txt",
+                "src/test/AllPlanTestFiles/IfTestFiles/ifPlan1.txt",
+                "src/test/AllPlanTestFiles/IfTestFiles/ifPlan2.txt",
+                "src/test/AllPlanTestFiles/IfTestFiles/ifPlan3.txt",
+                "src/test/AllPlanTestFiles/IfTestFiles/ifPlan4.txt",
+                "src/test/AllPlanTestFiles/IfTestFiles/ifPlan5.txt",
+                "src/test/AllPlanTestFiles/IfTestFiles/ifPlan6.txt",
+                "src/test/AllPlanTestFiles/WhileTestFiles/whilePlan1.txt",
+                "src/test/AllPlanTestFiles/WhileTestFiles/whilePlan2.txt",
+                "src/test/AllPlanTestFiles/WhileTestFiles/whilePlan3.txt",
+                "src/test/AllPlanTestFiles/WhileTestFiles/whilePlan4.txt",
+                "src/test/AllPlanTestFiles/WhileTestFiles/whilePlan5.txt",
+                "src/test/AllPlanTestFiles/WhileTestFiles/whileFinalPlan.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/variable1.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/variable2.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/variable3.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/variable4.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/variable5.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/variable6.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/variable7.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/variable8.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/variable9.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/variable10.txt",
+                "src/test/AllPlanTestFiles/callVariableTestFiles/runningPlans/plan1.txt"
+        );
+
+        for (String relativePath : fixturePaths) {
+            Path path = resolveRepoPath(relativePath);
+            assertTrue(Files.exists(path), "Missing fixture: " + path);
+            String source = Files.readString(path);
+            PlanProgram program = PlanParser.parse(source);
+            assertNotNull(program, "Parsed null program for " + relativePath);
+            assertFalse(program.statements().isEmpty(), "Expected statements in " + relativePath);
+            assertTrue(PlanParser.validate(source).isEmpty(), "Expected zero diagnostics for " + relativePath);
+        }
+    }
+}
