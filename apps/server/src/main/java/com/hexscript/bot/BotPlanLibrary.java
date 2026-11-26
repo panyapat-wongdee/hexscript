@@ -1,0 +1,196 @@
+package com.hexscript.bot;
+
+import com.hexscript.lang.PlanParser;
+import com.hexscript.lang.PlanProgram;
+import com.hexscript.lang.SyntaxError;
+
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Pre-compiled library of valid HexScript construction plans per {@link BotDifficulty}.
+ */
+public final class BotPlanLibrary {
+
+    private static final String FALLBACK_PLAN_SOURCE = "done";
+    private static final PlanProgram FALLBACK_PLAN_PROGRAM = compileOrFail("FALLBACK", FALLBACK_PLAN_SOURCE);
+
+    private static final String MOVE_TOWARD_OPP_BLOCK = """
+            d = opp % 10
+            if (d - 5) then move upleft
+            else if (d - 4) then move downleft
+            else if (d - 3) then move down
+            else if (d - 2) then move downright
+            else if (d - 1) then move upright
+            else move up""";
+
+    private static final String RANDOM_MOVE_BLOCK = """
+            dir = random % 6
+            if (dir - 4) then move upleft
+            else if (dir - 3) then move downleft
+            else if (dir - 2) then move down
+            else if (dir - 1) then move downright
+            else if (dir) then move upright
+            else move up""";
+
+    private static final Map<BotDifficulty, String> SOURCES = new EnumMap<>(BotDifficulty.class);
+    private static final Map<BotDifficulty, PlanProgram> PROGRAMS = new EnumMap<>(BotDifficulty.class);
+
+    static {
+        SOURCES.put(BotDifficulty.BALANCED, """
+                # Balanced bot: sustains center economy, expands steadily, and strikes adjacent enemies
+                t = t + 1
+                steps = 0
+                while (4 - steps) {
+                  steps = steps + 1
+                  if (budget - 20) then {
+                    if (deposit - 300) then collect (deposit / 4) else {
+                      if (200 - deposit) then {
+                        if (budget - 80) then invest 40 else {}
+                      } else {}
+                    }
+                    opp = opponent
+                    if (opp / 10 - 1) then {
+                %s
+                    } else if (opp) then {
+                %s
+                    } else {
+                %s
+                    }
+                  } else done
+                }
+                done
+                """.formatted(
+                indent(MOVE_TOWARD_OPP_BLOCK, 6),
+                indent(shootAdjacentBlock("done"), 6),
+                indent(RANDOM_MOVE_BLOCK, 6)
+        ));
+
+        SOURCES.put(BotDifficulty.AGGRESSIVE, """
+                # Aggressive bot: harvests surplus deposits and pursues opponent territories relentlessly
+                t = t + 1
+                steps = 0
+                while (6 - steps) {
+                  steps = steps + 1
+                  if (budget - 15) then {
+                    if (deposit - 140) then collect (deposit / 3) else {}
+                    opp = opponent
+                    if (opp / 10 - 1) then {
+                %s
+                    } else if (opp) then {
+                %s
+                    } else {
+                      if (budget - 200) then {
+                        if (100 - deposit) then invest 20 else {}
+                      } else {}
+                %s
+                    }
+                  } else done
+                }
+                done
+                """.formatted(
+                indent(MOVE_TOWARD_OPP_BLOCK, 6),
+                indent(shootAdjacentBlock("if (budget - 40) then shoot %s (budget / 2) else done"), 6),
+                indent(RANDOM_MOVE_BLOCK, 6)
+        ));
+
+        SOURCES.put(BotDifficulty.DEFENSIVE, """
+                # Defensive bot: fortifies city deposits and repels nearby threats
+                t = t + 1
+                steps = 0
+                while (2 - steps) {
+                  steps = steps + 1
+                  if (budget - 30) then {
+                    if (500 - deposit) then {
+                      if (budget - 100) then invest 80 else {}
+                    } else if (deposit - 700) then collect (deposit / 5) else {}
+                    opp = opponent
+                    if (opp) then {
+                      if (opp / 10 - 1) then {
+                        if (budget - 400) then {
+                %s
+                        } else done
+                      } else {
+                %s
+                      }
+                    } else {
+                      if (budget - 300) then {
+                %s
+                        if (50 - deposit) then invest 40 else {}
+                      } else done
+                    }
+                  } else done
+                }
+                done
+                """.formatted(
+                indent(RANDOM_MOVE_BLOCK, 10),
+                indent(shootAdjacentBlock("done"), 8),
+                indent(RANDOM_MOVE_BLOCK, 8)
+        ));
+
+        for (BotDifficulty difficulty : BotDifficulty.values()) {
+            PROGRAMS.put(difficulty, compileOrFail(difficulty.name(), SOURCES.get(difficulty)));
+        }
+    }
+
+    private BotPlanLibrary() {
+    }
+
+    public static String planSource(BotDifficulty difficulty) {
+        Objects.requireNonNull(difficulty, "difficulty must not be null");
+        return SOURCES.get(difficulty);
+    }
+
+    public static PlanProgram planProgram(BotDifficulty difficulty) {
+        Objects.requireNonNull(difficulty, "difficulty must not be null");
+        return PROGRAMS.get(difficulty);
+    }
+
+    public static String fallbackPlanSource() {
+        return FALLBACK_PLAN_SOURCE;
+    }
+
+    public static PlanProgram fallbackPlanProgram() {
+        return FALLBACK_PLAN_PROGRAM;
+    }
+
+    private static String shootAdjacentBlock(String fallbackTemplate) {
+        String[] dirs = {"upleft", "downleft", "down", "downright", "upright", "up"};
+        int[] thresholds = {5, 4, 3, 2, 1};
+        StringBuilder sb = new StringBuilder("d = opp % 10\n");
+        for (int i = 0; i < dirs.length; i++) {
+            String dir = dirs[i];
+            String fallback = fallbackTemplate.contains("%s")
+                    ? fallbackTemplate.formatted(dir)
+                    : fallbackTemplate;
+            if (i == 0) {
+                sb.append("if (d - ").append(thresholds[i]).append(") then {\n");
+            } else if (i < thresholds.length) {
+                sb.append("} else if (d - ").append(thresholds[i]).append(") then {\n");
+            } else {
+                sb.append("} else {\n");
+            }
+            sb.append("  dmg = 10 ^ (nearby ").append(dir).append(" % 100 + 1)\n");
+            sb.append("  if (budget - dmg) then shoot ").append(dir).append(" dmg else ").append(fallback).append('\n');
+        }
+        sb.append('}');
+        return sb.toString();
+    }
+
+    private static String indent(String block, int spaces) {
+        String pad = " ".repeat(spaces);
+        return block.lines()
+                .map(line -> pad + line)
+                .reduce((a, b) -> a + "\n" + b)
+                .orElse("");
+    }
+
+    private static PlanProgram compileOrFail(String label, String source) {
+        try {
+            return PlanParser.parse(source);
+        } catch (SyntaxError e) {
+            throw new IllegalStateException("Built-in plan '" + label + "' failed to parse: " + e.getMessage(), e);
+        }
+    }
+}

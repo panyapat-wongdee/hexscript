@@ -1,0 +1,594 @@
+package com.hexscript.room;
+
+import com.hexscript.api.dto.RoomViewResponse;
+import com.hexscript.bot.BotDifficulty;
+import com.hexscript.bot.BotPlanLibrary;
+import com.hexscript.engine.GameConfig;
+import com.hexscript.engine.GameEngine;
+import com.hexscript.engine.HexGrid;
+import com.hexscript.engine.TurnEvent;
+import com.hexscript.lang.LexicalError;
+import com.hexscript.lang.PlanAction;
+import com.hexscript.lang.PlanExecutor;
+import com.hexscript.lang.PlanParser;
+import com.hexscript.lang.PlanProgram;
+import com.hexscript.lang.SyntaxDiagnostic;
+import com.hexscript.lang.SyntaxError;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Random;
+import java.util.concurrent.locks.ReentrantLock;
+
+/**
+ * Thread-safe, single-room match state machine coordinating lifecycle phases, deadlines, and AST execution.
+ */
+public final class GameSession {
+
+    private static final int MAX_EVENT_HISTORY = 200;
+
+    private final ReentrantLock lock = new ReentrantLock();
+    private final String roomId;
+    private final GameMode mode;
+    private final GameConfig config;
+    private final GameEngine engine;
+    private final PlayerSeat[] seats;
+    private final List<TurnEvent> eventLog = new ArrayList<>();
+
+    private TurnPhase phase;
+    private boolean paused;
+    private PlaybackSpeed speed = PlaybackSpeed.X1;
+    private long lastActivityEpochMs;
+    private Long phaseDeadlineEpochMs;
+    private long lastTickEpochMs;
+
+    public GameSession(
+            String roomId,
+            GameMode mode,
+            GameConfig config,
+            BotDifficulty botDifficulty,
+            String seat0Name,
+            String seat0Token,
+            long nowMs
+    ) {
+        this(roomId, mode, config, botDifficulty, seat0Name, seat0Token, nowMs, new GameEngine(config, 2, new Random()));
+    }
+
+    public static GameSession withSpawns(
+            String roomId,
+            GameMode mode,
+            GameConfig config,
+            BotDifficulty botDifficulty,
+            String seat0Name,
+            String seat0Token,
+            long nowMs,
+            List<HexGrid.Coord> spawns
+    ) {
+        return new GameSession(
+                roomId,
+                mode,
+                config,
+                botDifficulty,
+                seat0Name,
+                seat0Token,
+                nowMs,
+                GameEngine.withSpawns(config, spawns)
+        );
+    }
+
+    private GameSession(
+            String roomId,
+            GameMode mode,
+            GameConfig config,
+            BotDifficulty botDifficulty,
+            String seat0Name,
+            String seat0Token,
+            long nowMs,
+            GameEngine engine
+    ) {
+        this.roomId = Objects.requireNonNull(roomId, "roomId must not be null");
+        this.mode = Objects.requireNonNull(mode, "mode must not be null");
+        this.config = Objects.requireNonNull(config, "config must not be null");
+        this.engine = Objects.requireNonNull(engine, "engine must not be null");
+        if (engine.playerCount() != 2) {
+            throw new IllegalArgumentException("GameSession requires exactly 2 seats");
+        }
+
+        this.seats = new PlayerSeat[2];
+        this.seats[0] = PlayerSeat.humanJoined(0, seat0Name, seat0Token);
+
+        if (mode == GameMode.ONE_PLAYER_BOT) {
+            this.seats[1] = PlayerSeat.bot(1, botDifficulty);
+            this.phase = TurnPhase.INIT_PLANNING;
+            this.phaseDeadlineEpochMs = config.unlimitedTimers()
+                    ? null
+                    : nowMs + config.initPlanSeconds() * 1000L;
+        } else {
+            this.seats[1] = PlayerSeat.humanPending(1);
+            this.phase = TurnPhase.LOBBY;
+            this.phaseDeadlineEpochMs = null;
+        }
+
+        this.lastActivityEpochMs = nowMs;
+        this.lastTickEpochMs = nowMs;
+    }
+
+    public String roomId() {
+        return roomId;
+    }
+
+    public GameMode mode() {
+        return mode;
+    }
+
+    public GameConfig config() {
+        return config;
+    }
+
+    public GameEngine engine() {
+        return engine;
+    }
+
+    public TurnPhase phase() {
+        lock.lock();
+        try {
+            return phase;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean isPaused() {
+        lock.lock();
+        try {
+            return paused;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public PlaybackSpeed speed() {
+        lock.lock();
+        try {
+            return speed;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public long lastActivityEpochMs() {
+        lock.lock();
+        try {
+            return lastActivityEpochMs;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public Long phaseDeadlineEpochMs() {
+        lock.lock();
+        try {
+            return phaseDeadlineEpochMs;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public long lastTickEpochMs() {
+        lock.lock();
+        try {
+            return lastTickEpochMs;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public int realTurn() {
+        lock.lock();
+        try {
+            return engine.realTurn();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public int totalTurn() {
+        lock.lock();
+        try {
+            return engine.totalTurn();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public int activeSeatIndex() {
+        lock.lock();
+        try {
+            return engine.activeSeatIndex();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public Optional<Integer> winnerSeat() {
+        lock.lock();
+        try {
+            return engine.winnerSeat();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public PlayerSeat seat(int seatIndex) {
+        lock.lock();
+        try {
+            if (seatIndex < 0 || seatIndex >= seats.length) {
+                throw new IllegalArgumentException("Invalid seatIndex: " + seatIndex);
+            }
+            return seats[seatIndex];
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public List<String> seatTokens() {
+        lock.lock();
+        try {
+            List<String> tokens = new ArrayList<>(2);
+            for (PlayerSeat seat : seats) {
+                if (seat.seatToken() != null) {
+                    tokens.add(seat.seatToken());
+                }
+            }
+            return List.copyOf(tokens);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void joinSecondPlayer(String playerName, String seat1Token, long nowMs) {
+        lock.lock();
+        try {
+            if (mode != GameMode.TWO_PLAYER_ONLINE) {
+                throw new RoomJoinException("Cannot join a 1-player bot room");
+            }
+            if (phase != TurnPhase.LOBBY || seats[1].isJoined()) {
+                throw new RoomJoinException("Room " + roomId + " is already full");
+            }
+            seats[1].markJoined(playerName, seat1Token);
+            phase = TurnPhase.INIT_PLANNING;
+            phaseDeadlineEpochMs = config.unlimitedTimers()
+                    ? null
+                    : nowMs + config.initPlanSeconds() * 1000L;
+            lastActivityEpochMs = nowMs;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void submitPlan(int seatIndex, String script, long nowMs) {
+        PlanProgram compiled = compilePlan(script);
+        lock.lock();
+        try {
+            PlayerSeat seat = requireHumanJoinedSeat(seatIndex);
+            lastActivityEpochMs = nowMs;
+
+            if (phase == TurnPhase.INIT_PLANNING) {
+                seat.setPlan(script, compiled);
+                if (allSeatsSubmittedInitialPlan()) {
+                    beginFirstTurnLocked(nowMs);
+                }
+                return;
+            }
+
+            if (phase == TurnPhase.REVISION) {
+                if (engine.activeSeatIndex() != seatIndex) {
+                    throw new IllegalRoomStateException("Seat " + seatIndex + " cannot revise plan during Seat "
+                            + engine.activeSeatIndex() + "'s turn");
+                }
+                if (!script.equals(seat.planSource())) {
+                    if (!engine.spendRevisionCost(seatIndex)) {
+                        throw new IllegalRoomStateException(
+                                "Insufficient budget to revise construction plan (requires " + config.revCost() + ")");
+                    }
+                    seat.setPlan(script, compiled);
+                    recordEventLocked(TurnEvent.publicEvent(
+                            engine.realTurn(),
+                            seatIndex,
+                            TurnEvent.EventType.PLAN_REVISED,
+                            "Seat " + seatIndex + " revised construction plan"
+                    ));
+                }
+                return;
+            }
+
+            throw new IllegalRoomStateException("Cannot submit plan while room is in phase " + phase);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void executeTurn(int seatIndex, long nowMs) {
+        lock.lock();
+        try {
+            requireHumanJoinedSeat(seatIndex);
+            if (phase != TurnPhase.REVISION) {
+                throw new IllegalRoomStateException("Cannot execute turn while room is in phase " + phase);
+            }
+            if (engine.activeSeatIndex() != seatIndex) {
+                throw new IllegalRoomStateException("Only active seat " + engine.activeSeatIndex() + " can execute turn");
+            }
+            startExecutingActiveSeatLocked(nowMs);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void setAutoPlay(int seatIndex, boolean enabled, long nowMs) {
+        lock.lock();
+        try {
+            PlayerSeat seat = requireHumanJoinedSeat(seatIndex);
+            if (phase == TurnPhase.GAME_OVER) {
+                throw new IllegalRoomStateException("Cannot toggle auto-play after game over");
+            }
+            seat.setAutoPlay(enabled);
+            lastActivityEpochMs = nowMs;
+            if (enabled && phase == TurnPhase.REVISION && engine.activeSeatIndex() == seatIndex) {
+                startExecutingActiveSeatLocked(nowMs);
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void setPlayback(Boolean paused, PlaybackSpeed speed, long nowMs) {
+        lock.lock();
+        try {
+            if (paused != null) {
+                this.paused = paused;
+            }
+            if (speed != null) {
+                this.speed = speed;
+            }
+            this.lastActivityEpochMs = nowMs;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean stepExecution(long nowMs) {
+        lock.lock();
+        try {
+            return stepExecutionLocked(nowMs);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean stepExecutionIfDue(long nowMs) {
+        lock.lock();
+        try {
+            if (phase != TurnPhase.EXECUTING || paused) {
+                return false;
+            }
+            if (nowMs - lastTickEpochMs < speed.intervalMs()) {
+                return false;
+            }
+            return stepExecutionLocked(nowMs);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean checkDeadline(long nowMs) {
+        lock.lock();
+        try {
+            if (config.unlimitedTimers() || phaseDeadlineEpochMs == null || nowMs < phaseDeadlineEpochMs) {
+                return false;
+            }
+            if (phase == TurnPhase.INIT_PLANNING) {
+                for (PlayerSeat seat : seats) {
+                    if (!seat.isBot() && seat.isJoined() && !seat.hasSubmittedInitialPlan()) {
+                        seat.setPlan(BotPlanLibrary.fallbackPlanSource(), BotPlanLibrary.fallbackPlanProgram());
+                    }
+                }
+                if (allSeatsSubmittedInitialPlan()) {
+                    beginFirstTurnLocked(nowMs);
+                    lastActivityEpochMs = nowMs;
+                    return true;
+                }
+                return false;
+            }
+            if (phase == TurnPhase.REVISION) {
+                startExecutingActiveSeatLocked(nowMs);
+                return true;
+            }
+            return false;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public RoomViewResponse viewForSeat(int viewerSeat) {
+        lock.lock();
+        try {
+            return RoomViewProjection.projectLocked(
+                    roomId,
+                    mode,
+                    phase,
+                    paused,
+                    speed,
+                    phaseDeadlineEpochMs,
+                    engine,
+                    seats,
+                    eventLog,
+                    viewerSeat
+            );
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private boolean stepExecutionLocked(long nowMs) {
+        if (phase != TurnPhase.EXECUTING) {
+            return false;
+        }
+        lastTickEpochMs = nowMs;
+        lastActivityEpochMs = nowMs;
+
+        if (speed == PlaybackSpeed.INSTANT) {
+            int startingTotalTurn = engine.totalTurn();
+            int maxSteps = config.maxStatementsPerTurn();
+            int steps = 0;
+            while (phase == TurnPhase.EXECUTING && engine.totalTurn() == startingTotalTurn && steps < maxSteps) {
+                stepSingleActionLocked(nowMs);
+                steps++;
+            }
+        } else {
+            stepSingleActionLocked(nowMs);
+        }
+        return true;
+    }
+
+    private void stepSingleActionLocked(long nowMs) {
+        int activeIdx = engine.activeSeatIndex();
+        PlayerSeat activeSeat = seats[activeIdx];
+        PlanExecutor executor = activeSeat.activeExecutor();
+        if (executor == null) {
+            finishTurnAndAdvanceLocked(nowMs);
+            return;
+        }
+
+        Optional<PlanAction> nextOpt = executor.nextAction();
+        if (nextOpt.isEmpty()) {
+            executor.runtimeError().ifPresent(err -> recordEventLocked(TurnEvent.publicEvent(
+                    engine.realTurn(),
+                    activeIdx,
+                    TurnEvent.EventType.SCRIPT_ERROR,
+                    "Seat " + activeIdx + " script error: " + err
+            )));
+            recordEventLocked(TurnEvent.publicEvent(
+                    engine.realTurn(),
+                    activeIdx,
+                    TurnEvent.EventType.DONE,
+                    "Seat " + activeIdx + " finished construction plan"
+            ));
+            finishTurnAndAdvanceLocked(nowMs);
+            return;
+        }
+
+        PlanAction action = nextOpt.get();
+        GameEngine.ActionOutcome outcome = engine.executeAction(action);
+        recordEventLocked(outcome.event());
+
+        if (executor.isStepLimitReached()) {
+            recordEventLocked(TurnEvent.publicEvent(
+                    engine.realTurn(),
+                    activeIdx,
+                    TurnEvent.EventType.SCRIPT_ERROR,
+                    "Seat " + activeIdx + " reached turn statement limit (" + config.maxStatementsPerTurn() + ")"
+            ));
+        }
+
+        if (outcome.winnerSeat().isPresent() || engine.isGameOver()) {
+            int winner = outcome.winnerSeat().orElseGet(() -> engine.winnerSeat().orElseThrow());
+            recordEventLocked(TurnEvent.publicEvent(
+                    engine.realTurn(),
+                    winner,
+                    TurnEvent.EventType.VICTORY,
+                    "Seat " + winner + " won the match"
+            ));
+            activeSeat.setActiveExecutor(null);
+            phase = TurnPhase.GAME_OVER;
+            phaseDeadlineEpochMs = null;
+            return;
+        }
+
+        if (outcome.turnEnded()) {
+            finishTurnAndAdvanceLocked(nowMs);
+        }
+    }
+
+    private void beginFirstTurnLocked(long nowMs) {
+        TurnEvent startEvent = engine.startTurn();
+        recordEventLocked(startEvent);
+        enterActiveSeatPhaseLocked(nowMs);
+    }
+
+    private void finishTurnAndAdvanceLocked(long nowMs) {
+        seats[engine.activeSeatIndex()].setActiveExecutor(null);
+        if (engine.isGameOver()) {
+            phase = TurnPhase.GAME_OVER;
+            phaseDeadlineEpochMs = null;
+            return;
+        }
+        TurnEvent startEvent = engine.startTurn();
+        recordEventLocked(startEvent);
+        enterActiveSeatPhaseLocked(nowMs);
+    }
+
+    private void enterActiveSeatPhaseLocked(long nowMs) {
+        PlayerSeat activeSeat = seats[engine.activeSeatIndex()];
+        if (activeSeat.isBot() || activeSeat.isAutoPlay()) {
+            startExecutingActiveSeatLocked(nowMs);
+        } else {
+            phase = TurnPhase.REVISION;
+            phaseDeadlineEpochMs = config.unlimitedTimers()
+                    ? null
+                    : nowMs + config.planRevSeconds() * 1000L;
+        }
+    }
+
+    private void startExecutingActiveSeatLocked(long nowMs) {
+        int activeIdx = engine.activeSeatIndex();
+        PlayerSeat activeSeat = seats[activeIdx];
+        activeSeat.setActiveExecutor(activeSeat.compiledPlan().newExecutor(
+                activeSeat.mutableVariables(),
+                engine.contextForSeat(activeIdx),
+                config.maxStatementsPerTurn()
+        ));
+        phase = TurnPhase.EXECUTING;
+        phaseDeadlineEpochMs = null;
+        lastTickEpochMs = nowMs;
+        lastActivityEpochMs = nowMs;
+    }
+
+    private PlayerSeat requireHumanJoinedSeat(int seatIndex) {
+        if (seatIndex < 0 || seatIndex >= seats.length) {
+            throw new RoomAccessDeniedException("Invalid seat index: " + seatIndex);
+        }
+        PlayerSeat seat = seats[seatIndex];
+        if (!seat.isJoined() || seat.isBot()) {
+            throw new IllegalRoomStateException("Seat " + seatIndex + " cannot perform player actions");
+        }
+        return seat;
+    }
+
+    private boolean allSeatsSubmittedInitialPlan() {
+        for (PlayerSeat seat : seats) {
+            if (!seat.isJoined() || !seat.hasSubmittedInitialPlan()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void recordEventLocked(TurnEvent event) {
+        if (eventLog.size() >= MAX_EVENT_HISTORY) {
+            eventLog.remove(0);
+        }
+        eventLog.add(event);
+    }
+
+    private static PlanProgram compilePlan(String script) {
+        try {
+            return PlanParser.parse(script);
+        } catch (LexicalError e) {
+            throw new InvalidPlanException(List.of(new SyntaxDiagnostic(e.line(), e.column(), e.getMessage())));
+        } catch (SyntaxError e) {
+            throw new InvalidPlanException(List.of(new SyntaxDiagnostic(e.line(), e.column(), e.getMessage())));
+        }
+    }
+}

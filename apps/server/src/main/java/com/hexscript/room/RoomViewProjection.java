@@ -1,0 +1,261 @@
+package com.hexscript.room;
+
+import com.hexscript.api.dto.PlayerSummaryView;
+import com.hexscript.api.dto.RoomViewResponse;
+import com.hexscript.api.dto.TileView;
+import com.hexscript.api.dto.TurnEventView;
+import com.hexscript.engine.GameConfig;
+import com.hexscript.engine.GameEngine;
+import com.hexscript.engine.HexGrid;
+import com.hexscript.engine.PlayerState;
+import com.hexscript.engine.Region;
+import com.hexscript.engine.Territory;
+import com.hexscript.engine.TurnEvent;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Leak-proof, per-viewer projection builder enforcing plan privacy and Fog-of-War rules.
+ */
+public final class RoomViewProjection {
+
+    private static final int MAX_RECENT_EVENTS = 100;
+    private static final String REDACTED_EVENT_MESSAGE = "Opponent performed an action in fog of war";
+
+    private RoomViewProjection() {
+    }
+
+    public static RoomViewResponse project(GameSession session, int viewerSeat) {
+        Objects.requireNonNull(session, "session must not be null");
+        return session.viewForSeat(viewerSeat);
+    }
+
+    static RoomViewResponse projectLocked(
+            String roomId,
+            GameMode mode,
+            TurnPhase phase,
+            boolean paused,
+            PlaybackSpeed speed,
+            Long phaseDeadlineEpochMs,
+            GameEngine engine,
+            PlayerSeat[] seats,
+            List<TurnEvent> events,
+            int viewerSeat
+    ) {
+        if (viewerSeat < 0 || viewerSeat >= seats.length) {
+            throw new IllegalArgumentException("Invalid viewerSeat: " + viewerSeat);
+        }
+        if (!seats[viewerSeat].isJoined()) {
+            throw new RoomAccessDeniedException("Viewer seat has not joined room " + roomId);
+        }
+
+        GameConfig config = engine.config();
+        Territory territory = engine.territory();
+        Set<HexGrid.Coord> vision = (mode == GameMode.TWO_PLAYER_ONLINE)
+                ? computeVisionSet(engine, viewerSeat)
+                : Set.of();
+
+        List<TileView> tiles = projectTiles(territory, mode, viewerSeat, vision);
+        List<PlayerSummaryView> players = projectPlayers(engine, seats, mode, viewerSeat, vision);
+        List<TurnEventView> recentEvents = projectEvents(events, mode, viewerSeat, vision);
+
+        return new RoomViewResponse(
+                roomId,
+                mode,
+                phase,
+                viewerSeat,
+                engine.realTurn(),
+                engine.totalTurn(),
+                engine.activeSeatIndex(),
+                engine.winnerSeat().orElse(null),
+                paused,
+                speed,
+                config.unlimitedTimers(),
+                phaseDeadlineEpochMs,
+                config.rows(),
+                config.cols(),
+                config,
+                seats[viewerSeat].planSource(),
+                players,
+                tiles,
+                recentEvents
+        );
+    }
+
+    private static Set<HexGrid.Coord> computeVisionSet(GameEngine engine, int viewerSeat) {
+        Territory territory = engine.territory();
+        int rows = territory.rows();
+        int cols = territory.cols();
+        Set<HexGrid.Coord> vision = new HashSet<>();
+
+        List<HexGrid.Coord> owned = territory.ownedCoords(viewerSeat);
+        for (HexGrid.Coord coord : owned) {
+            vision.add(coord);
+            vision.addAll(HexGrid.neighbors(rows, cols, coord.row(), coord.col()));
+        }
+
+        PlayerState viewerState = engine.player(viewerSeat);
+        if (!viewerState.isDefeated()) {
+            HexGrid.Coord crewCoord = viewerState.crew().coord();
+            vision.add(crewCoord);
+            vision.addAll(HexGrid.neighbors(rows, cols, crewCoord.row(), crewCoord.col()));
+        }
+        return vision;
+    }
+
+    private static List<TileView> projectTiles(
+            Territory territory,
+            GameMode mode,
+            int viewerSeat,
+            Set<HexGrid.Coord> vision
+    ) {
+        int rows = territory.rows();
+        int cols = territory.cols();
+        List<TileView> tiles = new ArrayList<>(rows * cols);
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                tiles.add(projectTile(territory.regionAt(r, c), mode, viewerSeat, vision));
+            }
+        }
+        return List.copyOf(tiles);
+    }
+
+    private static TileView projectTile(
+            Region region,
+            GameMode mode,
+            int viewerSeat,
+            Set<HexGrid.Coord> vision
+    ) {
+        if (mode == GameMode.ONE_PLAYER_BOT) {
+            String visibility = region.isOwnedBy(viewerSeat)
+                    ? "OWNED"
+                    : (region.isOwnedByOpponent(viewerSeat) ? "ENEMY" : "NEUTRAL");
+            return visibleTile(region, visibility);
+        }
+
+        if (region.isOwnedBy(viewerSeat)) {
+            return visibleTile(region, "OWNED");
+        }
+        if (vision.contains(region.coord())) {
+            return visibleTile(region, "SCOUTED");
+        }
+        return new TileView(region.row(), region.col(), "FOG", null, "HIDDEN", null);
+    }
+
+    private static TileView visibleTile(Region region, String visibility) {
+        Integer ownerSeat = region.isOwned() ? region.ownerSeat() : null;
+        String type = region.isCityCenter()
+                ? "CITY_CENTER"
+                : (region.isOwned() ? "TERRITORY" : "NEUTRAL");
+        return new TileView(region.row(), region.col(), visibility, ownerSeat, type, region.depositInt());
+    }
+
+    private static List<PlayerSummaryView> projectPlayers(
+            GameEngine engine,
+            PlayerSeat[] seats,
+            GameMode mode,
+            int viewerSeat,
+            Set<HexGrid.Coord> vision
+    ) {
+        Territory territory = engine.territory();
+        List<PlayerSummaryView> summaries = new ArrayList<>(seats.length);
+        for (PlayerSeat seat : seats) {
+            int seatIdx = seat.seatIndex();
+            if (!seat.isJoined()) {
+                summaries.add(new PlayerSummaryView(
+                        seatIdx,
+                        null,
+                        seat.isBot(),
+                        seat.botDifficulty(),
+                        false,
+                        false,
+                        false,
+                        false,
+                        0,
+                        0,
+                        null,
+                        null,
+                        null,
+                        null
+                ));
+                continue;
+            }
+
+            PlayerState ps = engine.player(seatIdx);
+            int ownedCount = territory.ownedCoords(seatIdx).size();
+            boolean unrestricted = (mode == GameMode.ONE_PLAYER_BOT) || (seatIdx == viewerSeat);
+            boolean showCenter = unrestricted || vision.contains(ps.centerCoord());
+            boolean showCrew = unrestricted || vision.contains(ps.crew().coord());
+
+            summaries.add(new PlayerSummaryView(
+                    seatIdx,
+                    seat.displayName(),
+                    seat.isBot(),
+                    seat.botDifficulty(),
+                    true,
+                    seat.hasSubmittedInitialPlan(),
+                    seat.isAutoPlay(),
+                    ps.isDefeated(),
+                    ps.budget(),
+                    ownedCount,
+                    showCenter ? ps.centerRow() : null,
+                    showCenter ? ps.centerCol() : null,
+                    showCrew ? ps.crew().row() : null,
+                    showCrew ? ps.crew().col() : null
+            ));
+        }
+        return List.copyOf(summaries);
+    }
+
+    private static List<TurnEventView> projectEvents(
+            List<TurnEvent> events,
+            GameMode mode,
+            int viewerSeat,
+            Set<HexGrid.Coord> vision
+    ) {
+        int start = Math.max(0, events.size() - MAX_RECENT_EVENTS);
+        List<TurnEventView> projected = new ArrayList<>(events.size() - start);
+        for (int i = start; i < events.size(); i++) {
+            projected.add(projectEvent(events.get(i), mode, viewerSeat, vision));
+        }
+        return List.copyOf(projected);
+    }
+
+    private static TurnEventView projectEvent(
+            TurnEvent event,
+            GameMode mode,
+            int viewerSeat,
+            Set<HexGrid.Coord> vision
+    ) {
+        boolean shouldRedact = (mode == GameMode.TWO_PLAYER_ONLINE)
+                && (event.seatIndex() != viewerSeat)
+                && event.positionSensitive()
+                && (event.row() == null || event.col() == null
+                || !vision.contains(new HexGrid.Coord(event.row(), event.col())));
+
+        if (shouldRedact) {
+            return new TurnEventView(
+                    event.turn(),
+                    event.seatIndex(),
+                    event.type().name(),
+                    REDACTED_EVENT_MESSAGE,
+                    null,
+                    null,
+                    true
+            );
+        }
+        return new TurnEventView(
+                event.turn(),
+                event.seatIndex(),
+                event.type().name(),
+                event.message(),
+                event.row(),
+                event.col(),
+                false
+        );
+    }
+}

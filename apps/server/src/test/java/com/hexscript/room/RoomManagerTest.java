@@ -1,0 +1,244 @@
+package com.hexscript.room;
+
+import com.hexscript.api.dto.CreateRoomRequest;
+import com.hexscript.api.dto.CreateRoomResponse;
+import com.hexscript.api.dto.JoinRoomRequest;
+import com.hexscript.api.dto.JoinRoomResponse;
+import com.hexscript.bot.BotDifficulty;
+import com.hexscript.engine.GameConfig;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RoomManagerTest {
+
+    private static final class MutableClock extends Clock {
+        private final AtomicLong millis;
+
+        MutableClock(long initialMillis) {
+            this.millis = new AtomicLong(initialMillis);
+        }
+
+        void advanceMillis(long delta) {
+            millis.addAndGet(delta);
+        }
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.ofEpochMilli(millis.get());
+        }
+
+        @Override
+        public long millis() {
+            return millis.get();
+        }
+    }
+
+    @Test
+    void createConcurrentRoomsProducesUniqueSixCharCodesAndSeatTokens() {
+        MutableClock clock = new MutableClock(1_000_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        Set<String> roomIds = new HashSet<>();
+        Set<String> tokens = new HashSet<>();
+
+        for (int i = 0; i < 20; i++) {
+            GameMode mode = (i % 2 == 0) ? GameMode.ONE_PLAYER_BOT : GameMode.TWO_PLAYER_ONLINE;
+            CreateRoomResponse created = manager.createRoom(new CreateRoomRequest(
+                    mode,
+                    "Player-" + i,
+                    BotDifficulty.BALANCED,
+                    GameConfig.defaults(),
+                    true
+            ));
+            assertNotNull(created.roomId());
+            assertTrue(created.roomId().matches("^[A-Z0-9]{6}$"),
+                    () -> "Expected 6-char uppercase alphanumeric roomId, got: " + created.roomId());
+            assertNotNull(created.seatToken());
+            assertTrue(created.seatToken().length() >= 20, "Seat token should have cryptographic length");
+            assertEquals(0, created.seatIndex());
+            assertEquals(mode, created.mode());
+            assertEquals(mode == GameMode.ONE_PLAYER_BOT ? TurnPhase.INIT_PLANNING : TurnPhase.LOBBY, created.phase());
+
+            assertTrue(roomIds.add(created.roomId()));
+            assertTrue(tokens.add(created.seatToken()));
+        }
+
+        assertEquals(20, manager.activeSessions().size());
+    }
+
+    @Test
+    void joinRoomLifecycleAndValidationRules() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse onlineRoom = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE,
+                "Alice",
+                null,
+                GameConfig.defaults(),
+                true
+        ));
+        CreateRoomResponse botRoom = manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT,
+                "Solo",
+                BotDifficulty.AGGRESSIVE,
+                GameConfig.defaults(),
+                true
+        ));
+
+        JoinRoomResponse joined = manager.joinRoom(onlineRoom.roomId(), new JoinRoomRequest("Bob"));
+        assertEquals(onlineRoom.roomId(), joined.roomId());
+        assertEquals(1, joined.seatIndex());
+        assertEquals(GameMode.TWO_PLAYER_ONLINE, joined.mode());
+        assertEquals(TurnPhase.INIT_PLANNING, joined.phase());
+        assertNotNull(joined.seatToken());
+        assertNotEquals(onlineRoom.seatToken(), joined.seatToken());
+
+        // 3rd join rejected
+        assertThrows(RoomJoinException.class, () -> manager.joinRoom(onlineRoom.roomId(), "Charlie"));
+
+        // Joining 1P_BOT room rejected
+        assertThrows(RoomJoinException.class, () -> manager.joinRoom(botRoom.roomId(), "Intruder"));
+
+        // Unknown room rejected
+        assertThrows(RoomNotFoundException.class, () -> manager.joinRoom("ZZZZZZ", "Bob"));
+    }
+
+    @Test
+    void seatAuthorizationAndResolutionEnforcesRoomIsolation() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse roomA = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(), true));
+        JoinRoomResponse roomASeat1 = manager.joinRoom(roomA.roomId(), "Bob");
+        CreateRoomResponse roomB = manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Eve", BotDifficulty.DEFENSIVE, GameConfig.defaults(), true));
+
+        Optional<SeatPrincipal> p0 = manager.resolveSeat(roomA.seatToken());
+        assertTrue(p0.isPresent());
+        assertEquals(roomA.roomId(), p0.get().roomId());
+        assertEquals(0, p0.get().seatIndex());
+        assertEquals(roomA.seatToken(), p0.get().getName());
+
+        Optional<SeatPrincipal> p1 = manager.resolveSeat(roomASeat1.seatToken());
+        assertTrue(p1.isPresent());
+        assertEquals(1, p1.get().seatIndex());
+
+        assertTrue(manager.resolveSeat("invalid-token").isEmpty());
+        assertTrue(manager.resolveSeat(null).isEmpty());
+        assertTrue(manager.resolveSeat("  ").isEmpty());
+
+        RoomManager.AuthorizedSession authA0 = manager.getAuthorizedSession(roomA.roomId(), roomA.seatToken());
+        assertEquals(0, authA0.principal().seatIndex());
+        assertEquals(roomA.roomId(), authA0.session().roomId());
+
+        RoomManager.AuthorizedSession authA1 = manager.getAuthorizedSession(roomA.roomId(), roomASeat1.seatToken());
+        assertEquals(1, authA1.principal().seatIndex());
+
+        // Invalid token -> 403
+        assertThrows(RoomAccessDeniedException.class,
+                () -> manager.getAuthorizedSession(roomA.roomId(), "bad-token"));
+        assertThrows(RoomAccessDeniedException.class,
+                () -> manager.getAuthorizedSession(roomA.roomId(), null));
+
+        // Cross-room valid token -> 403
+        assertThrows(RoomAccessDeniedException.class,
+                () -> manager.getAuthorizedSession(roomA.roomId(), roomB.seatToken()));
+
+        // Unknown room -> 404
+        assertThrows(RoomNotFoundException.class,
+                () -> manager.getAuthorizedSession("NOPE99", roomA.seatToken()));
+    }
+
+    @Test
+    void evictIdleRoomsRemovesStaleRoomsAndInvalidatesTheirSeatTokens() {
+        MutableClock clock = new MutableClock(1_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse stale = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Stale0", null, GameConfig.defaults(), true));
+        JoinRoomResponse staleSeat1 = manager.joinRoom(stale.roomId(), "Stale1");
+
+        clock.advanceMillis(5_000L); // t = 6000
+        CreateRoomResponse fresh = manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Fresh0", BotDifficulty.BALANCED, GameConfig.defaults(), true));
+
+        int evicted = manager.evictIdleRooms(3_000L);
+        assertEquals(1, evicted);
+        assertEquals(1, manager.activeSessions().size());
+        assertTrue(manager.findSession(stale.roomId()).isEmpty());
+        assertTrue(manager.findSession(fresh.roomId()).isPresent());
+
+        // Seat tokens belonging to evicted room are invalidated
+        assertTrue(manager.resolveSeat(stale.seatToken()).isEmpty());
+        assertTrue(manager.resolveSeat(staleSeat1.seatToken()).isEmpty());
+        assertFalse(manager.resolveSeat(fresh.seatToken()).isEmpty());
+
+        assertThrows(RoomNotFoundException.class,
+                () -> manager.getAuthorizedSession(stale.roomId(), stale.seatToken()));
+    }
+
+    @Test
+    void concurrentRoomCreationAndJoinsAreIsolatedAndThreadSafe() throws Exception {
+        MutableClock clock = new MutableClock(5_000L);
+        RoomManager manager = new RoomManager(clock);
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        Set<String> roomIds = ConcurrentHashMap.newKeySet();
+        Set<String> tokens = ConcurrentHashMap.newKeySet();
+
+        try {
+            java.util.List<Callable<Void>> tasks = new java.util.ArrayList<>();
+            for (int i = 0; i < 24; i++) {
+                final int idx = i;
+                tasks.add(() -> {
+                    CreateRoomResponse room = manager.createRoom(new CreateRoomRequest(
+                            GameMode.TWO_PLAYER_ONLINE, "Host-" + idx, null, GameConfig.defaults(), true));
+                    assertTrue(roomIds.add(room.roomId()));
+                    assertTrue(tokens.add(room.seatToken()));
+                    JoinRoomResponse joined = manager.joinRoom(room.roomId(), "Guest-" + idx);
+                    assertTrue(tokens.add(joined.seatToken()));
+                    return null;
+                });
+            }
+            for (Future<Void> future : pool.invokeAll(tasks)) {
+                future.get();
+            }
+        } finally {
+            pool.shutdown();
+        }
+
+        assertEquals(24, manager.activeSessions().size());
+        assertEquals(24, roomIds.size());
+        assertEquals(48, tokens.size());
+    }
+}
