@@ -1,0 +1,176 @@
+import { getRuntimeEnv } from "@/lib/env";
+import {
+  type CreateRoomRequest,
+  type CreateRoomResponse,
+  type JoinRoomRequest,
+  type JoinRoomResponse,
+  type RoomViewResponse,
+  type SyntaxCheckResponse,
+  type SyntaxDiagnostic,
+  isApiErrorResponse,
+} from "@/types/hexscript";
+
+export class HexScriptApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly diagnostics: SyntaxDiagnostic[];
+
+  constructor(
+    message: string,
+    status: number,
+    code = "API_ERROR",
+    diagnostics: SyntaxDiagnostic[] = []
+  ) {
+    super(message);
+    this.name = "HexScriptApiError";
+    this.status = status;
+    this.code = code;
+    this.diagnostics = diagnostics;
+  }
+}
+
+export function normalizeRoomId(roomId: string): string {
+  return roomId.trim().toUpperCase();
+}
+
+function getApiBaseUrl(): string {
+  return getRuntimeEnv().apiUrl.replace(/\/+$/, "");
+}
+
+function requireRoomId(roomId: string): string {
+  const normalized = normalizeRoomId(roomId);
+  if (!normalized) {
+    throw new HexScriptApiError("Room ID is required", 400, "BAD_REQUEST");
+  }
+  return normalized;
+}
+
+async function parseErrorFromResponse(response: Response): Promise<HexScriptApiError> {
+  const fallbackMessage =
+    response.statusText?.trim() || `Request failed with status ${response.status}`;
+  let rawText = "";
+  try {
+    rawText = await response.text();
+  } catch {
+    return new HexScriptApiError(
+      fallbackMessage,
+      response.status,
+      `HTTP_${response.status}`
+    );
+  }
+
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return new HexScriptApiError(
+      fallbackMessage,
+      response.status,
+      `HTTP_${response.status}`
+    );
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (isApiErrorResponse(parsed)) {
+      return new HexScriptApiError(
+        parsed.message || fallbackMessage,
+        parsed.status,
+        parsed.error || `HTTP_${response.status}`,
+        parsed.diagnostics
+      );
+    }
+    if (typeof parsed === "object" && parsed !== null) {
+      const obj = parsed as Record<string, unknown>;
+      const message =
+        typeof obj.message === "string" && obj.message.trim()
+          ? obj.message
+          : fallbackMessage;
+      const code =
+        typeof obj.error === "string" && obj.error.trim()
+          ? obj.error
+          : `HTTP_${response.status}`;
+      const status = typeof obj.status === "number" ? obj.status : response.status;
+      return new HexScriptApiError(message, status, code);
+    }
+  } catch {
+    // Non-JSON body (e.g. reverse proxy HTML or plain text error)
+  }
+
+  return new HexScriptApiError(trimmed, response.status, `HTTP_${response.status}`);
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${getApiBaseUrl()}${path}`, init);
+  if (!response.ok) {
+    throw await parseErrorFromResponse(response);
+  }
+
+  const rawText = await response.text();
+  try {
+    return JSON.parse(rawText) as T;
+  } catch {
+    throw new HexScriptApiError(
+      "Invalid JSON response from server",
+      response.status,
+      "INVALID_JSON"
+    );
+  }
+}
+
+export async function createRoom(
+  request: CreateRoomRequest = {}
+): Promise<CreateRoomResponse> {
+  return requestJson<CreateRoomResponse>("/api/rooms", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(request),
+  });
+}
+
+export async function joinRoom(
+  roomId: string,
+  request: JoinRoomRequest = {}
+): Promise<JoinRoomResponse> {
+  const normalizedId = requireRoomId(roomId);
+  return requestJson<JoinRoomResponse>(
+    `/api/rooms/${encodeURIComponent(normalizedId)}/join`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(request),
+    }
+  );
+}
+
+export async function getRoom(
+  roomId: string,
+  seatToken: string
+): Promise<RoomViewResponse> {
+  const normalizedId = requireRoomId(roomId);
+  const trimmedToken = seatToken.trim();
+  if (!trimmedToken) {
+    throw new HexScriptApiError("Seat token is required", 403, "ACCESS_DENIED");
+  }
+  return requestJson<RoomViewResponse>(
+    `/api/rooms/${encodeURIComponent(normalizedId)}`,
+    {
+      method: "GET",
+      headers: {
+        "X-Seat-Token": trimmedToken,
+      },
+    }
+  );
+}
+
+export async function validatePlan(script: string): Promise<SyntaxCheckResponse> {
+  return requestJson<SyntaxCheckResponse>("/api/plans/validate", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ script }),
+  });
+}

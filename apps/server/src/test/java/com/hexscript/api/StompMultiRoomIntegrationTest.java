@@ -74,6 +74,8 @@ class StompMultiRoomIntegrationTest {
 
     private final List<StompSession> activeSessions = new ArrayList<>();
     private final List<WebSocketStompClient> activeClients = new ArrayList<>();
+    private RestTestClient cachedRestClient;
+    private int cachedRestClientPort;
 
     @AfterEach
     void tearDown() {
@@ -392,9 +394,13 @@ class StompMultiRoomIntegrationTest {
     }
 
     private RestTestClient restClient() {
-        return RestTestClient.bindToServer()
-                .baseUrl("http://localhost:" + port)
-                .build();
+        if (cachedRestClient == null || cachedRestClientPort != port) {
+            cachedRestClient = RestTestClient.bindToServer()
+                    .baseUrl("http://localhost:" + port)
+                    .build();
+            cachedRestClientPort = port;
+        }
+        return cachedRestClient;
     }
 
     private CreateRoomResponse createRoom(CreateRoomRequest request) {

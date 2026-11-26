@@ -1,0 +1,276 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  HexScriptApiError,
+  createRoom,
+  getRoom,
+  joinRoom,
+  normalizeRoomId,
+  validatePlan,
+} from "@/lib/api";
+import {
+  DEFAULT_GAME_CONFIG,
+  isApiErrorResponse,
+  isSyntaxCheckResponse,
+} from "@/types/hexscript";
+
+describe("api client", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("normalizes room IDs by trimming and uppercasing", () => {
+    expect(normalizeRoomId("  ab12cd  ")).toBe("AB12CD");
+    expect(normalizeRoomId("Hex-9")).toBe("HEX-9");
+  });
+
+  it("calls POST /api/rooms using configured apiUrl without double slashes", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.hexscript.test///");
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          roomId: "ROOM01",
+          seatToken: "tok-0",
+          seatIndex: 0,
+          mode: "ONE_PLAYER_BOT",
+          phase: "INIT_PLANNING",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const created = await createRoom({
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+      botDifficulty: "BALANCED",
+      config: DEFAULT_GAME_CONFIG,
+      unlimitedTimers: true,
+    });
+
+    expect(created.roomId).toBe("ROOM01");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.hexscript.test/api/rooms");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+      botDifficulty: "BALANCED",
+    });
+  });
+
+  it("calls POST /api/rooms/{roomId}/join with normalized roomId", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          roomId: "AB12CD",
+          seatToken: "tok-1",
+          seatIndex: 1,
+          mode: "TWO_PLAYER_ONLINE",
+          phase: "INIT_PLANNING",
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const joined = await joinRoom("  ab12cd ", { playerName: "Bob" });
+
+    expect(joined.seatIndex).toBe(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/rooms/AB12CD/join");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ playerName: "Bob" });
+  });
+
+  it("calls GET /api/rooms/{roomId} with normalized roomId and X-Seat-Token header", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          roomId: "RM99",
+          mode: "ONE_PLAYER_BOT",
+          phase: "REVISION",
+          viewerSeat: 0,
+          realTurn: 1,
+          totalTurn: 1,
+          activeSeatIndex: 0,
+          winnerSeat: null,
+          paused: false,
+          speed: "X1",
+          unlimitedTimers: true,
+          phaseDeadlineEpochMs: null,
+          rows: 20,
+          cols: 15,
+          config: DEFAULT_GAME_CONFIG,
+          myPlan: "done",
+          players: [],
+          tiles: [],
+          recentEvents: [],
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const room = await getRoom(" rm99 ", "  seat-secret-token  ");
+
+    expect(room.roomId).toBe("RM99");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/rooms/RM99");
+    expect(init.method).toBe("GET");
+    expect(init.headers).toEqual({ "X-Seat-Token": "seat-secret-token" });
+  });
+
+  it("rejects blank roomId or blank seatToken before calling fetch", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(joinRoom("   ")).rejects.toMatchObject({
+      name: "HexScriptApiError",
+      status: 400,
+      code: "BAD_REQUEST",
+    });
+    await expect(getRoom("ROOM1", "   ")).rejects.toMatchObject({
+      name: "HexScriptApiError",
+      status: 403,
+      code: "ACCESS_DENIED",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("calls POST /api/plans/validate and returns diagnostics", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          valid: false,
+          diagnostics: [
+            { line: 2, column: 6, message: "Expected direction, found 'north'" },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await validatePlan("x = 1\nmove north");
+
+    expect(result.valid).toBe(false);
+    expect(result.diagnostics).toHaveLength(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/plans/validate");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({
+      script: "x = 1\nmove north",
+    });
+  });
+
+  it("throws HexScriptApiError with status, code, and diagnostics from ApiErrorResponse", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: 400,
+          error: "INVALID_PLAN",
+          message: "Construction plan contains syntax errors",
+          diagnostics: [
+            { line: 1, column: 1, message: "Construction plan cannot be empty" },
+          ],
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    let caught: unknown;
+    try {
+      await createRoom({});
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(HexScriptApiError);
+    const apiError = caught as HexScriptApiError;
+    expect(apiError.status).toBe(400);
+    expect(apiError.code).toBe("INVALID_PLAN");
+    expect(apiError.message).toBe("Construction plan contains syntax errors");
+    expect(apiError.diagnostics).toEqual([
+      { line: 1, column: 1, message: "Construction plan cannot be empty" },
+    ]);
+  });
+
+  it("handles non-JSON and empty error responses safely", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response("502 Bad Gateway from proxy", {
+          status: 502,
+          statusText: "Bad Gateway",
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response("", {
+          status: 500,
+          statusText: "Internal Server Error",
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(createRoom({})).rejects.toMatchObject({
+      name: "HexScriptApiError",
+      status: 502,
+      code: "HTTP_502",
+      message: "502 Bad Gateway from proxy",
+      diagnostics: [],
+    });
+
+    await expect(createRoom({})).rejects.toMatchObject({
+      name: "HexScriptApiError",
+      status: 500,
+      code: "HTTP_500",
+      message: "Internal Server Error",
+      diagnostics: [],
+    });
+  });
+
+  it("handles invalid JSON on 200 OK safely", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("not-json", { status: 200 }))
+    );
+
+    await expect(validatePlan("done")).rejects.toMatchObject({
+      name: "HexScriptApiError",
+      status: 200,
+      code: "INVALID_JSON",
+    });
+  });
+});
+
+describe("error payload type guards", () => {
+  it("distinguishes SyntaxCheckResponse and ApiErrorResponse payloads", () => {
+    const syntaxPayload = {
+      valid: false,
+      diagnostics: [{ line: 1, column: 5, message: "Syntax error" }],
+    };
+    const apiErrorPayload = {
+      status: 409,
+      error: "ILLEGAL_ROOM_STATE",
+      message: "Action not allowed in current phase",
+      diagnostics: [],
+    };
+
+    expect(isSyntaxCheckResponse(syntaxPayload)).toBe(true);
+    expect(isApiErrorResponse(syntaxPayload)).toBe(false);
+
+    expect(isApiErrorResponse(apiErrorPayload)).toBe(true);
+    expect(isSyntaxCheckResponse(apiErrorPayload)).toBe(false);
+
+    expect(isSyntaxCheckResponse(null)).toBe(false);
+    expect(isApiErrorResponse("error")).toBe(false);
+    expect(isApiErrorResponse({ status: 400, error: "X", message: "Y" })).toBe(
+      false
+    );
+  });
+});
