@@ -203,8 +203,17 @@ public final class GameEngine {
             throw new IllegalStateException("Cannot start turn after game over");
         }
         totalTurn++;
-        realTurn = (totalTurn + players.size() - 1) / players.size();
-        activeSeatIndex = nextAliveSeatFrom((totalTurn - 1) % players.size());
+        if (totalTurn == 1) {
+            realTurn = 1;
+            activeSeatIndex = nextAliveSeatFrom(0);
+        } else {
+            int previousSeat = activeSeatIndex;
+            int nextSeat = nextAliveSeatFrom((previousSeat + 1) % players.size());
+            if (nextSeat <= previousSeat) {
+                realTurn++;
+            }
+            activeSeatIndex = nextSeat;
+        }
 
         PlayerState activePlayer = players.get(activeSeatIndex);
         territory.applyInterestForSeat(activeSeatIndex, realTurn);

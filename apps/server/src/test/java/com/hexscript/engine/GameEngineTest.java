@@ -450,4 +450,78 @@ class GameEngineTest {
         assertTrue(poorRelocate.turnEnded());
         assertEquals(9, tight.player(0).budget());
     }
+
+    @Test
+    void threePlayerEliminationRotatesSurvivingSeatsAlternatinglyWithoutDoubleInterest() {
+        GameConfig config = new GameConfig(8, 8, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+        // Seat 0 at (2, 2) adjacent UP to Seat 1 at (1, 2); Seat 2 afar at (6, 6)
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(1, 2),
+                new HexGrid.Coord(6, 6)
+        ));
+
+        // Round 1, Seat 0 eliminates Seat 1 (while Seat 2 remains alive)
+        TurnEvent t1 = engine.startTurn();
+        assertEquals(0, t1.seatIndex());
+        assertEquals(1, t1.turn());
+        GameEngine.ActionOutcome shot = engine.executeAction(PlanAction.shoot(Direction.UP, 100));
+        assertFalse(shot.turnEnded());
+        assertTrue(shot.winnerSeat().isEmpty());
+        assertTrue(engine.player(1).isDefeated());
+        engine.executeAction(PlanAction.done());
+
+        // Round 1 continues with Seat 2 (NOT repeated consecutively)
+        TurnEvent t2 = engine.startTurn();
+        assertEquals(2, t2.seatIndex());
+        assertEquals(1, t2.turn());
+        assertEquals(100.0, engine.territory().regionAt(6, 6).deposit(), 1e-9);
+        engine.executeAction(PlanAction.done());
+
+        // Round 2 starts on wrap-around to Seat 0, applying interest once for turn 2
+        TurnEvent t3 = engine.startTurn();
+        assertEquals(0, t3.seatIndex());
+        assertEquals(2, t3.turn());
+        double expectedTurn2Deposit = 100.0 + (100.0 * (5.0 * Math.log10(100.0) * Math.log(2.0)) / 100.0);
+        assertEquals(expectedTurn2Deposit, engine.territory().regionAt(2, 2).deposit(), 1e-9);
+        engine.executeAction(PlanAction.done());
+
+        // Round 2 continues with Seat 2, applying interest ONCE for turn 2 (must not re-run Seat 2)
+        TurnEvent t4 = engine.startTurn();
+        assertEquals(2, t4.seatIndex());
+        assertEquals(2, t4.turn());
+        assertEquals(expectedTurn2Deposit, engine.territory().regionAt(6, 6).deposit(), 1e-9);
+        engine.executeAction(PlanAction.done());
+
+        // Round 3 wraps back to Seat 0 (not Seat 2 twice in a row)
+        TurnEvent t5 = engine.startTurn();
+        assertEquals(0, t5.seatIndex());
+        assertEquals(3, t5.turn());
+
+        // Seat 0 self-eliminates -> game over with Seat 2 as winner; startTurn rejects further turns
+        GameEngine.ActionOutcome selfElim = engine.executeAction(PlanAction.collect(engine.contextForSeat(0).deposit()));
+        assertTrue(selfElim.turnEnded());
+        assertEquals(Optional.of(2), selfElim.winnerSeat());
+        assertThrows(IllegalStateException.class, engine::startTurn);
+
+        // Also verify wrap-around when Seat 0 is eliminated on Turn 1 (Seat 0 -> Seat 1 -> Seat 2 -> Seat 1)
+        GameEngine wrapPastZero = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(4, 4),
+                new HexGrid.Coord(6, 6)
+        ));
+        assertEquals(0, wrapPastZero.startTurn().seatIndex());
+        wrapPastZero.executeAction(PlanAction.collect(100)); // Seat 0 defeated
+        TurnEvent s1 = wrapPastZero.startTurn();
+        assertEquals(1, s1.seatIndex());
+        assertEquals(1, s1.turn());
+        wrapPastZero.executeAction(PlanAction.done());
+        TurnEvent s2 = wrapPastZero.startTurn();
+        assertEquals(2, s2.seatIndex());
+        assertEquals(1, s2.turn());
+        wrapPastZero.executeAction(PlanAction.done());
+        TurnEvent s1Round2 = wrapPastZero.startTurn();
+        assertEquals(1, s1Round2.seatIndex());
+        assertEquals(2, s1Round2.turn());
+    }
 }
