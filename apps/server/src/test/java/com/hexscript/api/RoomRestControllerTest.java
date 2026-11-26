@@ -154,8 +154,13 @@ class RoomRestControllerTest {
                         .getContentAsString(),
                 CreateRoomResponse.class);
 
-        // Missing X-Seat-Token -> 403 (never 500)
+        // Missing or blank X-Seat-Token -> 403 (never 500)
         mockMvc.perform(get("/api/rooms/" + botRoom.roomId()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status", is(403)));
+
+        mockMvc.perform(get("/api/rooms/" + botRoom.roomId())
+                        .header("X-Seat-Token", "   "))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status", is(403)));
 
@@ -212,6 +217,20 @@ class RoomRestControllerTest {
 
     @Test
     void validatePlanReturnsDiagnosticsWithExactLineAndColumnWithoutMutatingState() throws Exception {
+        CreateRoomResponse room = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                        GameMode.ONE_PLAYER_BOT, "Validator", BotDifficulty.DEFENSIVE, null, true))))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                CreateRoomResponse.class);
+
+        GameSession session = roomManager.findSession(room.roomId()).orElseThrow();
+        session.submitPlan(0, "invest 10\ndone", System.currentTimeMillis());
+
         mockMvc.perform(post("/api/plans/validate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new SyntaxCheckRequest("t = t + 1\ninvest 10\ndone"))))
@@ -228,6 +247,13 @@ class RoomRestControllerTest {
                 .andExpect(jsonPath("$.diagnostics[0].line", is(2)))
                 .andExpect(jsonPath("$.diagnostics[0].column", is(6)))
                 .andExpect(jsonPath("$.diagnostics[0].message", containsString("direction")));
+
+        mockMvc.perform(get("/api/rooms/" + room.roomId())
+                        .header("X-Seat-Token", room.seatToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phase", is("REVISION")))
+                .andExpect(jsonPath("$.myPlan", is("invest 10\ndone")))
+                .andExpect(jsonPath("$.players[0].budget", is(10_000)));
     }
 
     @Test

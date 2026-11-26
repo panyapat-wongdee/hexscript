@@ -7,8 +7,8 @@ on:
     branches: [main]
 
 jobs:
-  server-baseline:
-    name: Backend Compile, Package & Baseline Tests
+  server-ci:
+    name: Backend Build, Full Test Suite & Packaging
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,16 +24,8 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      # Phase 0 compiles all Java sources/tests, verifies Spring Boot packaging, and runs each passing baseline suite independently.
-      # Full `./gradlew test` gate is enabled in Phase 1 after remediating legacy coursework tests.
-      - name: Compile backend, tests, and bootJar
-        run: ./gradlew compileJava compileTestJava bootJar --no-daemon
-
-      - name: Run PlanTokenizerTest suite
-        run: ./gradlew test --no-daemon --tests PlanTokenizerTest
-
-      - name: Run callVariableTest suite
-        run: ./gradlew test --no-daemon --tests callVariableTest
+      - name: Run full backend test suite and package bootJar
+        run: ./gradlew test bootJar --no-daemon
 
   repo-hygiene:
     name: Monorepo Structure & Git Hygiene
