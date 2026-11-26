@@ -1,0 +1,309 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  Copy,
+  RefreshCw,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import type { StompConnectionStatus } from "@/lib/stompClient";
+import { cn } from "@/lib/utils";
+import type { GameMode, TurnPhase } from "@/types/hexscript";
+
+export interface MatchHeaderProps {
+  roomId: string;
+  mode: GameMode;
+  phase: TurnPhase;
+  realTurn: number;
+  totalTurn: number;
+  unlimitedTimers: boolean;
+  phaseDeadlineEpochMs: number | null;
+  connectionStatus: StompConnectionStatus;
+  onSyncRoom: () => void;
+}
+
+const PHASE_LABELS: Record<TurnPhase, string> = {
+  LOBBY: "LOBBY",
+  INIT_PLANNING: "INIT_PLANNING",
+  REVISION: "REVISION",
+  EXECUTING: "EXECUTING",
+  GAME_OVER: "GAME_OVER",
+};
+
+function phaseBadgeVariant(phase: TurnPhase): BadgeProps["variant"] {
+  switch (phase) {
+    case "LOBBY":
+      return "outline";
+    case "INIT_PLANNING":
+      return "secondary";
+    case "REVISION":
+      return "default";
+    case "EXECUTING":
+      return "secondary";
+    case "GAME_OVER":
+      return "destructive";
+  }
+}
+
+function connectionBadgeMeta(status: StompConnectionStatus): {
+  label: string;
+  variant: BadgeProps["variant"];
+  className: string;
+} {
+  switch (status) {
+    case "connected":
+      return {
+        label: "Connected",
+        variant: "outline",
+        className: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
+      };
+    case "connecting":
+      return {
+        label: "Connecting",
+        variant: "outline",
+        className: "border-sky-500/40 bg-sky-500/10 text-sky-300",
+      };
+    case "reconnecting":
+      return {
+        label: "Reconnecting",
+        variant: "outline",
+        className: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+      };
+    case "error":
+      return {
+        label: "Error",
+        variant: "destructive",
+        className: "",
+      };
+    case "disconnected":
+    case "idle":
+      return {
+        label: status === "disconnected" ? "Disconnected" : "Idle",
+        variant: "outline",
+        className: "border-border text-muted-foreground",
+      };
+  }
+}
+
+function formatCountdown(remainingMs: number): {
+  text: string;
+  remainingSeconds: number;
+} {
+  const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = remainingSeconds % 60;
+  return {
+    text: `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`,
+    remainingSeconds,
+  };
+}
+
+export function MatchHeader({
+  roomId,
+  mode,
+  phase,
+  realTurn,
+  totalTurn,
+  unlimitedTimers,
+  phaseDeadlineEpochMs,
+  connectionStatus,
+  onSyncRoom,
+}: MatchHeaderProps) {
+  const [copied, setCopied] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const hasTimedCountdown =
+    !unlimitedTimers &&
+    phaseDeadlineEpochMs !== null &&
+    phase !== "GAME_OVER";
+
+  useEffect(() => {
+    if (!hasTimedCountdown) {
+      return;
+    }
+
+    const intervalId = setInterval(() => {
+      setNowMs(Date.now());
+    }, 250);
+
+    return () => {
+      clearInterval(intervalId);
+    };
+  }, [hasTimedCountdown, phaseDeadlineEpochMs]);
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimerRef.current !== null) {
+        clearTimeout(copyResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  async function handleCopyInvite() {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const inviteUrl = `${origin}/play/${roomId}`;
+
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(inviteUrl);
+      }
+      setCopied(true);
+      if (copyResetTimerRef.current !== null) {
+        clearTimeout(copyResetTimerRef.current);
+      }
+      copyResetTimerRef.current = setTimeout(() => {
+        setCopied(false);
+      }, 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  const connMeta = connectionBadgeMeta(connectionStatus);
+  const countdown = hasTimedCountdown
+    ? formatCountdown((phaseDeadlineEpochMs as number) - nowMs)
+    : null;
+  const isUrgent = countdown !== null && countdown.remainingSeconds <= 15;
+
+  return (
+    <header
+      className="flex flex-col gap-3 rounded-xl border border-border bg-card/90 p-4 shadow-sm backdrop-blur-sm lg:flex-row lg:items-center lg:justify-between"
+      data-testid="match-header"
+    >
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Link
+          href="/"
+          className={cn(
+            buttonVariants({ variant: "ghost", size: "sm" }),
+            "gap-1.5 px-2.5"
+          )}
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Lobby
+        </Link>
+
+        <div className="h-5 w-px bg-border" aria-hidden="true" />
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Room
+          </span>
+          <Badge
+            variant="outline"
+            className="font-mono text-sm tracking-widest"
+            data-testid="header-room-code"
+          >
+            {roomId}
+          </Badge>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void handleCopyInvite()}
+          aria-label="Copy Invite Link"
+        >
+          {copied ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Copied</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5" />
+              <span>Copy Invite Link</span>
+            </>
+          )}
+        </Button>
+
+        <Badge variant="secondary">
+          {mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"}
+        </Badge>
+
+        <Badge variant={phaseBadgeVariant(phase)} data-testid="header-phase-badge">
+          {PHASE_LABELS[phase]}
+        </Badge>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div
+          className="flex items-center gap-3 rounded-lg border border-border/80 bg-background/70 px-3 py-1.5 text-xs"
+          data-testid="header-turn-counters"
+        >
+          <span>
+            <span className="text-muted-foreground">Real Turn </span>
+            <span className="font-mono font-semibold text-foreground">
+              {realTurn}
+            </span>
+          </span>
+          <span className="text-border">•</span>
+          <span>
+            <span className="text-muted-foreground">Total Turn </span>
+            <span className="font-mono font-semibold text-foreground">
+              {totalTurn}
+            </span>
+          </span>
+        </div>
+
+        {countdown ? (
+          <Badge
+            variant="outline"
+            data-testid="header-countdown-timer"
+            data-urgent={isUrgent ? "true" : "false"}
+            className={cn(
+              "gap-1.5 px-3 py-1 font-mono text-xs",
+              isUrgent
+                ? "border-rose-500/60 bg-rose-500/15 text-rose-300 animate-pulse"
+                : "border-amber-500/40 bg-amber-500/10 text-amber-200"
+            )}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            {countdown.text}
+          </Badge>
+        ) : (
+          <Badge
+            variant="outline"
+            data-testid="header-timer-unlimited"
+            className="gap-1.5 border-border/80 bg-background/70 px-3 py-1 text-xs text-muted-foreground"
+          >
+            <Clock className="h-3.5 w-3.5" />
+            Unlimited
+          </Badge>
+        )}
+
+        <Badge
+          variant={connMeta.variant}
+          className={cn("gap-1.5", connMeta.className)}
+          data-testid="header-connection-status"
+        >
+          {connectionStatus === "connected" ? (
+            <Wifi className="h-3 w-3" />
+          ) : (
+            <WifiOff className="h-3 w-3" />
+          )}
+          {connMeta.label}
+        </Badge>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onSyncRoom}
+          aria-label="Re-sync room state"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          <span>Re-sync</span>
+        </Button>
+      </div>
+    </header>
+  );
+}

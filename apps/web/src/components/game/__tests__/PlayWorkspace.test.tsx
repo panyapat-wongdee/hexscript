@@ -1,0 +1,768 @@
+import { useEffect } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createGameStore } from "@/stores/gameStore";
+import { saveSeatSession } from "@/lib/storage";
+import type { StompConnectionOptions, StompTransport } from "@/lib/stompClient";
+import type { RoomViewResponse } from "@/types/hexscript";
+import { DEFAULT_GAME_CONFIG } from "@/types/hexscript";
+
+const mockJoinRoom = vi.fn();
+
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return {
+    ...actual,
+    joinRoom: (...args: unknown[]) => mockJoinRoom(...args),
+  };
+});
+
+vi.mock("monaco-editor", () => ({
+  languages: {
+    register: vi.fn(),
+    setLanguageConfiguration: vi.fn(),
+    setMonarchTokensProvider: vi.fn(),
+    registerCompletionItemProvider: vi.fn(),
+    CompletionItemKind: {
+      Keyword: 17,
+      Function: 1,
+      EnumMember: 16,
+      Variable: 4,
+    },
+  },
+  editor: {
+    defineTheme: vi.fn(),
+    setModelMarkers: vi.fn(),
+  },
+}));
+
+vi.mock("@monaco-editor/react", () => {
+  const MockEditor = ({
+    value,
+    onChange,
+    onMount,
+    options,
+  }: {
+    value?: string;
+    onChange?: (val: string | undefined) => void;
+    onMount?: (editor: unknown, monaco: unknown) => void;
+    options?: { readOnly?: boolean };
+  }) => {
+    useEffect(() => {
+      onMount?.(
+        {
+          getModel: () => ({
+            getLineCount: () => 5,
+            getLineMaxColumn: () => 40,
+            isDisposed: () => false,
+          }),
+          setPosition: vi.fn(),
+          revealLineInCenter: vi.fn(),
+          focus: vi.fn(),
+        },
+        {
+          languages: {
+            register: vi.fn(),
+            setLanguageConfiguration: vi.fn(),
+            setMonarchTokensProvider: vi.fn(),
+            registerCompletionItemProvider: vi.fn(),
+            CompletionItemKind: {
+              Keyword: 17,
+              Function: 1,
+              EnumMember: 16,
+              Variable: 4,
+            },
+          },
+          editor: {
+            defineTheme: vi.fn(),
+            setModelMarkers: vi.fn(),
+          },
+        }
+      );
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    return (
+      <textarea
+        aria-label="HexScript code editor"
+        data-testid="mock-monaco-textarea"
+        value={value}
+        readOnly={Boolean(options?.readOnly)}
+        onChange={(e) => onChange?.(e.target.value)}
+      />
+    );
+  };
+
+  return {
+    default: MockEditor,
+    Editor: MockEditor,
+    loader: { config: vi.fn() },
+  };
+});
+
+import { MatchHeader } from "@/components/game/MatchHeader";
+import { PlaybackControls } from "@/components/game/PlaybackControls";
+import { PlayWorkspace } from "@/components/game/PlayWorkspace";
+import { GameOverOverlay } from "@/components/game/RoomOverlays";
+
+function makeRoom(overrides: Partial<RoomViewResponse> = {}): RoomViewResponse {
+  return {
+    roomId: "AB12CD",
+    mode: "ONE_PLAYER_BOT",
+    phase: "REVISION",
+    viewerSeat: 0,
+    realTurn: 3,
+    totalTurn: 6,
+    activeSeatIndex: 0,
+    winnerSeat: null,
+    paused: false,
+    speed: "X1",
+    unlimitedTimers: true,
+    phaseDeadlineEpochMs: null,
+    rows: 4,
+    cols: 4,
+    config: DEFAULT_GAME_CONFIG,
+    myPlan: "move up\ndone",
+    players: [
+      {
+        seatIndex: 0,
+        displayName: "Commander 1",
+        bot: false,
+        botDifficulty: null,
+        joined: true,
+        submittedInitialPlan: true,
+        autoPlay: false,
+        defeated: false,
+        budget: 10000,
+        ownedRegionCount: 3,
+        cityCenterRow: 2,
+        cityCenterCol: 3,
+        crewRow: 2,
+        crewCol: 3,
+      },
+      {
+        seatIndex: 1,
+        displayName: "HexBot",
+        bot: true,
+        botDifficulty: "BALANCED",
+        joined: true,
+        submittedInitialPlan: true,
+        autoPlay: false,
+        defeated: false,
+        budget: 9500,
+        ownedRegionCount: 2,
+        cityCenterRow: 0,
+        cityCenterCol: 0,
+        crewRow: 0,
+        crewCol: 0,
+      },
+    ],
+    tiles: [
+      {
+        row: 2,
+        col: 3,
+        visibility: "OWNED",
+        ownerSeat: 0,
+        type: "CITY_CENTER",
+        deposit: 100,
+      },
+      {
+        row: 1,
+        col: 2,
+        visibility: "SCOUTED",
+        ownerSeat: null,
+        type: "NEUTRAL",
+        deposit: 50,
+      },
+      {
+        row: 0,
+        col: 0,
+        visibility: "ENEMY",
+        ownerSeat: 1,
+        type: "CITY_CENTER",
+        deposit: 120,
+      },
+    ],
+    recentEvents: [
+      {
+        turn: 1,
+        seatIndex: 0,
+        type: "TURN_START",
+        message: "Turn 1 began for Seat 1",
+        row: null,
+        col: null,
+        redacted: false,
+      },
+      {
+        turn: 2,
+        seatIndex: 1,
+        type: "MOVE",
+        message: "Enemy action outside vision",
+        row: null,
+        col: null,
+        redacted: true,
+      },
+      {
+        turn: 3,
+        seatIndex: 0,
+        type: "INVEST",
+        message: "Invested 250 at (1, 2)",
+        row: 1,
+        col: 2,
+        redacted: false,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function createHarness(initialSnapshot: RoomViewResponse) {
+  let capturedOptions: StompConnectionOptions | null = null;
+  const publishSpy = vi.fn();
+  const deactivateSpy = vi.fn();
+  const getRoomSpy = vi.fn().mockResolvedValue(initialSnapshot);
+  const validatePlanSpy = vi.fn().mockResolvedValue({
+    valid: true,
+    diagnostics: [],
+  });
+
+  const store = createGameStore({
+    transportFactory: (options) => {
+      capturedOptions = options;
+      const transport: StompTransport = {
+        activate: () => {
+          options.onStatusChange("connected");
+          options.onState(initialSnapshot);
+        },
+        deactivate: deactivateSpy,
+        publish: publishSpy,
+      };
+      return transport;
+    },
+    api: {
+      getRoom: getRoomSpy,
+      validatePlan: validatePlanSpy,
+    },
+  });
+
+  return {
+    store,
+    publishSpy,
+    deactivateSpy,
+    getRoomSpy,
+    validatePlanSpy,
+    emitState: (snapshot: RoomViewResponse) => {
+      capturedOptions?.onState(snapshot);
+    },
+    emitError: (payload: unknown) => {
+      capturedOptions?.onErrorPayload(payload);
+    },
+  };
+}
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? (store.get(key) ?? null) : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+describe("PlayWorkspace", () => {
+  let memoryStorage: Storage;
+
+  beforeEach(() => {
+    memoryStorage = createMemoryStorage();
+    Object.defineProperty(window, "localStorage", {
+      value: memoryStorage,
+      configurable: true,
+      writable: true,
+    });
+    mockJoinRoom.mockReset();
+  });
+
+  afterEach(() => {
+    memoryStorage.clear();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("renders inline Join Gate when no saved SeatSession exists, then joins, saves session, and connects", async () => {
+    const user = userEvent.setup();
+    const room = makeRoom({
+      roomId: "JOIN99",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "INIT_PLANNING",
+      viewerSeat: 1,
+    });
+    const harness = createHarness(room);
+
+    mockJoinRoom.mockRejectedValueOnce(
+      new Error("Room is full or unavailable")
+    );
+    mockJoinRoom.mockResolvedValueOnce({
+      roomId: "JOIN99",
+      seatToken: "seat-token-p2",
+      seatIndex: 1,
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "INIT_PLANNING",
+    });
+
+    render(
+      <PlayWorkspace
+        roomId="join99"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(screen.getByTestId("join-room-gate")).toBeInTheDocument();
+    const nameInput = screen.getByLabelText("Player Name");
+    await user.clear(nameInput);
+    await user.type(nameInput, "Challenger Two");
+
+    await user.click(screen.getByRole("button", { name: /join match/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /room is full or unavailable/i
+    );
+
+    await user.click(screen.getByRole("button", { name: /join match/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("play-workspace")).toBeInTheDocument();
+    });
+
+    expect(mockJoinRoom).toHaveBeenLastCalledWith("JOIN99", {
+      playerName: "Challenger Two",
+    });
+    expect(
+      window.localStorage.getItem("hexscript.seat.JOIN99")
+    ).toContain("seat-token-p2");
+    expect(screen.getByTestId("header-room-code")).toHaveTextContent("JOIN99");
+  });
+
+  it("renders 1P vs Bot workspace, dispatches playback/turn actions, focuses tiles from ActionFeed, and dismisses errors", async () => {
+    const user = userEvent.setup();
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: writeTextSpy },
+    });
+
+    saveSeatSession({
+      roomId: "AB12CD",
+      seatToken: "token-seat-0",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Commander 1",
+    });
+
+    const room = makeRoom();
+    const harness = createHarness(room);
+
+    render(
+      <PlayWorkspace
+        roomId="AB12CD"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+    expect(screen.getByTestId("header-room-code")).toHaveTextContent("AB12CD");
+    expect(screen.getByText("1P vs Bot")).toBeInTheDocument();
+    expect(screen.getByTestId("header-phase-badge")).toHaveTextContent(
+      "REVISION"
+    );
+    expect(screen.getByTestId("header-turn-counters")).toHaveTextContent(
+      "Real Turn 3"
+    );
+    expect(screen.getByTestId("header-turn-counters")).toHaveTextContent(
+      "Total Turn 6"
+    );
+    expect(screen.getByTestId("header-timer-unlimited")).toHaveTextContent(
+      "Unlimited"
+    );
+    expect(screen.getByTestId("header-connection-status")).toHaveTextContent(
+      "Connected"
+    );
+
+    // Copy invite link
+    await user.click(screen.getByRole("button", { name: /copy invite link/i }));
+    expect(writeTextSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/\/play\/AB12CD$/)
+    );
+    expect(screen.getByText("Copied")).toBeInTheDocument();
+
+    // Player HUD cards
+    const seat0Card = screen.getByTestId("player-hud-seat-0");
+    expect(seat0Card).toHaveAttribute("data-active-turn", "true");
+    expect(seat0Card).toHaveTextContent("You");
+    expect(seat0Card).toHaveTextContent("10,000");
+    expect(seat0Card).toHaveTextContent("(2, 3)");
+
+    const seat1Card = screen.getByTestId("player-hud-seat-1");
+    expect(seat1Card).toHaveTextContent("Bot · BALANCED");
+
+    // Re-sync button
+    await user.click(
+      screen.getByRole("button", { name: /re-sync room state/i })
+    );
+    expect(harness.publishSpy).toHaveBeenCalledWith("/app/rooms/AB12CD/sync", {});
+
+    // Run Turn, Auto-Play, Pause, Speed buttons
+    await user.click(screen.getByRole("button", { name: /run turn/i }));
+    expect(harness.publishSpy).toHaveBeenCalledWith(
+      "/app/rooms/AB12CD/turn/execute",
+      {}
+    );
+
+    await user.click(screen.getByRole("switch", { name: /auto-play/i }));
+    expect(harness.publishSpy).toHaveBeenCalledWith(
+      "/app/rooms/AB12CD/turn/auto-play",
+      { enabled: true }
+    );
+
+    await user.click(screen.getByRole("button", { name: /pause playback/i }));
+    expect(harness.publishSpy).toHaveBeenCalledWith(
+      "/app/rooms/AB12CD/playback",
+      { paused: true, speed: null }
+    );
+
+    await user.click(screen.getByRole("button", { name: "X4" }));
+    expect(harness.publishSpy).toHaveBeenCalledWith(
+      "/app/rooms/AB12CD/playback",
+      { paused: null, speed: "X4" }
+    );
+
+    // ActionFeed newest-first + Fog badge + coordinate chip click focuses HexBoard & TileInspector
+    const feed = screen.getByTestId("action-feed");
+    expect(feed).toHaveTextContent("Fog");
+    const listItems = feed.querySelectorAll("li");
+    expect(listItems[0]).toHaveTextContent("Turn 3");
+    expect(listItems[2]).toHaveTextContent("Turn 1");
+
+    await user.click(screen.getByRole("button", { name: "Focus tile (1, 2)" }));
+    expect(screen.getByTestId("highlighted-tile-ring")).toBeInTheDocument();
+    expect(screen.getByTestId("selected-tile-ring")).toBeInTheDocument();
+    expect(screen.getByTestId("tile-inspector")).toHaveTextContent(
+      "currow 1, curcol 2"
+    );
+
+    // Server error payload populates diagnostics + dismissible banner
+    act(() => {
+      harness.emitError({
+        valid: false,
+        diagnostics: [{ line: 1, column: 6, message: "Invalid direction" }],
+      });
+    });
+
+    expect(screen.getByTestId("workspace-error-banner")).toHaveTextContent(
+      /invalid direction/i
+    );
+    expect(screen.getByTestId("diagnostics-panel")).toHaveTextContent(
+      /Line 1:6\s*—\s*Invalid direction/i
+    );
+
+    await user.click(screen.getByRole("button", { name: /dismiss error/i }));
+    expect(
+      screen.queryByTestId("workspace-error-banner")
+    ).not.toBeInTheDocument();
+  });
+
+  it("displays 2P Online Fog-of-War hidden budget/center and LOBBY waiting invite banner", async () => {
+    saveSeatSession({
+      roomId: "DUEL22",
+      seatToken: "token-p1",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Host One",
+    });
+
+    const lobbyRoom = makeRoom({
+      roomId: "DUEL22",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "LOBBY",
+      viewerSeat: 0,
+      activeSeatIndex: 0,
+      players: [
+        {
+          seatIndex: 0,
+          displayName: "Host One",
+          bot: false,
+          botDifficulty: null,
+          joined: true,
+          submittedInitialPlan: false,
+          autoPlay: false,
+          defeated: false,
+          budget: 10000,
+          ownedRegionCount: 1,
+          cityCenterRow: 1,
+          cityCenterCol: 1,
+          crewRow: 1,
+          crewCol: 1,
+        },
+        {
+          seatIndex: 1,
+          displayName: null,
+          bot: false,
+          botDifficulty: null,
+          joined: false,
+          submittedInitialPlan: false,
+          autoPlay: false,
+          defeated: false,
+          budget: null,
+          ownedRegionCount: 0,
+          cityCenterRow: null,
+          cityCenterCol: null,
+          crewRow: null,
+          crewCol: null,
+        },
+      ],
+    });
+
+    const harness = createHarness(lobbyRoom);
+    render(
+      <PlayWorkspace
+        roomId="DUEL22"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(
+      await screen.findByTestId("waiting-opponent-banner")
+    ).toHaveTextContent("DUEL22");
+    expect(screen.getByTestId("player-hud-seat-1")).toHaveTextContent(
+      "Waiting to join"
+    );
+
+    // Opponent joined in INIT_PLANNING with Fog-of-War redacted fields
+    act(() => {
+      harness.emitState(
+        makeRoom({
+          roomId: "DUEL22",
+          mode: "TWO_PLAYER_ONLINE",
+          phase: "INIT_PLANNING",
+          viewerSeat: 0,
+          players: [
+            lobbyRoom.players[0]!,
+            {
+              seatIndex: 1,
+              displayName: "Rival Two",
+              bot: false,
+              botDifficulty: null,
+              joined: true,
+              submittedInitialPlan: true,
+              autoPlay: false,
+              defeated: false,
+              budget: null,
+              ownedRegionCount: 1,
+              cityCenterRow: null,
+              cityCenterCol: null,
+              crewRow: null,
+              crewCol: null,
+            },
+          ],
+        })
+      );
+    });
+
+    expect(
+      screen.queryByTestId("waiting-opponent-banner")
+    ).not.toBeInTheDocument();
+    const rivalHud = screen.getByTestId("player-hud-seat-1");
+    expect(rivalHud).toHaveTextContent("Hidden (Fog)");
+    expect(rivalHud).toHaveTextContent("Hidden");
+    expect(rivalHud).toHaveTextContent("Ready");
+  });
+
+  it("enforces server playback permission rules for Seat 0 vs Seat 1 in 2P Online", () => {
+    const onExecuteTurn = vi.fn();
+    const onSetAutoPlay = vi.fn();
+    const onSetPlayback = vi.fn();
+
+    // INIT_PLANNING: Seat 1 cannot control playback, but Auto-Play is allowed
+    const { rerender } = render(
+      <PlaybackControls
+        mode="TWO_PLAYER_ONLINE"
+        phase="INIT_PLANNING"
+        viewerSeat={1}
+        activeSeatIndex={0}
+        paused={false}
+        speed="X1"
+        autoPlay={false}
+        onExecuteTurn={onExecuteTurn}
+        onSetAutoPlay={onSetAutoPlay}
+        onSetPlayback={onSetPlayback}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: /run turn/i })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /pause playback/i })
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "X2" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: /auto-play/i })).toBeEnabled();
+
+    // REVISION when Seat 1 is active: Seat 1 can Run Turn and control playback
+    rerender(
+      <PlaybackControls
+        mode="TWO_PLAYER_ONLINE"
+        phase="REVISION"
+        viewerSeat={1}
+        activeSeatIndex={1}
+        paused={false}
+        speed="X1"
+        autoPlay={false}
+        onExecuteTurn={onExecuteTurn}
+        onSetAutoPlay={onSetAutoPlay}
+        onSetPlayback={onSetPlayback}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: /run turn/i })).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: /pause playback/i })
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "INSTANT" })).toBeEnabled();
+
+    // REVISION when Seat 1 is NOT active: Seat 0 active -> Seat 1 disabled
+    rerender(
+      <PlaybackControls
+        mode="TWO_PLAYER_ONLINE"
+        phase="REVISION"
+        viewerSeat={1}
+        activeSeatIndex={0}
+        paused={false}
+        speed="X1"
+        autoPlay={false}
+        onExecuteTurn={onExecuteTurn}
+        onSetAutoPlay={onSetAutoPlay}
+        onSetPlayback={onSetPlayback}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: /run turn/i })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /pause playback/i })
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "X4" })).toBeDisabled();
+
+    // GAME_OVER: everything disabled including Auto-Play
+    rerender(
+      <PlaybackControls
+        mode="TWO_PLAYER_ONLINE"
+        phase="GAME_OVER"
+        viewerSeat={0}
+        activeSeatIndex={0}
+        paused={false}
+        speed="X1"
+        autoPlay={false}
+        onExecuteTurn={onExecuteTurn}
+        onSetAutoPlay={onSetAutoPlay}
+        onSetPlayback={onSetPlayback}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: /run turn/i })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /pause playback/i })
+    ).toBeDisabled();
+    expect(screen.getByRole("switch", { name: /auto-play/i })).toBeDisabled();
+  });
+
+  it("ticks live MM:SS countdown timer with urgent styling at <= 15s", () => {
+    vi.useFakeTimers();
+    const baseNow = 1_700_000_000_000;
+    vi.setSystemTime(baseNow);
+
+    render(
+      <MatchHeader
+        roomId="TIMED1"
+        mode="ONE_PLAYER_BOT"
+        phase="REVISION"
+        realTurn={2}
+        totalTurn={4}
+        unlimitedTimers={false}
+        phaseDeadlineEpochMs={baseNow + 17_000}
+        connectionStatus="connected"
+        onSyncRoom={vi.fn()}
+      />
+    );
+
+    const timerBadge = screen.getByTestId("header-countdown-timer");
+    expect(timerBadge).toHaveTextContent("00:17");
+    expect(timerBadge).toHaveAttribute("data-urgent", "false");
+
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+
+    expect(timerBadge).toHaveTextContent("00:14");
+    expect(timerBadge).toHaveAttribute("data-urgent", "true");
+  });
+
+  it("renders GameOverOverlay with winner, region counts, dismiss to inspect, and restore", () => {
+    const onDismiss = vi.fn();
+    const onRestore = vi.fn();
+    const players = makeRoom().players;
+
+    const { rerender } = render(
+      <GameOverOverlay
+        players={players}
+        winnerSeat={0}
+        viewerSeat={0}
+        dismissed={false}
+        onDismiss={onDismiss}
+        onRestore={onRestore}
+      />
+    );
+
+    const overlay = screen.getByTestId("game-over-overlay");
+    expect(overlay).toHaveTextContent("Victory!");
+    expect(overlay).toHaveTextContent("Winner: Commander 1");
+    expect(overlay).toHaveTextContent("3 regions");
+    expect(overlay).toHaveTextContent("2 regions");
+    expect(
+      screen.getByRole("link", { name: /play again \/ new match/i })
+    ).toHaveAttribute("href", "/");
+
+    fireEvent.click(screen.getByRole("button", { name: /inspect board/i }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <GameOverOverlay
+        players={players}
+        winnerSeat={0}
+        viewerSeat={0}
+        dismissed={true}
+        onDismiss={onDismiss}
+        onRestore={onRestore}
+      />
+    );
+
+    expect(screen.getByTestId("game-over-collapsed")).toHaveTextContent(
+      "Victory! — Winner: Commander 1"
+    );
+    fireEvent.click(screen.getByRole("button", { name: /show summary/i }));
+    expect(onRestore).toHaveBeenCalledTimes(1);
+  });
+});

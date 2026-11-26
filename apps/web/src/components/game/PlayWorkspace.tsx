@@ -1,0 +1,365 @@
+"use client";
+
+import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { AlertTriangle, ArrowLeft, Loader2, X } from "lucide-react";
+import type { StoreApi, UseBoundStore } from "zustand";
+import { ActionFeed } from "@/components/game/ActionFeed";
+import { HexBoard } from "@/components/game/HexBoard";
+import { HexScriptEditor } from "@/components/game/HexScriptEditor";
+import { MatchHeader } from "@/components/game/MatchHeader";
+import { PlaybackControls } from "@/components/game/PlaybackControls";
+import { PlayerHudCards } from "@/components/game/PlayerHudCards";
+import {
+  GameOverOverlay,
+  JoinRoomGate,
+  WaitingOpponentBanner,
+} from "@/components/game/RoomOverlays";
+import { TileInspector } from "@/components/game/TileInspector";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { normalizeRoomId } from "@/lib/api";
+import {
+  clearSeatSession,
+  loadSeatSession,
+  type SeatSession,
+} from "@/lib/storage";
+import { cn } from "@/lib/utils";
+import {
+  type GameStore,
+  type TileCoord,
+  useGameStore,
+} from "@/stores/gameStore";
+
+export interface PlayWorkspaceProps {
+  roomId: string;
+  store?: UseBoundStore<StoreApi<GameStore>>;
+  skipLocalMonacoBootstrap?: boolean;
+}
+
+const emptySubscribe = () => () => {};
+
+function useIsClient(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
+
+export function PlayWorkspace({
+  roomId,
+  store = useGameStore,
+  skipLocalMonacoBootstrap = false,
+}: PlayWorkspaceProps) {
+  const normalizedRoomId = normalizeRoomId(roomId);
+  const isClient = useIsClient();
+
+  const [joinedSession, setJoinedSession] = useState<SeatSession | null>(null);
+  const [clearedSessionEpoch, setClearedSessionEpoch] = useState(0);
+  const [gameOverDismissed, setGameOverDismissed] = useState(false);
+
+  const storedSession =
+    isClient && clearedSessionEpoch >= 0
+      ? loadSeatSession(normalizedRoomId)
+      : null;
+
+  const activeSession =
+    joinedSession && joinedSession.roomId === normalizedRoomId
+      ? joinedSession
+      : storedSession;
+
+  const activeToken = activeSession?.seatToken ?? null;
+
+  const connectionStatus = store((state) => state.connectionStatus);
+  const room = store((state) => state.room);
+  const errorBanner = store((state) => state.errorBanner);
+  const draftPlan = store((state) => state.draftPlan);
+  const isDirty = store((state) => state.isDirty);
+  const validating = store((state) => state.validating);
+  const serverDiagnostics = store((state) => state.serverDiagnostics);
+  const liveDiagnostics = store((state) => state.liveDiagnostics);
+  const selectedTile = store((state) => state.selectedTile);
+  const highlightedTile = store((state) => state.highlightedTile);
+
+  const connectRoom = store((state) => state.connectRoom);
+  const disconnectRoom = store((state) => state.disconnectRoom);
+  const setDraftPlan = store((state) => state.setDraftPlan);
+  const validateDraftPlan = store((state) => state.validateDraftPlan);
+  const submitPlan = store((state) => state.submitPlan);
+  const executeTurn = store((state) => state.executeTurn);
+  const setAutoPlay = store((state) => state.setAutoPlay);
+  const setPlayback = store((state) => state.setPlayback);
+  const syncRoom = store((state) => state.syncRoom);
+  const selectTile = store((state) => state.selectTile);
+  const highlightTile = store((state) => state.highlightTile);
+  const clearError = store((state) => state.clearError);
+
+  useEffect(() => {
+    if (!activeToken) {
+      return;
+    }
+    void connectRoom(normalizedRoomId, activeToken);
+    return () => {
+      disconnectRoom();
+    };
+  }, [activeToken, connectRoom, disconnectRoom, normalizedRoomId]);
+
+  function handleResetInvalidSession() {
+    clearSeatSession(normalizedRoomId);
+    setJoinedSession(null);
+    setClearedSessionEpoch((prev) => prev + 1);
+    disconnectRoom();
+  }
+
+  function handleFocusTile(coord: TileCoord) {
+    selectTile(coord);
+    highlightTile(coord);
+  }
+
+  if (!isClient) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-[1440px] items-center justify-center px-4 py-12">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          Preparing tactical command center...
+        </div>
+      </main>
+    );
+  }
+
+  if (!activeSession) {
+    return (
+      <main className="hex-tactical-bg min-h-screen px-4 py-6">
+        <JoinRoomGate
+          roomId={normalizedRoomId}
+          onJoined={(session) => setJoinedSession(session)}
+        />
+      </main>
+    );
+  }
+
+  if (!room) {
+    return (
+      <main className="hex-tactical-bg min-h-screen px-4 py-8">
+        <div className="mx-auto max-w-xl space-y-4">
+          <div className="flex items-center justify-between">
+            <Link
+              href="/"
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "sm" }),
+                "gap-1.5"
+              )}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Lobby
+            </Link>
+            <Badge variant="outline" className="font-mono">
+              {normalizedRoomId}
+            </Badge>
+          </div>
+
+          {errorBanner && (
+            <div
+              role="alert"
+              data-testid="workspace-error-banner"
+              className="flex items-start justify-between gap-3 rounded-lg border border-destructive/60 bg-destructive/15 px-4 py-3 text-sm text-destructive-foreground"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                <div>
+                  {errorBanner.code && (
+                    <span className="mr-2 font-mono text-xs font-semibold uppercase text-rose-300">
+                      [{errorBanner.code}]
+                    </span>
+                  )}
+                  <span>{errorBanner.message}</span>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={clearError}
+                aria-label="Dismiss error"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
+
+          <Card className="border-border bg-card/90">
+            <CardContent className="flex flex-col items-center gap-4 p-8 text-center">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-foreground">
+                  Connecting to Room {normalizedRoomId}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Status: {connectionStatus}
+                </p>
+              </div>
+              {errorBanner && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleResetInvalidSession}
+                >
+                  Clear Local Seat & Rejoin
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </main>
+    );
+  }
+
+  const viewerPlayer = room.players.find(
+    (player) => player.seatIndex === room.viewerSeat
+  );
+
+  const canSubmitPlan =
+    room.phase === "INIT_PLANNING"
+      ? Boolean(viewerPlayer?.joined && !viewerPlayer?.defeated)
+      : room.phase === "REVISION"
+        ? room.activeSeatIndex === room.viewerSeat
+        : false;
+
+  const editorDiagnostics =
+    serverDiagnostics.length > 0 ? serverDiagnostics : liveDiagnostics;
+
+  return (
+    <main
+      className="hex-tactical-bg min-h-screen px-4 py-4 lg:px-6 lg:py-5"
+      data-testid="play-workspace"
+    >
+      <div className="mx-auto max-w-[1600px] space-y-4">
+        <MatchHeader
+          roomId={room.roomId}
+          mode={room.mode}
+          phase={room.phase}
+          realTurn={room.realTurn}
+          totalTurn={room.totalTurn}
+          unlimitedTimers={room.unlimitedTimers}
+          phaseDeadlineEpochMs={room.phaseDeadlineEpochMs}
+          connectionStatus={connectionStatus}
+          onSyncRoom={syncRoom}
+        />
+
+        {errorBanner && (
+          <div
+            role="alert"
+            data-testid="workspace-error-banner"
+            className="flex items-start justify-between gap-3 rounded-lg border border-destructive/60 bg-destructive/15 px-4 py-3 text-sm text-destructive-foreground"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <div>
+                {errorBanner.code && (
+                  <span className="mr-2 font-mono text-xs font-semibold uppercase text-rose-300">
+                    [{errorBanner.code}]
+                  </span>
+                )}
+                <span>{errorBanner.message}</span>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={clearError}
+              aria-label="Dismiss error"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
+
+        {room.phase === "LOBBY" && (
+          <WaitingOpponentBanner roomId={room.roomId} />
+        )}
+
+        {room.phase === "GAME_OVER" && (
+          <GameOverOverlay
+            players={room.players}
+            winnerSeat={room.winnerSeat}
+            viewerSeat={room.viewerSeat}
+            dismissed={gameOverDismissed}
+            onDismiss={() => setGameOverDismissed(true)}
+            onRestore={() => setGameOverDismissed(false)}
+          />
+        )}
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
+          <div className="space-y-4 lg:col-span-7">
+            <HexBoard
+              rows={room.rows}
+              cols={room.cols}
+              tiles={room.tiles}
+              players={room.players}
+              viewerSeat={room.viewerSeat}
+              activeSeatIndex={room.activeSeatIndex}
+              selectedTile={selectedTile}
+              highlightedTile={highlightedTile}
+              onSelectTile={selectTile}
+            />
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <TileInspector
+                selectedTile={selectedTile}
+                tiles={room.tiles}
+                players={room.players}
+                viewerSeat={room.viewerSeat}
+              />
+              <ActionFeed
+                events={room.recentEvents}
+                players={room.players}
+                viewerSeat={room.viewerSeat}
+                onFocusTile={handleFocusTile}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-4 lg:col-span-5">
+            <PlayerHudCards
+              players={room.players}
+              viewerSeat={room.viewerSeat}
+              activeSeatIndex={room.activeSeatIndex}
+              phase={room.phase}
+            />
+
+            <PlaybackControls
+              mode={room.mode}
+              phase={room.phase}
+              viewerSeat={room.viewerSeat}
+              activeSeatIndex={room.activeSeatIndex}
+              paused={room.paused}
+              speed={room.speed}
+              autoPlay={viewerPlayer?.autoPlay ?? false}
+              onExecuteTurn={executeTurn}
+              onSetAutoPlay={setAutoPlay}
+              onSetPlayback={setPlayback}
+            />
+
+            <HexScriptEditor
+              value={draftPlan}
+              onChange={setDraftPlan}
+              diagnostics={editorDiagnostics}
+              phase={room.phase}
+              revCost={room.config.revCost}
+              isDirty={isDirty}
+              canSubmit={canSubmitPlan}
+              validating={validating}
+              onValidate={() => void validateDraftPlan()}
+              onSubmitPlan={submitPlan}
+              skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
+            />
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}

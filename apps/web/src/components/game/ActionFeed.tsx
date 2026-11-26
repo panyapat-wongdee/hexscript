@@ -1,0 +1,148 @@
+"use client";
+
+import { Activity, EyeOff, MapPin } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { TileCoord } from "@/stores/gameStore";
+import { cn } from "@/lib/utils";
+import type { PlayerSummaryView, TurnEventView } from "@/types/hexscript";
+
+export interface ActionFeedProps {
+  events: TurnEventView[];
+  players: PlayerSummaryView[];
+  viewerSeat: number;
+  onFocusTile: (coord: TileCoord) => void;
+}
+
+const EVENT_TYPE_STYLES: Record<string, string> = {
+  TURN_START: "border-sky-500/40 bg-sky-500/10 text-sky-300",
+  MOVE: "border-teal-500/40 bg-teal-500/10 text-teal-300",
+  INVEST: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
+  COLLECT: "border-lime-500/40 bg-lime-500/10 text-lime-300",
+  SHOOT: "border-rose-500/40 bg-rose-500/10 text-rose-300",
+  RELOCATE: "border-indigo-500/40 bg-indigo-500/10 text-indigo-300",
+  DONE: "border-slate-500/40 bg-slate-500/10 text-slate-300",
+  PLAN_REVISED: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+  SCRIPT_ERROR: "border-red-500/50 bg-red-500/15 text-red-300",
+  DEFEAT: "border-destructive/60 bg-destructive/15 text-rose-200",
+  VICTORY: "border-emerald-400/60 bg-emerald-400/15 text-emerald-200",
+};
+
+function getSeatLabel(
+  seatIndex: number,
+  players: PlayerSummaryView[],
+  viewerSeat: number
+): string {
+  if (seatIndex === viewerSeat) {
+    return "You";
+  }
+  const player = players.find((item) => item.seatIndex === seatIndex);
+  if (player?.displayName?.trim()) {
+    return player.displayName;
+  }
+  if (player?.bot) {
+    return "Bot";
+  }
+  return `Seat ${seatIndex + 1}`;
+}
+
+export function ActionFeed({
+  events,
+  players,
+  viewerSeat,
+  onFocusTile,
+}: ActionFeedProps) {
+  const newestFirst = [...events].reverse();
+
+  return (
+    <Card className="border-border bg-card/90" data-testid="action-feed">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+        <CardTitle className="flex items-center gap-2 text-sm">
+          <Activity className="h-4 w-4 text-primary" />
+          Action Feed
+        </CardTitle>
+        <Badge variant="outline" className="font-mono text-[11px]">
+          {events.length} {events.length === 1 ? "event" : "events"}
+        </Badge>
+      </CardHeader>
+
+      <CardContent className="pt-0">
+        {newestFirst.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border bg-background/60 px-3 py-5 text-center text-xs text-muted-foreground">
+            No combat or construction actions recorded yet.
+          </p>
+        ) : (
+          <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            {newestFirst.map((event, idx) => {
+              const typeStyle =
+                EVENT_TYPE_STYLES[event.type] ??
+                "border-border bg-background text-muted-foreground";
+              const seatLabel = getSeatLabel(
+                event.seatIndex,
+                players,
+                viewerSeat
+              );
+              const hasCoord = event.row !== null && event.col !== null;
+
+              return (
+                <li
+                  key={`${event.turn}-${event.seatIndex}-${event.type}-${idx}`}
+                  className="rounded-lg border border-border/80 bg-background/70 p-2.5 text-xs"
+                >
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant="outline"
+                        className="font-mono text-[10px] text-muted-foreground"
+                      >
+                        Turn {event.turn}
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        className={cn("font-mono text-[10px]", typeStyle)}
+                      >
+                        {event.type}
+                      </Badge>
+                      <span className="font-medium text-foreground">
+                        {seatLabel}
+                      </span>
+                      {event.redacted && (
+                        <Badge
+                          variant="outline"
+                          className="border-slate-500/40 bg-slate-500/10 text-[10px] text-slate-300"
+                        >
+                          <EyeOff className="mr-1 h-2.5 w-2.5" />
+                          Fog
+                        </Badge>
+                      )}
+                    </div>
+
+                    {hasCoord && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onFocusTile({
+                            row: event.row as number,
+                            col: event.col as number,
+                          })
+                        }
+                        aria-label={`Focus tile (${event.row}, ${event.col})`}
+                        className="inline-flex items-center gap-1 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <MapPin className="h-3 w-3" />({event.row}, {event.col})
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="leading-relaxed text-muted-foreground">
+                    {event.message}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
