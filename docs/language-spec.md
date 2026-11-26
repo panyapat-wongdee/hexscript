@@ -16,13 +16,13 @@ HexScript players control their **City Crew** indirectly by writing a **Construc
 ## 2. Grammar Summary (from `PlanParser.java`)
 
 ```ebnf
-Plan        := Statement+
-Statement   := Block | IfStatement | WhileStatement | Command
-Block       := "{" Statement* "}"
-IfStatement := "if" "(" Expr ")" "then" Statement "else" Statement
-WhileStmt   := "while" "(" Expr ")" Statement
-Command     := Action | Assignment | Expr
-Assignment  := Identifier "=" Expr
+Plan           := Statement+
+Statement      := Block | IfStatement | WhileStatement | Command
+Block          := "{" Statement* "}"
+IfStatement    := "if" "(" Expr ")" "then" Statement "else" Statement
+WhileStatement := "while" "(" Expr ")" Statement
+Command        := Action | Assignment
+Assignment     := Identifier "=" Expr
 ```
 
 ### Control Flow Truthiness
@@ -63,7 +63,7 @@ Hexagonal movement and targeting support 6 directions:
 
 ### Info Expressions
 - `opponent`: Encodes distance/direction to the closest visible opponent-owned region (returns `0` if none visible).
-- `nearby <dir>`: Inspects the nearest owned/opponent region along ray `<dir>`.
+- `nearby <dir>`: Inspects the nearest **opponent-owned** region along ray `<dir>` (returns `0` if none exists along that ray).
 
 ---
 
@@ -76,9 +76,9 @@ Hexagonal movement and targeting support 6 directions:
 
 ---
 
-## 6. Example Construction Plan
+## 6. Example Construction Plan (Excerpt)
 
-Source: `apps/server/src/ConstructionPlan.txt`
+Excerpt from `apps/server/src/ConstructionPlan.txt` (adjacent-target directions condensed):
 
 ```text
 t = t + 1  # keeping track of the turn number
