@@ -72,7 +72,7 @@ hexscript/
 | **Language Engine** | Hand-written Tokenizer, Recursive-Descent Parser, AST | Context-injected AST evaluation (`GameContext`), structured syntax diagnostics |
 | **Real-Time Transport** | Spring WebSocket (STOMP `/demo-websocket`) | Room-scoped STOMP + `/user/queue/state` private Fog-of-War views + `TurnScheduler` |
 | **Frontend** | Next.js 13 (Pages Router), TypeScript, Bootstrap, Monaco | Next.js App Router, TypeScript strict, Tailwind CSS, shadcn/ui, Zustand, Monaco |
-| **Testing & DevOps** | JUnit 5 (backend) | JUnit 5 + Spring Integration Tests, Vitest + RTL, Docker Compose, GitHub Actions |
+| **Testing & DevOps** | JUnit 5 (backend) | JUnit 5 + Spring Integration Tests, Vitest + RTL, GitHub Actions CI (incl. Docker build checks), Direct Cloud Deploy |
 
 ---
 
@@ -81,7 +81,7 @@ hexscript/
 - [x] **Phase 0 — Monorepo & GitHub Baseline:** Unified repo layout (`apps/server`, `apps/web`), Git hygiene, baseline CI, architecture & language docs.
 - [ ] **Phase 1 — Multi-Room Backend, Bot & Engine Hardening:** Remove static singletons (`GameContext` injection), add `RoomManager` + ephemeral seat tokens, server-driven `TurnScheduler`, **1P vs Bot** + **2P Online** Fog-of-War, legacy parser/engine bug fixes, and full JUnit + STOMP test coverage.
 - [ ] **Phase 2 — Frontend Rebuild (`apps/web`):** Migrate to Next.js App Router, Tailwind CSS + shadcn/ui, single Zustand STOMP manager, custom Monaco syntax highlighting + diagnostics, refactored `HexBoard`, and Vitest tests.
-- [ ] **Phase 3 — Containerization & Polish:** Multi-stage Dockerfiles, `docker-compose.yml` one-command startup, full CI gates, and live demo screenshots.
+- [ ] **Phase 3 — CI Docker Verification, Cloud Deployment & Polish:** Multi-stage Dockerfiles & `docker-compose.yml` tested remotely via GitHub Actions CI (no local Docker required), full CI gates, live demo screenshots, and direct Cloud deployment once complete.
 
 ---
 
