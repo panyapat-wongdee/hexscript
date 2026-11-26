@@ -1,0 +1,141 @@
+package com.hexscript.api;
+
+import com.hexscript.api.dto.ApiErrorResponse;
+import com.hexscript.api.dto.AutoPlayRequest;
+import com.hexscript.api.dto.PlanSubmitRequest;
+import com.hexscript.api.dto.PlaybackRequest;
+import com.hexscript.api.dto.SyntaxCheckResponse;
+import com.hexscript.room.IllegalRoomStateException;
+import com.hexscript.room.InvalidPlanException;
+import com.hexscript.room.RoomAccessDeniedException;
+import com.hexscript.room.RoomBroadcaster;
+import com.hexscript.room.RoomJoinException;
+import com.hexscript.room.RoomManager;
+import com.hexscript.room.RoomNotFoundException;
+import com.hexscript.room.SeatPrincipal;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.converter.MessageConversionException;
+import org.springframework.messaging.handler.annotation.DestinationVariable;
+import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
+import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.messaging.simp.annotation.SendToUser;
+import org.springframework.stereotype.Controller;
+
+import java.security.Principal;
+import java.time.Clock;
+import java.util.Locale;
+import java.util.Objects;
+
+/**
+ * STOMP WebSocket message handlers for live plan submission, turn execution, playback, and sync.
+ */
+@Controller
+public class RoomWebSocketController {
+
+    private final RoomManager roomManager;
+    private final RoomBroadcaster broadcaster;
+    private final Clock clock;
+
+    @Autowired
+    public RoomWebSocketController(RoomManager roomManager, RoomBroadcaster broadcaster) {
+        this(roomManager, broadcaster, Clock.systemUTC());
+    }
+
+    public RoomWebSocketController(RoomManager roomManager, RoomBroadcaster broadcaster, Clock clock) {
+        this.roomManager = Objects.requireNonNull(roomManager, "roomManager must not be null");
+        this.broadcaster = Objects.requireNonNull(broadcaster, "broadcaster must not be null");
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    }
+
+    @MessageMapping("/rooms/{roomId}/plan")
+    public void submitPlan(
+            @DestinationVariable String roomId,
+            @Payload(required = false) PlanSubmitRequest request,
+            Principal principal
+    ) {
+        RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        String script = request != null ? request.script() : null;
+        auth.session().submitPlan(auth.principal().seatIndex(), script, clock.millis());
+        broadcaster.broadcastRoomState(auth.session());
+    }
+
+    @MessageMapping("/rooms/{roomId}/turn/execute")
+    public void executeTurn(@DestinationVariable String roomId, Principal principal) {
+        RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        auth.session().executeTurn(auth.principal().seatIndex(), clock.millis());
+        broadcaster.broadcastRoomState(auth.session());
+    }
+
+    @MessageMapping("/rooms/{roomId}/turn/auto-play")
+    public void setAutoPlay(
+            @DestinationVariable String roomId,
+            @Payload(required = false) AutoPlayRequest request,
+            Principal principal
+    ) {
+        RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        if (request == null) {
+            throw new IllegalArgumentException("Auto-play payload is required");
+        }
+        auth.session().setAutoPlay(auth.principal().seatIndex(), request.enabled(), clock.millis());
+        broadcaster.broadcastRoomState(auth.session());
+    }
+
+    @MessageMapping("/rooms/{roomId}/playback")
+    public void setPlayback(
+            @DestinationVariable String roomId,
+            @Payload(required = false) PlaybackRequest request,
+            Principal principal
+    ) {
+        RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        if (request == null) {
+            throw new IllegalArgumentException("Playback payload is required");
+        }
+        auth.session().setPlayback(request.paused(), request.speed(), clock.millis());
+        broadcaster.broadcastRoomState(auth.session());
+    }
+
+    @MessageMapping("/rooms/{roomId}/sync")
+    public void syncRoom(@DestinationVariable String roomId, Principal principal) {
+        RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        broadcaster.sendStateToSeat(auth.session(), auth.principal());
+    }
+
+    @MessageExceptionHandler(InvalidPlanException.class)
+    @SendToUser("/queue/errors")
+    public SyntaxCheckResponse handleInvalidPlan(InvalidPlanException ex) {
+        return SyntaxCheckResponse.fromDiagnostics(ex.diagnostics());
+    }
+
+    @MessageExceptionHandler(RuntimeException.class)
+    @SendToUser("/queue/errors")
+    public ApiErrorResponse handleRuntimeException(RuntimeException ex) {
+        if (ex instanceof RoomAccessDeniedException) {
+            return ApiErrorResponse.of(403, "ACCESS_DENIED", ex.getMessage());
+        }
+        if (ex instanceof RoomNotFoundException) {
+            return ApiErrorResponse.of(404, "ROOM_NOT_FOUND", ex.getMessage());
+        }
+        if (ex instanceof IllegalRoomStateException) {
+            return ApiErrorResponse.of(409, "ILLEGAL_ROOM_STATE", ex.getMessage());
+        }
+        if (ex instanceof RoomJoinException) {
+            return ApiErrorResponse.of(409, "ROOM_JOIN_CONFLICT", ex.getMessage());
+        }
+        if (ex instanceof IllegalArgumentException || ex instanceof MessageConversionException) {
+            return ApiErrorResponse.of(400, "BAD_REQUEST", ex.getMessage());
+        }
+        return ApiErrorResponse.of(500, "INTERNAL_ERROR", ex.getMessage());
+    }
+
+    private RoomManager.AuthorizedSession authorize(String roomId, Principal principal) {
+        if (!(principal instanceof SeatPrincipal seatPrincipal)) {
+            throw new RoomAccessDeniedException("Unauthenticated STOMP session");
+        }
+        String normalizedRoomId = roomId == null ? "" : roomId.trim().toUpperCase(Locale.ROOT);
+        if (!normalizedRoomId.equals(seatPrincipal.roomId())) {
+            throw new RoomAccessDeniedException("Seat token is not authorized for room " + normalizedRoomId);
+        }
+        return roomManager.getAuthorizedSession(normalizedRoomId, seatPrincipal.seatToken());
+    }
+}
