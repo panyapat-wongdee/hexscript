@@ -1,7 +1,7 @@
 package com.hexscript.api;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.hexscript.api.dto.CreateRoomRequest;
 import com.hexscript.api.dto.CreateRoomResponse;
 import com.hexscript.api.dto.JoinRoomRequest;
@@ -16,9 +16,9 @@ import com.hexscript.room.RoomManager;
 import com.hexscript.room.TurnPhase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -54,7 +54,7 @@ class RoomRestControllerTest {
     @Autowired
     private RoomManager roomManager;
 
-    @SpyBean
+    @MockitoSpyBean
     private RoomBroadcaster broadcaster;
 
     @Test
@@ -129,7 +129,7 @@ class RoomRestControllerTest {
                 .getResponse()
                 .getContentAsString());
         assertEquals(1, seat1Json.get("viewerSeat").asInt());
-        assertEquals("secretOne = 222\ndone", seat1Json.get("myPlan").asText());
+        assertEquals("secretOne = 222\ndone", seat1Json.get("myPlan").asString());
         assertFalse(seat1Json.get("players").get(0).hasNonNull("budget"));
         assertFalse(seat1Json.get("players").get(1).get("budget").isNull());
     }
