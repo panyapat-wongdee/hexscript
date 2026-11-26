@@ -99,8 +99,8 @@ const ACTIONS = [
 const BUILTIN_VARS = [
   { name: "rows", desc: "Configured board height (4–30 rows)." },
   { name: "cols", desc: "Configured board width (4–30 columns)." },
-  { name: "currow", desc: "Current 1-based row of your City Crew." },
-  { name: "curcol", desc: "Current 1-based column of your City Crew." },
+  { name: "currow", desc: "Current 0-based row of your City Crew (0 to rows - 1)." },
+  { name: "curcol", desc: "Current 0-based column of your City Crew (0 to cols - 1)." },
   { name: "budget", desc: "Your remaining spendable budget for this match." },
   { name: "deposit", desc: "Deposit stored on the hex your City Crew occupies." },
   { name: "int", desc: "Configured territory interest percentage factor." },
@@ -463,11 +463,11 @@ Assignment     := Identifier "=" Expr`}
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Radar className="h-4 w-4 text-primary" />
-                Info Expressions &amp; 6-Digit Encoding
+                Info Expressions &amp; Radar Encoding
               </CardTitle>
               <CardDescription>
-                Query surrounding hexes with <code>opponent</code> and{" "}
-                <code>nearby &lt;dir&gt;</code>.
+                Query surrounding hexes across the 6 hex directions with{" "}
+                <code>opponent</code> and <code>nearby &lt;dir&gt;</code>.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 text-xs">
@@ -492,10 +492,12 @@ Assignment     := Identifier "=" Expr`}
                 </code>
                 <p className="text-muted-foreground leading-relaxed">
                   Inspects the nearest opponent-owned region along ray{" "}
-                  <code>&lt;dir&gt;</code> using a compact 6-digit encoding{" "}
+                  <code>&lt;dir&gt;</code> using a compact integer encoding{" "}
                   <code>100 * distance + floor(log10(max(1, deposit)))</code>{" "}
-                  (returning <code>0</code> if clear). Extract distance via{" "}
-                  <code>nearby dir / 100</code> and deposit magnitude via{" "}
+                  (typically 3–4 digits, or <code>0</code> if clear). Extract
+                  distance via <code>nearby dir / 100</code>, base-10 deposit
+                  magnitude via <code>nearby dir % 100</code>, and the next
+                  power-of-10 upper bound for a lethal shot via{" "}
                   <code>10 ^ (nearby dir % 100 + 1)</code>.
                 </p>
               </div>
