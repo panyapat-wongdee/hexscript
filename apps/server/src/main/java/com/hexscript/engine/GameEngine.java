@@ -1,0 +1,565 @@
+package com.hexscript.engine;
+
+import com.hexscript.lang.Direction;
+import com.hexscript.lang.PlanAction;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * Instance-scoped, deterministic HexScript simulation engine with zero static mutable state.
+ */
+public final class GameEngine {
+
+    private static final int RANDOM_BOUND = 999;
+
+    public record ActionOutcome(boolean turnEnded, Optional<Integer> winnerSeat, TurnEvent event) {
+        public ActionOutcome {
+            Objects.requireNonNull(winnerSeat, "winnerSeat must not be null");
+            Objects.requireNonNull(event, "event must not be null");
+        }
+    }
+
+    private final GameConfig config;
+    private final Territory territory;
+    private final List<PlayerState> players;
+    private final Random random;
+
+    private int totalTurn = 0;
+    private int realTurn = 0;
+    private int activeSeatIndex = 0;
+
+    public GameEngine(GameConfig config, int playerCount) {
+        this(config, playerCount, new Random());
+    }
+
+    public GameEngine(GameConfig config, int playerCount, Random random) {
+        this(config, generateSeparatedSpawns(
+                Objects.requireNonNull(config, "config must not be null"),
+                playerCount,
+                Objects.requireNonNull(random, "random must not be null")), random);
+    }
+
+    public static GameEngine withSpawns(GameConfig config, List<HexGrid.Coord> spawns) {
+        return withSpawns(config, spawns, new Random());
+    }
+
+    public static GameEngine withSpawns(GameConfig config, List<HexGrid.Coord> spawns, Random random) {
+        return new GameEngine(config, spawns, random);
+    }
+
+    private GameEngine(GameConfig config, List<HexGrid.Coord> spawns, Random random) {
+        this.config = Objects.requireNonNull(config, "config must not be null");
+        this.random = Objects.requireNonNull(random, "random must not be null");
+        Objects.requireNonNull(spawns, "spawns must not be null");
+        if (spawns.size() < 2) {
+            throw new IllegalArgumentException("At least 2 players are required");
+        }
+        this.territory = new Territory(config);
+
+        Set<HexGrid.Coord> seen = new HashSet<>();
+        List<PlayerState> createdPlayers = new ArrayList<>(spawns.size());
+        for (int seat = 0; seat < spawns.size(); seat++) {
+            HexGrid.Coord spawn = Objects.requireNonNull(spawns.get(seat), "spawn coordinate must not be null");
+            if (!territory.isInBounds(spawn.row(), spawn.col())) {
+                throw new IllegalArgumentException("Spawn coordinate out of bounds: " + spawn);
+            }
+            if (!seen.add(spawn)) {
+                throw new IllegalArgumentException("Duplicate spawn coordinate: " + spawn);
+            }
+            PlayerState player = new PlayerState(seat, spawn.row(), spawn.col(), config.initBudget());
+            territory.regionAt(spawn.row(), spawn.col()).initCityCenter(seat, config.initCenterDeposit());
+            createdPlayers.add(player);
+        }
+        this.players = List.copyOf(createdPlayers);
+    }
+
+    private static List<HexGrid.Coord> generateSeparatedSpawns(GameConfig config, int playerCount, Random random) {
+        int rows = config.rows();
+        int cols = config.cols();
+        if (playerCount < 2 || playerCount > rows * cols) {
+            throw new IllegalArgumentException("Invalid playerCount: " + playerCount);
+        }
+        int minPreferredDist = Math.max(2, Math.min(rows, cols) / 3);
+        List<HexGrid.Coord> spawns = new ArrayList<>(playerCount);
+
+        for (int seat = 0; seat < playerCount; seat++) {
+            HexGrid.Coord chosen = pickSpawn(rows, cols, spawns, minPreferredDist, random);
+            spawns.add(chosen);
+        }
+        return spawns;
+    }
+
+    private static HexGrid.Coord pickSpawn(
+            int rows,
+            int cols,
+            List<HexGrid.Coord> existing,
+            int minPreferredDist,
+            Random random
+    ) {
+        if (existing.isEmpty()) {
+            return new HexGrid.Coord(random.nextInt(rows), random.nextInt(cols));
+        }
+        for (int attempt = 0; attempt < 64; attempt++) {
+            HexGrid.Coord candidate = new HexGrid.Coord(random.nextInt(rows), random.nextInt(cols));
+            if (isWellSeparated(rows, cols, candidate, existing, minPreferredDist)) {
+                return candidate;
+            }
+        }
+        List<HexGrid.Coord> preferred = new ArrayList<>();
+        List<HexGrid.Coord> fallback = new ArrayList<>();
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                HexGrid.Coord coord = new HexGrid.Coord(r, c);
+                if (existing.contains(coord)) {
+                    continue;
+                }
+                fallback.add(coord);
+                if (isWellSeparated(rows, cols, coord, existing, minPreferredDist)) {
+                    preferred.add(coord);
+                }
+            }
+        }
+        List<HexGrid.Coord> pool = preferred.isEmpty() ? fallback : preferred;
+        return pool.get(random.nextInt(pool.size()));
+    }
+
+    private static boolean isWellSeparated(
+            int rows,
+            int cols,
+            HexGrid.Coord candidate,
+            List<HexGrid.Coord> existing,
+            int minDist
+    ) {
+        for (HexGrid.Coord other : existing) {
+            if (HexGrid.shortestDistance(rows, cols, candidate.row(), candidate.col(), other.row(), other.col()) < minDist) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public GameConfig config() {
+        return config;
+    }
+
+    public Territory territory() {
+        return territory;
+    }
+
+    public int playerCount() {
+        return players.size();
+    }
+
+    public PlayerState player(int seatIndex) {
+        if (seatIndex < 0 || seatIndex >= players.size()) {
+            throw new IllegalArgumentException("Invalid seatIndex: " + seatIndex);
+        }
+        return players.get(seatIndex);
+    }
+
+    public List<PlayerState> players() {
+        return players;
+    }
+
+    public int totalTurn() {
+        return totalTurn;
+    }
+
+    public int realTurn() {
+        return realTurn;
+    }
+
+    public int activeSeatIndex() {
+        return activeSeatIndex;
+    }
+
+    public Optional<Integer> winnerSeat() {
+        PlayerState survivor = null;
+        int aliveCount = 0;
+        for (PlayerState player : players) {
+            if (!player.isDefeated()) {
+                survivor = player;
+                aliveCount++;
+            }
+        }
+        return aliveCount == 1 && survivor != null ? Optional.of(survivor.seatIndex()) : Optional.empty();
+    }
+
+    public boolean isGameOver() {
+        return winnerSeat().isPresent();
+    }
+
+    /**
+     * Advances to the next active player's turn, applies region interest, and resets their City Crew.
+     */
+    public TurnEvent startTurn() {
+        if (isGameOver()) {
+            throw new IllegalStateException("Cannot start turn after game over");
+        }
+        totalTurn++;
+        realTurn = (totalTurn + players.size() - 1) / players.size();
+        activeSeatIndex = nextAliveSeatFrom((totalTurn - 1) % players.size());
+
+        PlayerState activePlayer = players.get(activeSeatIndex);
+        territory.applyInterestForSeat(activeSeatIndex, realTurn);
+        activePlayer.resetCrewToCenter();
+
+        return TurnEvent.publicEvent(
+                realTurn,
+                activeSeatIndex,
+                TurnEvent.EventType.TURN_START,
+                "Turn " + realTurn + " started for Seat " + activeSeatIndex
+        );
+    }
+
+    private int nextAliveSeatFrom(int startSeat) {
+        int count = players.size();
+        for (int offset = 0; offset < count; offset++) {
+            int candidate = (startSeat + offset) % count;
+            if (!players.get(candidate).isDefeated()) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("No alive players remain");
+    }
+
+    public boolean spendRevisionCost(int seatIndex) {
+        PlayerState player = player(seatIndex);
+        if (player.isDefeated() || player.budget() < config.revCost()) {
+            return false;
+        }
+        player.spend(config.revCost());
+        return true;
+    }
+
+    public GameContext contextForSeat(int seatIndex) {
+        player(seatIndex);
+        return new SeatContext(seatIndex);
+    }
+
+    public ActionOutcome executeAction(PlanAction action) {
+        Objects.requireNonNull(action, "action must not be null");
+        if (totalTurn == 0) {
+            throw new IllegalStateException("Turn has not started; call startTurn() first");
+        }
+        if (isGameOver()) {
+            throw new IllegalStateException("Cannot execute action after game over");
+        }
+
+        PlayerState active = players.get(activeSeatIndex);
+        return switch (action.type()) {
+            case DONE -> new ActionOutcome(true, winnerSeat(), TurnEvent.publicEvent(
+                    realTurn, activeSeatIndex, TurnEvent.EventType.DONE, "Seat " + activeSeatIndex + " ended turn"));
+            case MOVE -> executeMove(active, action.direction());
+            case INVEST -> executeInvest(active, action.value());
+            case COLLECT -> executeCollect(active, action.value());
+            case SHOOT -> executeShoot(active, action.direction(), action.value());
+            case RELOCATE -> executeRelocate(active);
+        };
+    }
+
+    private ActionOutcome executeMove(PlayerState active, Direction dir) {
+        if (!chargeActionFee(active)) {
+            return insufficientFeeOutcome("Seat " + active.seatIndex() + " ended turn (budget < 1 for move)");
+        }
+        CityCrew crew = active.crew();
+        Optional<HexGrid.Coord> next = HexGrid.step(config.rows(), config.cols(), crew.row(), crew.col(), dir);
+        if (next.isEmpty()) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.MOVE,
+                    "Move " + dir.keyword() + " blocked by grid boundary",
+                    crew.row(), crew.col(), true));
+        }
+        HexGrid.Coord dest = next.get();
+        Region destRegion = territory.regionAt(dest.row(), dest.col());
+        if (destRegion.isOwnedByOpponent(active.seatIndex())) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.MOVE,
+                    "Move " + dir.keyword() + " blocked by opponent region",
+                    crew.row(), crew.col(), true));
+        }
+        crew.moveTo(dest.row(), dest.col());
+        return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                realTurn, active.seatIndex(), TurnEvent.EventType.MOVE,
+                "Moved " + dir.keyword() + " to (" + dest.row() + ", " + dest.col() + ")",
+                dest.row(), dest.col(), true));
+    }
+
+    private ActionOutcome executeInvest(PlayerState active, int amount) {
+        if (!chargeActionFee(active)) {
+            return insufficientFeeOutcome("Seat " + active.seatIndex() + " ended turn (budget < 1 for invest)");
+        }
+        CityCrew crew = active.crew();
+        Region region = territory.regionAt(crew.row(), crew.col());
+        if (amount <= 0 || region.isOwnedByOpponent(active.seatIndex()) || active.budget() < amount) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
+                    "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col() + ")",
+                    crew.row(), crew.col(), true));
+        }
+        double gap = Math.max(0.0, config.maxDeposit() - region.deposit());
+        double actual = Math.min(amount, gap);
+        if (actual > 0.0) {
+            active.spend(actual);
+            region.claimOrAddDeposit(active.seatIndex(), actual);
+        }
+        return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
+                "Invested " + (int) actual + " at (" + crew.row() + ", " + crew.col() + ")",
+                crew.row(), crew.col(), true));
+    }
+
+    private ActionOutcome executeCollect(PlayerState active, int amount) {
+        if (!chargeActionFee(active)) {
+            return insufficientFeeOutcome("Seat " + active.seatIndex() + " ended turn (budget < 1 for collect)");
+        }
+        CityCrew crew = active.crew();
+        Region region = territory.regionAt(crew.row(), crew.col());
+        if (amount <= 0 || !region.isOwnedBy(active.seatIndex()) || region.deposit() < amount) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.COLLECT,
+                    "Collect " + amount + " skipped at (" + crew.row() + ", " + crew.col() + ")",
+                    crew.row(), crew.col(), true));
+        }
+        boolean wasCityCenter = region.isCityCenter();
+        boolean lostRegion = region.withdraw(amount);
+        active.receive(amount);
+
+        if (lostRegion && wasCityCenter) {
+            return defeatSeat(active.seatIndex(), true,
+                    "Seat " + active.seatIndex() + " withdrew its City Center at (" + crew.row() + ", " + crew.col() + ") and was defeated",
+                    crew.row(), crew.col());
+        }
+        return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                realTurn, active.seatIndex(), TurnEvent.EventType.COLLECT,
+                "Collected " + amount + " at (" + crew.row() + ", " + crew.col() + ")",
+                crew.row(), crew.col(), true));
+    }
+
+    private ActionOutcome executeShoot(PlayerState active, Direction dir, int amount) {
+        if (!chargeActionFee(active)) {
+            return insufficientFeeOutcome("Seat " + active.seatIndex() + " ended turn (budget < 1 for shoot)");
+        }
+        CityCrew crew = active.crew();
+        if (amount <= 0 || active.budget() < amount) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
+                    "Shoot " + dir.keyword() + " " + amount + " skipped",
+                    crew.row(), crew.col(), true));
+        }
+        active.spend(amount);
+        Optional<HexGrid.Coord> maybeTarget = HexGrid.step(config.rows(), config.cols(), crew.row(), crew.col(), dir);
+        if (maybeTarget.isEmpty()) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
+                    "Shot " + dir.keyword() + " missed off-grid",
+                    crew.row(), crew.col(), true));
+        }
+        HexGrid.Coord targetCoord = maybeTarget.get();
+        Region target = territory.regionAt(targetCoord.row(), targetCoord.col());
+        int oldOwner = target.ownerSeat();
+        if (oldOwner == Region.UNOWNED) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
+                    "Shot neutral tile (" + targetCoord.row() + ", " + targetCoord.col() + ")",
+                    targetCoord.row(), targetCoord.col(), true));
+        }
+        boolean wasCityCenter = target.isCityCenter();
+        boolean lostRegion = target.applyAttack(amount);
+        if (lostRegion && wasCityCenter) {
+            return defeatSeat(oldOwner, oldOwner == active.seatIndex(),
+                    "Seat " + active.seatIndex() + " destroyed Seat " + oldOwner + "'s City Center at ("
+                            + targetCoord.row() + ", " + targetCoord.col() + ")",
+                    targetCoord.row(), targetCoord.col());
+        }
+        return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
+                "Shot (" + targetCoord.row() + ", " + targetCoord.col() + ") for " + amount,
+                targetCoord.row(), targetCoord.col(), true));
+    }
+
+    private ActionOutcome executeRelocate(PlayerState active) {
+        CityCrew crew = active.crew();
+        Region crewRegion = territory.regionAt(crew.row(), crew.col());
+        int distance = HexGrid.shortestDistance(
+                config.rows(), config.cols(), active.centerRow(), active.centerCol(), crew.row(), crew.col());
+        int cost = 5 * distance + 10;
+
+        if (!crewRegion.isOwnedBy(active.seatIndex()) || active.budget() < cost) {
+            return new ActionOutcome(true, winnerSeat(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.DONE,
+                    "Relocate failed; Seat " + active.seatIndex() + " ended turn",
+                    crew.row(), crew.col(), true));
+        }
+        active.spend(cost);
+        if (active.centerRow() != crew.row() || active.centerCol() != crew.col()) {
+            territory.regionAt(active.centerRow(), active.centerCol()).setCityCenter(false);
+            crewRegion.setCityCenter(true);
+            active.relocateCenter(crew.row(), crew.col());
+        }
+        return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                realTurn, active.seatIndex(), TurnEvent.EventType.RELOCATE,
+                "Relocated City Center to (" + crew.row() + ", " + crew.col() + ") for " + cost,
+                crew.row(), crew.col(), true));
+    }
+
+    private ActionOutcome defeatSeat(int defeatedSeat, boolean selfDefeat, String message, int row, int col) {
+        players.get(defeatedSeat).markDefeated();
+        territory.clearRegionsOwnedBy(defeatedSeat);
+        Optional<Integer> winner = winnerSeat();
+        boolean turnEnded = selfDefeat || winner.isPresent();
+        return new ActionOutcome(turnEnded, winner, TurnEvent.locatedEvent(
+                realTurn, activeSeatIndex, TurnEvent.EventType.DEFEAT, message, row, col, true));
+    }
+
+    private boolean chargeActionFee(PlayerState active) {
+        if (active.budget() < 1) {
+            return false;
+        }
+        active.spend(1);
+        return true;
+    }
+
+    private ActionOutcome insufficientFeeOutcome(String message) {
+        return new ActionOutcome(true, winnerSeat(), TurnEvent.publicEvent(
+                realTurn, activeSeatIndex, TurnEvent.EventType.DONE, message));
+    }
+
+    private int computeOpponent(int seatIndex) {
+        PlayerState viewer = players.get(seatIndex);
+        if (viewer.isDefeated()) {
+            return 0;
+        }
+        Direction[] dirs = Direction.values();
+        HexGrid.Coord[] rays = new HexGrid.Coord[dirs.length];
+        HexGrid.Coord origin = viewer.crew().coord();
+        for (int i = 0; i < dirs.length; i++) {
+            rays[i] = origin;
+        }
+
+        for (int distance = 1; ; distance++) {
+            boolean anyActive = false;
+            for (int i = 0; i < dirs.length; i++) {
+                if (rays[i] == null) {
+                    continue;
+                }
+                Optional<HexGrid.Coord> next = HexGrid.step(
+                        config.rows(), config.cols(), rays[i].row(), rays[i].col(), dirs[i]);
+                if (next.isEmpty()) {
+                    rays[i] = null;
+                    continue;
+                }
+                anyActive = true;
+                rays[i] = next.get();
+                Region region = territory.regionAt(rays[i].row(), rays[i].col());
+                if (region.isOwnedByOpponent(seatIndex)) {
+                    return distance * 10 + dirs[i].code();
+                }
+            }
+            if (!anyActive) {
+                return 0;
+            }
+        }
+    }
+
+    private int computeNearby(int seatIndex, Direction direction) {
+        Objects.requireNonNull(direction, "direction must not be null");
+        PlayerState viewer = players.get(seatIndex);
+        if (viewer.isDefeated()) {
+            return 0;
+        }
+        HexGrid.Coord current = viewer.crew().coord();
+        for (int step = 1; ; step++) {
+            Optional<HexGrid.Coord> next = HexGrid.step(
+                    config.rows(), config.cols(), current.row(), current.col(), direction);
+            if (next.isEmpty()) {
+                return 0;
+            }
+            current = next.get();
+            Region region = territory.regionAt(current.row(), current.col());
+            if (region.isOwnedByOpponent(seatIndex)) {
+                int digits = (int) Math.floor(Math.log10(Math.max(1.0, region.deposit())));
+                return 100 * step + digits;
+            }
+        }
+    }
+
+    private final class SeatContext implements GameContext {
+        private final int seatIndex;
+
+        SeatContext(int seatIndex) {
+            this.seatIndex = seatIndex;
+        }
+
+        @Override
+        public int rows() {
+            return config.rows();
+        }
+
+        @Override
+        public int cols() {
+            return config.cols();
+        }
+
+        @Override
+        public int curRow() {
+            return players.get(seatIndex).crew().row();
+        }
+
+        @Override
+        public int curCol() {
+            return players.get(seatIndex).crew().col();
+        }
+
+        @Override
+        public int budget() {
+            return players.get(seatIndex).budget();
+        }
+
+        @Override
+        public int deposit() {
+            PlayerState player = players.get(seatIndex);
+            if (player.isDefeated()) {
+                return 0;
+            }
+            CityCrew crew = player.crew();
+            return territory.regionAt(crew.row(), crew.col()).depositInt();
+        }
+
+        @Override
+        public int interest() {
+            PlayerState player = players.get(seatIndex);
+            if (player.isDefeated()) {
+                return 0;
+            }
+            CityCrew crew = player.crew();
+            return (int) territory.regionAt(crew.row(), crew.col()).interestRate(realTurn);
+        }
+
+        @Override
+        public int maxDeposit() {
+            return config.maxDeposit();
+        }
+
+        @Override
+        public int random() {
+            return random.nextInt(RANDOM_BOUND);
+        }
+
+        @Override
+        public int opponent() {
+            return computeOpponent(seatIndex);
+        }
+
+        @Override
+        public int nearby(Direction direction) {
+            return computeNearby(seatIndex, direction);
+        }
+    }
+}

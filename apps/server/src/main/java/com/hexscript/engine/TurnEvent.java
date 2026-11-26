@@ -1,0 +1,51 @@
+package com.hexscript.engine;
+
+import java.util.Objects;
+
+/**
+ * Domain event emitted by the hex engine during turns and action execution.
+ */
+public record TurnEvent(
+        int turn,
+        int seatIndex,
+        EventType type,
+        String message,
+        Integer row,
+        Integer col,
+        boolean positionSensitive
+) {
+    public enum EventType {
+        TURN_START,
+        MOVE,
+        INVEST,
+        COLLECT,
+        SHOOT,
+        RELOCATE,
+        DONE,
+        DEFEAT,
+        VICTORY,
+        PLAN_REVISED,
+        SCRIPT_ERROR
+    }
+
+    public TurnEvent {
+        Objects.requireNonNull(type, "type must not be null");
+        Objects.requireNonNull(message, "message must not be null");
+    }
+
+    public static TurnEvent publicEvent(int turn, int seatIndex, EventType type, String message) {
+        return new TurnEvent(turn, seatIndex, type, message, null, null, false);
+    }
+
+    public static TurnEvent locatedEvent(
+            int turn,
+            int seatIndex,
+            EventType type,
+            String message,
+            int row,
+            int col,
+            boolean positionSensitive
+    ) {
+        return new TurnEvent(turn, seatIndex, type, message, row, col, positionSensitive);
+    }
+}

@@ -1,0 +1,453 @@
+package com.hexscript.engine;
+
+import com.hexscript.lang.Direction;
+import com.hexscript.lang.PlanAction;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class GameEngineTest {
+
+    @Test
+    void gameConfigDefaultsMatchLegacyConfigurationAndValidateBounds() {
+        GameConfig defaults = GameConfig.defaults();
+        assertEquals(20, defaults.rows());
+        assertEquals(15, defaults.cols());
+        assertEquals(300, defaults.initPlanSeconds());
+        assertEquals(1800, defaults.planRevSeconds());
+        assertEquals(10_000, defaults.initBudget());
+        assertEquals(100, defaults.initCenterDeposit());
+        assertEquals(100, defaults.revCost());
+        assertEquals(1_000_000, defaults.maxDeposit());
+        assertEquals(5, defaults.interestPct());
+        assertTrue(defaults.unlimitedTimers());
+        assertEquals(10_000, defaults.maxStatementsPerTurn());
+
+        GameConfig timed = GameConfig.defaults(false);
+        assertFalse(timed.unlimitedTimers());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(3, 10, 300, 1800, 1000, 100, 100, 10000, 5, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(31, 10, 300, 1800, 1000, 100, 100, 10000, 5, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 3, 300, 1800, 1000, 100, 100, 10000, 5, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 31, 300, 1800, 1000, 100, 100, 10000, 5, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 10, -1, 1800, 1000, 100, 100, 10000, 5, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 10, 300, -1, 1000, 100, 100, 10000, 5, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 10, 300, 1800, -1, 100, 100, 10000, 5, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 10, 300, 1800, 1000, 0, 100, 10000, 5, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 10, 300, 1800, 1000, 100, -1, 10000, 5, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 10, 300, 1800, 1000, 200, 100, 100, 5, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 10, 300, 1800, 1000, 100, 100, 10000, -1, true, 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 10, 300, 1800, 1000, 100, 100, 10000, 5, true, 99));
+    }
+
+    @Test
+    void regionInterestGuardsZeroDepositAndCapsAtMaxDeposit() {
+        Region empty = new Region(0, 0, 1000, 5);
+        assertEquals(0.0, empty.interestRate(0));
+        assertEquals(0.0, empty.interestRate(1));
+        assertEquals(0.0, empty.interestRate(5));
+        assertEquals(0.0, empty.applyInterest(5));
+        assertEquals(0.0, empty.deposit());
+
+        Region owned = new Region(1, 1, 120, 5);
+        owned.initCityCenter(0, 100);
+        // Turn 1: ln(1) == 0 -> 0 interest
+        assertEquals(0.0, owned.interestRate(1));
+        assertEquals(0.0, owned.applyInterest(1));
+        assertEquals(100.0, owned.deposit());
+
+        // Turn 2: 5 * log10(100) * ln(2) = 10 * ln(2) > 0
+        double rateTurn2 = owned.interestRate(2);
+        assertTrue(Double.isFinite(rateTurn2) && rateTurn2 > 6.9 && rateTurn2 < 7.0);
+        double profit = owned.applyInterest(2);
+        assertTrue(profit > 6.9 && profit < 7.0);
+        assertEquals(100.0 + profit, owned.deposit(), 1e-9);
+
+        // Turn 100: huge interest gets capped strictly at maxDeposit=120
+        owned.applyInterest(100);
+        assertEquals(120.0, owned.deposit(), 1e-9);
+    }
+
+    @Test
+    void deterministicRandomSpawnsAreSeparatedAndStartTurnAppliesInterestAndResetsCrew() {
+        GameConfig config = new GameConfig(8, 8, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine engineA = new GameEngine(config, 2, new Random(42L));
+        GameEngine engineB = new GameEngine(config, 2, new Random(42L));
+
+        assertEquals(engineA.player(0).centerCoord(), engineB.player(0).centerCoord());
+        assertEquals(engineA.player(1).centerCoord(), engineB.player(1).centerCoord());
+        assertNotEquals(engineA.player(0).centerCoord(), engineA.player(1).centerCoord());
+
+        // Use explicit spawns to test turn advancement & instance isolation
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(3, 3),
+                new HexGrid.Coord(0, 0)
+        ));
+
+        engine.startTurn(); // totalTurn=1, realTurn=1, seat=0
+        assertEquals(1, engine.totalTurn());
+        assertEquals(1, engine.realTurn());
+        assertEquals(0, engine.activeSeatIndex());
+        assertEquals(100.0, engine.territory().regionAt(3, 3).deposit());
+
+        // Move seat 0 crew away during turn 1
+        engine.executeAction(PlanAction.move(Direction.UP));
+        assertEquals(new HexGrid.Coord(2, 3), engine.player(0).crew().coord());
+        engine.executeAction(PlanAction.done());
+
+        engine.startTurn(); // totalTurn=2, realTurn=1, seat=1
+        assertEquals(2, engine.totalTurn());
+        assertEquals(1, engine.realTurn());
+        assertEquals(1, engine.activeSeatIndex());
+        engine.executeAction(PlanAction.done());
+
+        engine.startTurn(); // totalTurn=3, realTurn=2, seat=0 -> interest applied, crew reset to (3,3)
+        assertEquals(3, engine.totalTurn());
+        assertEquals(2, engine.realTurn());
+        assertEquals(0, engine.activeSeatIndex());
+        assertEquals(new HexGrid.Coord(3, 3), engine.player(0).crew().coord());
+        assertTrue(engine.territory().regionAt(3, 3).deposit() > 106.0);
+        assertEquals(100.0, engine.territory().regionAt(0, 0).deposit());
+
+        // Context scoping: two independent engine instances have isolated state (no static singleton)
+        GameConfig altConfig = new GameConfig(12, 14, 300, 1800, 500, 50, 50, 10_000, 5, true, 10_000);
+        GameEngine isolated = GameEngine.withSpawns(altConfig, List.of(
+                new HexGrid.Coord(6, 7),
+                new HexGrid.Coord(1, 1)
+        ));
+        isolated.startTurn();
+
+        assertEquals(8, engine.contextForSeat(0).rows());
+        assertEquals(3, engine.contextForSeat(0).curRow());
+        assertEquals(0, engine.contextForSeat(1).curRow());
+        assertEquals(12, isolated.contextForSeat(0).rows());
+        assertEquals(14, isolated.contextForSeat(0).cols());
+        assertEquals(6, isolated.contextForSeat(0).curRow());
+        assertEquals(500, isolated.contextForSeat(0).budget());
+        assertEquals(50, isolated.contextForSeat(0).deposit());
+    }
+
+    @Test
+    void nearbyStepsPastNeutralAndFriendlyTilesToFindOpponentAndStopsAtEdge() {
+        GameConfig config = new GameConfig(8, 8, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(5, 2),
+                new HexGrid.Coord(1, 2)
+        ));
+
+        // Claim friendly tile at (4, 2), leave (3, 2) and (2, 2) neutral, opponent at (1, 2) -> distance 4 UP
+        engine.startTurn();
+        engine.executeAction(PlanAction.move(Direction.UP)); // (4, 2)
+        engine.executeAction(PlanAction.invest(50));
+        engine.executeAction(PlanAction.move(Direction.DOWN)); // back to (5, 2)
+
+        GameContext ctx = engine.contextForSeat(0);
+        // Distance 4 UP, opponent deposit 100 -> floor(log10(100)) = 2 -> 402
+        assertEquals(402, ctx.nearby(Direction.UP));
+        // No opponent DOWN -> hits edge and returns 0 (does NOT infinite loop!)
+        assertEquals(0, ctx.nearby(Direction.DOWN));
+        // Opponent lookup along 6 rays finds UP (code 1) at distance 4 -> 41
+        assertEquals(41, ctx.opponent());
+
+        // Verify opponent() returns 0 when opponent is not on any of the 6 straight rays
+        GameEngine offRay = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(4, 4),
+                new HexGrid.Coord(1, 3)
+        ));
+        offRay.startTurn();
+        assertEquals(0, offRay.contextForSeat(0).opponent());
+
+        // Diagonal UP_RIGHT ray across even/odd columns: (4,2) -> (4,3) -> (3,4) -> (3,5)
+        GameConfig smallDepositConfig = new GameConfig(8, 8, 300, 1800, 10_000, 5, 100, 1_000_000, 5, true, 10_000);
+        GameEngine diag = GameEngine.withSpawns(smallDepositConfig, List.of(
+                new HexGrid.Coord(4, 2),
+                new HexGrid.Coord(3, 5)
+        ));
+        diag.startTurn();
+        diag.executeAction(PlanAction.move(Direction.UP_RIGHT)); // (4, 3)
+        diag.executeAction(PlanAction.invest(10)); // friendly tile at step 1
+        diag.executeAction(PlanAction.move(Direction.DOWN_LEFT)); // back to (4, 2), leaving (3, 4) neutral at step 2
+        // Opponent at (3, 5) is step 3 UP_RIGHT with deposit 5 -> floor(log10(5)) = 0 -> 300
+        assertEquals(300, diag.contextForSeat(0).nearby(Direction.UP_RIGHT));
+        assertEquals(32, diag.contextForSeat(0).opponent());
+    }
+
+    @Test
+    void moveRespectsBoundsOpponentTilesAndEndsTurnWhenOutOfBudget() {
+        GameConfig lowBudget = new GameConfig(6, 6, 300, 1800, 2, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(lowBudget, List.of(
+                new HexGrid.Coord(0, 0),
+                new HexGrid.Coord(0, 1)
+        ));
+        engine.startTurn();
+
+        // Off-grid move UP still spends 1 budget (2 -> 1), crew stays at (0, 0)
+        GameEngine.ActionOutcome offGrid = engine.executeAction(PlanAction.move(Direction.UP));
+        assertFalse(offGrid.turnEnded());
+        assertEquals(new HexGrid.Coord(0, 0), engine.player(0).crew().coord());
+        assertEquals(1, engine.player(0).budget());
+
+        // Opponent tile at (0, 1) (UP_RIGHT from (0, 0)): blocked, spends 1 budget (1 -> 0)
+        GameEngine.ActionOutcome ontoEnemy = engine.executeAction(PlanAction.move(Direction.UP_RIGHT));
+        assertFalse(ontoEnemy.turnEnded());
+        assertEquals(new HexGrid.Coord(0, 0), engine.player(0).crew().coord());
+        assertEquals(0, engine.player(0).budget());
+
+        // Budget < 1 ends turn via done without going negative
+        GameEngine.ActionOutcome outOfBudget = engine.executeAction(PlanAction.move(Direction.DOWN));
+        assertTrue(outOfBudget.turnEnded());
+        assertEquals(0, engine.player(0).budget());
+        assertEquals(new HexGrid.Coord(0, 0), engine.player(0).crew().coord());
+
+        // Budget < 1 ends turn for invest, collect, shoot without mutating board or going negative
+        GameConfig zeroBudgetConfig = new GameConfig(6, 6, 300, 1800, 0, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine zeroBudget = GameEngine.withSpawns(zeroBudgetConfig, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(2, 3)
+        ));
+        zeroBudget.startTurn();
+        assertTrue(zeroBudget.executeAction(PlanAction.invest(10)).turnEnded());
+        assertTrue(zeroBudget.executeAction(PlanAction.collect(10)).turnEnded());
+        assertTrue(zeroBudget.executeAction(PlanAction.shoot(Direction.UP_RIGHT, 10)).turnEnded());
+        assertEquals(100.0, zeroBudget.territory().regionAt(2, 3).deposit());
+
+        // Normal move onto neutral tile succeeds
+        GameEngine normal = GameEngine.withSpawns(GameConfig.defaults(), List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        normal.startTurn();
+        GameEngine.ActionOutcome moved = normal.executeAction(PlanAction.move(Direction.DOWN));
+        assertFalse(moved.turnEnded());
+        assertEquals(new HexGrid.Coord(3, 2), normal.player(0).crew().coord());
+        assertEquals(9_999, normal.player(0).budget());
+    }
+
+    @Test
+    void investClaimsNeutralCapsAtMaxDepositAndRejectsUnaffordableOrZero() {
+        GameConfig config = new GameConfig(6, 6, 300, 1800, 500, 100, 100, 250, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        engine.startTurn();
+
+        // Invest 200 on center (100 deposit, max 250 -> gap 150) => deducts 1 fee + 150 = 151
+        GameEngine.ActionOutcome capped = engine.executeAction(PlanAction.invest(200));
+        assertFalse(capped.turnEnded());
+        assertEquals(250.0, engine.territory().regionAt(2, 2).deposit());
+        assertEquals(500 - 151, engine.player(0).budget()); // 349 left
+
+        // Move to neutral (1, 2) -> budget becomes 348
+        engine.executeAction(PlanAction.move(Direction.UP));
+
+        // Invest 0 spends 1 fee (348 -> 347) and does NOT claim neutral tile
+        engine.executeAction(PlanAction.invest(0));
+        assertEquals(347, engine.player(0).budget());
+        assertEquals(-1, engine.territory().regionAt(1, 2).ownerSeat());
+
+        // Invest 400 (cannot afford with 346 after fee) -> spends 1 fee (347 -> 346), tile stays neutral
+        engine.executeAction(PlanAction.invest(400));
+        assertEquals(346, engine.player(0).budget());
+        assertEquals(-1, engine.territory().regionAt(1, 2).ownerSeat());
+
+        // Invest 40 claims neutral tile: spends 1 + 40 = 41 -> budget 305
+        engine.executeAction(PlanAction.invest(40));
+        assertEquals(305, engine.player(0).budget());
+        assertEquals(0, engine.territory().regionAt(1, 2).ownerSeat());
+        assertEquals(40.0, engine.territory().regionAt(1, 2).deposit());
+    }
+
+    @Test
+    void collectHandlesFeesPartialFullWithdrawAndCityCenterSelfDefeat() {
+        GameConfig config = new GameConfig(6, 6, 300, 1800, 1000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        engine.startTurn();
+
+        // Claim an extra tile at (1, 2) with 50 deposit
+        engine.executeAction(PlanAction.move(Direction.UP)); // budget 999
+        engine.executeAction(PlanAction.invest(50)); // budget 948
+        assertEquals(0, engine.territory().regionAt(1, 2).ownerSeat());
+
+        // collect 0 still costs 1 fee (budget 948 -> 947)
+        engine.executeAction(PlanAction.collect(0));
+        assertEquals(947, engine.player(0).budget());
+
+        // Over-collect is ignored after 1 fee (947 -> 946)
+        engine.executeAction(PlanAction.collect(100));
+        assertEquals(946, engine.player(0).budget());
+        assertEquals(50.0, engine.territory().regionAt(1, 2).deposit());
+
+        // Full withdraw on non-center tile returns it to neutral without defeat
+        engine.executeAction(PlanAction.collect(50));
+        assertEquals(946 - 1 + 50, engine.player(0).budget());
+        assertEquals(-1, engine.territory().regionAt(1, 2).ownerSeat());
+        assertFalse(engine.player(0).isDefeated());
+
+        // Re-claim (1, 2) to verify all owned regions are cleared upon City Center self-defeat
+        engine.executeAction(PlanAction.invest(30));
+        assertEquals(0, engine.territory().regionAt(1, 2).ownerSeat());
+
+        // Move back to City Center (2, 2), advance to turn 2 so deposit becomes fractional > 100
+        engine.executeAction(PlanAction.done());
+        engine.startTurn(); // seat 1 turn 1
+        engine.executeAction(PlanAction.done());
+        engine.startTurn(); // seat 0 turn 2 -> interest applied to (2, 2), crew reset to (2, 2)
+
+        int centerDepositInt = engine.contextForSeat(0).deposit();
+        assertTrue(centerDepositInt >= 106);
+
+        // Full withdraw of City Center deposit defeats Seat 0, clears (1, 2) & (2, 2), Seat 1 wins!
+        GameEngine.ActionOutcome selfDefeat = engine.executeAction(PlanAction.collect(centerDepositInt));
+        assertTrue(selfDefeat.turnEnded());
+        assertEquals(Optional.of(1), selfDefeat.winnerSeat());
+        assertEquals(Optional.of(1), engine.winnerSeat());
+        assertTrue(engine.player(0).isDefeated());
+        assertEquals(-1, engine.territory().regionAt(2, 2).ownerSeat());
+        assertEquals(-1, engine.territory().regionAt(1, 2).ownerSeat());
+    }
+
+    @Test
+    void shootReducesDepositClearsNeutralAndDefeatsEnemyCityCenter() {
+        GameConfig config = new GameConfig(6, 6, 300, 1800, 5000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(1, 2)
+        ));
+
+        // Seat 0 claims (2, 3) then Seat 1 claims (0, 2)
+        engine.startTurn();
+        engine.executeAction(PlanAction.move(Direction.UP_RIGHT)); // (2, 3)
+        engine.executeAction(PlanAction.invest(40));
+        engine.executeAction(PlanAction.done());
+
+        engine.startTurn();
+        engine.executeAction(PlanAction.move(Direction.UP)); // (0, 2)
+        engine.executeAction(PlanAction.invest(60));
+        engine.executeAction(PlanAction.done());
+
+        engine.startTurn(); // Seat 0 at (2, 2); Seat 1 City Center is UP at (1, 2)
+
+        // Shooting neutral tile DOWN (3, 2) should NOT throw IndexOutOfBoundsException
+        GameEngine.ActionOutcome shootNeutral = engine.executeAction(PlanAction.shoot(Direction.DOWN, 20));
+        assertFalse(shootNeutral.turnEnded());
+        assertEquals(-1, engine.territory().regionAt(3, 2).ownerSeat());
+
+        // Partial shoot on enemy City Center (1, 2) reduces deposit from 100 to 60
+        GameEngine.ActionOutcome partialShoot = engine.executeAction(PlanAction.shoot(Direction.UP, 40));
+        assertFalse(partialShoot.turnEnded());
+        assertTrue(partialShoot.winnerSeat().isEmpty());
+        assertEquals(60.0, engine.territory().regionAt(1, 2).deposit());
+        assertEquals(1, engine.territory().regionAt(1, 2).ownerSeat());
+
+        // Lethal shoot destroys enemy City Center -> defeats Seat 1, clears (0, 2), Seat 0 wins!
+        GameEngine.ActionOutcome lethalShoot = engine.executeAction(PlanAction.shoot(Direction.UP, 60));
+        assertTrue(lethalShoot.turnEnded());
+        assertEquals(Optional.of(0), lethalShoot.winnerSeat());
+        assertEquals(Optional.of(0), engine.winnerSeat());
+        assertTrue(engine.player(1).isDefeated());
+        assertEquals(-1, engine.territory().regionAt(1, 2).ownerSeat());
+        assertEquals(-1, engine.territory().regionAt(0, 2).ownerSeat());
+    }
+
+    @Test
+    void relocateComputesDistanceCostPreservesFractionalDepositAndValidatesOwnership() {
+        GameConfig config = new GameConfig(8, 8, 300, 1800, 1000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(4, 2),
+                new HexGrid.Coord(0, 0)
+        ));
+
+        // Advance to turn 2 so regions gain fractional interest
+        engine.startTurn();
+        engine.executeAction(PlanAction.move(Direction.UP)); // (3, 2), budget 999
+        engine.executeAction(PlanAction.move(Direction.UP)); // (2, 2), budget 998
+        engine.executeAction(PlanAction.invest(50)); // claim (2, 2), budget 947
+        engine.executeAction(PlanAction.done());
+
+        engine.startTurn(); // seat 1
+        engine.executeAction(PlanAction.done());
+
+        engine.startTurn(); // seat 0 turn 2
+        // Move to neutral (3, 2): relocating on unowned tile fails and ends turn without spending relocate cost
+        engine.executeAction(PlanAction.move(Direction.UP)); // (3, 2)
+        int budgetBeforeFailedRelocate = engine.player(0).budget();
+        GameEngine.ActionOutcome unownedRelocate = engine.executeAction(PlanAction.relocate());
+        assertTrue(unownedRelocate.turnEnded());
+        assertEquals(budgetBeforeFailedRelocate, engine.player(0).budget());
+        assertEquals(new HexGrid.Coord(4, 2), engine.player(0).centerCoord());
+
+        // Turn 3 for Seat 0
+        engine.startTurn(); // seat 1
+        engine.executeAction(PlanAction.done());
+        engine.startTurn(); // seat 0 turn 3 -> move twice UP to owned (2, 2), distance d = 2
+        engine.executeAction(PlanAction.move(Direction.UP));
+        engine.executeAction(PlanAction.move(Direction.UP));
+        double expectedNewCenterDeposit = engine.territory().regionAt(2, 2).deposit();
+        double expectedOldCenterDeposit = engine.territory().regionAt(4, 2).deposit();
+        int budgetBefore = engine.player(0).budget();
+
+        GameEngine.ActionOutcome relocated = engine.executeAction(PlanAction.relocate());
+        assertFalse(relocated.turnEnded());
+        // Cost = 5 * 2 + 10 = 20
+        assertEquals(budgetBefore - 20, engine.player(0).budget());
+        assertEquals(new HexGrid.Coord(2, 2), engine.player(0).centerCoord());
+        assertTrue(engine.territory().regionAt(2, 2).isCityCenter());
+        assertFalse(engine.territory().regionAt(4, 2).isCityCenter());
+        assertEquals(expectedNewCenterDeposit, engine.territory().regionAt(2, 2).deposit(), 1e-9);
+        assertEquals(expectedOldCenterDeposit, engine.territory().regionAt(4, 2).deposit(), 1e-9);
+        assertEquals(0, engine.territory().regionAt(4, 2).ownerSeat());
+
+        // Same-tile relocate (d == 0 -> cost 10) keeps cityCenter == true
+        int budgetBeforeZeroDist = engine.player(0).budget();
+        GameEngine.ActionOutcome zeroDistRelocate = engine.executeAction(PlanAction.relocate());
+        assertFalse(zeroDistRelocate.turnEnded());
+        assertEquals(budgetBeforeZeroDist - 10, engine.player(0).budget());
+        assertTrue(engine.territory().regionAt(2, 2).isCityCenter());
+
+        // Revision cost spending
+        assertTrue(engine.spendRevisionCost(0));
+        assertEquals(budgetBeforeZeroDist - 10 - 100, engine.player(0).budget());
+        while (engine.player(0).budget() >= 100) {
+            assertTrue(engine.spendRevisionCost(0));
+        }
+        int remaining = engine.player(0).budget();
+        assertFalse(engine.spendRevisionCost(0));
+        assertEquals(remaining, engine.player(0).budget());
+
+        // Relocate with insufficient budget (< 10 at distance 0) fails and ends turn without spending
+        GameConfig tightBudget = new GameConfig(6, 6, 300, 1800, 9, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine tight = GameEngine.withSpawns(tightBudget, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        tight.startTurn();
+        GameEngine.ActionOutcome poorRelocate = tight.executeAction(PlanAction.relocate());
+        assertTrue(poorRelocate.turnEnded());
+        assertEquals(9, tight.player(0).budget());
+    }
+}
