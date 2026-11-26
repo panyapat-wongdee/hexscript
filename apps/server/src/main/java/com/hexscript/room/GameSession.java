@@ -248,6 +248,21 @@ public final class GameSession {
         }
     }
 
+    public List<SeatPrincipal> humanPrincipals() {
+        lock.lock();
+        try {
+            List<SeatPrincipal> principals = new ArrayList<>(2);
+            for (PlayerSeat seat : seats) {
+                if (!seat.isBot() && seat.isJoined() && seat.seatToken() != null) {
+                    principals.add(new SeatPrincipal(roomId, seat.seatIndex(), seat.seatToken()));
+                }
+            }
+            return List.copyOf(principals);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public void joinSecondPlayer(String playerName, String seat1Token, long nowMs) {
         lock.lock();
         try {

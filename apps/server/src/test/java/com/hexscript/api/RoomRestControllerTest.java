@@ -1,0 +1,246 @@
+package com.hexscript.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hexscript.api.dto.CreateRoomRequest;
+import com.hexscript.api.dto.CreateRoomResponse;
+import com.hexscript.api.dto.JoinRoomRequest;
+import com.hexscript.api.dto.JoinRoomResponse;
+import com.hexscript.api.dto.SyntaxCheckRequest;
+import com.hexscript.bot.BotDifficulty;
+import com.hexscript.engine.GameConfig;
+import com.hexscript.room.GameMode;
+import com.hexscript.room.GameSession;
+import com.hexscript.room.RoomBroadcaster;
+import com.hexscript.room.RoomManager;
+import com.hexscript.room.TurnPhase;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class RoomRestControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private RoomManager roomManager;
+
+    @SpyBean
+    private RoomBroadcaster broadcaster;
+
+    @Test
+    void createJoinAndFetchRoomEnforcesAuthPrivacyAndBroadcastsJoinTransition() throws Exception {
+        CreateRoomRequest createReq = new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE,
+                "Alice",
+                null,
+                GameConfig.defaults(true),
+                true
+        );
+
+        MvcResult createResult = mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.seatIndex", is(0)))
+                .andExpect(jsonPath("$.mode", is("TWO_PLAYER_ONLINE")))
+                .andExpect(jsonPath("$.phase", is("LOBBY")))
+                .andReturn();
+
+        CreateRoomResponse created = objectMapper.readValue(
+                createResult.getResponse().getContentAsString(), CreateRoomResponse.class);
+        assertNotNull(created.roomId());
+        assertNotNull(created.seatToken());
+
+        // Seat 1 joins -> 200 OK, INIT_PLANNING, and triggers RoomBroadcaster
+        MvcResult joinResult = mockMvc.perform(post("/api/rooms/" + created.roomId() + "/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new JoinRoomRequest("Bob"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roomId", is(created.roomId())))
+                .andExpect(jsonPath("$.seatIndex", is(1)))
+                .andExpect(jsonPath("$.phase", is("INIT_PLANNING")))
+                .andReturn();
+
+        JoinRoomResponse joined = objectMapper.readValue(
+                joinResult.getResponse().getContentAsString(), JoinRoomResponse.class);
+
+        verify(broadcaster, atLeastOnce()).broadcastRoomState(
+                argThat((GameSession s) -> s.roomId().equals(created.roomId()) && s.phase() == TurnPhase.INIT_PLANNING));
+
+        // 3rd join rejected with 409
+        mockMvc.perform(post("/api/rooms/" + created.roomId() + "/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new JoinRoomRequest("Charlie"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status", is(409)));
+
+        // Submit distinct secret plans directly on session, then inspect GET /api/rooms/{roomId}
+        GameSession session = roomManager.findSession(created.roomId()).orElseThrow();
+        session.submitPlan(0, "secretZero = 111\ndone", System.currentTimeMillis());
+        session.submitPlan(1, "secretOne = 222\ndone", System.currentTimeMillis());
+
+        String seat0Body = mockMvc.perform(get("/api/rooms/" + created.roomId())
+                        .header("X-Seat-Token", created.seatToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerSeat", is(0)))
+                .andExpect(jsonPath("$.myPlan", is("secretZero = 111\ndone")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertFalse(seat0Body.contains("secretOne"));
+        assertFalse(seat0Body.contains(joined.seatToken()));
+
+        JsonNode seat1Json = objectMapper.readTree(mockMvc.perform(get("/api/rooms/" + created.roomId())
+                        .header("X-Seat-Token", joined.seatToken()))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertEquals(1, seat1Json.get("viewerSeat").asInt());
+        assertEquals("secretOne = 222\ndone", seat1Json.get("myPlan").asText());
+    }
+
+    @Test
+    void handlesMissingTokenBadTokenUnknownRoomBotJoinConflictAndMalformedRequestsCleanly() throws Exception {
+        CreateRoomResponse botRoom = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                        GameMode.ONE_PLAYER_BOT, "Solo", BotDifficulty.AGGRESSIVE, null, true))))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.phase", is("INIT_PLANNING")))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                CreateRoomResponse.class);
+
+        CreateRoomResponse otherRoom = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                CreateRoomResponse.class);
+
+        // Missing X-Seat-Token -> 403 (never 500)
+        mockMvc.perform(get("/api/rooms/" + botRoom.roomId()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status", is(403)));
+
+        // Invalid or cross-room token -> 403
+        mockMvc.perform(get("/api/rooms/" + botRoom.roomId())
+                        .header("X-Seat-Token", "bad-token"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/rooms/" + botRoom.roomId())
+                        .header("X-Seat-Token", otherRoom.seatToken()))
+                .andExpect(status().isForbidden());
+
+        // Unknown room -> 404
+        mockMvc.perform(get("/api/rooms/NOPE99")
+                        .header("X-Seat-Token", botRoom.seatToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)));
+
+        // Joining 1P_BOT room -> 409
+        mockMvc.perform(post("/api/rooms/" + botRoom.roomId() + "/join"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status", is(409)));
+
+        // Joining unknown room -> 404
+        mockMvc.perform(post("/api/rooms/NOPE99/join"))
+                .andExpect(status().isNotFound());
+
+        // Malformed JSON -> 400
+        mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{invalid-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)));
+
+        // Invalid GameConfig bounds (rows = 99) -> 400
+        mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "mode": "ONE_PLAYER_BOT",
+                                  "config": {
+                                    "rows": 99, "cols": 15,
+                                    "initPlanSeconds": 300, "planRevSeconds": 1800,
+                                    "initBudget": 10000, "initCenterDeposit": 100,
+                                    "revCost": 100, "maxDeposit": 1000000,
+                                    "interestPct": 5, "unlimitedTimers": true,
+                                    "maxStatementsPerTurn": 10000
+                                  }
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)));
+    }
+
+    @Test
+    void validatePlanReturnsDiagnosticsWithExactLineAndColumnWithoutMutatingState() throws Exception {
+        mockMvc.perform(post("/api/plans/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SyntaxCheckRequest("t = t + 1\ninvest 10\ndone"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid", is(true)))
+                .andExpect(jsonPath("$.diagnostics", hasSize(0)));
+
+        mockMvc.perform(post("/api/plans/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SyntaxCheckRequest("x = 1\nmove north"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid", is(false)))
+                .andExpect(jsonPath("$.diagnostics", hasSize(1)))
+                .andExpect(jsonPath("$.diagnostics[0].line", is(2)))
+                .andExpect(jsonPath("$.diagnostics[0].column", is(6)))
+                .andExpect(jsonPath("$.diagnostics[0].message", containsString("direction")));
+    }
+
+    @Test
+    void corsAllowsConfiguredOriginsAndRejectsUnconfiguredOriginsOnApiEndpoints() throws Exception {
+        mockMvc.perform(options("/api/rooms")
+                        .header("Origin", "http://localhost:3000")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
+
+        mockMvc.perform(options("/api/rooms")
+                        .header("Origin", "https://untrusted.example.com")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(header().string("Access-Control-Allow-Origin", nullValue()));
+    }
+}

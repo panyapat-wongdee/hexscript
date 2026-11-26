@@ -1,0 +1,74 @@
+package com.hexscript.api;
+
+import com.hexscript.api.dto.CreateRoomRequest;
+import com.hexscript.api.dto.CreateRoomResponse;
+import com.hexscript.api.dto.JoinRoomRequest;
+import com.hexscript.api.dto.JoinRoomResponse;
+import com.hexscript.api.dto.RoomViewResponse;
+import com.hexscript.api.dto.SyntaxCheckRequest;
+import com.hexscript.api.dto.SyntaxCheckResponse;
+import com.hexscript.lang.PlanParser;
+import com.hexscript.room.RoomBroadcaster;
+import com.hexscript.room.RoomManager;
+import com.hexscript.room.RoomViewProjection;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Objects;
+
+/**
+ * REST API for room creation, joining, authorized snapshot retrieval, and syntax validation.
+ */
+@RestController
+@RequestMapping("/api")
+public class RoomRestController {
+
+    private final RoomManager roomManager;
+    private final RoomBroadcaster broadcaster;
+
+    public RoomRestController(RoomManager roomManager, RoomBroadcaster broadcaster) {
+        this.roomManager = Objects.requireNonNull(roomManager, "roomManager must not be null");
+        this.broadcaster = Objects.requireNonNull(broadcaster, "broadcaster must not be null");
+    }
+
+    @PostMapping("/rooms")
+    public ResponseEntity<CreateRoomResponse> createRoom(@RequestBody(required = false) CreateRoomRequest request) {
+        CreateRoomRequest resolved = request != null
+                ? request
+                : new CreateRoomRequest(null, null, null, null, null);
+        CreateRoomResponse created = roomManager.createRoom(resolved);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @PostMapping("/rooms/{roomId}/join")
+    public ResponseEntity<JoinRoomResponse> joinRoom(
+            @PathVariable String roomId,
+            @RequestBody(required = false) JoinRoomRequest request
+    ) {
+        JoinRoomResponse joined = roomManager.joinRoom(roomId, request);
+        roomManager.findSession(joined.roomId()).ifPresent(broadcaster::broadcastRoomState);
+        return ResponseEntity.ok(joined);
+    }
+
+    @GetMapping("/rooms/{roomId}")
+    public ResponseEntity<RoomViewResponse> getRoom(
+            @PathVariable String roomId,
+            @RequestHeader("X-Seat-Token") String seatToken
+    ) {
+        RoomManager.AuthorizedSession auth = roomManager.getAuthorizedSession(roomId, seatToken);
+        return ResponseEntity.ok(RoomViewProjection.project(auth.session(), auth.principal().seatIndex()));
+    }
+
+    @PostMapping("/plans/validate")
+    public ResponseEntity<SyntaxCheckResponse> validatePlan(@RequestBody(required = false) SyntaxCheckRequest request) {
+        String script = request != null ? request.script() : null;
+        return ResponseEntity.ok(SyntaxCheckResponse.fromDiagnostics(PlanParser.validate(script)));
+    }
+}

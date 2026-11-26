@@ -1,0 +1,168 @@
+package com.hexscript.room;
+
+import com.hexscript.api.dto.CreateRoomRequest;
+import com.hexscript.api.dto.CreateRoomResponse;
+import com.hexscript.api.dto.JoinRoomResponse;
+import com.hexscript.api.dto.RoomViewResponse;
+import com.hexscript.bot.BotDifficulty;
+import com.hexscript.engine.GameConfig;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+class TurnSchedulerTest {
+
+    private static final class MutableClock extends Clock {
+        private final AtomicLong millis;
+
+        MutableClock(long initialMillis) {
+            this.millis = new AtomicLong(initialMillis);
+        }
+
+        void setMillis(long newMillis) {
+            millis.set(newMillis);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.ofEpochMilli(millis.get());
+        }
+
+        @Override
+        public long millis() {
+            return millis.get();
+        }
+    }
+
+    private MutableClock clock;
+    private RoomManager roomManager;
+    private SimpMessagingTemplate messagingTemplate;
+    private RoomBroadcaster broadcaster;
+    private TurnScheduler scheduler;
+
+    @BeforeEach
+    void setUp() {
+        clock = new MutableClock(10_000L);
+        roomManager = new RoomManager(clock);
+        messagingTemplate = mock(SimpMessagingTemplate.class);
+        broadcaster = new RoomBroadcaster(messagingTemplate);
+        scheduler = new TurnScheduler(roomManager, broadcaster, clock, 7_200_000L);
+    }
+
+    @Test
+    void tickChecksDeadlinesAndBroadcastsFallbackTransitionsPerHumanSeat() {
+        GameConfig timedConfig = new GameConfig(6, 6, 5, 10, 10_000, 100, 100, 1_000_000, 5, false, 10_000);
+        CreateRoomResponse created = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, timedConfig, false));
+        JoinRoomResponse joined = roomManager.joinRoom(created.roomId(), "Bob");
+
+        // Only Seat 0 submits; Seat 1 misses the 5s deadline (10_000 + 5_000 = 15_000)
+        GameSession session = roomManager.findSession(created.roomId()).orElseThrow();
+        session.submitPlan(0, "invest 15\ndone", 11_000L);
+
+        scheduler.tick(14_999L);
+        verify(messagingTemplate, never()).convertAndSendToUser(any(), any(), any());
+        assertEquals(TurnPhase.INIT_PLANNING, session.phase());
+
+        scheduler.tick(15_000L);
+        assertEquals(TurnPhase.REVISION, session.phase());
+        assertEquals(0, session.activeSeatIndex());
+
+        ArgumentCaptor<RoomViewResponse> seat0View = ArgumentCaptor.forClass(RoomViewResponse.class);
+        ArgumentCaptor<RoomViewResponse> seat1View = ArgumentCaptor.forClass(RoomViewResponse.class);
+        verify(messagingTemplate).convertAndSendToUser(eq(created.seatToken()), eq("/queue/state"), seat0View.capture());
+        verify(messagingTemplate).convertAndSendToUser(eq(joined.seatToken()), eq("/queue/state"), seat1View.capture());
+        assertEquals(0, seat0View.getValue().viewerSeat());
+        assertEquals("invest 15\ndone", seat0View.getValue().myPlan());
+        assertEquals(1, seat1View.getValue().viewerSeat());
+        assertEquals("done", seat1View.getValue().myPlan());
+    }
+
+    @Test
+    void tickStepsExecutionRespectingSpeedIntervalsPauseAndInstantMode() {
+        CreateRoomResponse created = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.DEFENSIVE, GameConfig.defaults(true), true));
+        GameSession session = roomManager.findSession(created.roomId()).orElseThrow();
+        session.submitPlan(0, """
+                invest 10
+                invest 10
+                invest 10
+                done
+                """, 10_100L);
+        session.executeTurn(0, 10_200L); // speed = X1 (600ms), lastTick = 10_200
+
+        // Not due yet at +400ms
+        scheduler.tick(10_600L);
+        verify(messagingTemplate, never()).convertAndSendToUser(any(), any(), any());
+
+        // Due at +600ms -> executes 1 action and broadcasts only to human Seat 0
+        scheduler.tick(10_800L);
+        ArgumentCaptor<RoomViewResponse> viewCaptor = ArgumentCaptor.forClass(RoomViewResponse.class);
+        verify(messagingTemplate, times(1))
+                .convertAndSendToUser(eq(created.seatToken()), eq("/queue/state"), viewCaptor.capture());
+        assertEquals(TurnPhase.EXECUTING, viewCaptor.getValue().phase());
+        assertEquals(9989, viewCaptor.getValue().players().get(0).budget());
+
+        reset(messagingTemplate);
+
+        // Paused blocks execution even when interval elapsed
+        session.setPlayback(true, PlaybackSpeed.X4, 10_900L);
+        scheduler.tick(12_000L);
+        verify(messagingTemplate, never()).convertAndSendToUser(any(), any(), any());
+
+        // Instant unpaused finishes remaining turn actions in one tick and broadcasts once
+        session.setPlayback(false, PlaybackSpeed.INSTANT, 12_100L);
+        scheduler.tick(12_100L);
+        verify(messagingTemplate, times(1))
+                .convertAndSendToUser(eq(created.seatToken()), eq("/queue/state"), viewCaptor.capture());
+        assertEquals(1, viewCaptor.getValue().activeSeatIndex());
+        assertEquals(TurnPhase.EXECUTING, viewCaptor.getValue().phase());
+    }
+
+    @Test
+    void tickEvictsIdleRoomsPastTtlWhilePreservingActiveRooms() {
+        CreateRoomResponse stale = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Stale", BotDifficulty.BALANCED, GameConfig.defaults(true), true));
+        clock.setMillis(5_000_000L);
+        CreateRoomResponse fresh = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Fresh", BotDifficulty.BALANCED, GameConfig.defaults(true), true));
+
+        // 10_000 + 7_200_000 = 7_210_000 -> stale is evicted at 7_210_001, fresh (5_000_000) stays active
+        clock.setMillis(7_210_001L);
+        scheduler.tick(7_210_001L);
+
+        assertTrue(roomManager.findSession(stale.roomId()).isEmpty());
+        assertTrue(roomManager.resolveSeat(stale.seatToken()).isEmpty());
+        assertTrue(roomManager.findSession(fresh.roomId()).isPresent());
+        assertFalse(roomManager.resolveSeat(fresh.seatToken()).isEmpty());
+    }
+}

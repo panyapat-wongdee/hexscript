@@ -1,0 +1,129 @@
+package com.hexscript.api;
+
+import com.hexscript.api.dto.ApiErrorResponse;
+import com.hexscript.api.dto.AutoPlayRequest;
+import com.hexscript.api.dto.CreateRoomRequest;
+import com.hexscript.api.dto.CreateRoomResponse;
+import com.hexscript.api.dto.JoinRoomResponse;
+import com.hexscript.api.dto.PlanSubmitRequest;
+import com.hexscript.api.dto.PlaybackRequest;
+import com.hexscript.api.dto.RoomViewResponse;
+import com.hexscript.api.dto.SyntaxCheckResponse;
+import com.hexscript.engine.GameConfig;
+import com.hexscript.room.GameMode;
+import com.hexscript.room.GameSession;
+import com.hexscript.room.IllegalRoomStateException;
+import com.hexscript.room.InvalidPlanException;
+import com.hexscript.room.PlaybackSpeed;
+import com.hexscript.room.RoomAccessDeniedException;
+import com.hexscript.room.RoomBroadcaster;
+import com.hexscript.room.RoomManager;
+import com.hexscript.room.SeatPrincipal;
+import com.hexscript.room.TurnPhase;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+class RoomWebSocketControllerTest {
+
+    private RoomManager roomManager;
+    private SimpMessagingTemplate messagingTemplate;
+    private RoomBroadcaster broadcaster;
+    private RoomWebSocketController controller;
+    private CreateRoomResponse roomA;
+    private JoinRoomResponse roomASeat1;
+    private SeatPrincipal seat0Principal;
+    private SeatPrincipal seat1Principal;
+
+    @BeforeEach
+    void setUp() {
+        Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(50_000L), ZoneOffset.UTC);
+        roomManager = new RoomManager(fixedClock);
+        messagingTemplate = mock(SimpMessagingTemplate.class);
+        broadcaster = new RoomBroadcaster(messagingTemplate);
+        controller = new RoomWebSocketController(roomManager, broadcaster, fixedClock);
+
+        roomA = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(true), true));
+        roomASeat1 = roomManager.joinRoom(roomA.roomId(), "Bob");
+        seat0Principal = new SeatPrincipal(roomA.roomId(), 0, roomA.seatToken());
+        seat1Principal = new SeatPrincipal(roomA.roomId(), 1, roomASeat1.seatToken());
+    }
+
+    @Test
+    void planExecuteAutoPlayPlaybackAndSyncBroadcastPerSeatSnapshots() {
+        controller.submitPlan(roomA.roomId(), new PlanSubmitRequest("invest 10\ndone"), seat0Principal);
+        controller.submitPlan(roomA.roomId(), new PlanSubmitRequest("done"), seat1Principal);
+
+        GameSession session = roomManager.findSession(roomA.roomId()).orElseThrow();
+        assertEquals(TurnPhase.REVISION, session.phase());
+
+        reset(messagingTemplate);
+        controller.executeTurn(roomA.roomId(), seat0Principal);
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+        verify(messagingTemplate, times(1))
+                .convertAndSendToUser(eq(roomA.seatToken()), eq("/queue/state"), any(RoomViewResponse.class));
+        verify(messagingTemplate, times(1))
+                .convertAndSendToUser(eq(roomASeat1.seatToken()), eq("/queue/state"), any(RoomViewResponse.class));
+
+        reset(messagingTemplate);
+        controller.setPlayback(roomA.roomId(), new PlaybackRequest(true, PlaybackSpeed.X4), seat0Principal);
+        assertTrue(session.isPaused());
+        assertEquals(PlaybackSpeed.X4, session.speed());
+        verify(messagingTemplate, times(2))
+                .convertAndSendToUser(any(), eq("/queue/state"), any(RoomViewResponse.class));
+
+        reset(messagingTemplate);
+        controller.setAutoPlay(roomA.roomId(), new AutoPlayRequest(true), seat1Principal);
+        assertTrue(session.viewForSeat(1).players().get(1).autoPlay());
+        verify(messagingTemplate, times(2))
+                .convertAndSendToUser(any(), eq("/queue/state"), any(RoomViewResponse.class));
+
+        reset(messagingTemplate);
+        controller.syncRoom(roomA.roomId(), seat0Principal);
+        ArgumentCaptor<RoomViewResponse> syncCaptor = ArgumentCaptor.forClass(RoomViewResponse.class);
+        verify(messagingTemplate, times(1))
+                .convertAndSendToUser(eq(roomA.seatToken()), eq("/queue/state"), syncCaptor.capture());
+        assertEquals(0, syncCaptor.getValue().viewerSeat());
+    }
+
+    @Test
+    void enforcesCrossRoomIsolationAndMapsExceptionsToUserErrorPayloads() {
+        CreateRoomResponse otherRoom = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Eve", null, GameConfig.defaults(true), true));
+
+        assertThrows(RoomAccessDeniedException.class,
+                () -> controller.submitPlan(otherRoom.roomId(), new PlanSubmitRequest("done"), seat0Principal));
+
+        InvalidPlanException invalidEx = assertThrows(InvalidPlanException.class,
+                () -> controller.submitPlan(roomA.roomId(), new PlanSubmitRequest("move north"), seat0Principal));
+        SyntaxCheckResponse syntaxErr = controller.handleInvalidPlan(invalidEx);
+        assertFalse(syntaxErr.valid());
+        assertEquals(1, syntaxErr.diagnostics().get(0).line());
+
+        ApiErrorResponse denied = controller.handleRuntimeException(new RoomAccessDeniedException("Denied"));
+        assertEquals(403, denied.status());
+        assertEquals("ACCESS_DENIED", denied.error());
+
+        ApiErrorResponse stateErr = controller.handleRuntimeException(
+                new IllegalRoomStateException("Wrong turn"));
+        assertEquals(409, stateErr.status());
+        assertEquals("ILLEGAL_ROOM_STATE", stateErr.error());
+    }
+}
