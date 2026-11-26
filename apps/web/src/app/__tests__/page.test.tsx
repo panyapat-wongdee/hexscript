@@ -11,6 +11,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+  }),
+}));
+
 vi.mock("next/image", () => ({
   default: function MockImage(props: {
     src: string;
@@ -34,19 +40,25 @@ vi.mock("next/image", () => ({
 }));
 
 describe("HomePage", () => {
-  it("renders the HexScript foundation heading, runtime endpoints, and navigation", () => {
+  it("renders the HexScript lobby heading, logo, how-to-play link, and lobby tabs", () => {
     render(<HomePage />);
 
     expect(
-      screen.getByRole("heading", { name: /hexscript/i })
+      screen.getByRole("heading", { name: /^hexscript$/i })
     ).toBeInTheDocument();
-    expect(screen.getByAltText(/hexscript logo/i)).toBeInTheDocument();
-    expect(screen.getByText("http://localhost:8080")).toBeInTheDocument();
-    expect(screen.getByText("ws://localhost:8080/ws")).toBeInTheDocument();
-    expect(screen.getByText(/foundation ready/i)).toBeInTheDocument();
+    expect(screen.getByAltText(/hexscript logo/i)).toHaveAttribute(
+      "src",
+      "/logo.png"
+    );
     expect(
       screen.getByRole("link", { name: /how to play/i })
-    ).toHaveAttribute("href", "/howToPlay/main.png");
+    ).toHaveAttribute("href", "/how-to-play");
+    expect(
+      screen.getByRole("tab", { name: /create room/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /join room/i })
+    ).toBeInTheDocument();
   });
 });
 

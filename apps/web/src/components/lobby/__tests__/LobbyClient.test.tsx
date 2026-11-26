@@ -1,0 +1,294 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LobbyClient } from "@/components/lobby/LobbyClient";
+import * as api from "@/lib/api";
+import { HexScriptApiError } from "@/lib/api";
+import { loadSeatSession, saveSeatSession } from "@/lib/storage";
+import { DEFAULT_GAME_CONFIG } from "@/types/hexscript";
+
+const mockPush = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: mockPush,
+  }),
+}));
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? (store.get(key) ?? null) : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+describe("LobbyClient", () => {
+  let memoryStorage: Storage;
+
+  beforeEach(() => {
+    memoryStorage = createMemoryStorage();
+    Object.defineProperty(window, "localStorage", {
+      value: memoryStorage,
+      configurable: true,
+      writable: true,
+    });
+    window.history.replaceState({}, "", "/");
+    mockPush.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    memoryStorage.clear();
+    window.history.replaceState({}, "", "/");
+    vi.restoreAllMocks();
+  });
+
+  it("creates a 1P vs Bot room with custom difficulty and timers, saves session, and navigates", async () => {
+    const user = userEvent.setup();
+    const createRoomSpy = vi.spyOn(api, "createRoom").mockResolvedValue({
+      roomId: "BOT777",
+      seatToken: "token-bot-1",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      phase: "INIT_PLANNING",
+    });
+
+    render(<LobbyClient />);
+
+    const playerNameInput = screen.getByLabelText(/player name/i);
+    await user.clear(playerNameInput);
+    await user.type(playerNameInput, "Alice");
+
+    await user.click(screen.getByRole("button", { name: /aggressive/i }));
+    await user.click(screen.getByRole("switch", { name: /unlimited timers/i }));
+
+    const initPlanInput = screen.getByLabelText(/initial plan \(sec\)/i);
+    await user.clear(initPlanInput);
+    await user.type(initPlanInput, "120");
+
+    await user.click(screen.getByRole("button", { name: /launch match/i }));
+
+    await waitFor(() => {
+      expect(createRoomSpy).toHaveBeenCalledWith({
+        mode: "ONE_PLAYER_BOT",
+        playerName: "Alice",
+        botDifficulty: "AGGRESSIVE",
+        unlimitedTimers: false,
+        config: {
+          ...DEFAULT_GAME_CONFIG,
+          unlimitedTimers: false,
+          initPlanSeconds: 120,
+        },
+      });
+    });
+
+    expect(loadSeatSession("BOT777")).toMatchObject({
+      roomId: "BOT777",
+      seatToken: "token-bot-1",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+    expect(mockPush).toHaveBeenCalledWith("/play/BOT777");
+  });
+
+  it("creates a 2P Online room and hides bot difficulty selector", async () => {
+    const user = userEvent.setup();
+    const createRoomSpy = vi.spyOn(api, "createRoom").mockResolvedValue({
+      roomId: "PVP101",
+      seatToken: "token-pvp-0",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "LOBBY",
+    });
+
+    render(<LobbyClient />);
+
+    await user.click(screen.getByRole("button", { name: /2p online/i }));
+    expect(
+      screen.queryByRole("group", { name: /bot difficulty/i })
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /launch match/i }));
+
+    await waitFor(() => {
+      expect(createRoomSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: "TWO_PLAYER_ONLINE",
+          botDifficulty: null,
+        })
+      );
+    });
+    expect(mockPush).toHaveBeenCalledWith("/play/PVP101");
+  });
+
+  it("validates advanced Match Rules client-side and submits valid custom config", async () => {
+    const user = userEvent.setup();
+    const createRoomSpy = vi.spyOn(api, "createRoom").mockResolvedValue({
+      roomId: "CFG404",
+      seatToken: "token-cfg",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      phase: "INIT_PLANNING",
+    });
+
+    render(<LobbyClient />);
+
+    await user.click(screen.getByRole("button", { name: /match rules/i }));
+
+    const rowsInput = screen.getByLabelText(/rows \(4-30\)/i);
+    await user.clear(rowsInput);
+    await user.type(rowsInput, "2");
+    await user.click(screen.getByRole("button", { name: /launch match/i }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/rows must be/i);
+    expect(createRoomSpy).not.toHaveBeenCalled();
+
+    await user.clear(rowsInput);
+    await user.type(rowsInput, "12");
+
+    const colsInput = screen.getByLabelText(/columns \(4-30\)/i);
+    await user.clear(colsInput);
+    await user.type(colsInput, "10");
+
+    const budgetInput = screen.getByLabelText(/initial budget/i);
+    await user.clear(budgetInput);
+    await user.type(budgetInput, "5000");
+
+    await user.click(screen.getByRole("button", { name: /launch match/i }));
+
+    await waitFor(() => {
+      expect(createRoomSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            rows: 12,
+            cols: 10,
+            initBudget: 5000,
+          }),
+        })
+      );
+    });
+  });
+
+  it("joins a room with auto-trimmed & uppercased code and saves session", async () => {
+    const user = userEvent.setup();
+    const joinRoomSpy = vi.spyOn(api, "joinRoom").mockResolvedValue({
+      roomId: "AB12CD",
+      seatToken: "token-seat-1",
+      seatIndex: 1,
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "INIT_PLANNING",
+    });
+
+    render(<LobbyClient />);
+
+    await user.click(screen.getByRole("tab", { name: /join room/i }));
+    await user.type(screen.getByLabelText(/room id/i), " ab12cd ");
+
+    const nameInput = screen.getByLabelText(/player name/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, "Bob");
+
+    await user.click(screen.getByRole("button", { name: /join match/i }));
+
+    await waitFor(() => {
+      expect(joinRoomSpy).toHaveBeenCalledWith("AB12CD", {
+        playerName: "Bob",
+      });
+    });
+
+    expect(loadSeatSession("AB12CD")).toMatchObject({
+      roomId: "AB12CD",
+      seatToken: "token-seat-1",
+      seatIndex: 1,
+      playerName: "Bob",
+    });
+    expect(mockPush).toHaveBeenCalledWith("/play/AB12CD");
+  });
+
+  it("auto-selects Join Room tab and prefills code when ?join=CODE is in the URL", () => {
+    window.history.replaceState({}, "", "/?join=xyz987");
+
+    render(<LobbyClient />);
+
+    expect(screen.getByRole("tab", { name: /join room/i })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(screen.getByLabelText(/room id/i)).toHaveValue("XYZ987");
+  });
+
+  it("shows Resume Recent Match banner for stored session and clears it on Clear", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "SAVED1",
+      seatToken: "secret-1",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Commander Saved",
+      savedAt: 1_700_000_000_000,
+    });
+
+    render(<LobbyClient />);
+
+    expect(screen.getByText(/resume recent match/i)).toBeInTheDocument();
+    expect(screen.getByText("SAVED1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /resume/i })).toHaveAttribute(
+      "href",
+      "/play/SAVED1"
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /clear saved match/i })
+    );
+
+    expect(screen.queryByText(/resume recent match/i)).not.toBeInTheDocument();
+    expect(loadSeatSession("SAVED1")).toBeNull();
+  });
+
+  it("displays API error messages inline on create or join failure", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "createRoom").mockRejectedValue(
+      new HexScriptApiError("Server rejected room config", 400, "BAD_REQUEST")
+    );
+    vi.spyOn(api, "joinRoom").mockRejectedValue(
+      new HexScriptApiError("Room NOTFOUND not found", 404, "ROOM_NOT_FOUND")
+    );
+
+    render(<LobbyClient />);
+
+    await user.click(screen.getByRole("button", { name: /launch match/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Server rejected room config"
+      );
+    });
+
+    await user.click(screen.getByRole("tab", { name: /join room/i }));
+    await user.type(screen.getByLabelText(/room id/i), "NOTFOUND");
+    await user.click(screen.getByRole("button", { name: /join match/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Room NOTFOUND not found"
+      );
+    });
+  });
+});

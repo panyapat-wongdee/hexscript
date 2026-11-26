@@ -1,0 +1,518 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Bot,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Loader2,
+  SlidersHorizontal,
+  Swords,
+  Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { createRoom, HexScriptApiError } from "@/lib/api";
+import { saveSeatSession } from "@/lib/storage";
+import { cn } from "@/lib/utils";
+import {
+  type BotDifficulty,
+  DEFAULT_GAME_CONFIG,
+  GAME_CONFIG_LIMITS,
+  type GameConfig,
+  type GameMode,
+} from "@/types/hexscript";
+
+const BOT_DIFFICULTIES: readonly {
+  value: BotDifficulty;
+  label: string;
+  hint: string;
+}[] = [
+  { value: "BALANCED", label: "Balanced", hint: "Steady expansion & defense" },
+  { value: "AGGRESSIVE", label: "Aggressive", hint: "Fast hunts & early shots" },
+  { value: "DEFENSIVE", label: "Defensive", hint: "Fortified center & perimeter" },
+];
+
+interface FormNumericConfig {
+  rows: string;
+  cols: string;
+  initPlanSeconds: string;
+  planRevSeconds: string;
+  initBudget: string;
+  initCenterDeposit: string;
+  revCost: string;
+  maxDeposit: string;
+  interestPct: string;
+  maxStatementsPerTurn: string;
+}
+
+function toInitialNumericConfig(): FormNumericConfig {
+  return {
+    rows: String(DEFAULT_GAME_CONFIG.rows),
+    cols: String(DEFAULT_GAME_CONFIG.cols),
+    initPlanSeconds: String(DEFAULT_GAME_CONFIG.initPlanSeconds),
+    planRevSeconds: String(DEFAULT_GAME_CONFIG.planRevSeconds),
+    initBudget: String(DEFAULT_GAME_CONFIG.initBudget),
+    initCenterDeposit: String(DEFAULT_GAME_CONFIG.initCenterDeposit),
+    revCost: String(DEFAULT_GAME_CONFIG.revCost),
+    maxDeposit: String(DEFAULT_GAME_CONFIG.maxDeposit),
+    interestPct: String(DEFAULT_GAME_CONFIG.interestPct),
+    maxStatementsPerTurn: String(DEFAULT_GAME_CONFIG.maxStatementsPerTurn),
+  };
+}
+
+function parseIntField(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const num = Number(trimmed);
+  return Number.isInteger(num) ? num : null;
+}
+
+function validateAndBuildConfig(
+  numeric: FormNumericConfig,
+  unlimitedTimers: boolean
+): { config?: GameConfig; error?: string } {
+  const rows = parseIntField(numeric.rows);
+  const cols = parseIntField(numeric.cols);
+  const initPlanSeconds = parseIntField(numeric.initPlanSeconds);
+  const planRevSeconds = parseIntField(numeric.planRevSeconds);
+  const initBudget = parseIntField(numeric.initBudget);
+  const initCenterDeposit = parseIntField(numeric.initCenterDeposit);
+  const revCost = parseIntField(numeric.revCost);
+  const maxDeposit = parseIntField(numeric.maxDeposit);
+  const interestPct = parseIntField(numeric.interestPct);
+  const maxStatementsPerTurn = parseIntField(numeric.maxStatementsPerTurn);
+
+  if (
+    rows === null ||
+    rows < GAME_CONFIG_LIMITS.minGridSize ||
+    rows > GAME_CONFIG_LIMITS.maxGridSize
+  ) {
+    return {
+      error: `Rows must be an integer between ${GAME_CONFIG_LIMITS.minGridSize} and ${GAME_CONFIG_LIMITS.maxGridSize}.`,
+    };
+  }
+  if (
+    cols === null ||
+    cols < GAME_CONFIG_LIMITS.minGridSize ||
+    cols > GAME_CONFIG_LIMITS.maxGridSize
+  ) {
+    return {
+      error: `Columns must be an integer between ${GAME_CONFIG_LIMITS.minGridSize} and ${GAME_CONFIG_LIMITS.maxGridSize}.`,
+    };
+  }
+  if (
+    initPlanSeconds === null ||
+    initPlanSeconds < GAME_CONFIG_LIMITS.minInitPlanSeconds
+  ) {
+    return {
+      error: `Initial plan seconds must be ${GAME_CONFIG_LIMITS.minInitPlanSeconds} or greater.`,
+    };
+  }
+  if (
+    planRevSeconds === null ||
+    planRevSeconds < GAME_CONFIG_LIMITS.minPlanRevSeconds
+  ) {
+    return {
+      error: `Plan revision seconds must be ${GAME_CONFIG_LIMITS.minPlanRevSeconds} or greater.`,
+    };
+  }
+  if (initBudget === null || initBudget < GAME_CONFIG_LIMITS.minInitBudget) {
+    return {
+      error: `Initial budget must be ${GAME_CONFIG_LIMITS.minInitBudget} or greater.`,
+    };
+  }
+  if (
+    initCenterDeposit === null ||
+    initCenterDeposit < GAME_CONFIG_LIMITS.minInitCenterDeposit
+  ) {
+    return {
+      error: `Initial center deposit must be at least ${GAME_CONFIG_LIMITS.minInitCenterDeposit}.`,
+    };
+  }
+  if (revCost === null || revCost < GAME_CONFIG_LIMITS.minRevCost) {
+    return {
+      error: `Revision cost must be ${GAME_CONFIG_LIMITS.minRevCost} or greater.`,
+    };
+  }
+  if (maxDeposit === null || maxDeposit < initCenterDeposit) {
+    return {
+      error: "Max deposit must be greater than or equal to initial center deposit.",
+    };
+  }
+  if (interestPct === null || interestPct < GAME_CONFIG_LIMITS.minInterestPct) {
+    return {
+      error: `Interest percentage must be ${GAME_CONFIG_LIMITS.minInterestPct} or greater.`,
+    };
+  }
+  if (
+    maxStatementsPerTurn === null ||
+    maxStatementsPerTurn < GAME_CONFIG_LIMITS.minStatementsPerTurn
+  ) {
+    return {
+      error: `Max statements per turn must be at least ${GAME_CONFIG_LIMITS.minStatementsPerTurn}.`,
+    };
+  }
+
+  return {
+    config: {
+      rows,
+      cols,
+      initPlanSeconds,
+      planRevSeconds,
+      initBudget,
+      initCenterDeposit,
+      revCost,
+      maxDeposit,
+      interestPct,
+      unlimitedTimers,
+      maxStatementsPerTurn,
+    },
+  };
+}
+
+export function CreateRoomForm() {
+  const router = useRouter();
+  const [playerName, setPlayerName] = useState("Commander 1");
+  const [mode, setMode] = useState<GameMode>("ONE_PLAYER_BOT");
+  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("BALANCED");
+  const [unlimitedTimers, setUnlimitedTimers] = useState(
+    DEFAULT_GAME_CONFIG.unlimitedTimers
+  );
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [numericConfig, setNumericConfig] = useState<FormNumericConfig>(
+    toInitialNumericConfig
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  function updateField(field: keyof FormNumericConfig, value: string) {
+    setNumericConfig((prev) => ({ ...prev, [field]: value }));
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMessage(null);
+
+    const validation = validateAndBuildConfig(numericConfig, unlimitedTimers);
+    if (!validation.config) {
+      setErrorMessage(validation.error ?? "Invalid match configuration.");
+      return;
+    }
+
+    const trimmedName = playerName.trim() || "Player 1";
+    setSubmitting(true);
+    try {
+      const created = await createRoom({
+        mode,
+        playerName: trimmedName,
+        botDifficulty: mode === "ONE_PLAYER_BOT" ? botDifficulty : null,
+        unlimitedTimers,
+        config: validation.config,
+      });
+
+      saveSeatSession({
+        roomId: created.roomId,
+        seatToken: created.seatToken,
+        seatIndex: created.seatIndex,
+        mode: created.mode,
+        playerName: trimmedName,
+      });
+
+      router.push(`/play/${created.roomId}`);
+    } catch (error) {
+      if (error instanceof HexScriptApiError) {
+        setErrorMessage(error.message);
+      } else if (error instanceof Error) {
+        setErrorMessage(error.message);
+      } else {
+        setErrorMessage("Failed to create match room.");
+      }
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      <div className="space-y-2">
+        <Label htmlFor="create-player-name">Player Name</Label>
+        <Input
+          id="create-player-name"
+          name="playerName"
+          value={playerName}
+          onChange={(e) => setPlayerName(e.target.value)}
+          placeholder="Player 1"
+          maxLength={32}
+          autoComplete="nickname"
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label>Match Mode</Label>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            aria-pressed={mode === "ONE_PLAYER_BOT"}
+            onClick={() => setMode("ONE_PLAYER_BOT")}
+            className={cn(
+              "flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              mode === "ONE_PLAYER_BOT"
+                ? "border-primary bg-primary/15 text-foreground shadow-xs"
+                : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Bot className="h-4 w-4 text-primary" />
+            <span>1P vs Bot</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === "TWO_PLAYER_ONLINE"}
+            onClick={() => setMode("TWO_PLAYER_ONLINE")}
+            className={cn(
+              "flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              mode === "TWO_PLAYER_ONLINE"
+                ? "border-primary bg-primary/15 text-foreground shadow-xs"
+                : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Users className="h-4 w-4 text-primary" />
+            <span>2P Online</span>
+          </button>
+        </div>
+      </div>
+
+      {mode === "ONE_PLAYER_BOT" && (
+        <div className="space-y-2">
+          <Label htmlFor="bot-difficulty">Bot Difficulty</Label>
+          <div
+            id="bot-difficulty"
+            role="group"
+            aria-label="Bot Difficulty"
+            className="grid grid-cols-3 gap-2"
+          >
+            {BOT_DIFFICULTIES.map((option) => {
+              const selected = botDifficulty === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setBotDifficulty(option.value)}
+                  className={cn(
+                    "flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    selected
+                      ? "border-primary bg-primary/15 text-foreground"
+                      : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <span className="text-xs font-semibold">{option.label}</span>
+                  <span className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
+                    {option.hint}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-lg border border-border bg-background/40 p-3.5 space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <Label
+              htmlFor="unlimited-timers-switch"
+              className="flex items-center gap-1.5"
+            >
+              <Clock className="h-3.5 w-3.5 text-primary" />
+              Unlimited Timers
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              Disable to enforce turn and planning countdowns.
+            </p>
+          </div>
+          <Switch
+            id="unlimited-timers-switch"
+            aria-label="Unlimited Timers"
+            checked={unlimitedTimers}
+            onCheckedChange={setUnlimitedTimers}
+          />
+        </div>
+
+        {!unlimitedTimers && (
+          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border/70">
+            <div className="space-y-1.5">
+              <Label htmlFor="config-init-plan-seconds">
+                Initial Plan (sec)
+              </Label>
+              <Input
+                id="config-init-plan-seconds"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minInitPlanSeconds}
+                value={numericConfig.initPlanSeconds}
+                onChange={(e) => updateField("initPlanSeconds", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-plan-rev-seconds">
+                Plan Revision (sec)
+              </Label>
+              <Input
+                id="config-plan-rev-seconds"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minPlanRevSeconds}
+                value={numericConfig.planRevSeconds}
+                onChange={(e) => updateField("planRevSeconds", e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-lg border border-border bg-background/40">
+        <button
+          type="button"
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((prev) => !prev)}
+          className="flex w-full items-center justify-between px-3.5 py-2.5 text-sm font-medium text-foreground hover:bg-secondary/40 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-primary" />
+            Match Rules
+          </span>
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {numericConfig.rows}x{numericConfig.cols} grid
+            {showAdvanced ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </span>
+        </button>
+
+        {showAdvanced && (
+          <div className="grid grid-cols-2 gap-3 border-t border-border/70 p-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="config-rows">Rows (4-30)</Label>
+              <Input
+                id="config-rows"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minGridSize}
+                max={GAME_CONFIG_LIMITS.maxGridSize}
+                value={numericConfig.rows}
+                onChange={(e) => updateField("rows", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-cols">Columns (4-30)</Label>
+              <Input
+                id="config-cols"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minGridSize}
+                max={GAME_CONFIG_LIMITS.maxGridSize}
+                value={numericConfig.cols}
+                onChange={(e) => updateField("cols", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-init-budget">Initial Budget</Label>
+              <Input
+                id="config-init-budget"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minInitBudget}
+                value={numericConfig.initBudget}
+                onChange={(e) => updateField("initBudget", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-init-center-deposit">
+                Initial Center Deposit
+              </Label>
+              <Input
+                id="config-init-center-deposit"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minInitCenterDeposit}
+                value={numericConfig.initCenterDeposit}
+                onChange={(e) =>
+                  updateField("initCenterDeposit", e.target.value)
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-rev-cost">Revision Cost</Label>
+              <Input
+                id="config-rev-cost"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minRevCost}
+                value={numericConfig.revCost}
+                onChange={(e) => updateField("revCost", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-max-deposit">Max Deposit</Label>
+              <Input
+                id="config-max-deposit"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minInitCenterDeposit}
+                value={numericConfig.maxDeposit}
+                onChange={(e) => updateField("maxDeposit", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-interest-pct">Interest (%)</Label>
+              <Input
+                id="config-interest-pct"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minInterestPct}
+                value={numericConfig.interestPct}
+                onChange={(e) => updateField("interestPct", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-max-statements">
+                Max Statements / Turn
+              </Label>
+              <Input
+                id="config-max-statements"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minStatementsPerTurn}
+                value={numericConfig.maxStatementsPerTurn}
+                onChange={(e) =>
+                  updateField("maxStatementsPerTurn", e.target.value)
+                }
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded-md border border-destructive/50 bg-destructive/15 px-3 py-2 text-sm text-destructive-foreground"
+        >
+          {errorMessage}
+        </div>
+      )}
+
+      <Button type="submit" className="w-full" size="lg" disabled={submitting}>
+        {submitting ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Creating Room...
+          </>
+        ) : (
+          <>
+            <Swords className="h-4 w-4" />
+            Launch Match
+          </>
+        )}
+      </Button>
+    </form>
+  );
+}
