@@ -1,0 +1,30 @@
+package com.hexscript.engine;
+
+import com.hexscript.lang.Direction;
+
+/**
+ * Read-only runtime view of the game board and current seat exposed to a construction plan.
+ */
+public interface GameContext {
+    int rows();
+
+    int cols();
+
+    int curRow();
+
+    int curCol();
+
+    int budget();
+
+    int deposit();
+
+    int interest();
+
+    int maxDeposit();
+
+    int random();
+
+    int opponent();
+
+    int nearby(Direction direction);
+}

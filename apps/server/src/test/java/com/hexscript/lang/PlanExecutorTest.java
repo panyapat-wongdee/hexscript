@@ -1,0 +1,278 @@
+package com.hexscript.lang;
+
+import com.hexscript.engine.GameContext;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class PlanExecutorTest {
+
+    private static final class StubGameContext implements GameContext {
+        int rows = 20;
+        int cols = 15;
+        int curRow = 3;
+        int curCol = 4;
+        int budget = 10_000;
+        int deposit = 200;
+        int interest = 5;
+        int maxDeposit = 1_000_000;
+        int random = 4;
+        int opponent = 0;
+        final Map<Direction, Integer> nearbyByDir = new HashMap<>();
+
+        @Override public int rows() { return rows; }
+        @Override public int cols() { return cols; }
+        @Override public int curRow() { return curRow; }
+        @Override public int curCol() { return curCol; }
+        @Override public int budget() { return budget; }
+        @Override public int deposit() { return deposit; }
+        @Override public int interest() { return interest; }
+        @Override public int maxDeposit() { return maxDeposit; }
+        @Override public int random() { return random; }
+        @Override public int opponent() { return opponent; }
+        @Override public int nearby(Direction direction) { return nearbyByDir.getOrDefault(direction, 0); }
+    }
+
+    private static Path resolveRepoPath(String serverRelative) {
+        Path direct = Path.of(serverRelative);
+        if (Files.exists(direct)) {
+            return direct;
+        }
+        return Path.of("apps/server").resolve(serverRelative);
+    }
+
+    private static List<PlanAction> drain(PlanExecutor executor) {
+        List<PlanAction> actions = new ArrayList<>();
+        while (true) {
+            Optional<PlanAction> next = executor.nextAction();
+            if (next.isEmpty()) {
+                break;
+            }
+            actions.add(next.get());
+        }
+        return actions;
+    }
+
+    @Test
+    void executesAllActionTypesAndStopsAfterDoneOrProgramEnd() throws SyntaxError {
+        PlanProgram withDone = PlanParser.parse("""
+                move upright
+                invest 50
+                collect 25
+                shoot downleft 100
+                relocate
+                done
+                invest 999
+                """);
+        PlanExecutor exec = withDone.newExecutor(new HashMap<>(), new StubGameContext());
+
+        assertEquals(Optional.of(PlanAction.move(Direction.UP_RIGHT)), exec.nextAction());
+        assertEquals(Optional.of(PlanAction.invest(50)), exec.nextAction());
+        assertEquals(Optional.of(PlanAction.collect(25)), exec.nextAction());
+        assertEquals(Optional.of(PlanAction.shoot(Direction.DOWN_LEFT, 100)), exec.nextAction());
+        assertEquals(Optional.of(PlanAction.relocate()), exec.nextAction());
+        assertEquals(Optional.of(PlanAction.done()), exec.nextAction());
+        assertEquals(Optional.empty(), exec.nextAction());
+        assertEquals(Optional.empty(), exec.nextAction());
+        assertFalse(exec.isStepLimitReached());
+        assertTrue(exec.runtimeError().isEmpty());
+
+        PlanProgram withoutDone = PlanParser.parse("move up\ninvest 1");
+        List<PlanAction> actions = drain(withoutDone.newExecutor(new HashMap<>(), new StubGameContext()));
+        assertEquals(List.of(PlanAction.move(Direction.UP), PlanAction.invest(1)), actions);
+    }
+
+    @Test
+    void respectsTruthinessAndSpecialReadOnlyVariablesVsCaseSensitiveUserVariables() throws SyntaxError {
+        StubGameContext ctx = new StubGameContext();
+        ctx.rows = 12;
+        ctx.cols = 9;
+        ctx.curRow = 2;
+        ctx.curCol = 6;
+        ctx.budget = 777;
+        ctx.deposit = 400;
+        ctx.interest = 8;
+        ctx.maxDeposit = 50_000;
+        ctx.random = 17;
+        ctx.opponent = 12;
+        ctx.nearbyByDir.put(Direction.UP, 203);
+
+        PlanProgram program = PlanParser.parse("""
+                rows = 1
+                cols = 2
+                currow = 3
+                curcol = 4
+                budget = 5
+                deposit = 6
+                int = 7
+                maxdeposit = 8
+                random = 9
+                Budget = 99
+                Deposit = 88
+                if (0 - 5) then invest 1 else collect (deposit / 4)
+                invest (rows + cols + currow + curcol + budget + int + maxdeposit + random)
+                invest (Budget + Deposit)
+                shoot up (nearby up + opponent)
+                """);
+
+        Map<String, Integer> vars = new HashMap<>();
+        List<PlanAction> actions = drain(program.newExecutor(vars, ctx));
+
+        assertEquals(List.of(
+                PlanAction.collect(100),
+                PlanAction.invest(12 + 9 + 2 + 6 + 777 + 8 + 50_000 + 17),
+                PlanAction.invest(99 + 88),
+                PlanAction.shoot(Direction.UP, 203 + 12)
+        ), actions);
+
+        assertEquals(Map.of("Budget", 99, "Deposit", 88), vars);
+    }
+
+    @Test
+    void keepsAstStatelessAcrossConcurrentOrRepeatedExecutors() throws SyntaxError {
+        PlanProgram program = PlanParser.parse("""
+                i = 3
+                while (i) {
+                  invest i
+                  i = i - 1
+                }
+                done
+                """);
+
+        Map<String, Integer> varsA = new HashMap<>();
+        Map<String, Integer> varsB = new HashMap<>();
+        PlanExecutor execA = program.newExecutor(varsA, new StubGameContext());
+        PlanExecutor execB = program.newExecutor(varsB, new StubGameContext());
+
+        assertEquals(Optional.of(PlanAction.invest(3)), execA.nextAction());
+        assertEquals(Optional.of(PlanAction.invest(3)), execB.nextAction());
+        assertEquals(Optional.of(PlanAction.invest(2)), execA.nextAction());
+        assertEquals(Optional.of(PlanAction.invest(2)), execB.nextAction());
+        assertEquals(Optional.of(PlanAction.invest(1)), execA.nextAction());
+        assertEquals(Optional.of(PlanAction.done()), execA.nextAction());
+        assertEquals(Optional.of(PlanAction.invest(1)), execB.nextAction());
+        assertEquals(Optional.of(PlanAction.done()), execB.nextAction());
+
+        assertEquals(0, varsA.get("i"));
+        assertEquals(0, varsB.get("i"));
+    }
+
+    @Test
+    void capsWhileLoopAt10000IterationsAndContinuesToSubsequentStatements() throws SyntaxError {
+        PlanProgram program = PlanParser.parse("""
+                i = 20000
+                counter = 0
+                while (i) {
+                  collect i
+                  i = i - 1
+                  counter = counter + 1
+                }
+                invest counter
+                done
+                """);
+
+        Map<String, Integer> vars = new HashMap<>();
+        PlanExecutor executor = program.newExecutor(vars, new StubGameContext());
+        List<PlanAction> actions = drain(executor);
+
+        assertEquals(10_002, actions.size());
+        assertEquals(PlanAction.collect(20_000), actions.get(0));
+        assertEquals(PlanAction.collect(10_001), actions.get(9_999));
+        assertEquals(PlanAction.invest(10_000), actions.get(10_000));
+        assertEquals(PlanAction.done(), actions.get(10_001));
+        assertFalse(executor.isStepLimitReached());
+        assertTrue(executor.runtimeError().isEmpty());
+    }
+
+    @Test
+    void nestedWhileLoopsExecuteAccuratelyWithinDefaultStepBudget() throws IOException, SyntaxError {
+        String source = Files.readString(resolveRepoPath("src/test/AllPlanTestFiles/WhileTestFiles/whilePlan4.txt"));
+        PlanProgram program = PlanParser.parse(source);
+        Map<String, Integer> vars = new HashMap<>();
+        PlanExecutor executor = program.newExecutor(vars, new StubGameContext());
+
+        List<PlanAction> actions = drain(executor);
+        assertEquals(List.of(PlanAction.invest(7500)), actions);
+        assertFalse(executor.isStepLimitReached());
+    }
+
+    @Test
+    void stopsInfiniteArithmeticLoopAtMaxStepsPerTurnWithoutCorruptingSubsequentTurns() throws SyntaxError {
+        PlanProgram infinite = PlanParser.parse("""
+                x = 0
+                while (1) {
+                  x = x + 1
+                }
+                """);
+
+        PlanExecutor defaultBounded = infinite.newExecutor(new HashMap<>(), new StubGameContext());
+        assertEquals(Optional.of(PlanAction.done()), defaultBounded.nextAction());
+        assertTrue(defaultBounded.isStepLimitReached());
+        assertEquals(Optional.empty(), defaultBounded.nextAction());
+
+        Map<String, Integer> vars = new HashMap<>();
+        PlanExecutor customBounded = infinite.newExecutor(vars, new StubGameContext(), 50);
+        assertEquals(Optional.of(PlanAction.done()), customBounded.nextAction());
+        assertTrue(customBounded.isStepLimitReached());
+        assertEquals(Optional.empty(), customBounded.nextAction());
+
+        // Subsequent turn using the same compiled PlanProgram works cleanly
+        PlanProgram healthy = PlanParser.parse("t = t + 1\ninvest t");
+        Map<String, Integer> healthyVars = new HashMap<>();
+        assertEquals(List.of(PlanAction.invest(1)), drain(healthy.newExecutor(healthyVars, new StubGameContext())));
+        assertEquals(List.of(PlanAction.invest(2)), drain(healthy.newExecutor(healthyVars, new StubGameContext())));
+    }
+
+    @Test
+    void capturesDivisionByZeroInRuntimeErrorAndFinishesCleanly() throws SyntaxError {
+        PlanProgram program = PlanParser.parse("""
+                move up
+                x = 10 / 0
+                invest 50
+                """);
+
+        PlanExecutor executor = program.newExecutor(new HashMap<>(), new StubGameContext());
+        assertEquals(Optional.of(PlanAction.move(Direction.UP)), executor.nextAction());
+        assertEquals(Optional.empty(), executor.nextAction());
+        assertTrue(executor.runtimeError().isPresent());
+        assertTrue(executor.runtimeError().get().contains("/ by zero"));
+        assertEquals(Optional.empty(), executor.nextAction());
+    }
+
+    @Test
+    void replaysConstructionPlanAcrossRealisticContextStates() throws IOException, SyntaxError {
+        String source = Files.readString(resolveRepoPath("src/ConstructionPlan.txt"));
+        PlanProgram program = PlanParser.parse(source);
+
+        StubGameContext ctx = new StubGameContext();
+        ctx.budget = 10_000;
+        ctx.deposit = 200;
+        ctx.opponent = 15; // adjacent downleft (code 5)
+        ctx.nearbyByDir.put(Direction.DOWN_LEFT, 101); // cost = 10 ^ (101 % 100 + 1) = 100
+
+        Map<String, Integer> vars = new HashMap<>();
+        PlanExecutor executor = program.newExecutor(vars, ctx);
+
+        // First iteration: deposit=200 > 100 -> collect(50), then shoot downleft 100
+        assertEquals(Optional.of(PlanAction.collect(50)), executor.nextAction());
+        assertEquals(Optional.of(PlanAction.shoot(Direction.DOWN_LEFT, 100)), executor.nextAction());
+
+        // Simulate deposit dropping to 0 and budget remaining -> exits while, invests 1
+        ctx.deposit = 0;
+        assertEquals(Optional.of(PlanAction.invest(1)), executor.nextAction());
+        assertEquals(Optional.empty(), executor.nextAction());
+        assertEquals(1, vars.get("t"));
+        assertEquals(0, vars.get("m"));
+    }
+}
