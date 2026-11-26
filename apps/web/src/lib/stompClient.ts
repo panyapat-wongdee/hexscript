@@ -1,0 +1,225 @@
+import { Client, type IFrame, type IMessage, type StompSubscription } from "@stomp/stompjs";
+import { normalizeRoomId } from "@/lib/api";
+import type { RoomViewResponse } from "@/types/hexscript";
+
+export type StompConnectionStatus =
+  | "idle"
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  | "disconnected"
+  | "error";
+
+export interface StompConnectionOptions {
+  wsUrl: string;
+  roomId: string;
+  seatToken: string;
+  onConnect?: () => void;
+  onState: (room: RoomViewResponse) => void;
+  onErrorPayload: (payload: unknown) => void;
+  onStatusChange: (status: StompConnectionStatus, message?: string) => void;
+  onDisconnect?: () => void;
+}
+
+export interface StompTransport {
+  activate(): void;
+  deactivate(): Promise<void> | void;
+  publish(destination: string, body?: unknown): void;
+}
+
+function safeParseJson(raw: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(raw) as unknown };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function isRoomViewPayload(value: unknown): value is RoomViewResponse {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.roomId === "string" &&
+    typeof candidate.phase === "string" &&
+    Array.isArray(candidate.players) &&
+    Array.isArray(candidate.tiles)
+  );
+}
+
+/**
+ * Creates a single-room STOMP-over-WebSocket transport backed by `@stomp/stompjs`.
+ */
+export function createStompTransport(
+  options: StompConnectionOptions
+): StompTransport {
+  const normalizedRoomId = normalizeRoomId(options.roomId);
+  let disposed = false;
+  let hasConnected = false;
+  let stompErrorActive = false;
+  let subscriptions: StompSubscription[] = [];
+
+  const clearSubscriptions = () => {
+    for (const sub of subscriptions) {
+      try {
+        sub.unsubscribe();
+      } catch {
+        // Ignore unsubscribe failures on an already-closed socket.
+      }
+    }
+    subscriptions = [];
+  };
+
+  const client = new Client({
+    brokerURL: options.wsUrl,
+    connectHeaders: {
+      "X-Seat-Token": options.seatToken,
+    },
+    reconnectDelay: 2500,
+    heartbeatIncoming: 10000,
+    heartbeatOutgoing: 10000,
+  });
+
+  client.onConnect = () => {
+    if (disposed) {
+      return;
+    }
+
+    hasConnected = true;
+    stompErrorActive = false;
+    clearSubscriptions();
+
+    subscriptions = [
+      client.subscribe("/user/queue/state", (message: IMessage) => {
+        if (disposed) {
+          return;
+        }
+        const parsed = safeParseJson(message.body);
+        if (!parsed.ok || !isRoomViewPayload(parsed.value)) {
+          options.onErrorPayload({
+            status: 500,
+            error: "INVALID_STATE_PAYLOAD",
+            message: "Received malformed room state from server",
+            diagnostics: [],
+          });
+          return;
+        }
+        options.onState(parsed.value);
+      }),
+      client.subscribe("/user/queue/errors", (message: IMessage) => {
+        if (disposed) {
+          return;
+        }
+        const parsed = safeParseJson(message.body);
+        if (parsed.ok) {
+          options.onErrorPayload(parsed.value);
+        } else {
+          options.onErrorPayload({
+            status: 500,
+            error: "SERVER_ERROR",
+            message: message.body.trim() || "Server returned an unreadable error",
+            diagnostics: [],
+          });
+        }
+      }),
+    ];
+
+    options.onStatusChange("connected");
+    options.onConnect?.();
+
+    client.publish({
+      destination: `/app/rooms/${normalizedRoomId}/sync`,
+      body: "{}",
+    });
+  };
+
+  client.onStompError = (frame: IFrame) => {
+    if (disposed) {
+      return;
+    }
+
+    stompErrorActive = true;
+    const headerMsg = frame.headers?.message?.trim();
+    const bodyText = frame.body?.trim();
+    const fallbackMessage = headerMsg || bodyText || "STOMP broker error";
+
+    options.onStatusChange("error", fallbackMessage);
+
+    if (bodyText) {
+      const parsed = safeParseJson(bodyText);
+      if (parsed.ok) {
+        options.onErrorPayload(parsed.value);
+        return;
+      }
+    }
+
+    options.onErrorPayload({
+      status: 403,
+      error: "STOMP_ERROR",
+      message: fallbackMessage,
+      diagnostics: [],
+    });
+  };
+
+  client.onWebSocketError = () => {
+    if (disposed || stompErrorActive) {
+      return;
+    }
+    options.onStatusChange(
+      hasConnected ? "reconnecting" : "error",
+      hasConnected ? undefined : "WebSocket connection failed"
+    );
+  };
+
+  client.onWebSocketClose = () => {
+    if (disposed || stompErrorActive) {
+      return;
+    }
+    options.onStatusChange(hasConnected ? "reconnecting" : "disconnected");
+  };
+
+  client.onDisconnect = () => {
+    if (disposed) {
+      return;
+    }
+    options.onStatusChange("disconnected");
+    options.onDisconnect?.();
+  };
+
+  return {
+    activate() {
+      if (disposed) {
+        return;
+      }
+      stompErrorActive = false;
+      options.onStatusChange("connecting");
+      client.activate();
+    },
+
+    deactivate() {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      clearSubscriptions();
+      return client.deactivate();
+    },
+
+    publish(destination: string, body?: unknown) {
+      if (disposed || !client.connected) {
+        throw new Error("STOMP transport is not connected");
+      }
+      const serialized =
+        body === undefined
+          ? "{}"
+          : typeof body === "string"
+            ? body
+            : JSON.stringify(body);
+      client.publish({
+        destination,
+        body: serialized,
+      });
+    },
+  };
+}
