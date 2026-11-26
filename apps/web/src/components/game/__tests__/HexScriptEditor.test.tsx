@@ -1,0 +1,315 @@
+import { useEffect } from "react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HEXSCRIPT_PRESETS } from "@/lib/presets";
+
+const setPositionSpy = vi.fn();
+const revealLineInCenterSpy = vi.fn();
+const focusSpy = vi.fn();
+const setModelMarkersSpy = vi.fn();
+const registerSpy = vi.fn();
+const setLanguageConfigurationSpy = vi.fn();
+const setMonarchTokensProviderSpy = vi.fn();
+const defineThemeSpy = vi.fn();
+const registerCompletionItemProviderSpy = vi.fn();
+
+const fakeModel = {
+  getLineCount: () => 12,
+  getLineMaxColumn: () => 40,
+  getWordUntilPosition: () => ({ startColumn: 1, endColumn: 1 }),
+  isDisposed: () => false,
+};
+
+const fakeEditor = {
+  getModel: () => fakeModel,
+  setPosition: setPositionSpy,
+  revealLineInCenter: revealLineInCenterSpy,
+  focus: focusSpy,
+};
+
+const fakeMonaco = {
+  languages: {
+    register: registerSpy,
+    setLanguageConfiguration: setLanguageConfigurationSpy,
+    setMonarchTokensProvider: setMonarchTokensProviderSpy,
+    registerCompletionItemProvider: registerCompletionItemProviderSpy,
+    CompletionItemKind: {
+      Keyword: 17,
+      Function: 1,
+      EnumMember: 16,
+      Variable: 4,
+    },
+  },
+  editor: {
+    defineTheme: defineThemeSpy,
+    setModelMarkers: setModelMarkersSpy,
+  },
+};
+
+vi.mock("monaco-editor", () => fakeMonaco);
+
+vi.mock("@monaco-editor/react", () => {
+  const MockEditor = ({
+    value,
+    onChange,
+    beforeMount,
+    onMount,
+    options,
+  }: {
+    value?: string;
+    onChange?: (val: string | undefined) => void;
+    beforeMount?: (monaco: typeof fakeMonaco) => void;
+    onMount?: (editor: typeof fakeEditor, monaco: typeof fakeMonaco) => void;
+    options?: { readOnly?: boolean };
+  }) => {
+    useEffect(() => {
+      beforeMount?.(fakeMonaco);
+      onMount?.(fakeEditor, fakeMonaco);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    return (
+      <textarea
+        aria-label="HexScript code editor"
+        data-testid="mock-monaco-textarea"
+        value={value}
+        readOnly={Boolean(options?.readOnly)}
+        onChange={(e) => onChange?.(e.target.value)}
+      />
+    );
+  };
+
+  return {
+    default: MockEditor,
+    Editor: MockEditor,
+    loader: { config: vi.fn() },
+  };
+});
+
+import { loader } from "@monaco-editor/react";
+import { HexScriptEditor } from "@/components/game/HexScriptEditor";
+
+describe("HexScriptEditor", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("applies presets, triggers syntax checks, and renders phase-aware submit labels", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onApplyPreset = vi.fn();
+    const onValidate = vi.fn();
+    const onSubmitPlan = vi.fn();
+
+    const { rerender } = render(
+      <HexScriptEditor
+        value="done"
+        onChange={onChange}
+        onApplyPreset={onApplyPreset}
+        diagnostics={[]}
+        phase="INIT_PLANNING"
+        revCost={100}
+        isDirty={false}
+        canSubmit={true}
+        validating={false}
+        onValidate={onValidate}
+        onSubmitPlan={onSubmitPlan}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(screen.getByText("No syntax issues")).toBeInTheDocument();
+
+    // Select a preset
+    const presetSelect = screen.getByLabelText("Load HexScript Preset");
+    const targetPreset = HEXSCRIPT_PRESETS[1]!;
+    await user.selectOptions(presetSelect, targetPreset.id);
+    expect(onApplyPreset).toHaveBeenCalledWith(targetPreset.script);
+
+    // Click Check Syntax
+    await user.click(screen.getByRole("button", { name: /check syntax/i }));
+    expect(onValidate).toHaveBeenCalledTimes(1);
+
+    // Submit in INIT_PLANNING
+    const initSubmit = screen.getByRole("button", {
+      name: /submit initial plan/i,
+    });
+    expect(initSubmit).toBeEnabled();
+    await user.click(initSubmit);
+    expect(onSubmitPlan).toHaveBeenCalledTimes(1);
+
+    // REVISION clean -> Re-apply Plan (0 cost)
+    rerender(
+      <HexScriptEditor
+        value="done"
+        onChange={onChange}
+        diagnostics={[]}
+        phase="REVISION"
+        revCost={150}
+        isDirty={false}
+        canSubmit={true}
+        validating={false}
+        onValidate={onValidate}
+        onSubmitPlan={onSubmitPlan}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+    expect(
+      screen.getByRole("button", { name: /re-apply plan \(0 cost\)/i })
+    ).toBeEnabled();
+
+    // REVISION dirty -> Revise Plan (-150 budget)
+    rerender(
+      <HexScriptEditor
+        value="move up"
+        onChange={onChange}
+        diagnostics={[]}
+        phase="REVISION"
+        revCost={150}
+        isDirty={true}
+        canSubmit={true}
+        validating={false}
+        onValidate={onValidate}
+        onSubmitPlan={onSubmitPlan}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+    expect(
+      screen.getByRole("button", { name: /revise plan \(-150 budget\)/i })
+    ).toBeEnabled();
+
+    // EXECUTING locks editor & submit button
+    rerender(
+      <HexScriptEditor
+        value="move up"
+        onChange={onChange}
+        diagnostics={[]}
+        phase="EXECUTING"
+        revCost={150}
+        isDirty={true}
+        canSubmit={false}
+        validating={false}
+        onValidate={onValidate}
+        onSubmitPlan={onSubmitPlan}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+    expect(
+      screen.getByRole("button", { name: /executing turn/i })
+    ).toBeDisabled();
+    expect(screen.getByTestId("mock-monaco-textarea")).toHaveAttribute(
+      "readonly"
+    );
+    expect(screen.getByTestId("editor-lock-note")).toHaveTextContent(
+      /locked while the current turn executes/i
+    );
+
+    // GAME_OVER locks editor & submit button
+    rerender(
+      <HexScriptEditor
+        value="move up"
+        onChange={onChange}
+        diagnostics={[]}
+        phase="GAME_OVER"
+        revCost={150}
+        isDirty={false}
+        canSubmit={false}
+        validating={false}
+        onValidate={onValidate}
+        onSubmitPlan={onSubmitPlan}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+    expect(screen.getByRole("button", { name: /match ended/i })).toBeDisabled();
+  });
+
+  it("syncs diagnostics to Monaco markers and jumps cursor when clicking a diagnostic line", async () => {
+    const user = userEvent.setup();
+
+    const { rerender } = render(
+      <HexScriptEditor
+        value={"x = 1\nbad token"}
+        onChange={vi.fn()}
+        diagnostics={[
+          { line: 2, column: 5, message: "Unexpected token 'token'" },
+        ]}
+        phase="INIT_PLANNING"
+        revCost={100}
+        isDirty={true}
+        canSubmit={true}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(setModelMarkersSpy).toHaveBeenCalledWith(fakeModel, "hexscript", [
+      expect.objectContaining({
+        severity: 8,
+        startLineNumber: 2,
+        startColumn: 5,
+        message: "Unexpected token 'token'",
+      }),
+    ]);
+
+    const diagButton = screen.getByRole("button", {
+      name: /Line 2:5 — Unexpected token 'token'/i,
+    });
+    await user.click(diagButton);
+
+    expect(setPositionSpy).toHaveBeenCalledWith({ lineNumber: 2, column: 5 });
+    expect(revealLineInCenterSpy).toHaveBeenCalledWith(2);
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+
+    // Clearing diagnostics clears model markers
+    rerender(
+      <HexScriptEditor
+        value={"x = 1\ndone"}
+        onChange={vi.fn()}
+        diagnostics={[]}
+        phase="INIT_PLANNING"
+        revCost={100}
+        isDirty={true}
+        canSubmit={true}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(setModelMarkersSpy).toHaveBeenLastCalledWith(
+      fakeModel,
+      "hexscript",
+      []
+    );
+    expect(screen.getByText("No syntax issues")).toBeInTheDocument();
+  });
+
+  it("bootstraps local monaco-editor via loader.config without external CDN when skipLocalMonacoBootstrap is omitted", async () => {
+    render(
+      <HexScriptEditor
+        value="done"
+        onChange={vi.fn()}
+        diagnostics={[]}
+        phase="INIT_PLANNING"
+        revCost={100}
+        isDirty={false}
+        canSubmit={true}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("editor-loading")).toHaveTextContent(
+      /initializing hexscript ide/i
+    );
+
+    const textarea = await screen.findByTestId("mock-monaco-textarea");
+    expect(textarea).toHaveValue("done");
+    expect(loader.config).toHaveBeenCalledWith({ monaco: fakeMonaco });
+  });
+});
