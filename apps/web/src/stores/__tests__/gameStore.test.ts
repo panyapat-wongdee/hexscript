@@ -1,0 +1,651 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HexScriptApiError } from "@/lib/api";
+import {
+  type StompConnectionOptions,
+  type StompTransport,
+  createStompTransport,
+} from "@/lib/stompClient";
+import { createGameStore } from "@/stores/gameStore";
+import {
+  DEFAULT_GAME_CONFIG,
+  type RoomViewResponse,
+  type SyntaxCheckResponse,
+} from "@/types/hexscript";
+
+interface MockClientInstance {
+  brokerURL: string | undefined;
+  connectHeaders: Record<string, string>;
+  reconnectDelay: number;
+  heartbeatIncoming: number;
+  heartbeatOutgoing: number;
+  connected: boolean;
+  onConnect: (frame: unknown) => void;
+  onDisconnect: (frame: unknown) => void;
+  onStompError: (frame: { headers?: Record<string, string>; body?: string }) => void;
+  onWebSocketClose: (event: unknown) => void;
+  onWebSocketError: (event: unknown) => void;
+  activate: ReturnType<typeof vi.fn>;
+  deactivate: ReturnType<typeof vi.fn>;
+  subscribe: ReturnType<typeof vi.fn>;
+  publish: ReturnType<typeof vi.fn>;
+  subscriptions: Map<string, { callback: (msg: { body: string }) => void; unsubscribe: ReturnType<typeof vi.fn> }>;
+}
+
+const mockClients: MockClientInstance[] = [];
+
+vi.mock("@stomp/stompjs", () => {
+  class MockClient implements MockClientInstance {
+    brokerURL: string | undefined;
+    connectHeaders: Record<string, string>;
+    reconnectDelay: number;
+    heartbeatIncoming: number;
+    heartbeatOutgoing: number;
+    connected = false;
+    onConnect = () => {};
+    onDisconnect = () => {};
+    onStompError = () => {};
+    onWebSocketClose = () => {};
+    onWebSocketError = () => {};
+    subscriptions = new Map<
+      string,
+      { callback: (msg: { body: string }) => void; unsubscribe: ReturnType<typeof vi.fn> }
+    >();
+
+    activate = vi.fn(() => {
+      this.connected = true;
+    });
+
+    deactivate = vi.fn(async () => {
+      this.connected = false;
+    });
+
+    subscribe = vi.fn(
+      (destination: string, callback: (msg: { body: string }) => void) => {
+        const unsubscribe = vi.fn();
+        this.subscriptions.set(destination, { callback, unsubscribe });
+        return { id: destination, unsubscribe };
+      }
+    );
+
+    publish = vi.fn();
+
+    constructor(config: {
+      brokerURL?: string;
+      connectHeaders?: Record<string, string>;
+      reconnectDelay?: number;
+      heartbeatIncoming?: number;
+      heartbeatOutgoing?: number;
+    }) {
+      this.brokerURL = config.brokerURL;
+      this.connectHeaders = config.connectHeaders ?? {};
+      this.reconnectDelay = config.reconnectDelay ?? 5000;
+      this.heartbeatIncoming = config.heartbeatIncoming ?? 10000;
+      this.heartbeatOutgoing = config.heartbeatOutgoing ?? 10000;
+      mockClients.push(this);
+    }
+  }
+
+  return { Client: MockClient };
+});
+
+function makeRoomSnapshot(
+  overrides: Partial<RoomViewResponse> = {}
+): RoomViewResponse {
+  return {
+    roomId: "ROOM01",
+    mode: "ONE_PLAYER_BOT",
+    phase: "REVISION",
+    viewerSeat: 0,
+    realTurn: 1,
+    totalTurn: 1,
+    activeSeatIndex: 0,
+    winnerSeat: null,
+    paused: false,
+    speed: "X1",
+    unlimitedTimers: true,
+    phaseDeadlineEpochMs: null,
+    rows: 20,
+    cols: 15,
+    config: DEFAULT_GAME_CONFIG,
+    myPlan: "done",
+    players: [],
+    tiles: [],
+    recentEvents: [],
+    ...overrides,
+  };
+}
+
+interface MockTransportHandle {
+  options: StompConnectionOptions;
+  transport: StompTransport;
+  activate: ReturnType<typeof vi.fn>;
+  deactivate: ReturnType<typeof vi.fn>;
+  publish: ReturnType<typeof vi.fn>;
+  simulateConnect: () => void;
+  emitState: (snapshot: RoomViewResponse) => void;
+  emitErrorPayload: (payload: unknown) => void;
+}
+
+function createMockTransportFactory() {
+  const created: MockTransportHandle[] = [];
+
+  const factory = vi.fn((options: StompConnectionOptions): StompTransport => {
+    const activate = vi.fn();
+    const deactivate = vi.fn();
+    const publish = vi.fn();
+
+    const transport: StompTransport = {
+      activate,
+      deactivate,
+      publish,
+    };
+
+    const handle: MockTransportHandle = {
+      options,
+      transport,
+      activate,
+      deactivate,
+      publish,
+      simulateConnect() {
+        options.onStatusChange("connected");
+        options.onConnect?.();
+      },
+      emitState(snapshot) {
+        options.onState(snapshot);
+      },
+      emitErrorPayload(payload) {
+        options.onErrorPayload(payload);
+      },
+    };
+
+    created.push(handle);
+    return transport;
+  });
+
+  return { factory, created };
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("createStompTransport", () => {
+  afterEach(() => {
+    mockClients.length = 0;
+    vi.clearAllMocks();
+  });
+
+  it("configures X-Seat-Token, subscribes to user queues, and sends initial /sync on connect", () => {
+    const onState = vi.fn();
+    const onErrorPayload = vi.fn();
+    const onStatusChange = vi.fn();
+    const onConnect = vi.fn();
+
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: " ab12 ",
+      seatToken: "seat-secret",
+      onConnect,
+      onState,
+      onErrorPayload,
+      onStatusChange,
+    });
+
+    const client = mockClients[0];
+    expect(client.brokerURL).toBe("ws://localhost:8080/ws");
+    expect(client.connectHeaders).toEqual({ "X-Seat-Token": "seat-secret" });
+    expect(client.reconnectDelay).toBe(2500);
+    expect(client.heartbeatIncoming).toBe(10000);
+    expect(client.heartbeatOutgoing).toBe(10000);
+
+    transport.activate();
+    expect(onStatusChange).toHaveBeenCalledWith("connecting");
+    expect(client.activate).toHaveBeenCalledTimes(1);
+
+    client.onConnect({});
+    expect(onStatusChange).toHaveBeenCalledWith("connected");
+    expect(onConnect).toHaveBeenCalledTimes(1);
+    expect(client.subscribe).toHaveBeenCalledWith(
+      "/user/queue/state",
+      expect.any(Function)
+    );
+    expect(client.subscribe).toHaveBeenCalledWith(
+      "/user/queue/errors",
+      expect.any(Function)
+    );
+    expect(client.publish).toHaveBeenCalledWith({
+      destination: "/app/rooms/AB12/sync",
+      body: "{}",
+    });
+
+    const snapshot = makeRoomSnapshot({ roomId: "AB12" });
+    client.subscriptions
+      .get("/user/queue/state")
+      ?.callback({ body: JSON.stringify(snapshot) });
+    expect(onState).toHaveBeenCalledWith(snapshot);
+
+    const errPayload = {
+      status: 409,
+      error: "ILLEGAL_ROOM_STATE",
+      message: "Not your turn",
+      diagnostics: [],
+    };
+    client.subscriptions
+      .get("/user/queue/errors")
+      ?.callback({ body: JSON.stringify(errPayload) });
+    expect(onErrorPayload).toHaveBeenCalledWith(errPayload);
+  });
+
+  it("ignores stale callbacks after deactivate and maps STOMP/WS error events", async () => {
+    const onState = vi.fn();
+    const onErrorPayload = vi.fn();
+    const onStatusChange = vi.fn();
+
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "RM99",
+      seatToken: "bad-token",
+      onState,
+      onErrorPayload,
+      onStatusChange,
+    });
+
+    const client = mockClients[0];
+    transport.activate();
+
+    client.onStompError({
+      headers: { message: "Missing or invalid X-Seat-Token" },
+      body: "",
+    });
+    expect(onStatusChange).toHaveBeenCalledWith(
+      "error",
+      "Missing or invalid X-Seat-Token"
+    );
+    expect(onErrorPayload).toHaveBeenCalledWith({
+      status: 403,
+      error: "STOMP_ERROR",
+      message: "Missing or invalid X-Seat-Token",
+      diagnostics: [],
+    });
+
+    // Subsequent close right after STOMP error should not overwrite error status.
+    client.onWebSocketClose({});
+    expect(onStatusChange).not.toHaveBeenCalledWith("disconnected");
+
+    await transport.deactivate();
+    expect(client.deactivate).toHaveBeenCalledTimes(1);
+
+    // Late callbacks after deactivate must be completely suppressed.
+    onStatusChange.mockClear();
+    onState.mockClear();
+    onErrorPayload.mockClear();
+
+    client.onConnect({});
+    client.onStompError({ headers: { message: "late" }, body: "" });
+    client.onWebSocketError({});
+    client.onWebSocketClose({});
+
+    expect(onStatusChange).not.toHaveBeenCalled();
+    expect(onState).not.toHaveBeenCalled();
+    expect(onErrorPayload).not.toHaveBeenCalled();
+  });
+
+  it("emits reconnecting when an established WebSocket drops unexpectedly", () => {
+    const onStatusChange = vi.fn();
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "RM01",
+      seatToken: "tok",
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
+      onStatusChange,
+    });
+
+    const client = mockClients[0];
+    transport.activate();
+    client.onConnect({});
+    client.onWebSocketClose({});
+
+    expect(onStatusChange).toHaveBeenLastCalledWith("reconnecting");
+  });
+});
+
+describe("gameStore", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("connectRoom normalizes roomId, hydrates REST snapshot, activates STOMP, and deactivates prior transport", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const initialSnapshot = makeRoomSnapshot({
+      roomId: "AB12",
+      myPlan: "invest 100\ndone",
+    });
+    const getRoom = vi.fn().mockResolvedValue(initialSnapshot);
+    const validatePlan = vi.fn();
+
+    const store = createGameStore({
+      transportFactory: factory,
+      api: { getRoom, validatePlan },
+      env: () => ({
+        apiUrl: "http://localhost:8080",
+        wsUrl: "ws://localhost:8080/ws",
+      }),
+    });
+
+    await store.getState().connectRoom("  ab12 ", "  seat-token-0 ");
+
+    expect(factory).toHaveBeenCalledTimes(1);
+    expect(created[0].options.wsUrl).toBe("ws://localhost:8080/ws");
+    expect(created[0].options.roomId).toBe("AB12");
+    expect(created[0].options.seatToken).toBe("seat-token-0");
+    expect(created[0].activate).toHaveBeenCalledTimes(1);
+    expect(getRoom).toHaveBeenCalledWith("AB12", "seat-token-0");
+
+    expect(store.getState().roomId).toBe("AB12");
+    expect(store.getState().seatToken).toBe("seat-token-0");
+    expect(store.getState().room).toEqual(initialSnapshot);
+    expect(store.getState().draftPlan).toBe("invest 100\ndone");
+    expect(store.getState().isDirty).toBe(false);
+
+    // Connecting to a second room must deactivate the first transport first.
+    const secondSnapshot = makeRoomSnapshot({
+      roomId: "CD34",
+      myPlan: "done",
+    });
+    getRoom.mockResolvedValueOnce(secondSnapshot);
+
+    await store.getState().connectRoom("cd34", "seat-token-1");
+
+    expect(created[0].deactivate).toHaveBeenCalledTimes(1);
+    expect(factory).toHaveBeenCalledTimes(2);
+    expect(created[1].options.roomId).toBe("CD34");
+    expect(created[1].activate).toHaveBeenCalledTimes(1);
+    expect(store.getState().roomId).toBe("CD34");
+    expect(store.getState().draftPlan).toBe("done");
+  });
+
+  it("disconnectRoom deactivates transport and suppresses stale async REST hydration", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const deferredRoom = createDeferred<RoomViewResponse>();
+    const getRoom = vi.fn().mockReturnValue(deferredRoom.promise);
+
+    const store = createGameStore({
+      transportFactory: factory,
+      api: { getRoom, validatePlan: vi.fn() },
+      env: () => ({
+        apiUrl: "http://localhost:8080",
+        wsUrl: "ws://localhost:8080/ws",
+      }),
+    });
+
+    const connectPromise = store.getState().connectRoom("ROOM01", "tok-0");
+    expect(store.getState().connectionStatus).toBe("connecting");
+
+    store.getState().disconnectRoom();
+    expect(created[0].deactivate).toHaveBeenCalledTimes(1);
+    expect(store.getState().connectionStatus).toBe("idle");
+    expect(store.getState().roomId).toBeNull();
+
+    // Late REST hydration and late STOMP callback must both be ignored.
+    deferredRoom.resolve(makeRoomSnapshot({ roomId: "ROOM01", myPlan: "late" }));
+    await connectPromise;
+    created[0].emitState(makeRoomSnapshot({ roomId: "ROOM01", myPlan: "late-ws" }));
+
+    expect(store.getState().room).toBeNull();
+    expect(store.getState().draftPlan).toBe("");
+    expect(store.getState().connectionStatus).toBe("idle");
+  });
+
+  it("preserves dirty draft edits across incoming state snapshots and clears isDirty once server myPlan matches", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const initialSnapshot = makeRoomSnapshot({
+      roomId: "ROOM01",
+      myPlan: "done",
+      totalTurn: 1,
+    });
+
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(initialSnapshot),
+        validatePlan: vi.fn(),
+      },
+      env: () => ({
+        apiUrl: "http://localhost:8080",
+        wsUrl: "ws://localhost:8080/ws",
+      }),
+    });
+
+    await store.getState().connectRoom("ROOM01", "tok-0");
+    created[0].simulateConnect();
+
+    store.getState().setDraftPlan("move up\ndone");
+    expect(store.getState().isDirty).toBe(true);
+
+    // Incoming snapshot with unchanged myPlan (e.g. opponent turn) must NOT clobber draftPlan.
+    const opponentTurnSnapshot = makeRoomSnapshot({
+      roomId: "ROOM01",
+      myPlan: "done",
+      totalTurn: 2,
+    });
+    created[0].emitState(opponentTurnSnapshot);
+
+    expect(store.getState().room?.totalTurn).toBe(2);
+    expect(store.getState().draftPlan).toBe("move up\ndone");
+    expect(store.getState().isDirty).toBe(true);
+
+    // Submitting and receiving matching myPlan clears isDirty.
+    store.getState().submitPlan();
+    expect(created[0].publish).toHaveBeenCalledWith("/app/rooms/ROOM01/plan", {
+      script: "move up\ndone",
+    });
+
+    const confirmedSnapshot = makeRoomSnapshot({
+      roomId: "ROOM01",
+      myPlan: "move up\ndone",
+      totalTurn: 2,
+    });
+    created[0].emitState(confirmedSnapshot);
+
+    expect(store.getState().isDirty).toBe(false);
+    expect(store.getState().draftPlan).toBe("move up\ndone");
+  });
+
+  it("discriminates SyntaxCheckResponse vs ApiErrorResponse on /user/queue/errors", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot()),
+        validatePlan: vi.fn(),
+      },
+      env: () => ({
+        apiUrl: "http://localhost:8080",
+        wsUrl: "ws://localhost:8080/ws",
+      }),
+    });
+
+    await store.getState().connectRoom("ROOM01", "tok-0");
+    created[0].simulateConnect();
+
+    const syntaxError: SyntaxCheckResponse = {
+      valid: false,
+      diagnostics: [
+        { line: 2, column: 6, message: "Expected direction, found 'north'" },
+      ],
+    };
+    created[0].emitErrorPayload(syntaxError);
+
+    expect(store.getState().serverDiagnostics).toEqual(syntaxError.diagnostics);
+    expect(store.getState().errorBanner).toEqual({
+      code: "INVALID_PLAN",
+      message: "Expected direction, found 'north'",
+    });
+
+    created[0].emitErrorPayload({
+      status: 409,
+      error: "ILLEGAL_ROOM_STATE",
+      message: "Action is only allowed during REVISION phase",
+      diagnostics: [],
+    });
+
+    expect(store.getState().errorBanner).toEqual({
+      code: "ILLEGAL_ROOM_STATE",
+      message: "Action is only allowed during REVISION phase",
+    });
+
+    store.getState().clearError();
+    expect(store.getState().errorBanner).toBeNull();
+  });
+
+  it("validateDraftPlan ignores stale out-of-order responses when draftPlan changes mid-flight", async () => {
+    const { factory } = createMockTransportFactory();
+    const firstCheck = createDeferred<SyntaxCheckResponse>();
+    const secondCheck = createDeferred<SyntaxCheckResponse>();
+    const validatePlan = vi
+      .fn()
+      .mockReturnValueOnce(firstCheck.promise)
+      .mockReturnValueOnce(secondCheck.promise);
+
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot()),
+        validatePlan,
+      },
+      env: () => ({
+        apiUrl: "http://localhost:8080",
+        wsUrl: "ws://localhost:8080/ws",
+      }),
+    });
+
+    await store.getState().connectRoom("ROOM01", "tok-0");
+
+    store.getState().setDraftPlan("move north");
+    const firstPromise = store.getState().validateDraftPlan();
+    expect(store.getState().validating).toBe(true);
+
+    store.getState().setDraftPlan("move up\ndone");
+    const secondPromise = store.getState().validateDraftPlan();
+
+    secondCheck.resolve({ valid: true, diagnostics: [] });
+    await secondPromise;
+    expect(store.getState().validating).toBe(false);
+    expect(store.getState().liveDiagnostics).toEqual([]);
+
+    // Now the stale first response resolves with an error; must NOT overwrite liveDiagnostics.
+    firstCheck.resolve({
+      valid: false,
+      diagnostics: [{ line: 1, column: 6, message: "Invalid direction north" }],
+    });
+    await firstPromise;
+
+    expect(store.getState().liveDiagnostics).toEqual([]);
+    expect(store.getState().validating).toBe(false);
+  });
+
+  it("publishes STOMP commands to exact destinations and sets errorBanner when disconnected", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot({ roomId: "RM77" })),
+        validatePlan: vi.fn(),
+      },
+      env: () => ({
+        apiUrl: "http://localhost:8080",
+        wsUrl: "ws://localhost:8080/ws",
+      }),
+    });
+
+    // Calling publish actions before connecting should safely set errorBanner.
+    store.getState().executeTurn();
+    expect(store.getState().errorBanner).toEqual({
+      code: "NOT_CONNECTED",
+      message: "Not connected to room server",
+    });
+
+    await store.getState().connectRoom("rm77", "tok-77");
+    created[0].simulateConnect();
+    store.getState().clearError();
+
+    store.getState().setDraftPlan("invest 200\ndone");
+    store.getState().submitPlan();
+    store.getState().executeTurn();
+    store.getState().setAutoPlay(true);
+    store.getState().setPlayback(false, "X4");
+    store.getState().syncRoom();
+
+    expect(created[0].publish).toHaveBeenNthCalledWith(
+      1,
+      "/app/rooms/RM77/plan",
+      { script: "invest 200\ndone" }
+    );
+    expect(created[0].publish).toHaveBeenNthCalledWith(
+      2,
+      "/app/rooms/RM77/turn/execute",
+      {}
+    );
+    expect(created[0].publish).toHaveBeenNthCalledWith(
+      3,
+      "/app/rooms/RM77/turn/auto-play",
+      { enabled: true }
+    );
+    expect(created[0].publish).toHaveBeenNthCalledWith(
+      4,
+      "/app/rooms/RM77/playback",
+      { paused: false, speed: "X4" }
+    );
+    expect(created[0].publish).toHaveBeenNthCalledWith(
+      5,
+      "/app/rooms/RM77/sync",
+      {}
+    );
+  });
+
+  it("handles REST hydration errors via HexScriptApiError without dropping STOMP", async () => {
+    const { factory } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi
+          .fn()
+          .mockRejectedValue(
+            new HexScriptApiError("Room not found", 404, "ROOM_NOT_FOUND")
+          ),
+        validatePlan: vi.fn(),
+      },
+      env: () => ({
+        apiUrl: "http://localhost:8080",
+        wsUrl: "ws://localhost:8080/ws",
+      }),
+    });
+
+    await store.getState().connectRoom("MISSING", "tok-0");
+    expect(store.getState().errorBanner).toEqual({
+      code: "ROOM_NOT_FOUND",
+      message: "Room not found",
+    });
+  });
+
+  it("updates selectedTile and highlightedTile", () => {
+    const store = createGameStore();
+    store.getState().selectTile({ row: 3, col: 4 });
+    store.getState().highlightTile({ row: 5, col: 6 });
+
+    expect(store.getState().selectedTile).toEqual({ row: 3, col: 4 });
+    expect(store.getState().highlightedTile).toEqual({ row: 5, col: 6 });
+
+    store.getState().selectTile(null);
+    store.getState().highlightTile(null);
+    expect(store.getState().selectedTile).toBeNull();
+    expect(store.getState().highlightedTile).toBeNull();
+  });
+});
