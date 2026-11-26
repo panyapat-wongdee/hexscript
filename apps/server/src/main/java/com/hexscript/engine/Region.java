@@ -1,0 +1,153 @@
+package com.hexscript.engine;
+
+/**
+ * Mutable per-match state of a single hexagonal tile on the territory grid.
+ */
+public final class Region {
+
+    public static final int UNOWNED = -1;
+
+    private final int row;
+    private final int col;
+    private final double maxDeposit;
+    private final double interestPct;
+
+    private int ownerSeat = UNOWNED;
+    private double deposit = 0.0;
+    private boolean cityCenter = false;
+
+    public Region(int row, int col, int maxDeposit, int interestPct) {
+        this.row = row;
+        this.col = col;
+        this.maxDeposit = maxDeposit;
+        this.interestPct = interestPct;
+    }
+
+    public int row() {
+        return row;
+    }
+
+    public int col() {
+        return col;
+    }
+
+    public HexGrid.Coord coord() {
+        return new HexGrid.Coord(row, col);
+    }
+
+    public int ownerSeat() {
+        return ownerSeat;
+    }
+
+    public double deposit() {
+        return deposit;
+    }
+
+    public int depositInt() {
+        return (int) deposit;
+    }
+
+    public boolean isCityCenter() {
+        return cityCenter;
+    }
+
+    public boolean isOwned() {
+        return ownerSeat != UNOWNED;
+    }
+
+    public boolean isOwnedBy(int seatIndex) {
+        return ownerSeat == seatIndex;
+    }
+
+    public boolean isOwnedByOpponent(int seatIndex) {
+        return ownerSeat != UNOWNED && ownerSeat != seatIndex;
+    }
+
+    public void initCityCenter(int seatIndex, double initDeposit) {
+        this.ownerSeat = seatIndex;
+        this.cityCenter = true;
+        this.deposit = Math.min(maxDeposit, Math.max(0.0, initDeposit));
+    }
+
+    public void setCityCenter(boolean cityCenter) {
+        this.cityCenter = cityCenter;
+    }
+
+    public void claimOrAddDeposit(int seatIndex, double amount) {
+        if (amount <= 0.0) {
+            return;
+        }
+        if (this.ownerSeat == UNOWNED) {
+            this.ownerSeat = seatIndex;
+            this.cityCenter = false;
+        }
+        this.deposit = Math.min(maxDeposit, this.deposit + amount);
+    }
+
+    /**
+     * Withdraws {@code amount} from deposit; clears ownership if remaining deposit drops below 1.
+     *
+     * @return {@code true} if the region lost its owner
+     */
+    public boolean withdraw(double amount) {
+        return reduceDeposit(amount);
+    }
+
+    /**
+     * Applies attack damage {@code amount}; clears ownership if remaining deposit drops below 1.
+     *
+     * @return {@code true} if the region lost its owner
+     */
+    public boolean applyAttack(double amount) {
+        return reduceDeposit(amount);
+    }
+
+    private boolean reduceDeposit(double amount) {
+        this.deposit = Math.max(0.0, this.deposit - amount);
+        if (this.deposit < 1.0) {
+            clearOwner();
+            return true;
+        }
+        return false;
+    }
+
+    public void clearOwner() {
+        this.ownerSeat = UNOWNED;
+        this.deposit = 0.0;
+        this.cityCenter = false;
+    }
+
+    /**
+     * Computes percentage interest rate {@code interestPct * log10(deposit) * ln(turn)} guarded against
+     * {@code deposit < 1} or {@code turn < 1}.
+     */
+    public double interestRate(int turn) {
+        if (deposit < 1.0 || turn < 1) {
+            return 0.0;
+        }
+        double rate = interestPct * Math.log10(deposit) * Math.log(turn);
+        if (!Double.isFinite(rate) || rate <= 0.0) {
+            return 0.0;
+        }
+        return rate;
+    }
+
+    /**
+     * Applies turn-start compound interest to an owned region, capped at {@code maxDeposit}.
+     *
+     * @return actual deposit added
+     */
+    public double applyInterest(int turn) {
+        if (ownerSeat == UNOWNED || deposit < 1.0 || turn < 1 || deposit >= maxDeposit) {
+            return 0.0;
+        }
+        double rate = interestRate(turn);
+        double profit = deposit * rate / 100.0;
+        if (!Double.isFinite(profit) || profit <= 0.0) {
+            return 0.0;
+        }
+        double before = deposit;
+        deposit = Math.min(maxDeposit, deposit + profit);
+        return deposit - before;
+    }
+}
