@@ -1,0 +1,393 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { HexBoard } from "@/components/game/HexBoard";
+import { TileInspector } from "@/components/game/TileInspector";
+import type { PlayerSummaryView, TileView } from "@/types/hexscript";
+
+function buildPlayers(overrides?: Partial<PlayerSummaryView>[]): PlayerSummaryView[] {
+  const defaults: PlayerSummaryView[] = [
+    {
+      seatIndex: 0,
+      displayName: "Commander Alpha",
+      bot: false,
+      botDifficulty: null,
+      joined: true,
+      submittedInitialPlan: true,
+      autoPlay: false,
+      defeated: false,
+      budget: 9500,
+      ownedRegionCount: 2,
+      cityCenterRow: 0,
+      cityCenterCol: 0,
+      crewRow: 1,
+      crewCol: 0,
+    },
+    {
+      seatIndex: 1,
+      displayName: "Shadow Rival",
+      bot: false,
+      botDifficulty: null,
+      joined: true,
+      submittedInitialPlan: true,
+      autoPlay: false,
+      defeated: false,
+      budget: null,
+      ownedRegionCount: 2,
+      cityCenterRow: null,
+      cityCenterCol: null,
+      crewRow: null,
+      crewCol: null,
+    },
+  ];
+  if (!overrides) {
+    return defaults;
+  }
+  return defaults.map((player, index) => ({
+    ...player,
+    ...(overrides[index] ?? {}),
+  }));
+}
+
+function buildSample4x4Tiles(): TileView[] {
+  const tiles: TileView[] = [];
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      tiles.push({
+        row,
+        col,
+        visibility: "FOG",
+        ownerSeat: null,
+        type: "HIDDEN",
+        deposit: null,
+      });
+    }
+  }
+
+  const setTile = (tile: TileView) => {
+    const idx = tile.row * 4 + tile.col;
+    tiles[idx] = tile;
+  };
+
+  setTile({
+    row: 0,
+    col: 0,
+    visibility: "OWNED",
+    ownerSeat: 0,
+    type: "CITY_CENTER",
+    deposit: 500,
+  });
+  setTile({
+    row: 1,
+    col: 0,
+    visibility: "OWNED",
+    ownerSeat: 0,
+    type: "TERRITORY",
+    deposit: 220,
+  });
+  setTile({
+    row: 1,
+    col: 1,
+    visibility: "SCOUTED",
+    ownerSeat: null,
+    type: "NEUTRAL",
+    deposit: 75,
+  });
+  setTile({
+    row: 2,
+    col: 1,
+    visibility: "SCOUTED",
+    ownerSeat: 1,
+    type: "CITY_CENTER",
+    deposit: 310,
+  });
+  setTile({
+    row: 0,
+    col: 2,
+    visibility: "ENEMY",
+    ownerSeat: 1,
+    type: "TERRITORY",
+    deposit: 140,
+  });
+  setTile({
+    row: 3,
+    col: 0,
+    visibility: "NEUTRAL",
+    ownerSeat: null,
+    type: "NEUTRAL",
+    deposit: 0,
+  });
+
+  return tiles;
+}
+
+describe("HexBoard", () => {
+  it("renders tile visibilities, city centers, deposits, and fog glyphs accurately", () => {
+    render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={{ row: 0, col: 0 }}
+        highlightedTile={{ row: 2, col: 1 }}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    // 16 interactive hex cells
+    const hexButtons = screen.getAllByRole("button", { name: /^Hex row /i });
+    expect(hexButtons).toHaveLength(16);
+
+    // Owned City Center
+    const ownedCenter = screen.getByRole("button", {
+      name: /Hex row 0, col 0, Owned, City Center, deposit 500/i,
+    });
+    expect(ownedCenter).toHaveAttribute("data-visibility", "OWNED");
+    expect(ownedCenter).toHaveAttribute("data-tile-type", "CITY_CENTER");
+    expect(ownedCenter).toHaveAttribute("data-selected", "true");
+    expect(screen.getByTestId("city-center-0-0")).toBeInTheDocument();
+    expect(screen.getByText("500")).toBeInTheDocument();
+
+    // Owned Territory
+    expect(screen.getByText("220")).toBeInTheDocument();
+
+    // Scouted Neutral with deposit > 0
+    const scoutedNeutral = screen.getByRole("button", {
+      name: /Hex row 1, col 1, Scouted neutral, neutral, deposit 75/i,
+    });
+    expect(scoutedNeutral).toHaveAttribute("data-visibility", "SCOUTED");
+    expect(screen.getByTestId("scouted-dot-1-1")).toBeInTheDocument();
+    expect(screen.getByText("75")).toBeInTheDocument();
+
+    // Scouted Enemy City Center
+    const scoutedEnemy = screen.getByRole("button", {
+      name: /Hex row 2, col 1, Scouted enemy, City Center, deposit 310/i,
+    });
+    expect(scoutedEnemy).toHaveAttribute("data-highlighted", "true");
+    expect(screen.getByTestId("city-center-2-1")).toBeInTheDocument();
+    expect(screen.getByText("310")).toBeInTheDocument();
+
+    // Explicit ENEMY tile
+    const enemyTile = screen.getByRole("button", {
+      name: /Hex row 0, col 2, Enemy, territory, deposit 140/i,
+    });
+    expect(enemyTile).toHaveAttribute("data-visibility", "ENEMY");
+    expect(screen.getByText("140")).toBeInTheDocument();
+
+    // Neutral tile with 0 deposit does not show "0" clutter
+    expect(screen.queryByText("0")).not.toBeInTheDocument();
+
+    // Fog tiles show "?" glyph
+    const fogTile = screen.getByRole("button", {
+      name: /Hex row 3, col 3, Fog of war, Hidden/i,
+    });
+    expect(fogTile).toHaveAttribute("data-visibility", "FOG");
+    expect(screen.getAllByText("?").length).toBeGreaterThanOrEqual(10);
+
+    // Selection and highlight rings rendered
+    expect(screen.getByTestId("selected-tile-ring")).toBeInTheDocument();
+    expect(screen.getByTestId("highlighted-tile-ring")).toBeInTheDocument();
+
+    // Legend entries present
+    for (const label of [
+      "Owned",
+      "City Center",
+      "Enemy",
+      "Scouted",
+      "Neutral",
+      "Fog",
+    ]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+  });
+
+  it("renders visible City Crew markers and omits hidden fog opponent crew", () => {
+    const { rerender } = render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    const viewerCrew = screen.getByTestId("crew-marker-0");
+    expect(viewerCrew).toHaveAttribute("data-crew-row", "1");
+    expect(viewerCrew).toHaveAttribute("data-crew-col", "0");
+    expect(screen.getByText("You")).toBeInTheDocument();
+
+    // Opponent crew is hidden in fog (crewRow/crewCol === null)
+    expect(screen.queryByTestId("crew-marker-1")).not.toBeInTheDocument();
+
+    // Reveal opponent bot crew on (2, 1)
+    rerender(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers([
+          {},
+          { bot: true, crewRow: 2, crewCol: 1 },
+        ])}
+        viewerSeat={0}
+        activeSeatIndex={1}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    const enemyCrew = screen.getByTestId("crew-marker-1");
+    expect(enemyCrew).toHaveAttribute("data-crew-row", "2");
+    expect(enemyCrew).toHaveAttribute("data-crew-col", "1");
+    expect(screen.getByText("Bot")).toBeInTheDocument();
+  });
+
+  it("calls onSelectTile on click and keyboard Enter/Space", async () => {
+    const user = userEvent.setup();
+    const onSelectTile = vi.fn();
+
+    render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={onSelectTile}
+      />
+    );
+
+    const targetHex = screen.getByRole("button", {
+      name: /Hex row 1, col 1/i,
+    });
+    await user.click(targetHex);
+    expect(onSelectTile).toHaveBeenCalledWith({ row: 1, col: 1 });
+
+    const secondHex = screen.getByRole("button", {
+      name: /Hex row 2, col 1/i,
+    });
+    secondHex.focus();
+    await user.keyboard("{Enter}");
+    expect(onSelectTile).toHaveBeenCalledWith({ row: 2, col: 1 });
+
+    await user.keyboard(" ");
+    expect(onSelectTile).toHaveBeenCalledTimes(3);
+  });
+
+  it("handles zoom toolbar controls and supports 30x30 boards", async () => {
+    const user = userEvent.setup();
+    render(
+      <HexBoard
+        rows={30}
+        cols={30}
+        tiles={[]}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("30 × 30")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Hex row /i })).toHaveLength(
+      900
+    );
+
+    const svg = screen.getByRole("img", {
+      name: /30 by 30 tactical board/i,
+    });
+    expect(svg).toHaveAttribute("data-zoom", "1");
+    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("100%");
+
+    await user.click(screen.getByRole("button", { name: /zoom in/i }));
+    expect(svg).toHaveAttribute("data-zoom", "1.25");
+    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("125%");
+
+    await user.click(screen.getByRole("button", { name: /fit/i }));
+    expect(svg).toHaveAttribute("data-zoom", "1");
+    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("100%");
+
+    await user.click(screen.getByRole("button", { name: /zoom out/i }));
+    expect(svg).toHaveAttribute("data-zoom", "0.75");
+    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("75%");
+  });
+});
+
+describe("TileInspector", () => {
+  it("shows empty prompt when no tile is selected", () => {
+    render(
+      <TileInspector
+        selectedTile={null}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+      />
+    );
+
+    expect(screen.getByText(/select any hex on the board/i)).toBeInTheDocument();
+    expect(screen.getByText("currow")).toBeInTheDocument();
+    expect(screen.getByText("curcol")).toBeInTheDocument();
+  });
+
+  it("displays 0-based coordinates, owner, deposit, and stationed crew for visible tiles", () => {
+    render(
+      <TileInspector
+        selectedTile={{ row: 1, col: 0 }}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+      />
+    );
+
+    expect(screen.getByText("(1, 0)")).toBeInTheDocument();
+    expect(screen.getByText("currow 1, curcol 0")).toBeInTheDocument();
+    expect(screen.getByText("OWNED")).toBeInTheDocument();
+    expect(screen.getByText("Territory")).toBeInTheDocument();
+    expect(screen.getAllByText("Commander Alpha (You)")).toHaveLength(2);
+    expect(screen.getByText("220")).toBeInTheDocument();
+  });
+
+  it("hides fogged tile telemetry and shows Unclaimed for neutral tiles", () => {
+    const { rerender } = render(
+      <TileInspector
+        selectedTile={{ row: 3, col: 3 }}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+      />
+    );
+
+    expect(screen.getByText("FOG")).toBeInTheDocument();
+    expect(screen.getAllByText("Hidden in Fog")).toHaveLength(2);
+    expect(screen.getAllByText("Hidden")).toHaveLength(2);
+
+    rerender(
+      <TileInspector
+        selectedTile={{ row: 1, col: 1 }}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+      />
+    );
+
+    expect(screen.getByText("SCOUTED")).toBeInTheDocument();
+    expect(screen.getByText("Neutral")).toBeInTheDocument();
+    expect(screen.getByText("Unclaimed")).toBeInTheDocument();
+    expect(screen.getByText("75")).toBeInTheDocument();
+    expect(screen.getByText("None")).toBeInTheDocument();
+  });
+});
