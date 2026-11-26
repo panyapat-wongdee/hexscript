@@ -181,7 +181,7 @@ Include:
 - Overview & why this project exists (custom language interpreter + real-time multiplayer architecture)
 - Mermaid architecture diagram (`apps/web` <-> REST + STOMP WebSockets <-> `apps/server` Room/Engine/AST)
 - Monorepo directory overview (`apps/server`, `apps/web`, `docs/`)
-- Tech Stack & Roadmap table marking Phase 0 (Complete), Phase 1 (Multi-Room Backend, Bot & Bugfixes), Phase 2 (Next.js App Router + Tailwind + Monaco Rebuild), Phase 3 (Docker Compose & Full CI)
+- Tech Stack & Roadmap table marking Phase 0 (Complete), Phase 1 (Multi-Room Backend, Bot & Bugfixes), Phase 2 (Next.js App Router + Tailwind + Monaco Rebuild), Phase 3 (GitHub Actions Docker Build CI, Cloud Deployment & Full CI)
 - Local setup instructions for `apps/server` (Java 17 / Gradle) and `apps/web` (Node.js / npm)
 - **Credits & Attribution**: Explicitly credit **only** **Asst. Prof. Chinawat Isradisaikul** (`261200 Object-Oriented Programming`, Chiang Mai University) as the original UPBEAT concept designer; do **not** mention any group member names.
 
@@ -264,4 +264,4 @@ Expected: `server-test` (`./gradlew test`) and `repo-hygiene` both complete with
 Once `hexscript` is pushed and green on GitHub:
 1. **Phase 1 Plan:** Backend Multi-Room Architecture (`RoomManager`, `SeatToken`, `GameContext` decoupling, `TurnScheduler`, `BotController`, Fog-of-War `/user/queue/state`, legacy engine bugfixes, JUnit & STOMP integration tests).
 2. **Phase 2 Plan:** Frontend Rebuild (`apps/web` App Router, Tailwind CSS + shadcn/ui, Zustand, single STOMP client, Monaco UPBEAT syntax highlighting + markers, refactored `HexBoard` with Fog-of-War, Vitest tests, enable `web-ci`).
-3. **Phase 3 Plan:** Docker Compose (`apps/server/Dockerfile`, `apps/web/Dockerfile`, `docker-compose.yml`), final `README.md` screenshots/GIF, and cloud deployment polish.
+3. **Phase 3 Plan:** Author `apps/server/Dockerfile`, `apps/web/Dockerfile`, and `docker-compose.yml` without installing/running Docker locally — test Docker builds exclusively via GitHub Actions CI (`docker compose build`), finalize `README.md` screenshots/GIF & native local quick-start docs, and deploy directly to Cloud once all phases are complete.

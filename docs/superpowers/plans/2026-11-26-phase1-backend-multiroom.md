@@ -17,6 +17,7 @@
 3. **Plan Privacy & Fog of War (`3A`):** Opponent construction plans are NEVER returned to clients in any mode or endpoint. In `TWO_PLAYER_ONLINE`, `/user/queue/state` projects per-seat `visibility` (`OWNED`, `SCOUTED` radius 1 from owned tiles or own crew, `FOG` otherwise) and hides opponent `cityCrew` outside visible tiles; `ONE_PLAYER_BOT` permits full board inspection.
 4. **Optional Timers (`4`):** `unlimitedTimers` defaults to `true` in `ONE_PLAYER_BOT`, configurable in `TWO_PLAYER_ONLINE`. When disabled, server enforces `initPlanSeconds` (fallback valid plan) and `planRevSeconds` (auto-start `EXECUTING`).
 5. **Compatibility & Hygiene:** Keep `src/test/AllPlanTestFiles/` intact and read-only. Never modify tracked fixture `.txt` files. Exclude legacy student teammate names and personal local paths. On Windows use `.\apps\server\gradlew.bat -p apps/server ...` for Gradle commands.
+6. **No Local Docker / Direct Cloud Workflow:** Docker is **not** installed or used on the local machine; run and verify the backend natively with Java 17 + `gradlew.bat`. Docker build checks will run remotely on GitHub Actions CI in Phase 3, and the finished application will be deployed directly to Cloud once all phases are complete.
 
 ---
 

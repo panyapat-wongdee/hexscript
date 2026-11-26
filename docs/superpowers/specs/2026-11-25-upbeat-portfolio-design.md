@@ -16,7 +16,7 @@ The user wants to rebrand the game with a new original identity (expanded UI and
 1. Clean repository structure, Git hygiene, and clear documentation.
 2. Thoughtful architecture (separation of concerns, thread-safe multi-room state, private player isolation, clean API/WebSocket contracts).
 3. Modern, cohesive frontend UX instead of prototype/test scaffolding.
-4. Automated tests, CI checks, and one-command local execution (Docker Compose) plus cloud deployability.
+4. Automated tests, CI checks, native local execution (Java 17 + Node.js, without requiring local Docker), GitHub Actions Docker build verification, and direct Cloud deployment upon completion.
 
 ### Attribution & Credits Policy
 - Credit **only** the original game specification designer and course instructor: **Asst. Prof. Chinawat Isradisaikul** (`261200 Object-Oriented Programming`, Chiang Mai University) in `README.md` and the in-app About/Credits view.
@@ -54,8 +54,8 @@ The user wants to rebrand the game with a new original identity (expanded UI and
 1. **GitHub First Workflow:** Restructure the directory layout, initialize Git, add `.gitignore` and baseline docs, and push to GitHub **before** starting deep code refactoring and UI expansion.
 2. **Preserve Core Java Domain Value:** Keep Java 17+ / Spring Boot 3 + Gradle for the backend (`Approach 1` selected by the user) because the custom language interpreter (`Tokenizer` / `Parser` / `AST`) and OOP game engine are core engineering highlights.
 3. **Preserve Core Plan Compatibility:** Existing valid test plans in `src/test/AllPlanTestFiles/` and `src/ConstructionPlan.txt` must continue to parse and execute accurately.
-4. **Solo Reviewer Usability:** Anyone inspecting the GitHub repository must be able to run the full stack via `docker compose up` and immediately play a complete game in **1P vs Bot** mode without timing out on default unlimited solo timers.
-5. **Cloud Deployability:** Frontend and backend must read URLs and CORS/WS origins from environment variables (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `CORS_ALLOWED_ORIGINS`).
+4. **Solo Reviewer Usability:** Anyone inspecting the GitHub repository must be able to run the full stack natively with Java 17 + Node.js (without requiring local Docker, while optionally supporting `docker compose up` for reviewers who have Docker) and immediately play a complete game in **1P vs Bot** mode without timing out on default unlimited solo timers.
+5. **Direct Cloud Deployability (Post-Completion):** Frontend and backend must read URLs and CORS/WS origins from environment variables (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `CORS_ALLOWED_ORIGINS`, `PORT`). No local Docker is installed on the dev machine; Docker builds are verified in GitHub Actions CI, and once all phases are complete, the application deploys directly to Cloud.
 
 ---
 
@@ -63,7 +63,7 @@ The user wants to rebrand the game with a new original identity (expanded UI and
 
 | Approach | Summary | Trade-offs | Decision |
 | --- | --- | --- | --- |
-| **Approach 1: Monorepo Full-Stack (Spring Boot + Next.js/Tailwind + Docker)** | Unified Git monorepo (`apps/server`, `apps/web`), refactored multi-room Java backend with private per-seat WebSockets, modernized Next.js/Tailwind/Monaco frontend, Docker & CI. | Preserves the strong Java Compiler/AST/OOP engine; requires container hosting for Java backend if deployed live alongside Vercel. | **Selected** |
+| **Approach 1: Monorepo Full-Stack (Spring Boot + Next.js/Tailwind + CI Docker/Cloud)** | Unified Git monorepo (`apps/server`, `apps/web`), refactored multi-room Java backend with private per-seat WebSockets, modernized Next.js/Tailwind/Monaco frontend, native local execution (no local Docker), GitHub Actions Docker build CI, and direct Cloud deployment upon completion. | Preserves the strong Java Compiler/AST/OOP engine; uses Cloud hosting directly for deployment once all phases are complete. | **Selected** |
 | **Approach 2: Monorepo TypeScript-Unified (Next.js + TS Game Engine)** | Port Tokenizer/Parser/AST/Territory from Java to TypeScript for browser/Node execution. | Single-click free Vercel deploy, but discards Java/Spring Boot showcase value and requires full rewrite of 30+ classes and tests. | Rejected |
 | **Approach 3: Two Separate Git Repos** | Clean up backend and frontend in separate repositories. | Harder for recruiters to inspect/run together and harder to synchronize contracts and CI. | Rejected |
 
@@ -199,9 +199,11 @@ hexscript/
 
 ### 5.4 DevOps, CI & Portfolio Documentation
 
-* **Docker (`docker-compose.yml`):** Multi-stage Dockerfiles for `apps/server` (`eclipse-temurin:17-jdk-alpine` -> `17-jre-alpine`) and `apps/web` (Node 20 Alpine Next.js standalone) with healthchecks.
-* **CI (`.github/workflows/ci.yml`):** Runs `./gradlew test`, frontend `lint` + `typecheck` + `test` + `build`, and `docker compose build`.
-* **Portfolio Documentation:** Root `README.md` (overview, Mermaid architecture diagram, Docker/local quick start, feature highlights, screenshots, single-designer academic attribution), `docs/architecture.md`, and `docs/language-spec.md`.
+* **Local Development Workflow (No Local Docker):** Docker is **not** installed or run on the local development machine. Backend (`apps/server`) runs natively with Java 17 + Gradle wrapper (`./gradlew bootRun` / `.\gradlew.bat bootRun`), and frontend (`apps/web`) runs natively with Node.js + npm (`npm run dev` / `npm.cmd run dev`).
+* **Docker (`docker-compose.yml` — CI & Cloud Packaging):** Multi-stage Dockerfiles for `apps/server` (`eclipse-temurin:17-jdk-alpine` -> `17-jre-alpine`) and `apps/web` (Node 20 Alpine Next.js standalone) with healthchecks, maintained for CI verification and cloud portability rather than local Docker execution.
+* **CI (`.github/workflows/ci.yml`):** Runs `./gradlew test`, frontend `lint` + `typecheck` + `test` + `build`, and **`docker compose build` on GitHub Actions (`ubuntu-latest`)** to test and verify Docker builds remotely without needing Docker installed locally.
+* **Direct Cloud Deployment (Post-Completion):** After Phases 1–3 are complete and all CI gates pass, deploy directly to Cloud (e.g., `apps/web` on Vercel and `apps/server` on Railway / Render / Fly.io) configured via environment variables (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `CORS_ALLOWED_ORIGINS`, `PORT`).
+* **Portfolio Documentation:** Root `README.md` (overview, Mermaid architecture diagram, native local & optional Docker quick start, Cloud deployment notes, feature highlights, screenshots, single-designer academic attribution), `docs/architecture.md`, and `docs/language-spec.md`.
 
 ---
 
@@ -211,7 +213,7 @@ hexscript/
 2. **STOMP Private User Queue over Token-in-Topic:** Route per-seat Fog-of-War state & private Construction Plan through Spring STOMP `/user/queue/state` bound to `seatToken` on `CONNECT` rather than exposing `seatToken` inside public topic URLs.
 3. **2P Online Playback Controls:** In `EXECUTING` phase during 2P Online, the active turn's player controls Pause/Speed (while room host sets initial speed) to prevent two clients from fighting over playback state.
 4. **Java 17 & `record` DTOs:** Keep Java 17 + Gradle wrapper compatibility while adopting Java `record`s for new immutable API/WebSocket DTOs.
-5. **In-Memory Room Persistence:** Use `ConcurrentHashMap` behind a `RoomRepository` interface so Docker Compose runs with zero external DB setup while keeping future DB/Redis extension clean.
+5. **In-Memory Room Persistence:** Use `ConcurrentHashMap` behind a `RoomRepository` interface so both native local execution (without Docker or external DB setup) and direct Cloud deployment run with zero external database dependencies while keeping future DB/Redis extension clean.
 
 ---
 
@@ -219,5 +221,5 @@ hexscript/
 
 - Exact visual palette, typography, and shadcn/ui theme tokens.
 - Exact Gradle / npm dependency versions compatible with current LTS releases.
-- Detailed task breakdown across **Phase 0 (Repo Structure & GitHub Push)**, **Phase 1 (Backend Multi-Room, Engine Bugfixes & Bot)**, **Phase 2 (Frontend App Router, Tailwind, HexBoard & Monaco)**, and **Phase 3 (Docker, CI & Portfolio Docs)**.
+- Detailed task breakdown across **Phase 0 (Repo Structure & GitHub Push)**, **Phase 1 (Backend Multi-Room, Engine Bugfixes & Bot)**, **Phase 2 (Frontend App Router, Tailwind, HexBoard & Monaco)**, and **Phase 3 (GitHub Actions Docker Build CI, Portfolio Docs & Direct Cloud Deployment)**.
 - Future roadmap items (replay viewer, match history persistence, advanced Bot scripts).
