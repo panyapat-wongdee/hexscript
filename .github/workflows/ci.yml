@@ -15,24 +15,56 @@ jobs:
         working-directory: apps/server
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
+          distribution: "temurin"
+          java-version: "25"
+          cache: "gradle"
 
       - name: Run full backend test suite and package bootJar
         run: ./gradlew test bootJar --no-daemon
+
+  web-ci:
+    name: Frontend Lint, Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run Vitest suite
+        run: npm run test:run
+
+      - name: Build Next.js production bundle
+        run: npm run build
 
   repo-hygiene:
     name: Monorepo Structure & Git Hygiene
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Verify required files and no tracked build/cache/env artifacts
         run: |
