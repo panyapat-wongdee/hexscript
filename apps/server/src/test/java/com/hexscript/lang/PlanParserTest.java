@@ -232,4 +232,36 @@ class PlanParserTest {
             assertTrue(PlanParser.validate(source).isEmpty(), "Expected zero diagnostics for " + relativePath);
         }
     }
+
+    @Test
+    void rejectsExcessiveNestingDepthDeterministicallyWithSyntaxError() throws SyntaxError {
+        assertEquals(1, PlanParser.parseExpression("(".repeat(50) + "1" + ")".repeat(50)).eval(Map.of(), null));
+
+        String deepParens = "(".repeat(300) + "1" + ")".repeat(300);
+        SyntaxError exprErr = assertThrows(SyntaxError.class, () -> PlanParser.parseExpression(deepParens));
+        assertEquals("Maximum nesting depth exceeded", exprErr.getMessage());
+
+        String deepAssign = "x = " + deepParens;
+        SyntaxError stmtExprErr = assertThrows(SyntaxError.class, () -> PlanParser.parse(deepAssign));
+        assertEquals("Maximum nesting depth exceeded", stmtExprErr.getMessage());
+        List<SyntaxDiagnostic> diagnostics = PlanParser.validate(deepAssign);
+        assertEquals(1, diagnostics.size());
+        assertEquals("Maximum nesting depth exceeded", diagnostics.get(0).message());
+
+        String deepBlocks = "{".repeat(300) + "done" + "}".repeat(300);
+        SyntaxError blockErr = assertThrows(SyntaxError.class, () -> PlanParser.parse(deepBlocks));
+        assertEquals("Maximum nesting depth exceeded", blockErr.getMessage());
+
+        String deepIf = "if (1) then ".repeat(300) + "done" + " else done".repeat(300);
+        SyntaxError ifErr = assertThrows(SyntaxError.class, () -> PlanParser.parse(deepIf));
+        assertEquals("Maximum nesting depth exceeded", ifErr.getMessage());
+
+        String deepWhile = "while (1) ".repeat(300) + "done";
+        SyntaxError whileErr = assertThrows(SyntaxError.class, () -> PlanParser.parse(deepWhile));
+        assertEquals("Maximum nesting depth exceeded", whileErr.getMessage());
+
+        String deepPower = "2 ^ ".repeat(300) + "2";
+        SyntaxError powerErr = assertThrows(SyntaxError.class, () -> PlanParser.parseExpression(deepPower));
+        assertEquals("Maximum nesting depth exceeded", powerErr.getMessage());
+    }
 }

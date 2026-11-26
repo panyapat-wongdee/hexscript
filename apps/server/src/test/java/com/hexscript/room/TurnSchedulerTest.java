@@ -135,12 +135,12 @@ class TurnSchedulerTest {
         reset(messagingTemplate);
 
         // Paused blocks execution even when interval elapsed
-        session.setPlayback(true, PlaybackSpeed.X4, 10_900L);
+        session.setPlayback(0, true, PlaybackSpeed.X4, 10_900L);
         scheduler.tick(12_000L);
         verify(messagingTemplate, never()).convertAndSendToUser(any(), any(), any());
 
         // Instant unpaused finishes remaining turn actions in one tick and broadcasts once
-        session.setPlayback(false, PlaybackSpeed.INSTANT, 12_100L);
+        session.setPlayback(0, false, PlaybackSpeed.INSTANT, 12_100L);
         scheduler.tick(12_100L);
         verify(messagingTemplate, times(1))
                 .convertAndSendToUser(eq(created.seatToken()), eq("/queue/state"), viewCaptor.capture());

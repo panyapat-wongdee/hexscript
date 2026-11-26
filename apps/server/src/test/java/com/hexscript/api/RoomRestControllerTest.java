@@ -114,6 +114,8 @@ class RoomRestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.viewerSeat", is(0)))
                 .andExpect(jsonPath("$.myPlan", is("secretZero = 111\ndone")))
+                .andExpect(jsonPath("$.players[0].budget").isNumber())
+                .andExpect(jsonPath("$.players[1].budget", nullValue()))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -128,6 +130,8 @@ class RoomRestControllerTest {
                 .getContentAsString());
         assertEquals(1, seat1Json.get("viewerSeat").asInt());
         assertEquals("secretOne = 222\ndone", seat1Json.get("myPlan").asText());
+        assertFalse(seat1Json.get("players").get(0).hasNonNull("budget"));
+        assertFalse(seat1Json.get("players").get(1).get("budget").isNull());
     }
 
     @Test
@@ -253,7 +257,8 @@ class RoomRestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.phase", is("REVISION")))
                 .andExpect(jsonPath("$.myPlan", is("invest 10\ndone")))
-                .andExpect(jsonPath("$.players[0].budget", is(10_000)));
+                .andExpect(jsonPath("$.players[0].budget", is(10_000)))
+                .andExpect(jsonPath("$.players[1].budget", is(10_000)));
     }
 
     @Test

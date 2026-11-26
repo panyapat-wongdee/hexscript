@@ -180,16 +180,16 @@ class GameSessionTest {
         // Not due before 600ms
         assertFalse(session.stepExecutionIfDue(1_500L));
         // Paused blocks tick even after interval
-        session.setPlayback(true, PlaybackSpeed.X4, 1_500L);
+        session.setPlayback(0, true, PlaybackSpeed.X4, 1_500L);
         assertFalse(session.stepExecutionIfDue(2_000L));
 
         // Unpause at X4 (150ms): executes 1 action
-        session.setPlayback(false, PlaybackSpeed.X4, 2_000L);
+        session.setPlayback(0, false, PlaybackSpeed.X4, 2_000L);
         assertTrue(session.stepExecutionIfDue(2_150L));
         assertEquals(110.0, session.engine().territory().regionAt(2, 2).deposit(), 1e-9);
 
         // Switch to INSTANT -> finishes all remaining actions of Turn 1 Seat 0 in a single stepExecution call
-        session.setPlayback(false, PlaybackSpeed.INSTANT, 2_200L);
+        session.setPlayback(0, false, PlaybackSpeed.INSTANT, 2_200L);
         assertTrue(session.stepExecutionIfDue(2_200L));
         assertEquals(130.0, session.engine().territory().regionAt(2, 2).deposit(), 1e-9);
         assertEquals(1, session.activeSeatIndex());
@@ -272,19 +272,26 @@ class GameSessionTest {
         assertEquals("HIDDEN", fogOpponentClaimed.type());
         assertNull(fogOpponentClaimed.deposit());
 
-        // 3. Opponent coordinates nulled in PlayerSummaryView when outside vision
+        // 3. Opponent coordinates and budget masked in PlayerSummaryView when outside vision
         PlayerSummaryView opponentFrom0 = view0.players().get(1);
+        assertNull(opponentFrom0.budget());
         assertNull(opponentFrom0.cityCenterRow());
         assertNull(opponentFrom0.cityCenterCol());
         assertNull(opponentFrom0.crewRow());
         assertNull(opponentFrom0.crewCol());
 
-        // Self coordinates remain visible
+        // Self coordinates and budget remain visible
         PlayerSummaryView selfFrom0 = view0.players().get(0);
+        assertNotNull(selfFrom0.budget());
+        assertEquals(10_000 - 11, selfFrom0.budget());
         assertEquals(1, selfFrom0.cityCenterRow());
         assertEquals(1, selfFrom0.cityCenterCol());
         assertEquals(1, selfFrom0.crewRow());
         assertEquals(1, selfFrom0.crewCol());
+
+        // Symmetric check for Seat 1's view
+        assertNull(view1.players().get(0).budget());
+        assertNotNull(view1.players().get(1).budget());
 
         // 4. Opponent position-sensitive events in fog have coordinates nulled and messages redacted
         List<TurnEventView> seat1MoveInvestEvents = view0.recentEvents().stream()
@@ -345,8 +352,10 @@ class GameSessionTest {
         assertEquals(100, enemyAfter.deposit());
         assertEquals(3, afterMove.players().get(1).cityCenterRow());
         assertEquals(5, afterMove.players().get(1).cityCenterCol());
+        assertNull(afterMove.players().get(1).budget());
+        assertNotNull(afterMove.players().get(0).budget());
 
-        // ONE_PLAYER_BOT exposes full board inspection (OWNED, ENEMY, NEUTRAL) while hiding bot plan
+        // ONE_PLAYER_BOT exposes full board inspection (OWNED, ENEMY, NEUTRAL) and Bot budget while hiding bot plan
         GameSession botSession = GameSession.withSpawns(
                 "BOT506",
                 GameMode.ONE_PLAYER_BOT,
@@ -360,6 +369,8 @@ class GameSessionTest {
         botSession.submitPlan(0, "done", 1_100L);
         RoomViewResponse botView = RoomViewProjection.project(botSession, 0);
         assertEquals("done", botView.myPlan());
+        assertEquals(10_000, botView.players().get(0).budget());
+        assertEquals(10_000, botView.players().get(1).budget());
         TileView botCenter = botView.tiles().stream()
                 .filter(t -> t.row() == 5 && t.col() == 5)
                 .findFirst().orElseThrow();
@@ -475,6 +486,228 @@ class GameSessionTest {
         assertEquals(TurnPhase.EXECUTING, session.phase());
 
         RoomViewResponse view0 = session.viewForSeat(0);
-        assertTrue(view0.recentEvents().stream().anyMatch(e -> e.type().equals("SCRIPT_ERROR")));
+        List<String> seat0Types = view0.recentEvents().stream()
+                .filter(e -> e.seatIndex() == 0)
+                .map(TurnEventView::type)
+                .toList();
+        int errIdx = seat0Types.indexOf("SCRIPT_ERROR");
+        int doneIdx = seat0Types.indexOf("DONE");
+        assertTrue(errIdx >= 0, "Expected SCRIPT_ERROR event");
+        assertTrue(doneIdx > errIdx, "Expected SCRIPT_ERROR before DONE event, got " + seat0Types);
+    }
+
+    @Test
+    void stepLimitReachedEmitsScriptErrorBeforeDoneEvent() {
+        GameConfig limitConfig = new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 100);
+        GameSession session = GameSession.withSpawns(
+                "LIM909",
+                GameMode.ONE_PLAYER_BOT,
+                limitConfig,
+                BotDifficulty.DEFENSIVE,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(4, 4))
+        );
+        session.submitPlan(0, "t = 0\nwhile (1) { t = t + 1 }", 1_100L);
+        session.executeTurn(0, 1_200L);
+
+        assertTrue(session.stepExecution(1_800L));
+        assertEquals(1, session.activeSeatIndex());
+
+        List<TurnEventView> seat0Events = session.viewForSeat(0).recentEvents().stream()
+                .filter(e -> e.seatIndex() == 0)
+                .toList();
+        int errIdx = -1;
+        int doneIdx = -1;
+        for (int i = 0; i < seat0Events.size(); i++) {
+            if ("SCRIPT_ERROR".equals(seat0Events.get(i).type()) && seat0Events.get(i).message().contains("(100)")) {
+                errIdx = i;
+            } else if ("DONE".equals(seat0Events.get(i).type())) {
+                doneIdx = i;
+            }
+        }
+        assertTrue(errIdx >= 0, "Expected SCRIPT_ERROR for statement limit in " + seat0Events);
+        assertTrue(doneIdx > errIdx, "Expected SCRIPT_ERROR before DONE in " + seat0Events);
+    }
+
+    @Test
+    void setPlaybackEnforcesModeAndTurnPhaseAuthorization() {
+        // 1. ONE_PLAYER_BOT: only Seat 0 allowed in INIT_PLANNING, REVISION, Seat 0 & Bot EXECUTING; rejected after GAME_OVER
+        GameSession botSession = GameSession.withSpawns(
+                "PBK101",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(6, 6, 10_000, 100, true),
+                BotDifficulty.DEFENSIVE,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+        botSession.setPlayback(0, true, PlaybackSpeed.X2, 1_050L);
+        assertTrue(botSession.isPaused());
+        assertEquals(PlaybackSpeed.X2, botSession.speed());
+        assertThrows(IllegalRoomStateException.class,
+                () -> botSession.setPlayback(1, false, PlaybackSpeed.X1, 1_060L));
+        assertThrows(RoomAccessDeniedException.class,
+                () -> botSession.setPlayback(2, false, PlaybackSpeed.X1, 1_070L));
+
+        botSession.submitPlan(0, "invest 10\ndone", 1_100L);
+        assertEquals(TurnPhase.REVISION, botSession.phase());
+        botSession.setPlayback(0, false, PlaybackSpeed.X4, 1_200L);
+        assertFalse(botSession.isPaused());
+        assertEquals(PlaybackSpeed.X4, botSession.speed());
+
+        botSession.executeTurn(0, 1_300L);
+        assertEquals(TurnPhase.EXECUTING, botSession.phase());
+        assertEquals(0, botSession.activeSeatIndex());
+        botSession.setPlayback(0, true, PlaybackSpeed.X1, 1_400L);
+        assertTrue(botSession.isPaused());
+        botSession.setPlayback(0, false, PlaybackSpeed.INSTANT, 1_450L);
+
+        // Advance Seat 0 to Bot EXECUTING turn -> Seat 0 can still control playback
+        botSession.stepExecution(2_000L);
+        assertEquals(1, botSession.activeSeatIndex());
+        assertEquals(TurnPhase.EXECUTING, botSession.phase());
+        botSession.setPlayback(0, true, PlaybackSpeed.X2, 2_100L);
+        assertTrue(botSession.isPaused());
+        assertEquals(PlaybackSpeed.X2, botSession.speed());
+
+        // 2. TWO_PLAYER_ONLINE: host in LOBBY & INIT_PLANNING, active seat in REVISION & EXECUTING, none in GAME_OVER
+        GameSession online = GameSession.withSpawns(
+                "PBK202",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(6, 6, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+        // LOBBY
+        online.setPlayback(0, true, PlaybackSpeed.X2, 1_100L);
+        assertTrue(online.isPaused());
+        assertEquals(PlaybackSpeed.X2, online.speed());
+        assertThrows(IllegalRoomStateException.class,
+                () -> online.setPlayback(1, false, PlaybackSpeed.X4, 1_150L));
+
+        online.joinSecondPlayer("Bob", "tok-1", 1_200L);
+        // INIT_PLANNING: Seat 0 allowed, Seat 1 rejected
+        online.setPlayback(0, false, PlaybackSpeed.X1, 1_250L);
+        assertFalse(online.isPaused());
+        assertEquals(PlaybackSpeed.X1, online.speed());
+        assertThrows(IllegalRoomStateException.class,
+                () -> online.setPlayback(1, true, PlaybackSpeed.X4, 1_260L));
+        assertFalse(online.isPaused());
+        assertEquals(PlaybackSpeed.X1, online.speed());
+
+        online.submitPlan(0, "invest 10\ndone", 1_300L);
+        online.submitPlan(1, "done", 1_400L);
+        // Seat 0 REVISION
+        assertEquals(TurnPhase.REVISION, online.phase());
+        assertEquals(0, online.activeSeatIndex());
+        assertThrows(IllegalRoomStateException.class,
+                () -> online.setPlayback(1, true, PlaybackSpeed.X4, 1_450L));
+        online.setPlayback(0, false, PlaybackSpeed.X2, 1_460L);
+
+        // Seat 0 EXECUTING
+        online.executeTurn(0, 1_500L);
+        assertThrows(IllegalRoomStateException.class,
+                () -> online.setPlayback(1, true, PlaybackSpeed.X4, 1_550L));
+        assertFalse(online.isPaused());
+        assertEquals(PlaybackSpeed.X2, online.speed());
+        online.setPlayback(0, true, PlaybackSpeed.X4, 1_560L);
+        assertTrue(online.isPaused());
+        assertEquals(PlaybackSpeed.X4, online.speed());
+        online.setPlayback(0, false, PlaybackSpeed.X4, 1_570L);
+
+        // Complete Seat 0 turn -> Seat 1 REVISION
+        online.stepExecution(2_000L); // invest 10
+        online.stepExecution(2_200L); // done
+        assertEquals(1, online.activeSeatIndex());
+        assertEquals(TurnPhase.REVISION, online.phase());
+        assertThrows(IllegalRoomStateException.class,
+                () -> online.setPlayback(0, true, PlaybackSpeed.X1, 2_250L));
+        online.setPlayback(1, false, PlaybackSpeed.X2, 2_260L);
+
+        // Seat 1 EXECUTING -> Seat 1 allowed, Seat 0 rejected
+        online.executeTurn(1, 2_300L);
+        assertThrows(IllegalRoomStateException.class,
+                () -> online.setPlayback(0, true, PlaybackSpeed.X1, 2_350L));
+        online.setPlayback(1, true, PlaybackSpeed.X1, 2_360L);
+        assertTrue(online.isPaused());
+        assertEquals(PlaybackSpeed.X1, online.speed());
+
+        // Seat 1 finishes -> Seat 0 shoots to win -> GAME_OVER rejects playback for all seats
+        online.setPlayback(1, false, PlaybackSpeed.INSTANT, 2_370L);
+        online.stepExecution(2_400L); // Seat 1 done
+        online.submitPlan(0, "shoot up 100\ndone", 2_500L);
+        online.executeTurn(0, 2_600L);
+        online.stepExecution(2_650L);
+        assertEquals(TurnPhase.GAME_OVER, online.phase());
+        assertThrows(IllegalRoomStateException.class,
+                () -> online.setPlayback(0, true, PlaybackSpeed.X2, 2_700L));
+        assertThrows(IllegalRoomStateException.class,
+                () -> online.setPlayback(1, true, PlaybackSpeed.X2, 2_700L));
+    }
+
+    @Test
+    void rejectedSubmitPlanDoesNotRefreshLastActivityEpochMs() {
+        GameSession session = GameSession.withSpawns(
+                "ACT303",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(6, 6, 150, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+        assertEquals(1_000L, session.lastActivityEpochMs());
+
+        // Rejected in LOBBY
+        assertThrows(IllegalRoomStateException.class, () -> session.submitPlan(0, "done", 2_000L));
+        assertEquals(1_000L, session.lastActivityEpochMs());
+
+        session.joinSecondPlayer("Bob", "tok-1", 3_000L);
+        assertEquals(3_000L, session.lastActivityEpochMs());
+
+        // Rejected syntax error in INIT_PLANNING
+        assertThrows(InvalidPlanException.class, () -> session.submitPlan(0, "move north", 4_000L));
+        assertEquals(3_000L, session.lastActivityEpochMs());
+
+        // Valid submissions advance to REVISION at 5_000L
+        session.submitPlan(0, "invest 10\ndone", 4_500L);
+        session.submitPlan(1, "shoot down 120\ndone", 5_000L);
+        assertEquals(TurnPhase.REVISION, session.phase());
+        assertEquals(5_000L, session.lastActivityEpochMs());
+
+        // Rejected non-active seat in REVISION
+        assertThrows(IllegalRoomStateException.class, () -> session.submitPlan(1, "invest 5\ndone", 6_000L));
+        assertEquals(5_000L, session.lastActivityEpochMs());
+
+        // First revision succeeds (budget 150 -> 50)
+        session.submitPlan(0, "invest 5\ndone", 6_500L);
+        assertEquals(6_500L, session.lastActivityEpochMs());
+
+        // Rejected insufficient revision budget (50 < 100)
+        assertThrows(IllegalRoomStateException.class, () -> session.submitPlan(0, "done", 7_000L));
+        assertEquals(6_500L, session.lastActivityEpochMs());
+
+        // Rejected during EXECUTING
+        session.executeTurn(0, 8_000L);
+        assertEquals(8_000L, session.lastActivityEpochMs());
+        assertThrows(IllegalRoomStateException.class, () -> session.submitPlan(0, "done", 9_000L));
+        assertEquals(8_000L, session.lastActivityEpochMs());
+
+        // Advance to GAME_OVER (Seat 1 shoots Seat 0 City Center) and verify rejected submitPlan leaves timestamp unchanged
+        session.stepExecution(8_600L); // invest 5
+        session.stepExecution(9_200L); // done -> Seat 1 REVISION
+        session.executeTurn(1, 9_300L);
+        session.stepExecution(9_900L); // Seat 1 shoot down 100 -> GAME_OVER
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+        long gameOverActivity = session.lastActivityEpochMs();
+        assertThrows(IllegalRoomStateException.class, () -> session.submitPlan(0, "done", 99_000L));
+        assertEquals(gameOverActivity, session.lastActivityEpochMs());
     }
 }

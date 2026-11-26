@@ -13,10 +13,10 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Concurrent registry managing active game rooms and cryptographic per-seat authorization tokens.
@@ -57,25 +57,27 @@ public class RoomManager {
 
         while (created == null) {
             String candidateId = generateRoomId();
-            GameSession candidateSession = new GameSession(
-                    candidateId,
-                    mode,
-                    config,
-                    request.resolvedBotDifficulty(),
-                    playerName,
-                    seatToken,
-                    nowMs
-            );
-            if (sessions.putIfAbsent(candidateId, candidateSession) == null) {
-                created = candidateSession;
+            GameSession[] holder = new GameSession[1];
+            sessions.computeIfAbsent(candidateId, id -> {
+                GameSession candidateSession = new GameSession(
+                        id,
+                        mode,
+                        config,
+                        request.resolvedBotDifficulty(),
+                        playerName,
+                        seatToken,
+                        nowMs
+                );
+                seatTokens.put(seatToken, new SeatPrincipal(id, 0, seatToken));
+                holder[0] = candidateSession;
+                return candidateSession;
+            });
+            if (holder[0] != null) {
+                created = holder[0];
                 roomId = candidateId;
             }
         }
 
-        seatTokens.put(seatToken, new SeatPrincipal(roomId, 0, seatToken));
-        if (!sessions.containsKey(roomId)) {
-            seatTokens.remove(seatToken);
-        }
         return new CreateRoomResponse(roomId, seatToken, 0, created.mode(), created.phase());
     }
 
@@ -85,18 +87,22 @@ public class RoomManager {
 
     public JoinRoomResponse joinRoom(String roomId, JoinRoomRequest request) {
         String normalizedRoomId = normalizeRoomId(roomId);
-        GameSession session = sessions.get(normalizedRoomId);
-        if (session == null) {
-            throw new RoomNotFoundException("Room not found: " + roomId);
-        }
         String resolvedName = request != null ? request.resolvedPlayerName() : "Player 2";
         String seat1Token = generateUniqueSeatToken();
-        session.joinSecondPlayer(resolvedName, seat1Token, clock.millis());
-        seatTokens.put(seat1Token, new SeatPrincipal(normalizedRoomId, 1, seat1Token));
-        if (!sessions.containsKey(normalizedRoomId)) {
-            seatTokens.remove(seat1Token);
+        AtomicReference<JoinRoomResponse> responseRef = new AtomicReference<>();
+
+        sessions.computeIfPresent(normalizedRoomId, (id, session) -> {
+            session.joinSecondPlayer(resolvedName, seat1Token, clock.millis());
+            seatTokens.put(seat1Token, new SeatPrincipal(id, 1, seat1Token));
+            responseRef.set(new JoinRoomResponse(id, seat1Token, 1, session.mode(), session.phase()));
+            return session;
+        });
+
+        JoinRoomResponse response = responseRef.get();
+        if (response == null) {
+            throw new RoomNotFoundException("Room not found: " + roomId);
         }
-        return new JoinRoomResponse(normalizedRoomId, seat1Token, 1, session.mode(), session.phase());
+        return response;
     }
 
     public Optional<SeatPrincipal> resolveSeat(String seatToken) {
@@ -140,17 +146,27 @@ public class RoomManager {
 
     public int evictIdleRooms(long cutoffEpochMs) {
         int evicted = 0;
-        for (Map.Entry<String, GameSession> entry : sessions.entrySet()) {
-            String roomId = entry.getKey();
-            GameSession session = entry.getValue();
-            if (session.lastActivityEpochMs() < cutoffEpochMs && sessions.remove(roomId, session)) {
-                for (String token : session.seatTokens()) {
-                    seatTokens.remove(token);
+        for (String roomId : sessions.keySet()) {
+            boolean[] removed = new boolean[1];
+            sessions.computeIfPresent(roomId, (id, session) -> {
+                if (session.lastActivityEpochMs() < cutoffEpochMs) {
+                    for (String token : session.seatTokens()) {
+                        seatTokens.remove(token);
+                    }
+                    removed[0] = true;
+                    return null;
                 }
+                return session;
+            });
+            if (removed[0]) {
                 evicted++;
             }
         }
         return evicted;
+    }
+
+    int seatTokenCount() {
+        return seatTokens.size();
     }
 
     private String generateRoomId() {

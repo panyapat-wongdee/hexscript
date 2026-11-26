@@ -91,7 +91,7 @@ public class RoomWebSocketController {
         if (request == null) {
             throw new IllegalArgumentException("Playback payload is required");
         }
-        auth.session().setPlayback(request.paused(), request.speed(), clock.millis());
+        auth.session().setPlayback(auth.principal().seatIndex(), request.paused(), request.speed(), clock.millis());
         broadcaster.broadcastRoomState(auth.session());
     }
 

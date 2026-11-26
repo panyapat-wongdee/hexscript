@@ -21,6 +21,7 @@ import java.util.List;
 public final class PlanParser {
 
     private static final String EMPTY_PLAN_MESSAGE = "Construction plan cannot be empty";
+    private static final int MAX_AST_DEPTH = 256;
 
     private PlanParser() {
     }
@@ -35,7 +36,7 @@ public final class PlanParser {
         }
         List<Statement> statements = new ArrayList<>();
         while (tkz.hasNext()) {
-            statements.add(parseStatement(tkz));
+            statements.add(parseStatement(tkz, 0));
         }
         return new PlanProgram(statements);
     }
@@ -48,7 +49,7 @@ public final class PlanParser {
         if (!tkz.hasNext()) {
             throw new SyntaxError(1, 1, "Expression cannot be empty");
         }
-        Expr expr = parseExpr(tkz);
+        Expr expr = parseExpr(tkz, 0);
         if (tkz.hasNext()) {
             Token extra = tkz.peek();
             throw new SyntaxError(extra.line(), extra.column(),
@@ -68,68 +69,69 @@ public final class PlanParser {
         }
     }
 
-    private static Statement parseStatement(PlanTokenizer tkz) throws SyntaxError {
+    private static Statement parseStatement(PlanTokenizer tkz, int depth) throws SyntaxError {
+        checkDepth(tkz, depth);
         Token tok = tkz.peek();
         return switch (tok.type()) {
-            case LBRACE -> parseBlock(tkz);
-            case IF -> parseIf(tkz);
-            case WHILE -> parseWhile(tkz);
-            case DONE, RELOCATE, MOVE, INVEST, COLLECT, SHOOT -> parseAction(tkz);
-            case IDENTIFIER -> parseAssign(tkz);
+            case LBRACE -> parseBlock(tkz, depth);
+            case IF -> parseIf(tkz, depth);
+            case WHILE -> parseWhile(tkz, depth);
+            case DONE, RELOCATE, MOVE, INVEST, COLLECT, SHOOT -> parseAction(tkz, depth);
+            case IDENTIFIER -> parseAssign(tkz, depth);
             default -> throw new SyntaxError(tok.line(), tok.column(),
                     "Unexpected token '" + formatToken(tok) + "', expected statement");
         };
     }
 
-    private static BlockStmt parseBlock(PlanTokenizer tkz) throws SyntaxError {
+    private static BlockStmt parseBlock(PlanTokenizer tkz, int depth) throws SyntaxError {
         expect(tkz, TokenType.LBRACE, "Expected '{'");
         List<Statement> statements = new ArrayList<>();
         while (tkz.hasNext() && !tkz.peek(TokenType.RBRACE)) {
-            statements.add(parseStatement(tkz));
+            statements.add(parseStatement(tkz, depth + 1));
         }
         expect(tkz, TokenType.RBRACE, "Expected '}' to close block");
         return new BlockStmt(statements);
     }
 
-    private static IfStmt parseIf(PlanTokenizer tkz) throws SyntaxError {
+    private static IfStmt parseIf(PlanTokenizer tkz, int depth) throws SyntaxError {
         expect(tkz, TokenType.IF, "Expected 'if'");
         expect(tkz, TokenType.LPAREN, "Expected '(' after 'if'");
-        Expr condition = parseExpr(tkz);
+        Expr condition = parseExpr(tkz, depth + 1);
         expect(tkz, TokenType.RPAREN, "Expected ')' after 'if' condition");
         expect(tkz, TokenType.THEN, "Expected 'then' after 'if' condition");
-        Statement thenBranch = parseStatement(tkz);
+        Statement thenBranch = parseStatement(tkz, depth + 1);
         expect(tkz, TokenType.ELSE, "Expected 'else' after 'then' branch");
-        Statement elseBranch = parseStatement(tkz);
+        Statement elseBranch = parseStatement(tkz, depth + 1);
         return new IfStmt(condition, thenBranch, elseBranch);
     }
 
-    private static WhileStmt parseWhile(PlanTokenizer tkz) throws SyntaxError {
+    private static WhileStmt parseWhile(PlanTokenizer tkz, int depth) throws SyntaxError {
         expect(tkz, TokenType.WHILE, "Expected 'while'");
         expect(tkz, TokenType.LPAREN, "Expected '(' after 'while'");
-        Expr condition = parseExpr(tkz);
+        Expr condition = parseExpr(tkz, depth + 1);
         expect(tkz, TokenType.RPAREN, "Expected ')' after 'while' condition");
-        Statement body = parseStatement(tkz);
+        Statement body = parseStatement(tkz, depth + 1);
         return new WhileStmt(condition, body);
     }
 
-    private static AssignStmt parseAssign(PlanTokenizer tkz) throws SyntaxError {
+    private static AssignStmt parseAssign(PlanTokenizer tkz, int depth) throws SyntaxError {
         Token ident = expect(tkz, TokenType.IDENTIFIER, "Expected variable identifier");
         expect(tkz, TokenType.ASSIGN, "Expected '=' after identifier '" + ident.lexeme() + "'");
-        Expr value = parseExpr(tkz);
+        Expr value = parseExpr(tkz, depth + 1);
         return new AssignStmt(ident.lexeme(), value);
     }
 
-    private static ActionStmt parseAction(PlanTokenizer tkz) throws SyntaxError {
+    private static ActionStmt parseAction(PlanTokenizer tkz, int depth) throws SyntaxError {
         Token action = tkz.consume();
         return switch (action.type()) {
             case DONE -> new ActionStmt(PlanAction.Type.DONE, null, null);
             case RELOCATE -> new ActionStmt(PlanAction.Type.RELOCATE, null, null);
             case MOVE -> new ActionStmt(PlanAction.Type.MOVE, parseDirection(tkz), null);
-            case INVEST -> new ActionStmt(PlanAction.Type.INVEST, null, parseExpr(tkz));
-            case COLLECT -> new ActionStmt(PlanAction.Type.COLLECT, null, parseExpr(tkz));
+            case INVEST -> new ActionStmt(PlanAction.Type.INVEST, null, parseExpr(tkz, depth + 1));
+            case COLLECT -> new ActionStmt(PlanAction.Type.COLLECT, null, parseExpr(tkz, depth + 1));
             case SHOOT -> {
                 Direction dir = parseDirection(tkz);
-                Expr amount = parseExpr(tkz);
+                Expr amount = parseExpr(tkz, depth + 1);
                 yield new ActionStmt(PlanAction.Type.SHOOT, dir, amount);
             }
             default -> throw new SyntaxError(action.line(), action.column(),
@@ -148,19 +150,20 @@ public final class PlanParser {
                         "Expected direction, found '" + formatToken(tok) + "'"));
     }
 
-    private static Expr parseExpr(PlanTokenizer tkz) throws SyntaxError {
-        Expr left = parseTerm(tkz);
+    private static Expr parseExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
+        checkDepth(tkz, depth);
+        Expr left = parseTerm(tkz, depth);
         while (tkz.peek(TokenType.PLUS) || tkz.peek(TokenType.MINUS)) {
             BinaryExpr.Operator op = tkz.consume().type() == TokenType.PLUS
                     ? BinaryExpr.Operator.ADD
                     : BinaryExpr.Operator.SUB;
-            left = new BinaryExpr(left, op, parseTerm(tkz));
+            left = new BinaryExpr(left, op, parseTerm(tkz, depth));
         }
         return left;
     }
 
-    private static Expr parseTerm(PlanTokenizer tkz) throws SyntaxError {
-        Expr left = parseFactor(tkz);
+    private static Expr parseTerm(PlanTokenizer tkz, int depth) throws SyntaxError {
+        Expr left = parseFactor(tkz, depth);
         while (tkz.peek(TokenType.STAR) || tkz.peek(TokenType.SLASH) || tkz.peek(TokenType.PERCENT)) {
             BinaryExpr.Operator op = switch (tkz.consume().type()) {
                 case STAR -> BinaryExpr.Operator.MUL;
@@ -168,21 +171,22 @@ public final class PlanParser {
                 case PERCENT -> BinaryExpr.Operator.MOD;
                 default -> throw new IllegalStateException("Unexpected operator");
             };
-            left = new BinaryExpr(left, op, parseFactor(tkz));
+            left = new BinaryExpr(left, op, parseFactor(tkz, depth));
         }
         return left;
     }
 
-    private static Expr parseFactor(PlanTokenizer tkz) throws SyntaxError {
-        Expr base = parsePrimary(tkz);
+    private static Expr parseFactor(PlanTokenizer tkz, int depth) throws SyntaxError {
+        checkDepth(tkz, depth);
+        Expr base = parsePrimary(tkz, depth);
         if (tkz.peek(TokenType.CARET)) {
             tkz.consume();
-            return new BinaryExpr(base, BinaryExpr.Operator.POW, parseFactor(tkz));
+            return new BinaryExpr(base, BinaryExpr.Operator.POW, parseFactor(tkz, depth + 1));
         }
         return base;
     }
 
-    private static Expr parsePrimary(PlanTokenizer tkz) throws SyntaxError {
+    private static Expr parsePrimary(PlanTokenizer tkz, int depth) throws SyntaxError {
         Token tok = tkz.peek();
         return switch (tok.type()) {
             case NUMBER -> {
@@ -200,7 +204,7 @@ public final class PlanParser {
             }
             case LPAREN -> {
                 tkz.consume();
-                Expr inner = parseExpr(tkz);
+                Expr inner = parseExpr(tkz, depth + 1);
                 expect(tkz, TokenType.RPAREN, "Expected ')'");
                 yield inner;
             }
@@ -215,6 +219,13 @@ public final class PlanParser {
             default -> throw new SyntaxError(tok.line(), tok.column(),
                     "Expected expression, found '" + formatToken(tok) + "'");
         };
+    }
+
+    private static void checkDepth(PlanTokenizer tkz, int depth) throws SyntaxError {
+        if (depth > MAX_AST_DEPTH) {
+            Token tok = tkz.peek();
+            throw new SyntaxError(tok.line(), tok.column(), "Maximum nesting depth exceeded");
+        }
     }
 
     private static Token expect(PlanTokenizer tkz, TokenType expected, String message) throws SyntaxError {

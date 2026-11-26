@@ -93,7 +93,7 @@ class BotPlanLibraryTest {
         for (BotDifficulty difficulty : List.of(BotDifficulty.BALANCED, BotDifficulty.AGGRESSIVE)) {
             GameEngine engine = GameEngine.withSpawns(
                     GameConfig.defaults(),
-                    List.of(new HexGrid.Coord(4, 4), new HexGrid.Coord(4, 6))
+                    List.of(new HexGrid.Coord(4, 4), new HexGrid.Coord(2, 4))
             );
             PlanProgram program = BotPlanLibrary.planProgram(difficulty);
             engine.startTurn();

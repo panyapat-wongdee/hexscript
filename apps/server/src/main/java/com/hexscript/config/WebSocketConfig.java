@@ -1,12 +1,18 @@
 package com.hexscript.config;
 
+import jakarta.servlet.ServletContext;
+import jakarta.websocket.server.ServerContainer;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 import java.util.Objects;
 
@@ -16,6 +22,10 @@ import java.util.Objects;
 @Configuration
 @EnableWebSocketMessageBroker
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
+
+    private static final int MAX_STOMP_MESSAGE_BYTES = 256 * 1024;
+    private static final int SEND_BUFFER_SIZE_LIMIT_BYTES = 1024 * 1024;
+    private static final int SEND_TIME_LIMIT_MS = 20_000;
 
     private final SeatTokenChannelInterceptor seatTokenChannelInterceptor;
     private final String[] allowedOriginPatterns;
@@ -45,5 +55,22 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(seatTokenChannelInterceptor);
+    }
+
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registry) {
+        registry.setMessageSizeLimit(MAX_STOMP_MESSAGE_BYTES);
+        registry.setSendBufferSizeLimit(SEND_BUFFER_SIZE_LIMIT_BYTES);
+        registry.setSendTimeLimit(SEND_TIME_LIMIT_MS);
+    }
+
+    @Bean
+    public SmartInitializingSingleton webSocketContainerBufferCustomizer(ObjectProvider<ServletContext> servletContextProvider) {
+        return () -> servletContextProvider.ifAvailable(servletContext -> {
+            if (servletContext.getAttribute(ServerContainer.class.getName()) instanceof ServerContainer container) {
+                container.setDefaultMaxTextMessageBufferSize(MAX_STOMP_MESSAGE_BYTES);
+                container.setDefaultMaxBinaryMessageBufferSize(MAX_STOMP_MESSAGE_BYTES);
+            }
+        });
     }
 }

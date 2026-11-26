@@ -127,7 +127,7 @@ public final class GameSession {
         return config;
     }
 
-    public GameEngine engine() {
+    GameEngine engine() {
         return engine;
     }
 
@@ -221,7 +221,7 @@ public final class GameSession {
         }
     }
 
-    public PlayerSeat seat(int seatIndex) {
+    PlayerSeat seat(int seatIndex) {
         lock.lock();
         try {
             if (seatIndex < 0 || seatIndex >= seats.length) {
@@ -288,10 +288,10 @@ public final class GameSession {
         lock.lock();
         try {
             PlayerSeat seat = requireHumanJoinedSeat(seatIndex);
-            lastActivityEpochMs = nowMs;
 
             if (phase == TurnPhase.INIT_PLANNING) {
                 seat.setPlan(script, compiled);
+                lastActivityEpochMs = nowMs;
                 if (allSeatsSubmittedInitialPlan()) {
                     beginFirstTurnLocked(nowMs);
                 }
@@ -316,6 +316,7 @@ public final class GameSession {
                             "Seat " + seatIndex + " revised construction plan"
                     ));
                 }
+                lastActivityEpochMs = nowMs;
                 return;
             }
 
@@ -358,9 +359,26 @@ public final class GameSession {
         }
     }
 
-    public void setPlayback(Boolean paused, PlaybackSpeed speed, long nowMs) {
+    public void setPlayback(int seatIndex, Boolean paused, PlaybackSpeed speed, long nowMs) {
         lock.lock();
         try {
+            PlayerSeat seat = requireHumanJoinedSeat(seatIndex);
+            if (phase == TurnPhase.GAME_OVER) {
+                throw new IllegalRoomStateException("Cannot alter playback after game over");
+            }
+            if (mode == GameMode.ONE_PLAYER_BOT) {
+                if (seatIndex != 0 || seat.isBot()) {
+                    throw new IllegalRoomStateException("Only Seat 0 can alter playback in 1-player bot mode");
+                }
+            } else if (phase == TurnPhase.LOBBY || phase == TurnPhase.INIT_PLANNING) {
+                if (seatIndex != 0) {
+                    throw new IllegalRoomStateException("Only host (Seat 0) can alter playback during " + phase);
+                }
+            } else if (engine.activeSeatIndex() != seatIndex) {
+                throw new IllegalRoomStateException(
+                        "Only active seat " + engine.activeSeatIndex() + " can alter playback during " + phase);
+            }
+
             if (paused != null) {
                 this.paused = paused;
             }
@@ -496,8 +514,6 @@ public final class GameSession {
 
         PlanAction action = nextOpt.get();
         GameEngine.ActionOutcome outcome = engine.executeAction(action);
-        recordEventLocked(outcome.event());
-
         if (executor.isStepLimitReached()) {
             recordEventLocked(TurnEvent.publicEvent(
                     engine.realTurn(),
@@ -506,6 +522,7 @@ public final class GameSession {
                     "Seat " + activeIdx + " reached turn statement limit (" + config.maxStatementsPerTurn() + ")"
             ));
         }
+        recordEventLocked(outcome.event());
 
         if (outcome.winnerSeat().isPresent() || engine.isGameOver()) {
             int winner = outcome.winnerSeat().orElseGet(() -> engine.winnerSeat().orElseThrow());
