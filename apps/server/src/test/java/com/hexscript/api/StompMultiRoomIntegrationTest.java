@@ -1,7 +1,7 @@
 package com.hexscript.api;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import com.hexscript.api.dto.ApiErrorResponse;
 import com.hexscript.api.dto.CreateRoomRequest;
 import com.hexscript.api.dto.CreateRoomResponse;
@@ -27,19 +27,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.messaging.converter.MappingJackson2MessageConverter;
+import org.springframework.http.MediaType;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
@@ -74,10 +70,7 @@ class StompMultiRoomIntegrationTest {
     private int port;
 
     @Autowired
-    private TestRestTemplate restTemplate;
-
-    @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper objectMapper;
 
     private final List<StompSession> activeSessions = new ArrayList<>();
     private final List<WebSocketStompClient> activeClients = new ArrayList<>();
@@ -223,15 +216,14 @@ class StompMultiRoomIntegrationTest {
                 GameMode.ONE_PLAYER_BOT, "Eve", BotDifficulty.DEFENSIVE, GameConfig.defaults(true), true));
 
         // REST rejects missing, invalid, and cross-room X-Seat-Token
-        ResponseEntity<ApiErrorResponse> missingTokenResp = restTemplate.getForEntity(
-                "/api/rooms/" + roomA.roomId(), ApiErrorResponse.class);
-        assertEquals(HttpStatus.FORBIDDEN, missingTokenResp.getStatusCode());
+        restClient().get()
+                .uri("/api/rooms/{roomId}", roomA.roomId())
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody(ApiErrorResponse.class);
 
-        ResponseEntity<ApiErrorResponse> wrongTokenResp = getRoomWithToken(roomA.roomId(), "invalid-seat-token");
-        assertEquals(HttpStatus.FORBIDDEN, wrongTokenResp.getStatusCode());
-
-        ResponseEntity<ApiErrorResponse> crossRoomResp = getRoomWithToken(roomA.roomId(), roomB.seatToken());
-        assertEquals(HttpStatus.FORBIDDEN, crossRoomResp.getStatusCode());
+        getRoomWithTokenExpectForbidden(roomA.roomId(), "invalid-seat-token");
+        getRoomWithTokenExpectForbidden(roomA.roomId(), roomB.seatToken());
 
         // STOMP CONNECT rejects missing or invalid X-Seat-Token
         assertThrows(ExecutionException.class, () -> connectRaw(null).get(5, TimeUnit.SECONDS));
@@ -252,27 +244,30 @@ class StompMultiRoomIntegrationTest {
         assertNotNull(subscribeViolation);
 
         // Verify Room B remained completely untouched
-        ResponseEntity<RoomViewResponse> roomBView = getRoomView(roomB.roomId(), roomB.seatToken());
-        assertEquals(HttpStatus.OK, roomBView.getStatusCode());
-        assertNotNull(roomBView.getBody());
-        assertEquals(TurnPhase.INIT_PLANNING, roomBView.getBody().phase());
-        assertEquals("", roomBView.getBody().myPlan());
+        RoomViewResponse roomBView = getRoomView(roomB.roomId(), roomB.seatToken());
+        assertNotNull(roomBView);
+        assertEquals(TurnPhase.INIT_PLANNING, roomBView.phase());
+        assertEquals("", roomBView.myPlan());
     }
 
     @Test
     void syntaxValidationDiagnosticsOverRestAndStompLeaveStateUnchanged() throws Exception {
         String malformedScript = "x = 1\nmove north";
-        ResponseEntity<SyntaxCheckResponse> restValidation = restTemplate.postForEntity(
-                "/api/plans/validate",
-                new SyntaxCheckRequest(malformedScript),
-                SyntaxCheckResponse.class);
-        assertEquals(HttpStatus.OK, restValidation.getStatusCode());
-        assertNotNull(restValidation.getBody());
-        assertFalse(restValidation.getBody().valid());
-        assertEquals(1, restValidation.getBody().diagnostics().size());
-        assertEquals(2, restValidation.getBody().diagnostics().get(0).line());
-        assertEquals(6, restValidation.getBody().diagnostics().get(0).column());
-        assertTrue(restValidation.getBody().diagnostics().get(0).message().contains("direction"));
+        SyntaxCheckResponse restValidation = restClient().post()
+                .uri("/api/plans/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new SyntaxCheckRequest(malformedScript))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(SyntaxCheckResponse.class)
+                .returnResult()
+                .getResponseBody();
+        assertNotNull(restValidation);
+        assertFalse(restValidation.valid());
+        assertEquals(1, restValidation.diagnostics().size());
+        assertEquals(2, restValidation.diagnostics().get(0).line());
+        assertEquals(6, restValidation.diagnostics().get(0).column());
+        assertTrue(restValidation.diagnostics().get(0).message().contains("direction"));
 
         CreateRoomResponse created = createRoom(new CreateRoomRequest(
                 GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.DEFENSIVE, GameConfig.defaults(true), true));
@@ -396,42 +391,58 @@ class StompMultiRoomIntegrationTest {
         assertEquals(largePlan, revision.myPlan());
     }
 
+    private RestTestClient restClient() {
+        return RestTestClient.bindToServer()
+                .baseUrl("http://localhost:" + port)
+                .build();
+    }
+
     private CreateRoomResponse createRoom(CreateRoomRequest request) {
-        ResponseEntity<CreateRoomResponse> response = restTemplate.postForEntity(
-                "/api/rooms", request, CreateRoomResponse.class);
-        assertEquals(HttpStatus.CREATED, response.getStatusCode());
-        assertNotNull(response.getBody());
-        return response.getBody();
+        CreateRoomResponse body = restClient().post()
+                .uri("/api/rooms")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(request)
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody(CreateRoomResponse.class)
+                .returnResult()
+                .getResponseBody();
+        assertNotNull(body);
+        return body;
     }
 
     private JoinRoomResponse joinRoom(String roomId, String playerName) {
-        ResponseEntity<JoinRoomResponse> response = restTemplate.postForEntity(
-                "/api/rooms/" + roomId + "/join",
-                new JoinRoomRequest(playerName),
-                JoinRoomResponse.class);
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        return response.getBody();
+        JoinRoomResponse body = restClient().post()
+                .uri("/api/rooms/{roomId}/join", roomId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new JoinRoomRequest(playerName))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(JoinRoomResponse.class)
+                .returnResult()
+                .getResponseBody();
+        assertNotNull(body);
+        return body;
     }
 
-    private ResponseEntity<ApiErrorResponse> getRoomWithToken(String roomId, String seatToken) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Seat-Token", seatToken);
-        return restTemplate.exchange(
-                "/api/rooms/" + roomId,
-                HttpMethod.GET,
-                new HttpEntity<>(headers),
-                ApiErrorResponse.class);
+    private void getRoomWithTokenExpectForbidden(String roomId, String seatToken) {
+        restClient().get()
+                .uri("/api/rooms/{roomId}", roomId)
+                .header("X-Seat-Token", seatToken)
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody(ApiErrorResponse.class);
     }
 
-    private ResponseEntity<RoomViewResponse> getRoomView(String roomId, String seatToken) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Seat-Token", seatToken);
-        return restTemplate.exchange(
-                "/api/rooms/" + roomId,
-                HttpMethod.GET,
-                new HttpEntity<>(headers),
-                RoomViewResponse.class);
+    private RoomViewResponse getRoomView(String roomId, String seatToken) {
+        return restClient().get()
+                .uri("/api/rooms/{roomId}", roomId)
+                .header("X-Seat-Token", seatToken)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(RoomViewResponse.class)
+                .returnResult()
+                .getResponseBody();
     }
 
     private WebSocketStompClient createStompClient() {
@@ -440,9 +451,7 @@ class StompMultiRoomIntegrationTest {
         container.setDefaultMaxBinaryMessageBufferSize(256 * 1024);
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient(container));
         client.setInboundMessageSizeLimit(256 * 1024);
-        MappingJackson2MessageConverter converter = new MappingJackson2MessageConverter();
-        converter.setObjectMapper(objectMapper);
-        client.setMessageConverter(converter);
+        client.setMessageConverter(new JacksonJsonMessageConverter(objectMapper));
         activeClients.add(client);
         return client;
     }

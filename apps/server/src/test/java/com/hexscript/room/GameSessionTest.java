@@ -1,6 +1,7 @@
 package com.hexscript.room;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.hexscript.api.dto.PlayerSummaryView;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.TileView;
@@ -24,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GameSessionTest {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 
     private static GameConfig configWith(int rows, int cols, int budget, int revCost, boolean unlimitedTimers) {
         return new GameConfig(rows, cols, 30, 60, budget, 100, revCost, 1_000_000, 5, unlimitedTimers, 10_000);
