@@ -1,0 +1,231 @@
+export type GameMode = "ONE_PLAYER_BOT" | "TWO_PLAYER_ONLINE";
+
+export type BotDifficulty = "BALANCED" | "AGGRESSIVE" | "DEFENSIVE";
+
+export type TurnPhase =
+  | "LOBBY"
+  | "INIT_PLANNING"
+  | "REVISION"
+  | "EXECUTING"
+  | "GAME_OVER";
+
+export type PlaybackSpeed = "X1" | "X2" | "X4" | "INSTANT";
+
+export interface GameConfig {
+  rows: number;
+  cols: number;
+  initPlanSeconds: number;
+  planRevSeconds: number;
+  initBudget: number;
+  initCenterDeposit: number;
+  revCost: number;
+  maxDeposit: number;
+  interestPct: number;
+  unlimitedTimers: boolean;
+  maxStatementsPerTurn: number;
+}
+
+export const DEFAULT_GAME_CONFIG: GameConfig = {
+  rows: 20,
+  cols: 15,
+  initPlanSeconds: 300,
+  planRevSeconds: 1800,
+  initBudget: 10_000,
+  initCenterDeposit: 100,
+  revCost: 100,
+  maxDeposit: 1_000_000,
+  interestPct: 5,
+  unlimitedTimers: true,
+  maxStatementsPerTurn: 10_000,
+};
+
+export const GAME_CONFIG_LIMITS = {
+  minGridSize: 4,
+  maxGridSize: 30,
+  minInitPlanSeconds: 0,
+  minPlanRevSeconds: 0,
+  minInitBudget: 0,
+  minInitCenterDeposit: 1,
+  minRevCost: 0,
+  minInterestPct: 0,
+  minStatementsPerTurn: 100,
+  defaultMaxStatementsPerTurn: 10_000,
+} as const;
+
+export interface SyntaxDiagnostic {
+  line: number;
+  column: number;
+  message: string;
+}
+
+export interface SyntaxCheckRequest {
+  script: string;
+}
+
+export interface SyntaxCheckResponse {
+  valid: boolean;
+  diagnostics: SyntaxDiagnostic[];
+}
+
+export interface ApiErrorResponse {
+  status: number;
+  error: string;
+  message: string;
+  diagnostics: SyntaxDiagnostic[];
+}
+
+export interface CreateRoomRequest {
+  mode?: GameMode;
+  playerName?: string;
+  botDifficulty?: BotDifficulty | null;
+  config?: GameConfig;
+  unlimitedTimers?: boolean | null;
+}
+
+export interface CreateRoomResponse {
+  roomId: string;
+  seatToken: string;
+  seatIndex: number;
+  mode: GameMode;
+  phase: TurnPhase;
+}
+
+export interface JoinRoomRequest {
+  playerName?: string;
+}
+
+export interface JoinRoomResponse {
+  roomId: string;
+  seatToken: string;
+  seatIndex: number;
+  mode: GameMode;
+  phase: TurnPhase;
+}
+
+export interface PlayerSummaryView {
+  seatIndex: number;
+  displayName: string | null;
+  bot: boolean;
+  botDifficulty: BotDifficulty | null;
+  joined: boolean;
+  submittedInitialPlan: boolean;
+  autoPlay: boolean;
+  defeated: boolean;
+  budget: number | null;
+  ownedRegionCount: number;
+  cityCenterRow: number | null;
+  cityCenterCol: number | null;
+  crewRow: number | null;
+  crewCol: number | null;
+}
+
+export type TileVisibility =
+  | "OWNED"
+  | "ENEMY"
+  | "NEUTRAL"
+  | "SCOUTED"
+  | "FOG";
+
+export type TileType = "CITY_CENTER" | "TERRITORY" | "NEUTRAL" | "HIDDEN";
+
+export interface TileView {
+  row: number;
+  col: number;
+  visibility: TileVisibility;
+  ownerSeat: number | null;
+  type: TileType;
+  deposit: number | null;
+}
+
+export interface TurnEventView {
+  turn: number;
+  seatIndex: number;
+  type: string;
+  message: string;
+  row: number | null;
+  col: number | null;
+  redacted: boolean;
+}
+
+export interface RoomViewResponse {
+  roomId: string;
+  mode: GameMode;
+  phase: TurnPhase;
+  viewerSeat: number;
+  realTurn: number;
+  totalTurn: number;
+  activeSeatIndex: number;
+  winnerSeat: number | null;
+  paused: boolean;
+  speed: PlaybackSpeed;
+  unlimitedTimers: boolean;
+  phaseDeadlineEpochMs: number | null;
+  rows: number;
+  cols: number;
+  config: GameConfig;
+  myPlan: string;
+  players: PlayerSummaryView[];
+  tiles: TileView[];
+  recentEvents: TurnEventView[];
+}
+
+export interface PlanSubmitRequest {
+  script: string;
+}
+
+export interface AutoPlayRequest {
+  enabled: boolean;
+}
+
+export interface PlaybackRequest {
+  paused?: boolean | null;
+  speed?: PlaybackSpeed | null;
+}
+
+function isSyntaxDiagnostic(value: unknown): value is SyntaxDiagnostic {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.line === "number" &&
+    typeof candidate.column === "number" &&
+    typeof candidate.message === "string"
+  );
+}
+
+/**
+ * Type guard for {@link SyntaxCheckResponse} payloads returned by REST or `/user/queue/errors`.
+ */
+export function isSyntaxCheckResponse(
+  payload: unknown
+): payload is SyntaxCheckResponse {
+  if (typeof payload !== "object" || payload === null) {
+    return false;
+  }
+  const candidate = payload as Record<string, unknown>;
+  return (
+    typeof candidate.valid === "boolean" &&
+    Array.isArray(candidate.diagnostics) &&
+    candidate.diagnostics.every(isSyntaxDiagnostic)
+  );
+}
+
+/**
+ * Type guard for {@link ApiErrorResponse} payloads returned by REST or `/user/queue/errors`.
+ */
+export function isApiErrorResponse(
+  payload: unknown
+): payload is ApiErrorResponse {
+  if (typeof payload !== "object" || payload === null) {
+    return false;
+  }
+  const candidate = payload as Record<string, unknown>;
+  return (
+    typeof candidate.status === "number" &&
+    typeof candidate.error === "string" &&
+    typeof candidate.message === "string" &&
+    Array.isArray(candidate.diagnostics) &&
+    candidate.diagnostics.every(isSyntaxDiagnostic)
+  );
+}

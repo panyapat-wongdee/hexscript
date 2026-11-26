@@ -1,15 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getRuntimeEnv } from "@/lib/env";
 
 describe("getRuntimeEnv", () => {
   const originalApiUrl = process.env.NEXT_PUBLIC_API_URL;
   const originalWsUrl = process.env.NEXT_PUBLIC_WS_URL;
 
-  beforeEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (originalApiUrl === undefined) {
       delete process.env.NEXT_PUBLIC_API_URL;
     } else {
