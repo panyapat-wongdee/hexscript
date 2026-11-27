@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -70,5 +71,10 @@ public class RoomRestController {
     public ResponseEntity<SyntaxCheckResponse> validatePlan(@RequestBody(required = false) SyntaxCheckRequest request) {
         String script = request != null ? request.script() : null;
         return ResponseEntity.ok(SyntaxCheckResponse.fromDiagnostics(PlanParser.validate(script)));
+    }
+
+    @GetMapping("/health")
+    public ResponseEntity<Map<String, String>> health() {
+        return ResponseEntity.ok(Map.of("status", "UP", "service", "hexscript-server"));
     }
 }

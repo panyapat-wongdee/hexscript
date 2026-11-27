@@ -274,4 +274,12 @@ class RoomRestControllerTest {
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(header().string("Access-Control-Allow-Origin", nullValue()));
     }
+
+    @Test
+    void healthEndpointReturnsUpStatusWithoutAuthentication() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status", is("UP")))
+                .andExpect(jsonPath("$.service", is("hexscript-server")));
+    }
 }
