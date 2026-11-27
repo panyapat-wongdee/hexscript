@@ -59,6 +59,37 @@ jobs:
       - name: Build Next.js production bundle
         run: npm run build
 
+  docker-ci:
+    name: Docker Compose Build & Container Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+
+      - name: Build Docker Compose images
+        run: docker compose build
+
+      - name: Start stack and wait for healthy containers
+        run: docker compose up -d --wait --wait-timeout 120
+
+      - name: Run live container smoke tests
+        run: |
+          curl -fsS http://localhost:8080/api/health | grep -q '"UP"'
+          curl -fsS -X POST http://localhost:8080/api/rooms -H 'Content-Type: application/json' -d '{"mode":"ONE_PLAYER_BOT","playerName":"CISmoke"}' | grep -q '"roomId"'
+          curl -fsS http://localhost:3000/ | grep -qi "HexScript"
+          curl -fsS http://localhost:3000/how-to-play | grep -qi "HexScript"
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose logs --tail=100
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v
+
   repo-hygiene:
     name: Monorepo Structure & Git Hygiene
     runs-on: ubuntu-latest
@@ -71,6 +102,11 @@ jobs:
           test -f README.md
           test -f docs/architecture.md
           test -f docs/language-spec.md
+          test -f docs/deployment.md
+          test -f docker-compose.yml
+          test -f render.yaml
+          test -f apps/server/Dockerfile
+          test -f apps/web/Dockerfile
           test -f apps/web/package.json
           test -f apps/web/.env.example
           test -f apps/server/gradle/wrapper/gradle-wrapper.jar
