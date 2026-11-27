@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   HexScriptApiError,
+  checkServerHealth,
+  closeRoom,
   createRoom,
+  fetchRooms,
   getRoom,
+  isWakeableColdStartError,
   joinRoom,
   normalizeRoomId,
   validatePlan,
@@ -245,6 +249,86 @@ describe("api client", () => {
       status: 200,
       code: "INVALID_JSON",
     });
+  });
+
+  it("calls GET /api/health, GET /api/rooms, and DELETE /api/rooms/{roomId}", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ status: "UP", service: "hexscript-server" }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            activeCount: 1,
+            maxRooms: 3,
+            rooms: [
+              {
+                roomId: "RM101",
+                mode: "TWO_PLAYER_ONLINE",
+                phase: "LOBBY",
+                hostName: "Alice",
+                guestName: null,
+                botDifficulty: null,
+                joinedPlayers: 1,
+                maxPlayers: 2,
+                rows: 20,
+                cols: 15,
+                realTurn: 0,
+                lastActivityEpochMs: 1_700_000_000_000,
+                finishedEpochMs: null,
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const health = await checkServerHealth();
+    expect(health.status).toBe("UP");
+
+    const browser = await fetchRooms();
+    expect(browser.activeCount).toBe(1);
+    expect(browser.maxRooms).toBe(3);
+    expect(browser.rooms[0]?.roomId).toBe("RM101");
+
+    await expect(closeRoom(" rm101 ", "  tok-0 ")).resolves.toBeUndefined();
+    const [deleteUrl, deleteInit] = fetchMock.mock.calls[2] as [
+      string,
+      RequestInit,
+    ];
+    expect(deleteUrl).toBe("http://localhost:8080/api/rooms/RM101");
+    expect(deleteInit.method).toBe("DELETE");
+    expect(deleteInit.headers).toEqual({ "X-Seat-Token": "tok-0" });
+  });
+
+  it("classifies transient cold-start failures cleanly without retrying domain 4xx errors", () => {
+    expect(isWakeableColdStartError(new TypeError("Failed to fetch"))).toBe(
+      true
+    );
+    expect(
+      isWakeableColdStartError(new HexScriptApiError("Bad Gateway", 502))
+    ).toBe(true);
+    expect(
+      isWakeableColdStartError(new HexScriptApiError("Service Unavailable", 503))
+    ).toBe(true);
+    expect(
+      isWakeableColdStartError(new HexScriptApiError("Gateway Timeout", 504))
+    ).toBe(true);
+
+    expect(
+      isWakeableColdStartError(
+        new HexScriptApiError("Room capacity reached", 409, "ROOM_CAPACITY_REACHED")
+      )
+    ).toBe(false);
+    expect(
+      isWakeableColdStartError(new HexScriptApiError("Bad config", 400, "BAD_REQUEST"))
+    ).toBe(false);
   });
 });
 

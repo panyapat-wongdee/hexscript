@@ -2,8 +2,10 @@ import { getRuntimeEnv } from "@/lib/env";
 import {
   type CreateRoomRequest,
   type CreateRoomResponse,
+  type HealthResponse,
   type JoinRoomRequest,
   type JoinRoomResponse,
+  type RoomBrowserResponse,
   type RoomViewResponse,
   type SyntaxCheckResponse,
   type SyntaxDiagnostic,
@@ -173,4 +175,62 @@ export async function validatePlan(script: string): Promise<SyntaxCheckResponse>
     },
     body: JSON.stringify({ script }),
   });
+}
+
+export async function checkServerHealth(
+  signal?: AbortSignal
+): Promise<HealthResponse> {
+  return requestJson<HealthResponse>("/api/health", {
+    method: "GET",
+    cache: "no-store",
+    signal,
+  });
+}
+
+export async function fetchRooms(
+  signal?: AbortSignal
+): Promise<RoomBrowserResponse> {
+  return requestJson<RoomBrowserResponse>("/api/rooms", {
+    method: "GET",
+    cache: "no-store",
+    signal,
+  });
+}
+
+export async function closeRoom(
+  roomId: string,
+  seatToken: string,
+  signal?: AbortSignal
+): Promise<void> {
+  const normalizedId = requireRoomId(roomId);
+  const trimmedToken = seatToken.trim();
+  if (!trimmedToken) {
+    throw new HexScriptApiError("Seat token is required", 403, "ACCESS_DENIED");
+  }
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/rooms/${encodeURIComponent(normalizedId)}`,
+    {
+      method: "DELETE",
+      headers: {
+        "X-Seat-Token": trimmedToken,
+      },
+      signal,
+    }
+  );
+  if (!response.ok) {
+    throw await parseErrorFromResponse(response);
+  }
+}
+
+export function isWakeableColdStartError(error: unknown): boolean {
+  if (error instanceof HexScriptApiError) {
+    return error.status === 502 || error.status === 503 || error.status === 504;
+  }
+  if (error instanceof TypeError) {
+    return true;
+  }
+  if (error instanceof Error && error.name === "TimeoutError") {
+    return true;
+  }
+  return false;
 }
