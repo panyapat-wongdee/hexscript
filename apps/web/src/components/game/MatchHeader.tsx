@@ -7,7 +7,9 @@ import {
   Check,
   Clock,
   Copy,
+  Loader2,
   RefreshCw,
+  Trash2,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -27,6 +29,8 @@ export interface MatchHeaderProps {
   phaseDeadlineEpochMs: number | null;
   connectionStatus: StompConnectionStatus;
   onSyncRoom: () => void;
+  onCloseRoom?: () => void;
+  closingRoom?: boolean;
 }
 
 const PHASE_LABELS: Record<TurnPhase, string> = {
@@ -149,6 +153,8 @@ export function MatchHeader({
   phaseDeadlineEpochMs,
   connectionStatus,
   onSyncRoom,
+  onCloseRoom,
+  closingRoom = false,
 }: MatchHeaderProps) {
   const [copied, setCopied] = useState(false);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -308,6 +314,25 @@ export function MatchHeader({
           <RefreshCw className="h-3.5 w-3.5" />
           <span>Re-sync</span>
         </Button>
+
+        {onCloseRoom && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onCloseRoom}
+            disabled={closingRoom}
+            aria-label="Close room"
+            title="Close room immediately to free a server slot (10m idle / 1m Game Over auto-cleanup)"
+          >
+            {closingRoom ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Trash2 className="h-3.5 w-3.5" />
+            )}
+            <span>Close Room</span>
+          </Button>
+        )}
       </div>
     </header>
   );

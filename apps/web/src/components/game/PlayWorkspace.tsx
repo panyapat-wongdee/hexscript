@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Loader2, X } from "lucide-react";
 import type { StoreApi, UseBoundStore } from "zustand";
 import { ActionFeed } from "@/components/game/ActionFeed";
@@ -19,7 +20,7 @@ import { TileInspector } from "@/components/game/TileInspector";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { normalizeRoomId } from "@/lib/api";
+import { closeRoom, HexScriptApiError, normalizeRoomId } from "@/lib/api";
 import {
   clearSeatSession,
   loadSeatSession,
@@ -39,6 +40,7 @@ export interface PlayWorkspaceProps {
   roomId: string;
   store?: UseBoundStore<StoreApi<GameStore>>;
   skipLocalMonacoBootstrap?: boolean;
+  onRoomClosed?: () => void;
 }
 
 const emptySubscribe = () => () => {};
@@ -62,7 +64,9 @@ interface RoomContentProps {
   selectedTile: TileCoord | null;
   highlightedTile: TileCoord | null;
   skipLocalMonacoBootstrap: boolean;
+  closingRoom: boolean;
   onSyncRoom: () => void;
+  onCloseRoom: () => void;
   onClearError: () => void;
   onSelectTile: (coord: TileCoord | null) => void;
   onFocusTile: (coord: TileCoord) => void;
@@ -88,7 +92,9 @@ function RoomContent({
   selectedTile,
   highlightedTile,
   skipLocalMonacoBootstrap,
+  closingRoom,
   onSyncRoom,
+  onCloseRoom,
   onClearError,
   onSelectTile,
   onFocusTile,
@@ -128,6 +134,8 @@ function RoomContent({
           phaseDeadlineEpochMs={room.phaseDeadlineEpochMs}
           connectionStatus={connectionStatus}
           onSyncRoom={onSyncRoom}
+          onCloseRoom={onCloseRoom}
+          closingRoom={closingRoom}
         />
 
         {errorBanner && (
@@ -171,6 +179,8 @@ function RoomContent({
             dismissed={gameOverDismissed}
             onDismiss={() => setGameOverDismissed(true)}
             onRestore={() => setGameOverDismissed(false)}
+            onCloseRoom={onCloseRoom}
+            closingRoom={closingRoom}
           />
         )}
 
@@ -249,12 +259,15 @@ export function PlayWorkspace({
   roomId,
   store = useGameStore,
   skipLocalMonacoBootstrap = false,
+  onRoomClosed,
 }: PlayWorkspaceProps) {
+  const router = useRouter();
   const normalizedRoomId = normalizeRoomId(roomId);
   const isClient = useIsClient();
 
   const [joinedSession, setJoinedSession] = useState<SeatSession | null>(null);
   const [clearedSessionEpoch, setClearedSessionEpoch] = useState(0);
+  const [closingRoom, setClosingRoom] = useState(false);
 
   const storedSession =
     isClient && clearedSessionEpoch >= 0
@@ -312,6 +325,30 @@ export function PlayWorkspace({
   function handleFocusTile(coord: TileCoord) {
     selectTile(coord);
     highlightTile(coord);
+  }
+
+  async function handleCloseRoom() {
+    if (!activeToken || closingRoom) {
+      return;
+    }
+    setClosingRoom(true);
+    try {
+      await closeRoom(normalizedRoomId, activeToken);
+    } catch (error) {
+      // If room already auto-evicted (404), treat as closed locally cleanly.
+      if (!(error instanceof HexScriptApiError && error.status === 404)) {
+        setClosingRoom(false);
+        return;
+      }
+    }
+    clearSeatSession(normalizedRoomId);
+    setJoinedSession(null);
+    disconnectRoom();
+    if (onRoomClosed) {
+      onRoomClosed();
+    } else {
+      router.push("/");
+    }
   }
 
   if (!isClient) {
@@ -434,7 +471,9 @@ export function PlayWorkspace({
       selectedTile={selectedTile}
       highlightedTile={highlightedTile}
       skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
+      closingRoom={closingRoom}
       onSyncRoom={syncRoom}
+      onCloseRoom={() => void handleCloseRoom()}
       onClearError={clearError}
       onSelectTile={selectTile}
       onFocusTile={handleFocusTile}

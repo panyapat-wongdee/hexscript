@@ -291,4 +291,59 @@ describe("LobbyClient", () => {
       );
     });
   });
+
+  it("shows Room Browser 3/3 cap, disables new room creation when full, and wakes sleeping server on demand", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchRooms").mockResolvedValue({
+      activeCount: 3,
+      maxRooms: 3,
+      rooms: [
+        {
+          roomId: "JOIN01",
+          mode: "TWO_PLAYER_ONLINE",
+          phase: "LOBBY",
+          hostName: "Alice",
+          guestName: null,
+          botDifficulty: null,
+          joinedPlayers: 1,
+          maxPlayers: 2,
+          rows: 20,
+          cols: 15,
+          realTurn: 0,
+          lastActivityEpochMs: 1_700_000_000_000,
+          finishedEpochMs: null,
+        },
+      ],
+    });
+    const joinSpy = vi
+      .spyOn(api, "joinRoom")
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({
+        roomId: "JOIN01",
+        seatToken: "tok-wake",
+        seatIndex: 1,
+        mode: "TWO_PLAYER_ONLINE",
+        phase: "INIT_PLANNING",
+      });
+    vi.spyOn(api, "checkServerHealth").mockResolvedValue({
+      status: "UP",
+      service: "hexscript-server",
+    });
+
+    render(<LobbyClient />);
+
+    expect(
+      await screen.findByText(/active rooms:\s*3\s*\/\s*3/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /launch match/i })
+    ).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: /join join01/i }));
+
+    await waitFor(() => {
+      expect(joinSpy).toHaveBeenCalledTimes(2);
+      expect(mockPush).toHaveBeenCalledWith("/play/JOIN01");
+    });
+  });
 });

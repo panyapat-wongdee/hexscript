@@ -10,6 +10,7 @@ import {
   Loader2,
   LogIn,
   ShieldAlert,
+  Trash2,
   Trophy,
   Users,
   X,
@@ -28,6 +29,8 @@ import { Label } from "@/components/ui/label";
 import { HexScriptApiError, joinRoom, normalizeRoomId } from "@/lib/api";
 import { saveSeatSession, type SeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
+import { executeWithServerWakeup } from "@/lib/wakeup";
+import { ServerWakeupOverlay } from "@/components/lobby/ServerWakeupOverlay";
 import type { PlayerSummaryView } from "@/types/hexscript";
 
 export interface JoinRoomGateProps {
@@ -40,17 +43,35 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
   const [playerName, setPlayerName] = useState("Commander 2");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [wakeupOpen, setWakeupOpen] = useState(false);
+  const [wakeupElapsedMs, setWakeupElapsedMs] = useState(0);
+  const wakeupAbortRef = useRef<AbortController | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
     const trimmedName = playerName.trim() || "Player 2";
     setSubmitting(true);
+    wakeupAbortRef.current?.abort();
+    const controller = new AbortController();
+    wakeupAbortRef.current = controller;
 
     try {
-      const joined = await joinRoom(normalizedRoomId, {
-        playerName: trimmedName,
-      });
+      const joined = await executeWithServerWakeup(
+        () =>
+          joinRoom(normalizedRoomId, {
+            playerName: trimmedName,
+          }),
+        {
+          signal: controller.signal,
+          onWakeStart: () => setWakeupOpen(true),
+          onWakeProgress: (elapsedMs) => setWakeupElapsedMs(elapsedMs),
+          onWakeFinish: () => {
+            setWakeupOpen(false);
+            setWakeupElapsedMs(0);
+          },
+        }
+      );
 
       const saved = saveSeatSession({
         roomId: joined.roomId,
@@ -73,12 +94,18 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
     } catch (err) {
       if (err instanceof HexScriptApiError) {
         setErrorMessage(err.message);
+      } else if (err instanceof Error && err.name === "AbortError") {
+        setErrorMessage("Cancelled while waking up server.");
       } else if (err instanceof Error) {
         setErrorMessage(err.message);
       } else {
         setErrorMessage("Unable to join this room.");
       }
       setSubmitting(false);
+    } finally {
+      if (wakeupAbortRef.current === controller) {
+        wakeupAbortRef.current = null;
+      }
     }
   }
 
@@ -87,6 +114,11 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
       className="mx-auto flex min-h-[70vh] max-w-lg items-center justify-center px-4 py-10"
       data-testid="join-room-gate"
     >
+      <ServerWakeupOverlay
+        open={wakeupOpen}
+        elapsedMs={wakeupElapsedMs}
+        onCancel={() => wakeupAbortRef.current?.abort()}
+      />
       <Card className="w-full border-primary/30 bg-card/95 shadow-xl backdrop-blur-sm">
         <CardHeader className="space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -259,6 +291,8 @@ export interface GameOverOverlayProps {
   dismissed: boolean;
   onDismiss: () => void;
   onRestore: () => void;
+  onCloseRoom?: () => void;
+  closingRoom?: boolean;
 }
 
 export function GameOverOverlay({
@@ -268,6 +302,8 @@ export function GameOverOverlay({
   dismissed,
   onDismiss,
   onRestore,
+  onCloseRoom,
+  closingRoom = false,
 }: GameOverOverlayProps) {
   const orderedPlayers = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
   const winnerPlayer =
@@ -297,6 +333,22 @@ export function GameOverOverlay({
           <Button type="button" size="sm" variant="outline" onClick={onRestore}>
             Show Summary
           </Button>
+          {onCloseRoom && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={closingRoom}
+              onClick={onCloseRoom}
+            >
+              {closingRoom ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              Close Room
+            </Button>
+          )}
           <Link href="/" className={cn(buttonVariants({ size: "sm" }))}>
             Play Again / New Match
           </Link>
@@ -332,6 +384,9 @@ export function GameOverOverlay({
                 Winner: {winnerName}
               </Badge>
             )}
+            <Badge variant="outline" className="text-[11px] text-muted-foreground">
+              Auto-closes in 1m
+            </Badge>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -362,6 +417,22 @@ export function GameOverOverlay({
             <X className="h-3.5 w-3.5" />
             Inspect Board
           </Button>
+          {onCloseRoom && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={closingRoom}
+              onClick={onCloseRoom}
+            >
+              {closingRoom ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              Close Room
+            </Button>
+          )}
           <Link href="/" className={cn(buttonVariants({ size: "sm" }))}>
             Play Again / New Match
           </Link>

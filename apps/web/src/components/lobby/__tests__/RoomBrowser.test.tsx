@@ -1,0 +1,112 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { RoomBrowser } from "@/components/lobby/RoomBrowser";
+import type { RoomBrowserResponse } from "@/types/hexscript";
+
+const SAMPLE_BROWSER: RoomBrowserResponse = {
+  activeCount: 3,
+  maxRooms: 3,
+  rooms: [
+    {
+      roomId: "OPEN01",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "LOBBY",
+      hostName: "Alice",
+      guestName: null,
+      botDifficulty: null,
+      joinedPlayers: 1,
+      maxPlayers: 2,
+      rows: 20,
+      cols: 15,
+      realTurn: 0,
+      lastActivityEpochMs: 1_700_000_000_000,
+      finishedEpochMs: null,
+    },
+    {
+      roomId: "BOT002",
+      mode: "ONE_PLAYER_BOT",
+      phase: "REVISION",
+      hostName: "SoloHost",
+      guestName: "HexBot (BALANCED)",
+      botDifficulty: "BALANCED",
+      joinedPlayers: 2,
+      maxPlayers: 2,
+      rows: 16,
+      cols: 16,
+      realTurn: 4,
+      lastActivityEpochMs: 1_700_000_010_000,
+      finishedEpochMs: null,
+    },
+    {
+      roomId: "DONE03",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "GAME_OVER",
+      hostName: "P1",
+      guestName: "P2",
+      botDifficulty: null,
+      joinedPlayers: 2,
+      maxPlayers: 2,
+      rows: 12,
+      cols: 12,
+      realTurn: 9,
+      lastActivityEpochMs: 1_700_000_020_000,
+      finishedEpochMs: 1_700_000_020_000,
+    },
+  ],
+};
+
+describe("RoomBrowser", () => {
+  it("renders room capacity indicator, modes, and context-aware actions", async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn();
+    const onJoinRoom = vi.fn();
+    const onCloseRoom = vi.fn();
+
+    render(
+      <RoomBrowser
+        browser={SAMPLE_BROWSER}
+        loading={false}
+        waking={false}
+        error={null}
+        savedSessions={{
+          BOT002: {
+            roomId: "BOT002",
+            seatToken: "secret-bot-tok",
+            seatIndex: 0,
+            mode: "ONE_PLAYER_BOT",
+            playerName: "SoloHost",
+            savedAt: 1_700_000_000_000,
+          },
+        }}
+        busyRoomId={null}
+        defaultPlayerName="Challenger"
+        onRefresh={onRefresh}
+        onJoinRoom={onJoinRoom}
+        onCloseRoom={onCloseRoom}
+      />
+    );
+
+    expect(screen.getByText(/active rooms:\s*3\s*\/\s*3/i)).toBeInTheDocument();
+
+    // Open 2P lobby room exposes Join Match
+    await user.click(screen.getByRole("button", { name: /join open01/i }));
+    expect(onJoinRoom).toHaveBeenCalledWith("OPEN01", "Challenger");
+
+    // Locally owned saved room exposes Resume + Close Room
+    expect(screen.getByRole("link", { name: /resume bot002/i })).toHaveAttribute(
+      "href",
+      "/play/BOT002"
+    );
+    await user.click(screen.getByRole("button", { name: /close bot002/i }));
+    expect(onCloseRoom).toHaveBeenCalledWith(
+      expect.objectContaining({ roomId: "BOT002", seatToken: "secret-bot-tok" })
+    );
+
+    // Finished room without local seat shows closing soon label
+    expect(screen.getByText(/finished — closing soon/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /refresh rooms/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+});
