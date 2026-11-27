@@ -20,10 +20,12 @@ import com.hexscript.bot.BotPlanLibrary;
 import com.hexscript.engine.GameConfig;
 import com.hexscript.room.GameMode;
 import com.hexscript.room.PlaybackSpeed;
+import com.hexscript.room.RoomManager;
 import com.hexscript.room.TurnPhase;
 import jakarta.websocket.ContainerProvider;
 import jakarta.websocket.WebSocketContainer;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -72,10 +74,18 @@ class StompMultiRoomIntegrationTest {
     @Autowired
     private JsonMapper objectMapper;
 
+    @Autowired
+    private RoomManager roomManager;
+
     private final List<StompSession> activeSessions = new ArrayList<>();
     private final List<WebSocketStompClient> activeClients = new ArrayList<>();
     private RestTestClient cachedRestClient;
     private int cachedRestClientPort;
+
+    @BeforeEach
+    void clearRooms() {
+        roomManager.evictIdleRooms(Long.MAX_VALUE);
+    }
 
     @AfterEach
     void tearDown() {

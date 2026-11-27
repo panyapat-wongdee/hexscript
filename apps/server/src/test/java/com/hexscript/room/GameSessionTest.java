@@ -3,6 +3,7 @@ package com.hexscript.room;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.hexscript.api.dto.PlayerSummaryView;
+import com.hexscript.api.dto.RoomSummaryItem;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.TileView;
 import com.hexscript.api.dto.TurnEventView;
@@ -710,5 +711,58 @@ class GameSessionTest {
         long gameOverActivity = session.lastActivityEpochMs();
         assertThrows(IllegalRoomStateException.class, () -> session.submitPlan(0, "done", 99_000L));
         assertEquals(gameOverActivity, session.lastActivityEpochMs());
+    }
+
+    @Test
+    void summaryViewExposesPublicMetadataAndIsEvictableTracks1mGameOverAnd10mIdle() {
+        GameSession lobbySession = GameSession.withSpawns(
+                "PUB101",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 10, 150, 100, true),
+                null,
+                "Alice",
+                "secret-tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+
+        assertNull(lobbySession.finishedEpochMs());
+        RoomSummaryItem lobbySummary = lobbySession.summaryView();
+        assertEquals("PUB101", lobbySummary.roomId());
+        assertEquals(GameMode.TWO_PLAYER_ONLINE, lobbySummary.mode());
+        assertEquals(TurnPhase.LOBBY, lobbySummary.phase());
+        assertEquals("Alice", lobbySummary.hostName());
+        assertNull(lobbySummary.guestName());
+        assertNull(lobbySummary.botDifficulty());
+        assertEquals(1, lobbySummary.joinedPlayers());
+        assertEquals(2, lobbySummary.maxPlayers());
+        assertEquals(8, lobbySummary.rows());
+        assertEquals(10, lobbySummary.cols());
+        assertEquals(0, lobbySummary.realTurn());
+        assertEquals(1_000L, lobbySummary.lastActivityEpochMs());
+        assertNull(lobbySummary.finishedEpochMs());
+
+        // Not evictable before 10m idle (600_000 ms)
+        assertFalse(lobbySession.isEvictable(600_999L, 600_000L, 60_000L));
+        // Evictable at exact 10m idle cutoff
+        assertTrue(lobbySession.isEvictable(601_000L, 600_000L, 60_000L));
+
+        // Join, play to GAME_OVER -> finishedEpochMs recorded once, evictable after 1m (60_000 ms)
+        lobbySession.joinSecondPlayer("Bob", "secret-tok-1", 2_000L);
+        lobbySession.submitPlan(0, "shoot up 120\ndone", 3_000L);
+        lobbySession.submitPlan(1, "done", 4_000L);
+        lobbySession.executeTurn(0, 5_000L);
+        lobbySession.stepExecution(6_000L);
+
+        assertEquals(TurnPhase.GAME_OVER, lobbySession.phase());
+        assertEquals(6_000L, lobbySession.finishedEpochMs());
+        RoomSummaryItem finishedSummary = lobbySession.summaryView();
+        assertEquals("Bob", finishedSummary.guestName());
+        assertEquals(2, finishedSummary.joinedPlayers());
+        assertEquals(6_000L, finishedSummary.finishedEpochMs());
+
+        // Before 1m finished TTL -> keep; at/after 1m -> evictable even well under 10m idle
+        assertFalse(lobbySession.isEvictable(65_999L, 600_000L, 60_000L));
+        assertTrue(lobbySession.isEvictable(66_000L, 600_000L, 60_000L));
     }
 }

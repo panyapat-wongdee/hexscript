@@ -6,6 +6,7 @@ import com.hexscript.api.dto.JoinRoomResponse;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.bot.BotDifficulty;
 import com.hexscript.engine.GameConfig;
+import com.hexscript.engine.HexGrid;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -164,5 +165,52 @@ class TurnSchedulerTest {
         assertTrue(roomManager.resolveSeat(stale.seatToken()).isEmpty());
         assertTrue(roomManager.findSession(fresh.roomId()).isPresent());
         assertFalse(roomManager.resolveSeat(fresh.seatToken()).isEmpty());
+    }
+
+    @Test
+    void tickDefaultsTo10mIdleAnd1mGameOverWithFiveSecondEvictionCadence() {
+        TurnScheduler defaultScheduler = new TurnScheduler(roomManager, broadcaster, clock);
+        assertEquals(600_000L, TurnScheduler.DEFAULT_IDLE_TTL_MS);
+        assertEquals(60_000L, TurnScheduler.DEFAULT_FINISHED_TTL_MS);
+        assertEquals(5_000L, TurnScheduler.DEFAULT_EVICTION_INTERVAL_MS);
+
+        CreateRoomResponse idleRoom = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "IdleHost", BotDifficulty.BALANCED, GameConfig.defaults(true), true));
+
+        GameSession finishedSession = GameSession.withSpawns(
+                "FIN101",
+                GameMode.TWO_PLAYER_ONLINE,
+                new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000),
+                null,
+                "Alice",
+                "tok-fin-0",
+                10_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+        finishedSession.joinSecondPlayer("Bob", "tok-fin-1", 10_100L);
+        finishedSession.submitPlan(0, "shoot up 120\ndone", 10_200L);
+        finishedSession.submitPlan(1, "done", 10_300L);
+        finishedSession.executeTurn(0, 10_400L);
+        finishedSession.stepExecution(10_500L);
+        assertEquals(TurnPhase.GAME_OVER, finishedSession.phase());
+        assertEquals(10_500L, finishedSession.finishedEpochMs());
+        roomManager.registerSessionForTest(finishedSession);
+
+        // First tick runs eviction at 10_500 -> neither evicted yet
+        defaultScheduler.tick(10_500L);
+        assertEquals(2, roomManager.activeSessions().size());
+
+        // Eviction runs at 66_000L (< 60s finished) -> kept; tick at 70_500L is within 5s cadence so skipped; tick at 71_000L (>= 5s later) evicts GAME_OVER room
+        defaultScheduler.tick(66_000L);
+        assertTrue(roomManager.findSession("FIN101").isPresent());
+        defaultScheduler.tick(70_500L);
+        assertTrue(roomManager.findSession("FIN101").isPresent());
+        defaultScheduler.tick(71_000L);
+        assertTrue(roomManager.findSession("FIN101").isEmpty());
+        assertTrue(roomManager.findSession(idleRoom.roomId()).isPresent());
+
+        // Advance past 10m idle (610_000L) -> idleRoom evicted
+        defaultScheduler.tick(610_000L);
+        assertTrue(roomManager.findSession(idleRoom.roomId()).isEmpty());
     }
 }

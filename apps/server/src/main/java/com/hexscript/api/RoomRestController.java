@@ -4,6 +4,7 @@ import com.hexscript.api.dto.CreateRoomRequest;
 import com.hexscript.api.dto.CreateRoomResponse;
 import com.hexscript.api.dto.JoinRoomRequest;
 import com.hexscript.api.dto.JoinRoomResponse;
+import com.hexscript.api.dto.RoomBrowserResponse;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.SyntaxCheckRequest;
 import com.hexscript.api.dto.SyntaxCheckResponse;
@@ -13,6 +14,7 @@ import com.hexscript.room.RoomManager;
 import com.hexscript.room.RoomViewProjection;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -58,6 +60,11 @@ public class RoomRestController {
         return ResponseEntity.ok(joined);
     }
 
+    @GetMapping("/rooms")
+    public ResponseEntity<RoomBrowserResponse> listRooms() {
+        return ResponseEntity.ok(roomManager.listRoomSummaries());
+    }
+
     @GetMapping("/rooms/{roomId}")
     public ResponseEntity<RoomViewResponse> getRoom(
             @PathVariable String roomId,
@@ -65,6 +72,15 @@ public class RoomRestController {
     ) {
         RoomManager.AuthorizedSession auth = roomManager.getAuthorizedSession(roomId, seatToken);
         return ResponseEntity.ok(RoomViewProjection.project(auth.session(), auth.principal().seatIndex()));
+    }
+
+    @DeleteMapping("/rooms/{roomId}")
+    public ResponseEntity<Void> closeRoom(
+            @PathVariable String roomId,
+            @RequestHeader("X-Seat-Token") String seatToken
+    ) {
+        roomManager.closeRoom(roomId, seatToken);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/plans/validate")

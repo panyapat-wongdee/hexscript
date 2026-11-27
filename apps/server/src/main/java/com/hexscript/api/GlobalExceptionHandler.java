@@ -4,6 +4,7 @@ import com.hexscript.api.dto.ApiErrorResponse;
 import com.hexscript.room.IllegalRoomStateException;
 import com.hexscript.room.InvalidPlanException;
 import com.hexscript.room.RoomAccessDeniedException;
+import com.hexscript.room.RoomCapacityException;
 import com.hexscript.room.RoomJoinException;
 import com.hexscript.room.RoomNotFoundException;
 import org.springframework.http.HttpStatus;
@@ -41,6 +42,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RoomJoinException.class)
     public ResponseEntity<ApiErrorResponse> handleRoomJoin(RoomJoinException ex) {
         return build(HttpStatus.CONFLICT, "ROOM_JOIN_CONFLICT", ex.getMessage());
+    }
+
+    @ExceptionHandler(RoomCapacityException.class)
+    public ResponseEntity<ApiErrorResponse> handleRoomCapacity(RoomCapacityException ex) {
+        return build(HttpStatus.CONFLICT, "ROOM_CAPACITY_REACHED", ex.getMessage());
     }
 
     @ExceptionHandler(IllegalRoomStateException.class)
