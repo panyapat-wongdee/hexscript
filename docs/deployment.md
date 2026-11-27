@@ -40,11 +40,12 @@ Steps:
 
 ### Option C: Fly.io
 
-1. Install `flyctl`, authenticate (`fly auth login`), and launch from the repo root or `apps/server`:
+1. Install `flyctl`, authenticate (`fly auth login`), change into `apps/server` (so Fly uses `apps/server` as the Docker build context for `apps/server/Dockerfile`), and initialize `fly.toml`:
    ```bash
-   fly launch --dockerfile apps/server/Dockerfile --build-context apps/server --no-deploy
+   cd apps/server
+   fly launch --no-deploy
    ```
-2. Set your CORS secret and ensure a single machine/instance is used for in-memory room state:
+2. From `apps/server`, set your CORS secret, deploy, and ensure a single machine/instance is used for in-memory room state:
    ```bash
    fly secrets set CORS_ALLOWED_ORIGINS="https://<your-vercel-domain>"
    fly deploy
