@@ -297,6 +297,12 @@ class RoomManagerTest {
                     assertTrue(manager.findSession(room.roomId()).isEmpty());
                     assertTrue(manager.resolveSeat(room.seatToken()).isEmpty());
                     assertEquals(0, manager.seatTokenCount());
+                } else if (evicted == 1) {
+                    // Guest join does not reset owner's idle timestamp, so concurrent eviction still cleans up both tokens
+                    assertTrue(manager.findSession(room.roomId()).isEmpty());
+                    assertTrue(manager.resolveSeat(room.seatToken()).isEmpty());
+                    assertTrue(manager.resolveSeat(joined.seatToken()).isEmpty());
+                    assertEquals(0, manager.seatTokenCount());
                 } else {
                     assertEquals(0, evicted);
                     assertTrue(manager.findSession(room.roomId()).isPresent());
@@ -356,5 +362,55 @@ class RoomManagerTest {
         assertTrue(manager.findSession(r5.roomId()).isPresent());
         assertEquals(1, manager.activeSessions().size());
         assertTrue(manager.findSession(r4.roomId()).isEmpty());
+    }
+
+    @Test
+    void onlyRoomOwnerCanCloseRoomAndGuestActivityDoesNotResetOwnerIdleTimer() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse room = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Owner", null, GameConfig.defaults(), true));
+        clock.advanceMillis(300_000L); // +5 min
+        JoinRoomResponse guest = manager.joinRoom(room.roomId(), "Guest");
+
+        // Guest (seat 1) cannot close the room
+        assertThrows(RoomAccessDeniedException.class, () -> manager.closeRoom(room.roomId(), guest.seatToken()));
+        assertTrue(manager.findSession(room.roomId()).isPresent());
+
+        // Guest submits plan at +8 min -> does NOT reset owner's 10m idle timer
+        clock.advanceMillis(180_000L); // +8 min total since owner created room
+        GameSession session = manager.findSession(room.roomId()).orElseThrow();
+        session.submitPlan(1, "done", clock.millis());
+        assertEquals(10_000L, session.ownerLastActivityEpochMs());
+
+        // Advancing another 2 min (10 min total since owner's last action) evicts the room
+        clock.advanceMillis(120_000L);
+        assertEquals(1, manager.evictExpiredRooms(clock.millis()));
+        assertTrue(manager.findSession(room.roomId()).isEmpty());
+    }
+
+    @Test
+    void ownerActionResetsIdleEvictionTimer() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse room = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Owner", null, GameConfig.defaults(), true));
+        manager.joinRoom(room.roomId(), "Guest");
+
+        clock.advanceMillis(540_000L); // +9 min
+        GameSession session = manager.findSession(room.roomId()).orElseThrow();
+        session.submitPlan(0, "done", clock.millis());
+        assertEquals(550_000L, session.ownerLastActivityEpochMs());
+
+        // +5 min more (14 min since creation, but only 5 min since owner's action) -> still alive
+        clock.advanceMillis(300_000L);
+        assertEquals(0, manager.evictExpiredRooms(clock.millis()));
+        assertTrue(manager.findSession(room.roomId()).isPresent());
+
+        // Owner can close the room
+        manager.closeRoom(room.roomId(), room.seatToken());
+        assertTrue(manager.findSession(room.roomId()).isEmpty());
     }
 }

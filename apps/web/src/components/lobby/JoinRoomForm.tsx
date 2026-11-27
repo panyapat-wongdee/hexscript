@@ -11,6 +11,7 @@ import { saveSeatSession } from "@/lib/storage";
 
 export interface JoinRoomFormProps {
   initialRoomId?: string;
+  playerName?: string;
   runWithWakeup?: <T>(
     action: (signal?: AbortSignal) => Promise<T>
   ) => Promise<T>;
@@ -18,11 +19,12 @@ export interface JoinRoomFormProps {
 
 export function JoinRoomForm({
   initialRoomId = "",
+  playerName: lockedPlayerName,
   runWithWakeup,
 }: JoinRoomFormProps) {
   const router = useRouter();
   const [roomId, setRoomId] = useState(() => normalizeRoomId(initialRoomId));
-  const [playerName, setPlayerName] = useState("Commander 2");
+  const [localPlayerName, setLocalPlayerName] = useState("Commander 2");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -36,7 +38,8 @@ export function JoinRoomForm({
       return;
     }
 
-    const trimmedName = playerName.trim() || "Player 2";
+    const effectiveName = lockedPlayerName ?? localPlayerName;
+    const trimmedName = effectiveName.trim() || "Player 2";
     setSubmitting(true);
     try {
       const joined = runWithWakeup
@@ -95,18 +98,20 @@ export function JoinRoomForm({
         </p>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="join-player-name">Player Name</Label>
-        <Input
-          id="join-player-name"
-          name="playerName"
-          value={playerName}
-          onChange={(e) => setPlayerName(e.target.value)}
-          placeholder="Player 2"
-          maxLength={32}
-          autoComplete="nickname"
-        />
-      </div>
+      {lockedPlayerName === undefined && (
+        <div className="space-y-2">
+          <Label htmlFor="join-player-name">Player Name</Label>
+          <Input
+            id="join-player-name"
+            name="playerName"
+            value={localPlayerName}
+            onChange={(e) => setLocalPlayerName(e.target.value)}
+            placeholder="Player 2"
+            maxLength={32}
+            autoComplete="nickname"
+          />
+        </div>
+      )}
 
       {errorMessage && (
         <div

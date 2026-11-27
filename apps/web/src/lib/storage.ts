@@ -3,6 +3,7 @@ import type { GameMode } from "@/types/hexscript";
 
 const SEAT_STORAGE_PREFIX = "hexscript.seat.";
 const LAST_ROOM_ID_KEY = "hexscript.lastRoomId";
+const PLAYER_NAME_KEY = "hexscript.playerName";
 
 export interface SeatSession {
   roomId: string;
@@ -215,4 +216,47 @@ export function listSavedRooms(): SeatSession[] {
   }
 
   return sessions.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+export function loadPlayerName(): string | null {
+  const storage = getSafeStorage();
+  if (!storage) {
+    return null;
+  }
+  try {
+    const raw = storage.getItem(PLAYER_NAME_KEY);
+    if (!raw) {
+      return null;
+    }
+    const trimmed = raw.trim().slice(0, 32);
+    return trimmed.length > 0 ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePlayerName(name: string): string | null {
+  const storage = getSafeStorage();
+  const trimmed = name.trim().slice(0, 32);
+  if (!storage || !trimmed) {
+    return null;
+  }
+  try {
+    storage.setItem(PLAYER_NAME_KEY, trimmed);
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPlayerName(): void {
+  const storage = getSafeStorage();
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.removeItem(PLAYER_NAME_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }

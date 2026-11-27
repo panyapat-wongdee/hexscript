@@ -422,7 +422,9 @@ describe("PlayWorkspace", () => {
     expect(writeTextSpy).toHaveBeenCalledWith(
       expect.stringMatching(/\/play\/AB12CD$/)
     );
-    expect(screen.getByText("Copied")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /copy invite link/i })
+    ).toHaveAttribute("title", "Invite link copied!");
 
     // Player HUD cards
     const seat0Card = screen.getByTestId("player-hud-seat-0");
@@ -602,7 +604,7 @@ describe("PlayWorkspace", () => {
       screen.queryByTestId("waiting-opponent-banner")
     ).not.toBeInTheDocument();
     const rivalHud = screen.getByTestId("player-hud-seat-1");
-    expect(rivalHud).toHaveTextContent("Hidden (Fog)");
+    expect(rivalHud).toHaveTextContent("Fog");
     expect(rivalHud).toHaveTextContent("Hidden");
     expect(rivalHud).toHaveTextContent("Ready");
   });

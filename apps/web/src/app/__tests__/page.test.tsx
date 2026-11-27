@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "@/app/page";
+import { savePlayerName } from "@/lib/storage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,7 +41,38 @@ vi.mock("next/image", () => ({
 }));
 
 describe("HomePage", () => {
-  it("renders the HexScript lobby heading, logo, how-to-play link, and lobby tabs", () => {
+  let memoryStorage: Storage;
+
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    memoryStorage = {
+      get length() {
+        return store.size;
+      },
+      clear() {
+        store.clear();
+      },
+      getItem(key: string) {
+        return store.has(key) ? (store.get(key) ?? null) : null;
+      },
+      key(index: number) {
+        return Array.from(store.keys())[index] ?? null;
+      },
+      removeItem(key: string) {
+        store.delete(key);
+      },
+      setItem(key: string, value: string) {
+        store.set(key, String(value));
+      },
+    };
+    Object.defineProperty(window, "localStorage", {
+      value: memoryStorage,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  it("renders the welcome setup screen on first visit with logo, Key Capabilities, and how-to-play link", () => {
     render(<HomePage />);
 
     expect(
@@ -54,11 +86,26 @@ describe("HomePage", () => {
       screen.getByRole("link", { name: /how to play/i })
     ).toHaveAttribute("href", "/how-to-play");
     expect(
+      screen.getByLabelText(/key capabilities/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /enter lobby/i })
+    ).toBeInTheDocument();
+  });
+
+  it("renders the lobby tabs when player name is already saved", () => {
+    savePlayerName("Commander One");
+    render(<HomePage />);
+
+    expect(
       screen.getByRole("tab", { name: /create room/i })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("tab", { name: /join room/i })
     ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/key capabilities/i)
+    ).not.toBeInTheDocument();
   });
 });
 

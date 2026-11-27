@@ -178,6 +178,7 @@ function validateAndBuildConfig(
 }
 
 export interface CreateRoomFormProps {
+  playerName?: string;
   runWithWakeup?: <T>(
     action: (signal?: AbortSignal) => Promise<T>
   ) => Promise<T>;
@@ -188,6 +189,7 @@ export interface CreateRoomFormProps {
 }
 
 export function CreateRoomForm({
+  playerName: lockedPlayerName,
   runWithWakeup,
   capacityFull = false,
   activeCount,
@@ -195,7 +197,7 @@ export function CreateRoomForm({
   onCapacityReached,
 }: CreateRoomFormProps = {}) {
   const router = useRouter();
-  const [playerName, setPlayerName] = useState("Commander 1");
+  const [localPlayerName, setLocalPlayerName] = useState("Commander 1");
   const [mode, setMode] = useState<GameMode>("ONE_PLAYER_BOT");
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("BALANCED");
   const [unlimitedTimers, setUnlimitedTimers] = useState(
@@ -222,7 +224,8 @@ export function CreateRoomForm({
       return;
     }
 
-    const trimmedName = playerName.trim() || "Player 1";
+    const effectiveName = lockedPlayerName ?? localPlayerName;
+    const trimmedName = effectiveName.trim() || "Player 1";
     setSubmitting(true);
     try {
       const requestPayload = {
@@ -264,18 +267,20 @@ export function CreateRoomForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-5">
-      <div className="space-y-2">
-        <Label htmlFor="create-player-name">Player Name</Label>
-        <Input
-          id="create-player-name"
-          name="playerName"
-          value={playerName}
-          onChange={(e) => setPlayerName(e.target.value)}
-          placeholder="Player 1"
-          maxLength={32}
-          autoComplete="nickname"
-        />
-      </div>
+      {lockedPlayerName === undefined && (
+        <div className="space-y-2">
+          <Label htmlFor="create-player-name">Player Name</Label>
+          <Input
+            id="create-player-name"
+            name="playerName"
+            value={localPlayerName}
+            onChange={(e) => setLocalPlayerName(e.target.value)}
+            placeholder="Player 1"
+            maxLength={32}
+            autoComplete="nickname"
+          />
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label>Match Mode</Label>
@@ -357,7 +362,7 @@ export function CreateRoomForm({
               Unlimited Timers
             </Label>
             <p className="text-xs text-muted-foreground">
-              Disable to enforce turn and planning countdowns.
+              Turn off to enable planning &amp; turn countdowns.
             </p>
           </div>
           <Switch

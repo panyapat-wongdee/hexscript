@@ -31,6 +31,16 @@ describe("HowToPlayPage", () => {
     expect(
       screen.getByRole("heading", { name: /how to play hexscript/i })
     ).toBeInTheDocument();
+    expect(screen.queryByText("Field Manual")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("HexScript Specification")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: /guide sections/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("progressbar", { name: /guide reading progress/i })
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /back to lobby/i })
     ).toHaveAttribute("href", "/");
