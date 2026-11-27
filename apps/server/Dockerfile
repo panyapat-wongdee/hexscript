@@ -17,13 +17,15 @@ FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app/application
 
 RUN addgroup -S hexscript && adduser -S -G hexscript hexscript
-COPY --from=builder --chown=hexscript:hexscript /app/application /app/application
+COPY --from=builder /app/application /app/application
 
-USER hexscript
 RUN java -XX:+UseSerialGC -XX:TieredStopAtLevel=1 \
     -XX:ArchiveClassesAtExit=/app/application/app.jsa \
     -Dspring.context.exit=onRefresh \
-    -jar /app/application/app.jar --server.port=0
+    -jar /app/application/app.jar --server.port=0 \
+    && chown -R hexscript:hexscript /app/application
+
+USER hexscript
 
 ENV PORT=8080
 ENV JAVA_OPTS="-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -Xss256k"
