@@ -49,6 +49,7 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
   - `POST /api/rooms/{roomId}/join` — Joins seat `1` of a `TWO_PLAYER_ONLINE` room and broadcasts updated room state.
   - `GET /api/rooms/{roomId}` — Returns a viewer-scoped `RoomViewResponse` authorized via `X-Seat-Token`.
   - `POST /api/plans/validate` — Runs stateless `PlanParser.validate(script)` and returns `SyntaxCheckResponse` with line/column diagnostics.
+  - `GET /api/health` — Returns `{ "status": "UP", "service": "hexscript-server" }` without authentication for Docker and Cloud readiness probes.
 - **`RoomWebSocketController`:**
   - `/app/rooms/{roomId}/plan` — Validates, compiles, and stores the caller's Construction Plan.
   - `/app/rooms/{roomId}/turn/execute` — Advances/executes the active turn when allowed by the turn phase.
@@ -91,3 +92,11 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
 - **HexBoard & Spatial Geometry (`src/lib/hexGeometry.ts`, `src/components/game/{HexBoard,TileInspector}.tsx`):** Flat-top hex math matching `HexGrid.java` even-column downward parity (`col % 2 === 0`), zoomable SVG board (`4x4`–`30x30`), Fog-of-War visibility states (`OWNED`, `ENEMY`, `SCOUTED`, `NEUTRAL`, `FOG`/`HIDDEN`), `motion/react` animated City Crew markers, and 0-based coordinate telemetry.
 - **Custom Monaco HexScript IDE (`src/lib/hexscriptLanguage.ts`, `src/components/game/HexScriptEditor.tsx`):** Locally bundled `monaco-editor` via `@monaco-editor/react` `loader.config({ monaco })` (zero external CDN), registering custom Monarch syntax highlighting, dark theme (`hexscript-dark`), autocomplete, clickable diagnostic strip, and `setModelMarkers` squiggly underlines.
 - **Live Match Workspace (`src/app/play/[roomId]/page.tsx`, `src/components/game/{PlayWorkspace,MatchHeader,PlayerHudCards,PlaybackControls,ActionFeed,RoomOverlays}.tsx`):** Dynamic Next.js 16 room route featuring inline join gate when unauthenticated, `LOBBY` invite banner, live `MM:SS` countdowns, Fog-of-War budget hiding, server-aligned `PlaybackControls` (`Run Turn`, `Auto-Play`, Pause/Resume, `X1`–`INSTANT` speed), `ActionFeed` tile highlighting, and dismissible `GAME_OVER` summary.
+
+---
+
+## 4. Container Packaging & Cloud Deployment
+
+- **Backend Container (`apps/server/Dockerfile`):** Multi-stage build compiling `bootJar` on `eclipse-temurin:25-jdk-alpine` and running as non-root `hexscript` on `eclipse-temurin:25-jre-alpine` with `server.port=${PORT:8080}` and `wget` healthcheck against `/api/health`.
+- **Frontend Container (`apps/web/Dockerfile`):** Multi-stage `node:24-alpine` build packaging Next.js `output: "standalone"` (`next.config.ts`) under non-root `nextjs` with build-time `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_WS_URL`.
+- **Compose & CI (`docker-compose.yml`, `.github/workflows/ci.yml`):** Orchestrates `server` (`:8080`) + `web` (`:3000`) with `service_healthy` gating and runs automated live smoke tests in GitHub Actions (`docker-ci`). See [deployment guide](deployment.md).

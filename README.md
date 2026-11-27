@@ -52,14 +52,17 @@ flowchart LR
 
 ```text
 hexscript/
-├── .github/workflows/       # GitHub Actions CI pipelines (server-ci, web-ci, repo-hygiene)
+├── .github/workflows/       # GitHub Actions CI (server-ci, web-ci, docker-ci, repo-hygiene)
 ├── apps/
-│   ├── server/              # Java 25 LTS + Spring Boot 4.2.0 + Gradle 9.9.2 backend
-│   └── web/                 # Next.js 16 + React 19 + Tailwind CSS v4 + TypeScript frontend
-└── docs/
-    ├── architecture.md      # Backend & frontend architecture reference
-    ├── language-spec.md     # HexScript Construction Plan grammar & semantics
-    └── superpowers/         # Design specs & milestone implementation plans
+│   ├── server/              # Java 25 LTS + Spring Boot 4.2.0 + Gradle 9.9.2 backend + Dockerfile
+│   └── web/                 # Next.js 16 standalone + React 19 + Tailwind v4 frontend + Dockerfile
+├── docs/
+│   ├── architecture.md      # Backend & frontend architecture reference
+│   ├── deployment.md        # Cloud deployment (Render / Railway / Fly.io + Vercel) & Docker guide
+│   ├── language-spec.md     # HexScript Construction Plan grammar & semantics
+│   └── superpowers/         # Design specs & milestone implementation plans
+├── docker-compose.yml       # Full-stack multi-container orchestration with healthchecks
+└── render.yaml              # Render Blueprint for containerized backend deployment
 ```
 
 ---
@@ -70,9 +73,9 @@ hexscript/
 | --- | --- |
 | **Backend Core** | Java 25 LTS (Temurin), Spring Boot 4.2.0, Gradle 9.9.2, Virtual Threads (`spring.threads.virtual.enabled=true`), Java `record` DTOs |
 | **Language Engine** | Hand-written `PlanTokenizer`, Recursive-Descent `PlanParser` (depth-bounded), `PlanExecutor` with injected `GameContext` & structured diagnostics |
-| **Real-Time & Multi-Room** | REST (`/api/rooms`, `/api/plans/validate`), STOMP WebSocket (`/ws`), `X-Seat-Token` auth, `/user/queue/state` Fog-of-War views, `TurnScheduler`, optional timers |
-| **Frontend** | Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind CSS v4, shadcn/ui, Monaco Editor, Motion, Zustand, `@stomp/stompjs` |
-| **Testing & DevOps** | JUnit 5 + Spring Boot 4 / STOMP integration tests, Vitest + React Testing Library, ESLint 9, GitHub Actions CI |
+| **Real-Time & Multi-Room** | REST (`/api/rooms`, `/api/plans/validate`, `/api/health`), STOMP WebSocket (`/ws`), `X-Seat-Token` auth, `/user/queue/state` Fog-of-War views, `TurnScheduler`, optional timers |
+| **Frontend** | Next.js 16 (App Router, `standalone`), React 19, TypeScript (strict), Tailwind CSS v4, shadcn/ui, Monaco Editor, Motion, Zustand, `@stomp/stompjs` |
+| **Testing, Containers & DevOps** | JUnit 5 + Spring Boot 4 / STOMP integration tests, Vitest + React Testing Library, ESLint 9, Multi-stage Dockerfiles + Docker Compose, GitHub Actions CI (`docker-ci` smoke tests) |
 
 ---
 
@@ -81,13 +84,13 @@ hexscript/
 - [x] **Phase 0 — Monorepo & GitHub Baseline:** Unified repo layout (`apps/server`, `apps/web`), Git hygiene, baseline CI, architecture & language docs.
 - [x] **Phase 1 — Multi-Room Backend & Stack Upgrade:** Replaced static singletons with `GameContext` injection, added `RoomManager` + ephemeral `X-Seat-Token` auth, `TurnScheduler`, **1P vs Bot** + **2P Online** Fog-of-War, optional timers, REST (`/api/rooms`, `/api/plans/validate`), STOMP (`/ws`, `/app/rooms/*`, `/user/queue/state`, `/user/queue/errors`), upgraded backend to **Java 25 LTS / Spring Boot 4.2.0 / Gradle 9.9.2** with virtual threads, and upgraded `apps/web` foundation to **Next.js 16 / React 19 / Tailwind CSS v4 / shadcn/ui / Monaco Editor / Motion / Zustand / Vitest**.
 - [x] **Phase 2 — Full Gameplay UI (`apps/web`):** Lobby & room creation/join flow (`/`), dedicated `/how-to-play` reference guide, single Zustand + `@stomp/stompjs` store, SVG + Motion `HexBoard` with Fog-of-War & `TileInspector`, custom Monaco `HexScriptEditor` with Monarch highlighting & diagnostic markers, and `/play/[roomId]` live match workspace with HUD, turn/playback controls, countdown timers, and `ActionFeed`.
-- [ ] **Phase 3 — CI Docker Verification, Cloud Deployment & Polish:** Multi-stage Dockerfiles & `docker-compose.yml` tested via GitHub Actions CI, live demo screenshots, and cloud deployment.
+- [x] **Phase 3 — CI Docker Verification, Cloud Deployment & Polish:** Backend `/api/health` readiness endpoint, multi-stage Dockerfiles (`eclipse-temurin:25-jre-alpine`, `node:24-alpine` standalone), `docker-compose.yml` with healthchecks, GitHub Actions `docker-ci` live container smoke tests, `render.yaml` & `docs/deployment.md`, and portfolio documentation polish.
 
 ---
 
 ## Current Status & Quick Start
 
-> **Current Status:** Phase 0, Phase 1 (multi-room backend + Java 25 / Spring Boot 4.2.0 / Next.js 16 stack upgrade), and Phase 2 (complete interactive gameplay web UI in `apps/web`) are complete. `apps/server` passes its JUnit 5 + STOMP test suite and builds an executable `bootJar`, while `apps/web` passes ESLint 9, TypeScript strict checking, Vitest component/store/unit tests, and Next.js production builds.
+> **Current Status:** Phases 0–3 are complete. `apps/server` passes its JUnit 5 + STOMP test suite and packages an executable `bootJar`; `apps/web` passes ESLint 9, TypeScript strict checking, Vitest component/store/unit tests, and Next.js standalone production builds; and multi-stage Docker images + `docker-compose.yml` are verified in GitHub Actions `docker-ci`.
 
 ### Prerequisites
 - **Java 25 (JDK)** (Eclipse Temurin 25)
@@ -127,11 +130,27 @@ npm run test:run
 npm run build
 ```
 
+### Run via Docker Compose (Optional)
+
+If Docker is available on your host, boot both containers with healthcheck orchestration:
+
+```bash
+docker compose up --build
+```
+
+- Web UI: `http://localhost:3000`
+- Backend API & Healthcheck: `http://localhost:8080/api/health`
+
+### Cloud Deployment
+
+HexScript is ready for split Cloud deployment (**Vercel** for `apps/web` + **Render / Railway / Fly.io** Docker container for `apps/server` using [render.yaml](render.yaml)). See [Cloud & Docker Deployment Guide](docs/deployment.md) for environment variables (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `CORS_ALLOWED_ORIGINS`, `PORT`).
+
 ---
 
 ## Documentation
 
 - [Architecture Overview](docs/architecture.md)
+- [Cloud & Docker Deployment Guide](docs/deployment.md)
 - [Construction Plan Language Specification](docs/language-spec.md)
 - [Portfolio Transformation Design Spec](docs/superpowers/specs/2026-11-25-upbeat-portfolio-design.md)
 
