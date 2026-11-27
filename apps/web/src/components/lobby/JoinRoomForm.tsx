@@ -11,7 +11,9 @@ import { saveSeatSession } from "@/lib/storage";
 
 export interface JoinRoomFormProps {
   initialRoomId?: string;
-  runWithWakeup?: <T>(action: () => Promise<T>) => Promise<T>;
+  runWithWakeup?: <T>(
+    action: (signal?: AbortSignal) => Promise<T>
+  ) => Promise<T>;
 }
 
 export function JoinRoomForm({
@@ -38,10 +40,14 @@ export function JoinRoomForm({
     setSubmitting(true);
     try {
       const joined = runWithWakeup
-        ? await runWithWakeup(() =>
-            joinRoom(normalizedId, {
-              playerName: trimmedName,
-            })
+        ? await runWithWakeup((signal) =>
+            joinRoom(
+              normalizedId,
+              {
+                playerName: trimmedName,
+              },
+              signal
+            )
           )
         : await joinRoom(normalizedId, {
             playerName: trimmedName,

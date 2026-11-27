@@ -86,17 +86,20 @@ describe("LobbyClient", () => {
     await user.click(screen.getByRole("button", { name: /launch match/i }));
 
     await waitFor(() => {
-      expect(createRoomSpy).toHaveBeenCalledWith({
-        mode: "ONE_PLAYER_BOT",
-        playerName: "Alice",
-        botDifficulty: "AGGRESSIVE",
-        unlimitedTimers: false,
-        config: {
-          ...DEFAULT_GAME_CONFIG,
+      expect(createRoomSpy).toHaveBeenCalledWith(
+        {
+          mode: "ONE_PLAYER_BOT",
+          playerName: "Alice",
+          botDifficulty: "AGGRESSIVE",
           unlimitedTimers: false,
-          initPlanSeconds: 120,
+          config: {
+            ...DEFAULT_GAME_CONFIG,
+            unlimitedTimers: false,
+            initPlanSeconds: 120,
+          },
         },
-      });
+        expect.any(AbortSignal)
+      );
     });
 
     expect(loadSeatSession("BOT777")).toMatchObject({
@@ -133,7 +136,8 @@ describe("LobbyClient", () => {
         expect.objectContaining({
           mode: "TWO_PLAYER_ONLINE",
           botDifficulty: null,
-        })
+        }),
+        expect.any(AbortSignal)
       );
     });
     expect(mockPush).toHaveBeenCalledWith("/play/PVP101");
@@ -182,7 +186,8 @@ describe("LobbyClient", () => {
             cols: 10,
             initBudget: 5000,
           }),
-        })
+        }),
+        expect.any(AbortSignal)
       );
     });
   });
@@ -209,9 +214,13 @@ describe("LobbyClient", () => {
     await user.click(screen.getByRole("button", { name: /join match/i }));
 
     await waitFor(() => {
-      expect(joinRoomSpy).toHaveBeenCalledWith("AB12CD", {
-        playerName: "Bob",
-      });
+      expect(joinRoomSpy).toHaveBeenCalledWith(
+        "AB12CD",
+        {
+          playerName: "Bob",
+        },
+        expect.any(AbortSignal)
+      );
     });
 
     expect(loadSeatSession("AB12CD")).toMatchObject({
@@ -344,6 +353,59 @@ describe("LobbyClient", () => {
     await waitFor(() => {
       expect(joinSpy).toHaveBeenCalledTimes(2);
       expect(mockPush).toHaveBeenCalledWith("/play/JOIN01");
+    });
+  });
+
+  it("clears stale saved session when closing an already-evicted 404 room from Room Browser", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "EVCT01",
+      seatToken: "stale-token",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+      savedAt: 1_700_000_000_000,
+    });
+
+    vi.spyOn(api, "fetchRooms")
+      .mockResolvedValueOnce({
+        activeCount: 1,
+        maxRooms: 3,
+        rooms: [
+          {
+            roomId: "EVCT01",
+            mode: "ONE_PLAYER_BOT",
+            phase: "GAME_OVER",
+            hostName: "Alice",
+            guestName: "HexBot (BALANCED)",
+            botDifficulty: "BALANCED",
+            joinedPlayers: 2,
+            maxPlayers: 2,
+            rows: 20,
+            cols: 15,
+            realTurn: 5,
+            lastActivityEpochMs: 1_700_000_000_000,
+            finishedEpochMs: 1_700_000_000_000,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        activeCount: 0,
+        maxRooms: 3,
+        rooms: [],
+      });
+    vi.spyOn(api, "closeRoom").mockRejectedValueOnce(
+      new HexScriptApiError("Room not found", 404, "ROOM_NOT_FOUND")
+    );
+
+    render(<LobbyClient />);
+
+    expect(await screen.findByTestId("room-browser-row-EVCT01")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /close evct01/i }));
+
+    await waitFor(() => {
+      expect(loadSeatSession("EVCT01")).toBeNull();
+      expect(screen.queryByText(/resume recent match/i)).not.toBeInTheDocument();
     });
   });
 });

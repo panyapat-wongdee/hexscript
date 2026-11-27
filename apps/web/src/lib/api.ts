@@ -119,7 +119,8 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export async function createRoom(
-  request: CreateRoomRequest = {}
+  request: CreateRoomRequest = {},
+  signal?: AbortSignal
 ): Promise<CreateRoomResponse> {
   return requestJson<CreateRoomResponse>("/api/rooms", {
     method: "POST",
@@ -127,12 +128,14 @@ export async function createRoom(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(request),
+    signal,
   });
 }
 
 export async function joinRoom(
   roomId: string,
-  request: JoinRoomRequest = {}
+  request: JoinRoomRequest = {},
+  signal?: AbortSignal
 ): Promise<JoinRoomResponse> {
   const normalizedId = requireRoomId(roomId);
   return requestJson<JoinRoomResponse>(
@@ -143,6 +146,7 @@ export async function joinRoom(
         "Content-Type": "application/json",
       },
       body: JSON.stringify(request),
+      signal,
     }
   );
 }

@@ -358,9 +358,13 @@ describe("PlayWorkspace", () => {
       expect(screen.getByTestId("play-workspace")).toBeInTheDocument();
     });
 
-    expect(mockJoinRoom).toHaveBeenLastCalledWith("JOIN99", {
-      playerName: "Challenger Two",
-    });
+    expect(mockJoinRoom).toHaveBeenLastCalledWith(
+      "JOIN99",
+      {
+        playerName: "Challenger Two",
+      },
+      expect.any(AbortSignal)
+    );
     expect(
       window.localStorage.getItem("hexscript.seat.JOIN99")
     ).toContain("seat-token-p2");
@@ -1047,5 +1051,38 @@ describe("PlayWorkspace", () => {
     });
     expect(window.localStorage.getItem("hexscript.seat.CLOS01")).toBeNull();
     expect(harness.deactivateSpy).toHaveBeenCalled();
+  });
+
+  it("displays an error banner if closing the room fails with a non-404 API error", async () => {
+    const user = userEvent.setup();
+    const { HexScriptApiError } = await import("@/lib/api");
+    mockCloseRoom.mockRejectedValueOnce(
+      new HexScriptApiError("Unauthorized seat token", 403, "ACCESS_DENIED")
+    );
+
+    saveSeatSession({
+      roomId: "ERRC01",
+      seatToken: "bad-token",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Commander 1",
+    });
+
+    const harness = createHarness(makeRoom({ roomId: "ERRC01" }));
+    render(
+      <PlayWorkspace
+        roomId="ERRC01"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /close room/i }));
+
+    expect(
+      await screen.findByTestId("workspace-error-banner")
+    ).toHaveTextContent(/unauthorized seat token/i);
+    expect(window.localStorage.getItem("hexscript.seat.ERRC01")).not.toBeNull();
   });
 });

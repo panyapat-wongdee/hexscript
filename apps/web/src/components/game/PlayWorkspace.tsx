@@ -268,6 +268,7 @@ export function PlayWorkspace({
   const [joinedSession, setJoinedSession] = useState<SeatSession | null>(null);
   const [clearedSessionEpoch, setClearedSessionEpoch] = useState(0);
   const [closingRoom, setClosingRoom] = useState(false);
+  const [closeError, setCloseError] = useState<ErrorBanner | null>(null);
 
   const storedSession =
     isClient && clearedSessionEpoch >= 0
@@ -332,11 +333,18 @@ export function PlayWorkspace({
       return;
     }
     setClosingRoom(true);
+    setCloseError(null);
     try {
       await closeRoom(normalizedRoomId, activeToken);
     } catch (error) {
       // If room already auto-evicted (404), treat as closed locally cleanly.
       if (!(error instanceof HexScriptApiError && error.status === 404)) {
+        setCloseError({
+          code:
+            error instanceof HexScriptApiError ? error.code : "CLOSE_FAILED",
+          message:
+            error instanceof Error ? error.message : "Failed to close room.",
+        });
         setClosingRoom(false);
         return;
       }
@@ -457,13 +465,19 @@ export function PlayWorkspace({
 
   const editorDiagnostics =
     serverDiagnostics.length > 0 ? serverDiagnostics : liveDiagnostics;
+  const visibleErrorBanner = closeError ?? errorBanner;
+
+  function handleClearErrorBanner() {
+    setCloseError(null);
+    clearError();
+  }
 
   return (
     <RoomContent
       key={normalizedRoomId}
       room={room}
       connectionStatus={connectionStatus}
-      errorBanner={errorBanner}
+      errorBanner={visibleErrorBanner}
       draftPlan={draftPlan}
       isDirty={isDirty}
       validating={validating}
@@ -474,7 +488,7 @@ export function PlayWorkspace({
       closingRoom={closingRoom}
       onSyncRoom={syncRoom}
       onCloseRoom={() => void handleCloseRoom()}
-      onClearError={clearError}
+      onClearError={handleClearErrorBanner}
       onSelectTile={selectTile}
       onFocusTile={handleFocusTile}
       onExecuteTurn={executeTurn}

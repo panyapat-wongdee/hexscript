@@ -25,7 +25,7 @@ import { CreateRoomForm } from "@/components/lobby/CreateRoomForm";
 import { JoinRoomForm } from "@/components/lobby/JoinRoomForm";
 import { RoomBrowser } from "@/components/lobby/RoomBrowser";
 import { ServerWakeupOverlay } from "@/components/lobby/ServerWakeupOverlay";
-import { closeRoom, fetchRooms, joinRoom, normalizeRoomId } from "@/lib/api";
+import { closeRoom, fetchRooms, HexScriptApiError, joinRoom, normalizeRoomId } from "@/lib/api";
 import {
   clearSeatSession,
   listSavedRooms,
@@ -111,7 +111,9 @@ export function LobbyClient() {
   }, [isClient, storageVersion]);
 
   const runWithWakeupModal = useCallback(
-    async <T,>(action: () => Promise<T>): Promise<T> => {
+    async <T,>(
+      action: (signal?: AbortSignal) => Promise<T>
+    ): Promise<T> => {
       wakeupAbortRef.current?.abort();
       const controller = new AbortController();
       wakeupAbortRef.current = controller;
@@ -136,13 +138,19 @@ export function LobbyClient() {
     []
   );
 
+  useEffect(() => {
+    return () => {
+      wakeupAbortRef.current?.abort();
+    };
+  }, []);
+
   const refreshRooms = useCallback(
     async (withModal: boolean) => {
       setBrowserLoading(true);
       setBrowserError(null);
       try {
         const data = withModal
-          ? await runWithWakeupModal(() => fetchRooms())
+          ? await runWithWakeupModal((signal) => fetchRooms(signal))
           : await fetchRooms();
         setBrowser(data);
       } catch (err) {
@@ -208,8 +216,8 @@ export function LobbyClient() {
     setBrowserError(null);
     const trimmedName = playerName.trim() || "Commander 2";
     try {
-      const joined = await runWithWakeupModal(() =>
-        joinRoom(roomId, { playerName: trimmedName })
+      const joined = await runWithWakeupModal((signal) =>
+        joinRoom(roomId, { playerName: trimmedName }, signal)
       );
       saveSeatSession({
         roomId: joined.roomId,
@@ -235,14 +243,18 @@ export function LobbyClient() {
     setBusyRoomId(session.roomId);
     setBrowserError(null);
     try {
-      await runWithWakeupModal(() =>
-        closeRoom(session.roomId, session.seatToken)
+      await runWithWakeupModal((signal) =>
+        closeRoom(session.roomId, session.seatToken, signal)
       );
       clearSeatSession(session.roomId);
       setStorageVersion((prev) => prev + 1);
       await refreshRooms(false);
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
+      if (err instanceof HexScriptApiError && err.status === 404) {
+        clearSeatSession(session.roomId);
+        setStorageVersion((prev) => prev + 1);
+        await refreshRooms(false);
+      } else if (err instanceof Error && err.name === "AbortError") {
         setBrowserError("Cancelled while waking up server.");
       } else {
         setBrowserError(
