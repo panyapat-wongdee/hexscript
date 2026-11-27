@@ -67,6 +67,33 @@ export interface SyntaxCheckResponse {
   diagnostics: SyntaxDiagnostic[];
 }
 
+export interface HealthResponse {
+  status: string;
+  service?: string;
+}
+
+export interface RoomSummaryItem {
+  roomId: string;
+  mode: GameMode;
+  phase: TurnPhase;
+  hostName: string | null;
+  guestName: string | null;
+  botDifficulty: BotDifficulty | null;
+  joinedPlayers: number;
+  maxPlayers: number;
+  rows: number;
+  cols: number;
+  realTurn: number;
+  lastActivityEpochMs: number;
+  finishedEpochMs: number | null;
+}
+
+export interface RoomBrowserResponse {
+  activeCount: number;
+  maxRooms: number;
+  rooms: RoomSummaryItem[];
+}
+
 export interface ApiErrorResponse {
   status: number;
   error: string;
