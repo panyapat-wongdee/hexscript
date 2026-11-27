@@ -40,8 +40,7 @@ export function PlayerHudCards({
       {orderedPlayers.map((player) => {
         const isViewer = player.seatIndex === viewerSeat;
         const isActiveTurn =
-          phase !== "GAME_OVER" &&
-          phase !== "LOBBY" &&
+          (phase === "REVISION" || phase === "EXECUTING") &&
           activeSeatIndex === player.seatIndex;
         const displayName =
           player.displayName?.trim() || `Seat ${player.seatIndex + 1}`;

@@ -105,6 +105,40 @@ function formatCountdown(remainingMs: number): {
   };
 }
 
+function PhaseCountdown({ deadlineEpochMs }: { deadlineEpochMs: number }) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      setNowMs(Date.now());
+    }, 250);
+
+    return () => {
+      clearInterval(intervalId);
+    };
+  }, [deadlineEpochMs]);
+
+  const countdown = formatCountdown(deadlineEpochMs - nowMs);
+  const isUrgent = countdown.remainingSeconds <= 15;
+
+  return (
+    <Badge
+      variant="outline"
+      data-testid="header-countdown-timer"
+      data-urgent={isUrgent ? "true" : "false"}
+      className={cn(
+        "gap-1.5 px-3 py-1 font-mono text-xs",
+        isUrgent
+          ? "border-rose-500/60 bg-rose-500/15 text-rose-300 animate-pulse"
+          : "border-amber-500/40 bg-amber-500/10 text-amber-200"
+      )}
+    >
+      <Clock className="h-3.5 w-3.5" />
+      {countdown.text}
+    </Badge>
+  );
+}
+
 export function MatchHeader({
   roomId,
   mode,
@@ -117,27 +151,12 @@ export function MatchHeader({
   onSyncRoom,
 }: MatchHeaderProps) {
   const [copied, setCopied] = useState(false);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const hasTimedCountdown =
     !unlimitedTimers &&
     phaseDeadlineEpochMs !== null &&
     phase !== "GAME_OVER";
-
-  useEffect(() => {
-    if (!hasTimedCountdown) {
-      return;
-    }
-
-    const intervalId = setInterval(() => {
-      setNowMs(Date.now());
-    }, 250);
-
-    return () => {
-      clearInterval(intervalId);
-    };
-  }, [hasTimedCountdown, phaseDeadlineEpochMs]);
 
   useEffect(() => {
     return () => {
@@ -168,10 +187,6 @@ export function MatchHeader({
   }
 
   const connMeta = connectionBadgeMeta(connectionStatus);
-  const countdown = hasTimedCountdown
-    ? formatCountdown((phaseDeadlineEpochMs as number) - nowMs)
-    : null;
-  const isUrgent = countdown !== null && countdown.remainingSeconds <= 15;
 
   return (
     <header
@@ -254,21 +269,11 @@ export function MatchHeader({
           </span>
         </div>
 
-        {countdown ? (
-          <Badge
-            variant="outline"
-            data-testid="header-countdown-timer"
-            data-urgent={isUrgent ? "true" : "false"}
-            className={cn(
-              "gap-1.5 px-3 py-1 font-mono text-xs",
-              isUrgent
-                ? "border-rose-500/60 bg-rose-500/15 text-rose-300 animate-pulse"
-                : "border-amber-500/40 bg-amber-500/10 text-amber-200"
-            )}
-          >
-            <Clock className="h-3.5 w-3.5" />
-            {countdown.text}
-          </Badge>
+        {hasTimedCountdown && phaseDeadlineEpochMs !== null ? (
+          <PhaseCountdown
+            key={phaseDeadlineEpochMs}
+            deadlineEpochMs={phaseDeadlineEpochMs}
+          />
         ) : (
           <Badge
             variant="outline"

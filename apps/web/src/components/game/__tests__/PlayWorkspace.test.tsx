@@ -765,4 +765,235 @@ describe("PlayWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /show summary/i }));
     expect(onRestore).toHaveBeenCalledTimes(1);
   });
+
+  it("resets countdown immediately when transitioning from null or previous deadline after time advances", () => {
+    vi.useFakeTimers();
+    const baseNow = 1_700_000_000_000;
+    vi.setSystemTime(baseNow);
+
+    const { rerender } = render(
+      <MatchHeader
+        roomId="TIMED2"
+        mode="TWO_PLAYER_ONLINE"
+        phase="LOBBY"
+        realTurn={0}
+        totalTurn={0}
+        unlimitedTimers={false}
+        phaseDeadlineEpochMs={null}
+        connectionStatus="connected"
+        onSyncRoom={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("header-timer-unlimited")).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    const firstDeadline = baseNow + 60_000 + 45_000;
+    rerender(
+      <MatchHeader
+        roomId="TIMED2"
+        mode="TWO_PLAYER_ONLINE"
+        phase="INIT_PLANNING"
+        realTurn={0}
+        totalTurn={0}
+        unlimitedTimers={false}
+        phaseDeadlineEpochMs={firstDeadline}
+        connectionStatus="connected"
+        onSyncRoom={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("header-countdown-timer")).toHaveTextContent(
+      "00:45"
+    );
+    expect(screen.getByTestId("header-countdown-timer")).toHaveAttribute(
+      "data-urgent",
+      "false"
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+
+    const nextDeadline = baseNow + 70_000 + 12_000;
+    rerender(
+      <MatchHeader
+        roomId="TIMED2"
+        mode="TWO_PLAYER_ONLINE"
+        phase="REVISION"
+        realTurn={1}
+        totalTurn={1}
+        unlimitedTimers={false}
+        phaseDeadlineEpochMs={nextDeadline}
+        connectionStatus="connected"
+        onSyncRoom={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("header-countdown-timer")).toHaveTextContent(
+      "00:12"
+    );
+    expect(screen.getByTestId("header-countdown-timer")).toHaveAttribute(
+      "data-urgent",
+      "true"
+    );
+  });
+
+  it("keeps Clear Local Seat & Rejoin visible when errorBanner is dismissed or socket is disconnected/error, and resets to JoinRoomGate", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "RECOV1",
+      seatToken: "stale-seat-token",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Commander 1",
+    });
+
+    let capturedOptions: StompConnectionOptions | null = null;
+    const store = createGameStore({
+      transportFactory: (options) => {
+        capturedOptions = options;
+        return {
+          activate: () => {
+            options.onStatusChange("error", "WebSocket handshake failed");
+          },
+          deactivate: vi.fn(),
+          publish: vi.fn(),
+        };
+      },
+      api: {
+        getRoom: vi.fn().mockRejectedValue(new Error("Unauthorized seat")),
+        validatePlan: vi.fn(),
+      },
+    });
+
+    render(
+      <PlayWorkspace
+        roomId="RECOV1"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(
+      await screen.findByTestId("workspace-error-banner")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /clear local seat & rejoin/i })
+    ).toBeInTheDocument();
+
+    // Dismissing errorBanner while socket is in error state keeps recovery available
+    await user.click(screen.getByRole("button", { name: /dismiss error/i }));
+    expect(
+      screen.queryByTestId("workspace-error-banner")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /clear local seat & rejoin/i })
+    ).toBeInTheDocument();
+
+    // Transitioning to disconnected without errorBanner also keeps recovery available
+    act(() => {
+      capturedOptions?.onDisconnect?.();
+    });
+    expect(
+      screen.getByRole("button", { name: /clear local seat & rejoin/i })
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /clear local seat & rejoin/i })
+    );
+
+    expect(screen.getByTestId("join-room-gate")).toBeInTheDocument();
+    expect(window.localStorage.getItem("hexscript.seat.RECOV1")).toBeNull();
+  });
+
+  it("passes canSubmit accurately to HexScriptEditor across INIT_PLANNING vs active and inactive REVISION", async () => {
+    saveSeatSession({
+      roomId: "SUBM01",
+      seatToken: "token-seat-0",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Commander 1",
+    });
+
+    const initRoom = makeRoom({
+      roomId: "SUBM01",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "INIT_PLANNING",
+      viewerSeat: 0,
+      activeSeatIndex: 1,
+    });
+    const harness = createHarness(initRoom);
+
+    render(
+      <PlayWorkspace
+        roomId="SUBM01"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+
+    // Simultaneous INIT_PLANNING: viewer can submit and no seat shows Active Turn
+    expect(
+      screen.getByRole("button", { name: /submit initial plan/i })
+    ).toBeEnabled();
+    expect(screen.getByTestId("player-hud-seat-0")).toHaveAttribute(
+      "data-active-turn",
+      "false"
+    );
+    expect(screen.getByTestId("player-hud-seat-1")).toHaveAttribute(
+      "data-active-turn",
+      "false"
+    );
+
+    // Inactive REVISION (seat 1 active, viewer is seat 0): submit locked
+    act(() => {
+      harness.emitState(
+        makeRoom({
+          roomId: "SUBM01",
+          mode: "TWO_PLAYER_ONLINE",
+          phase: "REVISION",
+          viewerSeat: 0,
+          activeSeatIndex: 1,
+        })
+      );
+    });
+
+    expect(
+      screen.getByRole("button", { name: /re-apply plan/i })
+    ).toBeDisabled();
+    expect(
+      screen.getByText(/submission is locked until your turn/i)
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("player-hud-seat-1")).toHaveAttribute(
+      "data-active-turn",
+      "true"
+    );
+
+    // Active REVISION (seat 0 active): submit enabled
+    act(() => {
+      harness.emitState(
+        makeRoom({
+          roomId: "SUBM01",
+          mode: "TWO_PLAYER_ONLINE",
+          phase: "REVISION",
+          viewerSeat: 0,
+          activeSeatIndex: 0,
+        })
+      );
+    });
+
+    expect(
+      screen.getByRole("button", { name: /re-apply plan/i })
+    ).toBeEnabled();
+    expect(screen.getByTestId("player-hud-seat-0")).toHaveAttribute(
+      "data-active-turn",
+      "true"
+    );
+  });
 });
