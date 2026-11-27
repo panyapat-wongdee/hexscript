@@ -177,7 +177,21 @@ function validateAndBuildConfig(
   };
 }
 
-export function CreateRoomForm() {
+export interface CreateRoomFormProps {
+  runWithWakeup?: <T>(action: () => Promise<T>) => Promise<T>;
+  capacityFull?: boolean;
+  activeCount?: number;
+  maxRooms?: number;
+  onCapacityReached?: () => void;
+}
+
+export function CreateRoomForm({
+  runWithWakeup,
+  capacityFull = false,
+  activeCount,
+  maxRooms = 3,
+  onCapacityReached,
+}: CreateRoomFormProps = {}) {
   const router = useRouter();
   const [playerName, setPlayerName] = useState("Commander 1");
   const [mode, setMode] = useState<GameMode>("ONE_PLAYER_BOT");
@@ -209,13 +223,16 @@ export function CreateRoomForm() {
     const trimmedName = playerName.trim() || "Player 1";
     setSubmitting(true);
     try {
-      const created = await createRoom({
+      const requestPayload = {
         mode,
         playerName: trimmedName,
         botDifficulty: mode === "ONE_PLAYER_BOT" ? botDifficulty : null,
         unlimitedTimers,
         config: validation.config,
-      });
+      };
+      const created = runWithWakeup
+        ? await runWithWakeup(() => createRoom(requestPayload))
+        : await createRoom(requestPayload);
 
       saveSeatSession({
         roomId: created.roomId,
@@ -228,7 +245,12 @@ export function CreateRoomForm() {
       router.push(`/play/${created.roomId}`);
     } catch (error) {
       if (error instanceof HexScriptApiError) {
+        if (error.code === "ROOM_CAPACITY_REACHED") {
+          onCapacityReached?.();
+        }
         setErrorMessage(error.message);
+      } else if (error instanceof Error && error.name === "AbortError") {
+        setErrorMessage("Cancelled while waking up server.");
       } else if (error instanceof Error) {
         setErrorMessage(error.message);
       } else {
@@ -491,6 +513,17 @@ export function CreateRoomForm() {
         )}
       </div>
 
+      {capacityFull && (
+        <div
+          role="status"
+          data-testid="capacity-full-notice"
+          className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+        >
+          Server room capacity reached ({activeCount ?? maxRooms}/{maxRooms}).
+          Join an open match from the Room Browser or wait for cleanup.
+        </div>
+      )}
+
       {errorMessage && (
         <div
           role="alert"
@@ -500,7 +533,12 @@ export function CreateRoomForm() {
         </div>
       )}
 
-      <Button type="submit" className="w-full" size="lg" disabled={submitting}>
+      <Button
+        type="submit"
+        className="w-full"
+        size="lg"
+        disabled={submitting || capacityFull}
+      >
         {submitting ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />

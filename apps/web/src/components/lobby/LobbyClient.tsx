@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Code2,
@@ -22,9 +23,19 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreateRoomForm } from "@/components/lobby/CreateRoomForm";
 import { JoinRoomForm } from "@/components/lobby/JoinRoomForm";
-import { normalizeRoomId } from "@/lib/api";
-import { clearSeatSession, loadLastSeatSession } from "@/lib/storage";
+import { RoomBrowser } from "@/components/lobby/RoomBrowser";
+import { ServerWakeupOverlay } from "@/components/lobby/ServerWakeupOverlay";
+import { closeRoom, fetchRooms, joinRoom, normalizeRoomId } from "@/lib/api";
+import {
+  clearSeatSession,
+  listSavedRooms,
+  loadLastSeatSession,
+  saveSeatSession,
+  type SeatSession,
+} from "@/lib/storage";
 import { cn } from "@/lib/utils";
+import { executeWithServerWakeup } from "@/lib/wakeup";
+import type { RoomBrowserResponse } from "@/types/hexscript";
 
 const FEATURE_HIGHLIGHTS = [
   {
@@ -66,16 +77,123 @@ function readJoinCodeFromUrl(): string {
 }
 
 export function LobbyClient() {
+  const router = useRouter();
   const isClient = useIsClient();
   const [selectedTab, setSelectedTab] = useState<string | null>(null);
   const [storageVersion, setStorageVersion] = useState(0);
 
+  const [browser, setBrowser] = useState<RoomBrowserResponse | null>(null);
+  const [browserLoading, setBrowserLoading] = useState(true);
+  const [browserWaking, setBrowserWaking] = useState(false);
+  const [browserError, setBrowserError] = useState<string | null>(null);
+  const [busyRoomId, setBusyRoomId] = useState<string | null>(null);
+
+  const [wakeupOpen, setWakeupOpen] = useState(false);
+  const [wakeupElapsedMs, setWakeupElapsedMs] = useState(0);
+  const wakeupAbortRef = useRef<AbortController | null>(null);
+
   const initialJoinCode = isClient ? readJoinCodeFromUrl() : "";
   const activeTab = selectedTab ?? (initialJoinCode ? "join" : "create");
 
-  // Re-evaluate localStorage when client hydrates or user clears the stored session.
+  // Re-evaluate localStorage when client hydrates or user updates a stored session.
   const recentSession =
     isClient && storageVersion >= 0 ? loadLastSeatSession() : null;
+
+  const savedSessions = useMemo<Record<string, SeatSession>>(() => {
+    if (!isClient || storageVersion < 0) {
+      return {};
+    }
+    const entries: Record<string, SeatSession> = {};
+    for (const session of listSavedRooms()) {
+      entries[session.roomId] = session;
+    }
+    return entries;
+  }, [isClient, storageVersion]);
+
+  const runWithWakeupModal = useCallback(
+    async <T,>(action: () => Promise<T>): Promise<T> => {
+      wakeupAbortRef.current?.abort();
+      const controller = new AbortController();
+      wakeupAbortRef.current = controller;
+      setWakeupElapsedMs(0);
+
+      try {
+        return await executeWithServerWakeup(action, {
+          signal: controller.signal,
+          onWakeStart: () => setWakeupOpen(true),
+          onWakeProgress: (elapsedMs) => setWakeupElapsedMs(elapsedMs),
+          onWakeFinish: () => {
+            setWakeupOpen(false);
+            setWakeupElapsedMs(0);
+          },
+        });
+      } finally {
+        if (wakeupAbortRef.current === controller) {
+          wakeupAbortRef.current = null;
+        }
+      }
+    },
+    []
+  );
+
+  const refreshRooms = useCallback(
+    async (withModal: boolean) => {
+      setBrowserLoading(true);
+      setBrowserError(null);
+      try {
+        const data = withModal
+          ? await runWithWakeupModal(() => fetchRooms())
+          : await fetchRooms();
+        setBrowser(data);
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          setBrowserError("Cancelled while waking up server.");
+        } else {
+          setBrowserError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load active rooms."
+          );
+        }
+      } finally {
+        setBrowserLoading(false);
+      }
+    },
+    [runWithWakeupModal]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void executeWithServerWakeup(() => fetchRooms(controller.signal), {
+      signal: controller.signal,
+      onWakeStart: () => setBrowserWaking(true),
+      onWakeFinish: () => setBrowserWaking(false),
+    })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setBrowserError(null);
+          setBrowser(data);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setBrowserError(
+          err instanceof Error ? err.message : "Unable to load active rooms."
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setBrowserLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, []);
 
   function handleClearRecent() {
     if (!recentSession) {
@@ -85,8 +203,68 @@ export function LobbyClient() {
     setStorageVersion((prev) => prev + 1);
   }
 
+  async function handleJoinFromBrowser(roomId: string, playerName: string) {
+    setBusyRoomId(roomId);
+    setBrowserError(null);
+    const trimmedName = playerName.trim() || "Commander 2";
+    try {
+      const joined = await runWithWakeupModal(() =>
+        joinRoom(roomId, { playerName: trimmedName })
+      );
+      saveSeatSession({
+        roomId: joined.roomId,
+        seatToken: joined.seatToken,
+        seatIndex: joined.seatIndex,
+        mode: joined.mode,
+        playerName: trimmedName,
+      });
+      router.push(`/play/${joined.roomId}`);
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        setBrowserError("Cancelled while waking up server.");
+      } else {
+        setBrowserError(
+          err instanceof Error ? err.message : "Unable to join room."
+        );
+      }
+      setBusyRoomId(null);
+    }
+  }
+
+  async function handleCloseFromBrowser(session: SeatSession) {
+    setBusyRoomId(session.roomId);
+    setBrowserError(null);
+    try {
+      await runWithWakeupModal(() =>
+        closeRoom(session.roomId, session.seatToken)
+      );
+      clearSeatSession(session.roomId);
+      setStorageVersion((prev) => prev + 1);
+      await refreshRooms(false);
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        setBrowserError("Cancelled while waking up server.");
+      } else {
+        setBrowserError(
+          err instanceof Error ? err.message : "Unable to close room."
+        );
+      }
+    } finally {
+      setBusyRoomId(null);
+    }
+  }
+
+  const capacityFull =
+    browser !== null && browser.activeCount >= browser.maxRooms;
+
   return (
     <div className="space-y-8">
+      <ServerWakeupOverlay
+        open={wakeupOpen}
+        elapsedMs={wakeupElapsedMs}
+        onCancel={() => wakeupAbortRef.current?.abort()}
+      />
+
       {recentSession && (
         <Card className="border-primary/40 bg-card/90 backdrop-blur-sm">
           <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -141,33 +319,62 @@ export function LobbyClient() {
         </Card>
       )}
 
-      <Card className="border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">
-        <CardHeader className="pb-4">
-          <CardTitle>Command Lobby</CardTitle>
-          <CardDescription>
-            Launch a solo bot skirmish or create/join an online Fog-of-War duel.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Tabs value={activeTab} onValueChange={setSelectedTab}>
-            <TabsList className="w-full">
-              <TabsTrigger value="create">Create Room</TabsTrigger>
-              <TabsTrigger value="join">Join Room</TabsTrigger>
-            </TabsList>
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="lg:col-span-6">
+          <Card className="border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">
+            <CardHeader className="pb-4">
+              <CardTitle>Command Lobby</CardTitle>
+              <CardDescription>
+                Launch a solo bot skirmish or create/join an online Fog-of-War
+                duel.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Tabs value={activeTab} onValueChange={setSelectedTab}>
+                <TabsList className="w-full">
+                  <TabsTrigger value="create">Create Room</TabsTrigger>
+                  <TabsTrigger value="join">Join Room</TabsTrigger>
+                </TabsList>
 
-            <TabsContent value="create" className="pt-2">
-              <CreateRoomForm />
-            </TabsContent>
+                <TabsContent value="create" className="pt-2">
+                  <CreateRoomForm
+                    runWithWakeup={runWithWakeupModal}
+                    capacityFull={capacityFull}
+                    activeCount={browser?.activeCount}
+                    maxRooms={browser?.maxRooms}
+                    onCapacityReached={() => void refreshRooms(false)}
+                  />
+                </TabsContent>
 
-            <TabsContent value="join" className="pt-2">
-              <JoinRoomForm
-                key={initialJoinCode || "manual"}
-                initialRoomId={initialJoinCode}
-              />
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </Card>
+                <TabsContent value="join" className="pt-2">
+                  <JoinRoomForm
+                    key={initialJoinCode || "manual"}
+                    initialRoomId={initialJoinCode}
+                    runWithWakeup={runWithWakeupModal}
+                  />
+                </TabsContent>
+              </Tabs>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="lg:col-span-6">
+          <RoomBrowser
+            browser={browser}
+            loading={browserLoading}
+            waking={browserWaking}
+            error={browserError}
+            savedSessions={savedSessions}
+            busyRoomId={busyRoomId}
+            defaultPlayerName="Commander 2"
+            onRefresh={() => void refreshRooms(true)}
+            onJoinRoom={(roomId, playerName) =>
+              void handleJoinFromBrowser(roomId, playerName)
+            }
+            onCloseRoom={(session) => void handleCloseFromBrowser(session)}
+          />
+        </div>
+      </div>
 
       <section
         aria-label="Key Capabilities"

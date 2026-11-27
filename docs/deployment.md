@@ -28,7 +28,7 @@ Steps:
 4. Leave `PORT` unset so Render injects its dynamic `PORT` environment variable, which Spring Boot binds via `server.port=${PORT:8080}`.
 5. Wait for `/api/health` to return `{"status":"UP","service":"hexscript-server"}` and copy your service URL (for example `https://hexscript-server.onrender.com`).
 
-> **Free plan caveat:** Render's free tier spins down after inactivity; the first request after idle may take ~30–60 seconds while the JVM starts.
+> **Free plan tuning & cold-start UX:** `render.yaml` and `apps/server/Dockerfile` configure `JAVA_OPTS` (`-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -Xss256k`), Spring Boot AppCDS (`app.jsa`), Tomcat compression/thread caps, and a **3-room limit** (`1m` `GAME_OVER` / `10m` idle eviction) to stay safely inside Render Free (`512 MB RAM / 0.1 CPU`). Because Render Free spins down after 15 minutes of inactivity without consuming hours via background pings, the Vercel UI detects cold starts on demand and displays a `"Waking up HexScript Server..."` loader polling `/api/health` until ready (~30–60s).
 
 ### Option B: Railway
 

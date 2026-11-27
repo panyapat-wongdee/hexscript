@@ -11,9 +11,13 @@ import { saveSeatSession } from "@/lib/storage";
 
 export interface JoinRoomFormProps {
   initialRoomId?: string;
+  runWithWakeup?: <T>(action: () => Promise<T>) => Promise<T>;
 }
 
-export function JoinRoomForm({ initialRoomId = "" }: JoinRoomFormProps) {
+export function JoinRoomForm({
+  initialRoomId = "",
+  runWithWakeup,
+}: JoinRoomFormProps) {
   const router = useRouter();
   const [roomId, setRoomId] = useState(() => normalizeRoomId(initialRoomId));
   const [playerName, setPlayerName] = useState("Commander 2");
@@ -33,9 +37,15 @@ export function JoinRoomForm({ initialRoomId = "" }: JoinRoomFormProps) {
     const trimmedName = playerName.trim() || "Player 2";
     setSubmitting(true);
     try {
-      const joined = await joinRoom(normalizedId, {
-        playerName: trimmedName,
-      });
+      const joined = runWithWakeup
+        ? await runWithWakeup(() =>
+            joinRoom(normalizedId, {
+              playerName: trimmedName,
+            })
+          )
+        : await joinRoom(normalizedId, {
+            playerName: trimmedName,
+          });
 
       saveSeatSession({
         roomId: joined.roomId,
@@ -49,6 +59,8 @@ export function JoinRoomForm({ initialRoomId = "" }: JoinRoomFormProps) {
     } catch (error) {
       if (error instanceof HexScriptApiError) {
         setErrorMessage(error.message);
+      } else if (error instanceof Error && error.name === "AbortError") {
+        setErrorMessage("Cancelled while waking up server.");
       } else if (error instanceof Error) {
         setErrorMessage(error.message);
       } else {

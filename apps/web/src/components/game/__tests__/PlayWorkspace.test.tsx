@@ -9,12 +9,21 @@ import type { RoomViewResponse } from "@/types/hexscript";
 import { DEFAULT_GAME_CONFIG } from "@/types/hexscript";
 
 const mockJoinRoom = vi.fn();
+const mockCloseRoom = vi.fn();
+const mockPush = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: mockPush,
+  }),
+}));
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
   return {
     ...actual,
     joinRoom: (...args: unknown[]) => mockJoinRoom(...args),
+    closeRoom: (...args: unknown[]) => mockCloseRoom(...args),
   };
 });
 
@@ -995,5 +1004,48 @@ describe("PlayWorkspace", () => {
       "data-active-turn",
       "true"
     );
+  });
+
+  it("closes room cleanly via DELETE /api/rooms/{roomId}, clears seat storage, disconnects STOMP, and notifies exit", async () => {
+    const user = userEvent.setup();
+    mockCloseRoom.mockResolvedValue(undefined);
+    const onRoomClosed = vi.fn();
+
+    saveSeatSession({
+      roomId: "CLOS01",
+      seatToken: "secret-close-token",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Commander 1",
+    });
+
+    const harness = createHarness(
+      makeRoom({
+        roomId: "CLOS01",
+        phase: "GAME_OVER",
+        winnerSeat: 0,
+      })
+    );
+
+    render(
+      <PlayWorkspace
+        roomId="CLOS01"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+        onRoomClosed={onRoomClosed}
+      />
+    );
+
+    expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+
+    const closeButtons = screen.getAllByRole("button", { name: /close room/i });
+    await user.click(closeButtons[0]);
+
+    await waitFor(() => {
+      expect(mockCloseRoom).toHaveBeenCalledWith("CLOS01", "secret-close-token");
+      expect(onRoomClosed).toHaveBeenCalledTimes(1);
+    });
+    expect(window.localStorage.getItem("hexscript.seat.CLOS01")).toBeNull();
+    expect(harness.deactivateSpy).toHaveBeenCalled();
   });
 });

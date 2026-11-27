@@ -73,8 +73,8 @@ hexscript/
 | --- | --- |
 | **Backend Core** | Java 25 LTS (Temurin), Spring Boot 4.2.0, Gradle 9.9.2, Virtual Threads (`spring.threads.virtual.enabled=true`), Java `record` DTOs |
 | **Language Engine** | Hand-written `PlanTokenizer`, Recursive-Descent `PlanParser` (depth-bounded), `PlanExecutor` with injected `GameContext` & structured diagnostics |
-| **Real-Time & Multi-Room** | REST (`/api/rooms`, `/api/plans/validate`, `/api/health`), STOMP WebSocket (`/ws`), `X-Seat-Token` auth, `/user/queue/state` Fog-of-War views, `TurnScheduler`, optional timers |
-| **Frontend** | Next.js 16 (App Router, `standalone`), React 19, TypeScript (strict), Tailwind CSS v4, shadcn/ui, Monaco Editor, Motion, Zustand, `@stomp/stompjs` |
+| **Real-Time & Multi-Room** | REST (`/api/rooms`, `/api/plans/validate`, `/api/health`), 3-room cap with `1m` `GAME_OVER` / `10m` idle auto-eviction, manual `DELETE /api/rooms/{roomId}`, STOMP WebSocket (`/ws`), `X-Seat-Token` auth, `/user/queue/state` Fog-of-War views, `TurnScheduler`, optional timers |
+| **Frontend** | Next.js 16 (App Router, `standalone`), React 19, TypeScript (strict), Tailwind CSS v4, shadcn/ui, Monaco Editor, Motion, Zustand, `@stomp/stompjs`, Public Room Browser & on-demand cold-start wake-up UX |
 | **Testing, Containers & DevOps** | JUnit 5 + Spring Boot 4 / STOMP integration tests, Vitest + React Testing Library, ESLint 9, Multi-stage Dockerfiles + Docker Compose, GitHub Actions CI (`docker-ci` smoke tests) |
 
 ---

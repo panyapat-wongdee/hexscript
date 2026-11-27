@@ -45,9 +45,11 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
 
 ### REST & STOMP API (`com.hexscript.api`, `com.hexscript.api.dto`)
 - **`RoomRestController` (`/api`):**
-  - `POST /api/rooms` — Creates a `ONE_PLAYER_BOT` or `TWO_PLAYER_ONLINE` match and returns `CreateRoomResponse` with cryptographic `seatToken` for seat `0`.
+  - `GET /api/rooms` — Returns `RoomBrowserResponse` (`activeCount`, `maxRooms`, sorted public `RoomSummaryItem` list without tokens, scripts, or Fog-of-War coordinates).
+  - `POST /api/rooms` — Creates a `ONE_PLAYER_BOT` or `TWO_PLAYER_ONLINE` match (enforcing `hexscript.rooms.max-active`, default `3`, returning `409 ROOM_CAPACITY_REACHED` when full after evicting expired rooms) and returns `CreateRoomResponse` with cryptographic `seatToken` for seat `0`.
   - `POST /api/rooms/{roomId}/join` — Joins seat `1` of a `TWO_PLAYER_ONLINE` room and broadcasts updated room state.
   - `GET /api/rooms/{roomId}` — Returns a viewer-scoped `RoomViewResponse` authorized via `X-Seat-Token`.
+  - `DELETE /api/rooms/{roomId}` — Closes a room manually (`X-Seat-Token` authorized) to immediately free a server slot (`204 No Content`).
   - `POST /api/plans/validate` — Runs stateless `PlanParser.validate(script)` and returns `SyntaxCheckResponse` with line/column diagnostics.
   - `GET /api/health` — Returns `{ "status": "UP", "service": "hexscript-server" }` without authentication for Docker and Cloud readiness probes.
 - **`RoomWebSocketController`:**
@@ -60,10 +62,10 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
 - **`GlobalExceptionHandler`:** Translates domain, header, authorization, and JSON parsing errors into structured `ApiErrorResponse` HTTP payloads (`400`, `403`, `404`, `409`).
 
 ### Multi-Room Orchestration (`com.hexscript.room`)
-- **`RoomManager`:** Thread-safe `ConcurrentHashMap` registry mapping 6-character `roomId`s to `GameSession` instances and `seatToken`s to `SeatPrincipal`s.
-- **`GameSession`:** `ReentrantLock`-guarded match state machine coordinating `TurnPhase` (`LOBBY -> INIT_PLANNING -> REVISION -> EXECUTING -> GAME_OVER`), phase deadlines, optional `unlimitedTimers`, playback speed, and turn execution.
+- **`RoomManager`:** Thread-safe `ConcurrentHashMap` registry mapping 6-character `roomId`s to `GameSession` instances and `seatToken`s to `SeatPrincipal`s, enforcing `hexscript.rooms.max-active=3` across both `ONE_PLAYER_BOT` and `TWO_PLAYER_ONLINE` rooms and supporting `listRoomSummaries()` + `closeRoom()`.
+- **`GameSession`:** `ReentrantLock`-guarded match state machine coordinating `TurnPhase` (`LOBBY -> INIT_PLANNING -> REVISION -> EXECUTING -> GAME_OVER`), `finishedEpochMs`, phase deadlines, optional `unlimitedTimers`, playback speed, and turn execution.
 - **`RoomBroadcaster` & `RoomViewProjection`:** Projects leak-proof per-seat `RoomViewResponse` snapshots onto `/user/queue/state`. Opponent Construction Plans are never serialized to the opposing seat, and `TWO_PLAYER_ONLINE` applies **Fog of War** across tiles, player summaries, and recent turn events outside the viewer's owned + adjacent hex vision set.
-- **`TurnScheduler`:** `@Scheduled` fixed-delay tick (`hexscript.scheduler.tick-ms=100`) checking turn deadlines, stepping AST execution playback, and evicting idle rooms (`hexscript.scheduler.idle-ttl-ms`, default 2 hours).
+- **`TurnScheduler`:** `@Scheduled` fixed-delay tick (`hexscript.scheduler.tick-ms=100`, `O(1)` short-circuit when idle) checking turn deadlines, stepping AST execution playback, and running room eviction every 5s (`hexscript.scheduler.finished-ttl-ms=60000` for `GAME_OVER`, `hexscript.scheduler.idle-ttl-ms=600000` for idle rooms).
 
 ### Language Pipeline (`com.hexscript.lang`, `com.hexscript.lang.ast`)
 - **`PlanTokenizer` & `PlanParser`:** Tokenizes scripts (ignoring spaces, tabs, newlines, carriage returns, and `#` comments) and parses statements into an immutable AST (`PlanProgram`) with bounded recursion depth and structured `SyntaxDiagnostic` error reporting.
@@ -82,12 +84,12 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
 - **Runtime Configuration (`src/lib/env.ts`, `.env.example`):** `getRuntimeEnv()` resolves `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`) and `NEXT_PUBLIC_WS_URL` (default `ws://localhost:8080/ws`).
 
 ### Contracts, API, Storage & State Management
-- **Contracts & REST (`src/types/hexscript.ts`, `src/lib/api.ts`):** TypeScript mirrors of backend DTOs/enums, `DEFAULT_GAME_CONFIG`, `GAME_CONFIG_LIMITS`, `HexScriptApiError`, and typed REST wrappers (`createRoom`, `joinRoom`, `getRoom`, `validatePlan`).
-- **Session Persistence & Presets (`src/lib/storage.ts`, `src/lib/presets.ts`):** SSR-safe `localStorage` persistence (`saveSeatSession`, `loadSeatSession`, `clearSeatSession`, `loadLastSeatSession`) keyed by room code, plus curated valid Construction Plan starter presets (`HEXSCRIPT_PRESETS`).
+- **Contracts & REST (`src/types/hexscript.ts`, `src/lib/api.ts`, `src/lib/wakeup.ts`):** TypeScript mirrors of backend DTOs/enums (`RoomBrowserResponse`, `RoomSummaryItem`, `HealthResponse`), `DEFAULT_GAME_CONFIG`, `GAME_CONFIG_LIMITS`, `HexScriptApiError`, REST wrappers (`createRoom`, `joinRoom`, `getRoom`, `fetchRooms`, `closeRoom`, `validatePlan`, `checkServerHealth`), and on-demand cold-start recovery (`executeWithServerWakeup`, zero idle background keep-alive pings).
+- **Session Persistence & Presets (`src/lib/storage.ts`, `src/lib/presets.ts`):** SSR-safe `localStorage` persistence (`saveSeatSession`, `loadSeatSession`, `clearSeatSession`, `loadLastSeatSession`, `listSavedRooms`) keyed by room code, plus curated valid Construction Plan starter presets (`HEXSCRIPT_PRESETS`).
 - **Single STOMP + Zustand Store (`src/lib/stompClient.ts`, `src/stores/gameStore.ts`):** Manages a single active `@stomp/stompjs` connection per room with `X-Seat-Token`, `/user/queue/state` & `/user/queue/errors` subscriptions, `/app/rooms/{roomId}/sync` hydration, epoch-guarded async REST/validation calls, and dirty-draft preservation across live snapshots.
 
 ### Routes & Interactive Gameplay Components
-- **Lobby (`src/app/page.tsx`, `src/components/lobby/`):** `LobbyClient`, `CreateRoomForm` (`1P vs Bot` / `2P Online`, bot difficulty, timed vs unlimited timers, advanced `GameConfig` limits), `JoinRoomForm` (supporting `?join=CODE`), and resume-session banner.
+- **Lobby (`src/app/page.tsx`, `src/components/lobby/`):** `LobbyClient`, `CreateRoomForm` (`1P vs Bot` / `2P Online`, bot difficulty, timed vs unlimited timers, advanced `GameConfig` limits, 3-room capacity awareness), `JoinRoomForm` (supporting `?join=CODE`), live `RoomBrowser` (`Active Rooms: X / 3`), `ServerWakeupOverlay`, and resume-session banner.
 - **How to Play (`src/app/how-to-play/page.tsx`):** Match lifecycle guide, complete HexScript grammar & 0-based `currow`/`curcol` + `opponent`/`nearby` documentation, Fog-of-War rules, and gallery backed by `public/howToPlay/*`.
 - **HexBoard & Spatial Geometry (`src/lib/hexGeometry.ts`, `src/components/game/{HexBoard,TileInspector}.tsx`):** Flat-top hex math matching `HexGrid.java` even-column downward parity (`col % 2 === 0`), zoomable SVG board (`4x4`–`30x30`), Fog-of-War visibility states (`OWNED`, `ENEMY`, `SCOUTED`, `NEUTRAL`, `FOG`/`HIDDEN`), `motion/react` animated City Crew markers, and 0-based coordinate telemetry.
 - **Custom Monaco HexScript IDE (`src/lib/hexscriptLanguage.ts`, `src/components/game/HexScriptEditor.tsx`):** Locally bundled `monaco-editor` via `@monaco-editor/react` `loader.config({ monaco })` (zero external CDN), registering custom Monarch syntax highlighting, dark theme (`hexscript-dark`), autocomplete, clickable diagnostic strip, and `setModelMarkers` squiggly underlines.
@@ -97,6 +99,6 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
 
 ## 4. Container Packaging & Cloud Deployment
 
-- **Backend Container (`apps/server/Dockerfile`):** Multi-stage build compiling `bootJar` on `eclipse-temurin:25-jdk-alpine` and running as non-root `hexscript` on `eclipse-temurin:25-jre-alpine` with `server.port=${PORT:8080}` and `wget` healthcheck against `/api/health`.
+- **Backend Container (`apps/server/Dockerfile`):** Multi-stage build compiling and extracting the Spring Boot JAR via `-Djarmode=tools` on `eclipse-temurin:25-jdk-alpine`, pre-generating an AppCDS archive (`app.jsa`) on `eclipse-temurin:25-jre-alpine`, and running as non-root `hexscript` with Render-tuned `$JAVA_OPTS` (`SerialGC`, `MaxRAMPercentage=65.0`, `TieredStopAtLevel=1`, `-Xss256k`), `server.port=${PORT:8080}`, and `wget` healthcheck against `/api/health`.
 - **Frontend Container (`apps/web/Dockerfile`):** Multi-stage `node:24-alpine` build packaging Next.js `output: "standalone"` (`next.config.ts`) under non-root `nextjs` with build-time `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_WS_URL`.
 - **Compose & CI (`docker-compose.yml`, `.github/workflows/ci.yml`):** Orchestrates `server` (`:8080`) + `web` (`:3000`) with `service_healthy` gating and runs automated live smoke tests in GitHub Actions (`docker-ci`). See [deployment guide](deployment.md).
