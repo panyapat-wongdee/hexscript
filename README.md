@@ -72,22 +72,22 @@ hexscript/
 | **Language Engine** | Hand-written `PlanTokenizer`, Recursive-Descent `PlanParser` (depth-bounded), `PlanExecutor` with injected `GameContext` & structured diagnostics |
 | **Real-Time & Multi-Room** | REST (`/api/rooms`, `/api/plans/validate`), STOMP WebSocket (`/ws`), `X-Seat-Token` auth, `/user/queue/state` Fog-of-War views, `TurnScheduler`, optional timers |
 | **Frontend** | Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind CSS v4, shadcn/ui, Monaco Editor, Motion, Zustand, `@stomp/stompjs` |
-| **Testing & DevOps** | JUnit 5 + Spring Boot 4 / STOMP integration tests (85 tests passing), Vitest + React Testing Library, ESLint 9, GitHub Actions CI |
+| **Testing & DevOps** | JUnit 5 + Spring Boot 4 / STOMP integration tests, Vitest + React Testing Library, ESLint 9, GitHub Actions CI |
 
 ---
 
 ## Development Roadmap
 
 - [x] **Phase 0 — Monorepo & GitHub Baseline:** Unified repo layout (`apps/server`, `apps/web`), Git hygiene, baseline CI, architecture & language docs.
-- [x] **Phase 1 — Multi-Room Backend & Stack Upgrade:** Replaced static singletons with `GameContext` injection, added `RoomManager` + ephemeral `X-Seat-Token` auth, `TurnScheduler`, **1P vs Bot** + **2P Online** Fog-of-War, optional timers, REST (`/api/rooms`, `/api/plans/validate`), STOMP (`/ws`, `/app/rooms/*`, `/user/queue/state`, `/user/queue/errors`), upgraded backend to **Java 25 LTS / Spring Boot 4.2.0 / Gradle 9.9.2** with virtual threads (85 tests passing), and upgraded `apps/web` foundation to **Next.js 16 / React 19 / Tailwind CSS v4 / shadcn/ui / Monaco Editor / Motion / Zustand / Vitest**.
-- [ ] **Phase 2 — Full Gameplay UI (`apps/web`):** Lobby & room creation/join flow, single Zustand STOMP client manager, interactive `HexBoard` with Fog-of-War & `Motion` animations, live `Monaco Editor` with HexScript syntax highlighting + diagnostics, and turn/playback controls.
+- [x] **Phase 1 — Multi-Room Backend & Stack Upgrade:** Replaced static singletons with `GameContext` injection, added `RoomManager` + ephemeral `X-Seat-Token` auth, `TurnScheduler`, **1P vs Bot** + **2P Online** Fog-of-War, optional timers, REST (`/api/rooms`, `/api/plans/validate`), STOMP (`/ws`, `/app/rooms/*`, `/user/queue/state`, `/user/queue/errors`), upgraded backend to **Java 25 LTS / Spring Boot 4.2.0 / Gradle 9.9.2** with virtual threads, and upgraded `apps/web` foundation to **Next.js 16 / React 19 / Tailwind CSS v4 / shadcn/ui / Monaco Editor / Motion / Zustand / Vitest**.
+- [x] **Phase 2 — Full Gameplay UI (`apps/web`):** Lobby & room creation/join flow (`/`), dedicated `/how-to-play` reference guide, single Zustand + `@stomp/stompjs` store, SVG + Motion `HexBoard` with Fog-of-War & `TileInspector`, custom Monaco `HexScriptEditor` with Monarch highlighting & diagnostic markers, and `/play/[roomId]` live match workspace with HUD, turn/playback controls, countdown timers, and `ActionFeed`.
 - [ ] **Phase 3 — CI Docker Verification, Cloud Deployment & Polish:** Multi-stage Dockerfiles & `docker-compose.yml` tested via GitHub Actions CI, live demo screenshots, and cloud deployment.
 
 ---
 
 ## Current Status & Quick Start
 
-> **Current Status:** Phase 0 and Phase 1 (including the Java 25 / Spring Boot 4.2.0 / Next.js 16 stack upgrade) are complete. `apps/server` passes all 85 unit, REST, and STOMP integration tests and builds an executable `bootJar`. `apps/web` runs a clean Next.js 16 App Router + Tailwind CSS v4 + shadcn/ui + Vitest foundation, ready for Phase 2 gameplay UI development.
+> **Current Status:** Phase 0, Phase 1 (multi-room backend + Java 25 / Spring Boot 4.2.0 / Next.js 16 stack upgrade), and Phase 2 (complete interactive gameplay web UI in `apps/web`) are complete. `apps/server` passes its JUnit 5 + STOMP test suite and builds an executable `bootJar`, while `apps/web` passes ESLint 9, TypeScript strict checking, Vitest component/store/unit tests, and Next.js production builds.
 
 ### Prerequisites
 - **Java 25 (JDK)** (Eclipse Temurin 25)

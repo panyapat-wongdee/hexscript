@@ -1,6 +1,6 @@
 # HexScript Architecture
 
-This document describes the current **HexScript** full-stack architecture implemented across `apps/server` (**Java 25 LTS**, **Spring Boot 4.2.0**, **Gradle 9.9.2**) and `apps/web` (**Next.js 16**, **React 19**, **Tailwind CSS v4**, **shadcn/ui**, **Vitest**), aligned with [the portfolio design spec](superpowers/specs/2026-11-25-upbeat-portfolio-design.md) and [the language specification](language-spec.md).
+This document describes the current **HexScript** full-stack architecture implemented across `apps/server` (**Java 25 LTS**, **Spring Boot 4.2.0**, **Gradle 9.9.2**) and `apps/web` (**Next.js 16**, **React 19**, **Tailwind CSS v4**, **shadcn/ui**, **Monaco Editor**, **Motion**, **Zustand**, **Vitest**), aligned with [the portfolio design spec](superpowers/specs/2026-11-25-upbeat-portfolio-design.md) and [the language specification](language-spec.md).
 
 ---
 
@@ -76,15 +76,18 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
 
 ## 3. Frontend Architecture (`apps/web`)
 
-### Current Foundation (Stack Upgrade Complete)
-- **Framework & Tooling:** **Next.js 16** (App Router), **React 19**, **TypeScript** (`strict: true`), **Tailwind CSS v4** (`@import "tailwindcss";` + CSS theme tokens in `src/app/globals.css`), **ESLint 9** flat config, and **Vitest** + React Testing Library.
-- **UI & Gameplay Libraries:** `shadcn/ui` primitives (`src/components/ui/badge.tsx`, `button.tsx`, `card.tsx`), `lucide-react`, `clsx`, `tailwind-merge`, `class-variance-authority`, plus Phase 2 gameplay packages installed and ready (`@monaco-editor/react`, `monaco-editor`, `@stomp/stompjs`, `zustand`, `motion`).
+### Framework & Tooling
+- **Stack:** **Next.js 16** (App Router), **React 19**, **TypeScript** (`strict: true`), **Tailwind CSS v4** (`@import "tailwindcss";` + CSS theme tokens in `src/app/globals.css`), **shadcn/ui** primitives (`src/components/ui/`), **ESLint 9** flat config (`eslint.config.mjs`), and **Vitest** + React Testing Library.
 - **Runtime Configuration (`src/lib/env.ts`, `.env.example`):** `getRuntimeEnv()` resolves `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`) and `NEXT_PUBLIC_WS_URL` (default `ws://localhost:8080/ws`).
-- **Entry Shell (`src/app/layout.tsx`, `src/app/page.tsx`):** Dark-mode App Router shell verifying runtime endpoints, static assets (`public/logo.png`, `public/howToPlay/*`), and UI component rendering via `src/app/__tests__/page.test.tsx` and `src/lib/__tests__/env.test.ts`.
 
-### Phase 2 Gameplay UI Target
-Phase 2 builds the interactive game client on top of this Next.js 16 foundation:
-1. **Lobby & Match Setup:** Create `1P vs Bot` or `2P Online` rooms via `POST /api/rooms` or join by `roomId` via `POST /api/rooms/{roomId}/join`.
-2. **Single Zustand + STOMP Store:** One persistent `@stomp/stompjs` client connecting to `NEXT_PUBLIC_WS_URL` (`/ws`) with `X-Seat-Token`, subscribing to `/user/queue/state` and `/user/queue/errors`.
-3. **Interactive HexBoard + Fog of War:** SVG hex grid rendering owned/visible/fogged tiles, City Crew position, and `Motion` transitions.
-4. **Monaco Construction Plan Editor:** Custom HexScript language syntax highlighting, live validation via `POST /api/plans/validate`, inline diagnostic markers, and turn/playback controls.
+### Contracts, API, Storage & State Management
+- **Contracts & REST (`src/types/hexscript.ts`, `src/lib/api.ts`):** TypeScript mirrors of backend DTOs/enums, `DEFAULT_GAME_CONFIG`, `GAME_CONFIG_LIMITS`, `HexScriptApiError`, and typed REST wrappers (`createRoom`, `joinRoom`, `getRoom`, `validatePlan`).
+- **Session Persistence & Presets (`src/lib/storage.ts`, `src/lib/presets.ts`):** SSR-safe `localStorage` persistence (`saveSeatSession`, `loadSeatSession`, `clearSeatSession`, `loadLastSeatSession`) keyed by room code, plus curated valid Construction Plan starter presets (`HEXSCRIPT_PRESETS`).
+- **Single STOMP + Zustand Store (`src/lib/stompClient.ts`, `src/stores/gameStore.ts`):** Manages a single active `@stomp/stompjs` connection per room with `X-Seat-Token`, `/user/queue/state` & `/user/queue/errors` subscriptions, `/app/rooms/{roomId}/sync` hydration, epoch-guarded async REST/validation calls, and dirty-draft preservation across live snapshots.
+
+### Routes & Interactive Gameplay Components
+- **Lobby (`src/app/page.tsx`, `src/components/lobby/`):** `LobbyClient`, `CreateRoomForm` (`1P vs Bot` / `2P Online`, bot difficulty, timed vs unlimited timers, advanced `GameConfig` limits), `JoinRoomForm` (supporting `?join=CODE`), and resume-session banner.
+- **How to Play (`src/app/how-to-play/page.tsx`):** Match lifecycle guide, complete HexScript grammar & 0-based `currow`/`curcol` + `opponent`/`nearby` documentation, Fog-of-War rules, and gallery backed by `public/howToPlay/*`.
+- **HexBoard & Spatial Geometry (`src/lib/hexGeometry.ts`, `src/components/game/{HexBoard,TileInspector}.tsx`):** Flat-top hex math matching `HexGrid.java` even-column downward parity (`col % 2 === 0`), zoomable SVG board (`4x4`–`30x30`), Fog-of-War visibility states (`OWNED`, `ENEMY`, `SCOUTED`, `NEUTRAL`, `FOG`/`HIDDEN`), `motion/react` animated City Crew markers, and 0-based coordinate telemetry.
+- **Custom Monaco HexScript IDE (`src/lib/hexscriptLanguage.ts`, `src/components/game/HexScriptEditor.tsx`):** Locally bundled `monaco-editor` via `@monaco-editor/react` `loader.config({ monaco })` (zero external CDN), registering custom Monarch syntax highlighting, dark theme (`hexscript-dark`), autocomplete, clickable diagnostic strip, and `setModelMarkers` squiggly underlines.
+- **Live Match Workspace (`src/app/play/[roomId]/page.tsx`, `src/components/game/{PlayWorkspace,MatchHeader,PlayerHudCards,PlaybackControls,ActionFeed,RoomOverlays}.tsx`):** Dynamic Next.js 16 room route featuring inline join gate when unauthenticated, `LOBBY` invite banner, live `MM:SS` countdowns, Fog-of-War budget hiding, server-aligned `PlaybackControls` (`Run Turn`, `Auto-Play`, Pause/Resume, `X1`–`INSTANT` speed), `ActionFeed` tile highlighting, and dismissible `GAME_OVER` summary.
