@@ -1,10 +1,15 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LobbyClient } from "@/components/lobby/LobbyClient";
 import * as api from "@/lib/api";
 import { HexScriptApiError } from "@/lib/api";
-import { loadSeatSession, saveSeatSession } from "@/lib/storage";
+import {
+  loadPlayerName,
+  loadSeatSession,
+  savePlayerName,
+  saveSeatSession,
+} from "@/lib/storage";
 import { DEFAULT_GAME_CONFIG } from "@/types/hexscript";
 
 const mockPush = vi.fn();
@@ -49,6 +54,7 @@ describe("LobbyClient", () => {
       configurable: true,
       writable: true,
     });
+    savePlayerName("Commander 1");
     window.history.replaceState({}, "", "/");
     mockPush.mockReset();
     vi.restoreAllMocks();
@@ -60,8 +66,47 @@ describe("LobbyClient", () => {
     vi.restoreAllMocks();
   });
 
+  it("shows onboarding screen on first visit, saves player name, and supports changing name via modal", async () => {
+    const user = userEvent.setup();
+    memoryStorage.clear();
+
+    render(<LobbyClient />);
+
+    expect(
+      screen.getByRole("heading", { name: /^hexscript$/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/key capabilities/i)
+    ).toBeInTheDocument();
+
+    // Blank submission shows validation error
+    await user.click(screen.getByRole("button", { name: /enter lobby/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/enter a player name/i);
+
+    await user.type(screen.getByLabelText(/player name/i), "Alice");
+    await user.click(screen.getByRole("button", { name: /enter lobby/i }));
+
+    expect(loadPlayerName()).toBe("Alice");
+    expect(screen.getByTestId("active-player-name")).toHaveTextContent("Alice");
+
+    // Open Change Name modal and update name
+    await user.click(screen.getByRole("button", { name: /change name/i }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    const modalInput = within(dialog).getByLabelText(/player name/i);
+    await user.clear(modalInput);
+    await user.type(modalInput, "Commander Alice");
+    await user.click(within(dialog).getByRole("button", { name: /save name/i }));
+
+    expect(loadPlayerName()).toBe("Commander Alice");
+    expect(screen.getByTestId("active-player-name")).toHaveTextContent(
+      "Commander Alice"
+    );
+  });
+
   it("creates a 1P vs Bot room with custom difficulty and timers, saves session, and navigates", async () => {
     const user = userEvent.setup();
+    savePlayerName("Alice");
     const createRoomSpy = vi.spyOn(api, "createRoom").mockResolvedValue({
       roomId: "BOT777",
       seatToken: "token-bot-1",
@@ -71,10 +116,6 @@ describe("LobbyClient", () => {
     });
 
     render(<LobbyClient />);
-
-    const playerNameInput = screen.getByLabelText(/player name/i);
-    await user.clear(playerNameInput);
-    await user.type(playerNameInput, "Alice");
 
     await user.click(screen.getByRole("button", { name: /aggressive/i }));
     await user.click(screen.getByRole("switch", { name: /unlimited timers/i }));
@@ -194,6 +235,7 @@ describe("LobbyClient", () => {
 
   it("joins a room with auto-trimmed & uppercased code and saves session", async () => {
     const user = userEvent.setup();
+    savePlayerName("Bob");
     const joinRoomSpy = vi.spyOn(api, "joinRoom").mockResolvedValue({
       roomId: "AB12CD",
       seatToken: "token-seat-1",
@@ -206,10 +248,6 @@ describe("LobbyClient", () => {
 
     await user.click(screen.getByRole("tab", { name: /join room/i }));
     await user.type(screen.getByLabelText(/room id/i), " ab12cd ");
-
-    const nameInput = screen.getByLabelText(/player name/i);
-    await user.clear(nameInput);
-    await user.type(nameInput, "Bob");
 
     await user.click(screen.getByRole("button", { name: /join match/i }));
 

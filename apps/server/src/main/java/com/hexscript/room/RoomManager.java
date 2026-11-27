@@ -208,6 +208,9 @@ public class RoomManager {
 
     public void closeRoom(String roomId, String seatToken) {
         AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
+        if (auth.principal().seatIndex() != 0) {
+            throw new RoomAccessDeniedException("Only the room owner can close this room.");
+        }
         String targetRoomId = auth.session().roomId();
         synchronized (roomCreationLock) {
             sessions.computeIfPresent(targetRoomId, (id, session) -> {
@@ -249,7 +252,7 @@ public class RoomManager {
         for (String roomId : sessions.keySet()) {
             boolean[] removed = new boolean[1];
             sessions.computeIfPresent(roomId, (id, session) -> {
-                if (session.lastActivityEpochMs() < cutoffEpochMs) {
+                if (session.ownerLastActivityEpochMs() < cutoffEpochMs) {
                     for (String token : session.seatTokens()) {
                         seatTokens.remove(token);
                     }

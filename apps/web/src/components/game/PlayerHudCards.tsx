@@ -51,7 +51,7 @@ export function PlayerHudCards({
         const budgetLabel =
           player.budget !== null
             ? player.budget.toLocaleString("en-US")
-            : "Hidden (Fog)";
+            : "Fog";
 
         return (
           <Card
@@ -155,7 +155,7 @@ export function PlayerHudCards({
                   </div>
 
                   <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
-                    <span className="text-muted-foreground">Init Plan</span>
+                    <span className="text-muted-foreground">Plan</span>
                     {player.submittedInitialPlan ? (
                       <span className="inline-flex items-center gap-1 font-medium text-emerald-400">
                         <CheckCircle2 className="h-3.5 w-3.5" />

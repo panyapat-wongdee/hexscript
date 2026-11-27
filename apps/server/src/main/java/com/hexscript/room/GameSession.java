@@ -42,6 +42,7 @@ public final class GameSession {
     private boolean paused;
     private PlaybackSpeed speed = PlaybackSpeed.X1;
     private long lastActivityEpochMs;
+    private long ownerLastActivityEpochMs;
     private Long phaseDeadlineEpochMs;
     private Long finishedEpochMs;
     private long lastTickEpochMs;
@@ -114,6 +115,7 @@ public final class GameSession {
         }
 
         this.lastActivityEpochMs = nowMs;
+        this.ownerLastActivityEpochMs = nowMs;
         this.lastTickEpochMs = nowMs;
     }
 
@@ -164,6 +166,15 @@ public final class GameSession {
         lock.lock();
         try {
             return lastActivityEpochMs;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public long ownerLastActivityEpochMs() {
+        lock.lock();
+        try {
+            return ownerLastActivityEpochMs;
         } finally {
             lock.unlock();
         }
@@ -225,7 +236,7 @@ public final class GameSession {
                     && nowMs - finishedEpochMs >= finishedTtlMs) {
                 return true;
             }
-            return idleTtlMs > 0 && nowMs - lastActivityEpochMs >= idleTtlMs;
+            return idleTtlMs > 0 && nowMs - ownerLastActivityEpochMs >= idleTtlMs;
         } finally {
             lock.unlock();
         }
@@ -347,6 +358,9 @@ public final class GameSession {
             if (phase == TurnPhase.INIT_PLANNING) {
                 seat.setPlan(script, compiled);
                 lastActivityEpochMs = nowMs;
+                if (seatIndex == 0) {
+                    ownerLastActivityEpochMs = nowMs;
+                }
                 if (allSeatsSubmittedInitialPlan()) {
                     beginFirstTurnLocked(nowMs);
                 }
@@ -372,6 +386,9 @@ public final class GameSession {
                     ));
                 }
                 lastActivityEpochMs = nowMs;
+                if (seatIndex == 0) {
+                    ownerLastActivityEpochMs = nowMs;
+                }
                 return;
             }
 
@@ -391,6 +408,9 @@ public final class GameSession {
             if (engine.activeSeatIndex() != seatIndex) {
                 throw new IllegalRoomStateException("Only active seat " + engine.activeSeatIndex() + " can execute turn");
             }
+            if (seatIndex == 0) {
+                ownerLastActivityEpochMs = nowMs;
+            }
             startExecutingActiveSeatLocked(nowMs);
         } finally {
             lock.unlock();
@@ -406,6 +426,9 @@ public final class GameSession {
             }
             seat.setAutoPlay(enabled);
             lastActivityEpochMs = nowMs;
+            if (seatIndex == 0) {
+                ownerLastActivityEpochMs = nowMs;
+            }
             if (enabled && phase == TurnPhase.REVISION && engine.activeSeatIndex() == seatIndex) {
                 startExecutingActiveSeatLocked(nowMs);
             }
@@ -441,6 +464,9 @@ public final class GameSession {
                 this.speed = speed;
             }
             this.lastActivityEpochMs = nowMs;
+            if (seatIndex == 0) {
+                this.ownerLastActivityEpochMs = nowMs;
+            }
         } finally {
             lock.unlock();
         }

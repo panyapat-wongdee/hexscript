@@ -72,12 +72,12 @@ export function PlaybackControls({
 
   let playbackHint: string | null = null;
   if (phase === "GAME_OVER") {
-    playbackHint = "Playback controls locked after match end.";
+    playbackHint = "Match over — playback locked.";
   } else if (!playbackAllowed) {
     playbackHint =
       phase === "LOBBY" || phase === "INIT_PLANNING"
-        ? "Only Host (Seat 1) can alter playback before turn 1."
-        : "Only the active turn player can alter playback.";
+        ? "Only the Host can adjust playback before Turn 1."
+        : "Only the active player can adjust playback.";
   }
 
   return (

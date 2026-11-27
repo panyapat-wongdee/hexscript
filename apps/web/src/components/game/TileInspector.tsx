@@ -58,8 +58,8 @@ export function TileInspector({
         </CardHeader>
         <CardContent>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Select any hex on the board to inspect 0-based coordinates (
-            <code>currow</code>, <code>curcol</code>), visibility, deposit, and
+            Click any hex on the map to inspect coordinates (
+            <code>currow</code>, <code>curcol</code>), owner, deposit, and
             stationed City Crew.
           </p>
         </CardContent>

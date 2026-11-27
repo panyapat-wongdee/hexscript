@@ -66,7 +66,7 @@ interface RoomContentProps {
   skipLocalMonacoBootstrap: boolean;
   closingRoom: boolean;
   onSyncRoom: () => void;
-  onCloseRoom: () => void;
+  onCloseRoom?: () => void;
   onClearError: () => void;
   onSelectTile: (coord: TileCoord | null) => void;
   onFocusTile: (coord: TileCoord) => void;
@@ -487,7 +487,7 @@ export function PlayWorkspace({
       skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
       closingRoom={closingRoom}
       onSyncRoom={syncRoom}
-      onCloseRoom={() => void handleCloseRoom()}
+      onCloseRoom={room.viewerSeat === 0 ? () => void handleCloseRoom() : undefined}
       onClearError={handleClearErrorBanner}
       onSelectTile={selectTile}
       onFocusTile={handleFocusTile}

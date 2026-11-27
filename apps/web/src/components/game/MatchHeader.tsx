@@ -199,50 +199,42 @@ export function MatchHeader({
       className="flex flex-col gap-3 rounded-xl border border-border bg-card/90 p-4 shadow-sm backdrop-blur-sm lg:flex-row lg:items-center lg:justify-between"
       data-testid="match-header"
     >
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
         <Link
           href="/"
+          aria-label="Back to Lobby"
           className={cn(
             buttonVariants({ variant: "ghost", size: "sm" }),
             "gap-1.5 px-2.5"
           )}
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to Lobby
+          Lobby
         </Link>
 
         <div className="h-5 w-px bg-border" aria-hidden="true" />
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Room
-          </span>
-          <Badge
-            variant="outline"
-            className="font-mono text-sm tracking-widest"
-            data-testid="header-room-code"
-          >
-            {roomId}
-          </Badge>
-        </div>
+        <Badge
+          variant="outline"
+          className="font-mono text-sm tracking-widest"
+          data-testid="header-room-code"
+        >
+          {roomId}
+        </Badge>
 
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          size="icon"
+          className="h-8 w-8"
           onClick={() => void handleCopyInvite()}
           aria-label="Copy Invite Link"
+          title={copied ? "Invite link copied!" : "Copy invite link"}
         >
           {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Copied</span>
-            </>
+            <Check className="h-3.5 w-3.5 text-emerald-400" />
           ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              <span>Copy Invite Link</span>
-            </>
+            <Copy className="h-3.5 w-3.5" />
           )}
         </Button>
 
@@ -307,30 +299,31 @@ export function MatchHeader({
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          size="icon"
+          className="h-8 w-8"
           onClick={onSyncRoom}
           aria-label="Re-sync room state"
+          title="Re-sync room state"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          <span>Re-sync</span>
         </Button>
 
         {onCloseRoom && (
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="icon"
+            className="h-8 w-8"
             onClick={onCloseRoom}
             disabled={closingRoom}
             aria-label="Close room"
-            title="Close room immediately to free a server slot (10m idle / 1m Game Over auto-cleanup)"
+            title="Close room immediately"
           >
             {closingRoom ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <Trash2 className="h-3.5 w-3.5" />
             )}
-            <span>Close Room</span>
           </Button>
         )}
       </div>

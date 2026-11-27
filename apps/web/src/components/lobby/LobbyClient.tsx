@@ -1,15 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  BookOpen,
   Code2,
   Cpu,
   EyeOff,
   History,
+  Pencil,
   Trash2,
+  User,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -20,16 +33,26 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreateRoomForm } from "@/components/lobby/CreateRoomForm";
 import { JoinRoomForm } from "@/components/lobby/JoinRoomForm";
 import { RoomBrowser } from "@/components/lobby/RoomBrowser";
 import { ServerWakeupOverlay } from "@/components/lobby/ServerWakeupOverlay";
-import { closeRoom, fetchRooms, HexScriptApiError, joinRoom, normalizeRoomId } from "@/lib/api";
+import {
+  closeRoom,
+  fetchRooms,
+  HexScriptApiError,
+  joinRoom,
+  normalizeRoomId,
+} from "@/lib/api";
 import {
   clearSeatSession,
   listSavedRooms,
   loadLastSeatSession,
+  loadPlayerName,
+  savePlayerName,
   saveSeatSession,
   type SeatSession,
 } from "@/lib/storage";
@@ -40,21 +63,21 @@ import type { RoomBrowserResponse } from "@/types/hexscript";
 const FEATURE_HIGHLIGHTS = [
   {
     icon: Cpu,
-    title: "Custom AST Engine",
+    title: "Scripted Tactics",
     description:
-      "Write procedural HexScript plans parsed and executed deterministically by the server.",
+      "Program your City Crew's movement, economy, and attacks with HexScript.",
   },
   {
     icon: EyeOff,
-    title: "True Fog-of-War",
+    title: "Fog of War",
     description:
-      "2P Online matches project only owned and adjacent tiles, redacting hidden moves.",
+      "Online duels hide unscouted enemy tiles and secret moves until spotted.",
   },
   {
     icon: Code2,
-    title: "Live Monaco Diagnostics",
+    title: "Live Code Editor",
     description:
-      "Validate syntax inline and revise strategies between turns with instant error markers.",
+      "Edit and test your strategy between turns with instant syntax checks.",
   },
 ] as const;
 
@@ -82,6 +105,13 @@ export function LobbyClient() {
   const [selectedTab, setSelectedTab] = useState<string | null>(null);
   const [storageVersion, setStorageVersion] = useState(0);
 
+  const [welcomeNameInput, setWelcomeNameInput] = useState("");
+  const [welcomeError, setWelcomeError] = useState<string | null>(null);
+
+  const [nameModalOpen, setNameModalOpen] = useState(false);
+  const [modalNameInput, setModalNameInput] = useState("");
+  const [modalNameError, setModalNameError] = useState<string | null>(null);
+
   const [browser, setBrowser] = useState<RoomBrowserResponse | null>(null);
   const [browserLoading, setBrowserLoading] = useState(true);
   const [browserWaking, setBrowserWaking] = useState(false);
@@ -94,6 +124,9 @@ export function LobbyClient() {
 
   const initialJoinCode = isClient ? readJoinCodeFromUrl() : "";
   const activeTab = selectedTab ?? (initialJoinCode ? "join" : "create");
+
+  const playerName =
+    isClient && storageVersion >= 0 ? loadPlayerName() : null;
 
   // Re-evaluate localStorage when client hydrates or user updates a stored session.
   const recentSession =
@@ -144,6 +177,19 @@ export function LobbyClient() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!nameModalOpen) {
+      return;
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setNameModalOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [nameModalOpen]);
+
   const refreshRooms = useCallback(
     async (withModal: boolean) => {
       setBrowserLoading(true);
@@ -171,6 +217,10 @@ export function LobbyClient() {
   );
 
   useEffect(() => {
+    if (!playerName) {
+      return;
+    }
+
     const controller = new AbortController();
 
     void executeWithServerWakeup(() => fetchRooms(controller.signal), {
@@ -201,7 +251,36 @@ export function LobbyClient() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [playerName]);
+
+  function handleWelcomeSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const saved = savePlayerName(welcomeNameInput);
+    if (!saved) {
+      setWelcomeError("Please enter a player name to continue.");
+      return;
+    }
+    setWelcomeError(null);
+    setStorageVersion((prev) => prev + 1);
+  }
+
+  function handleOpenNameModal() {
+    setModalNameInput(playerName ?? "");
+    setModalNameError(null);
+    setNameModalOpen(true);
+  }
+
+  function handleSaveNameModal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const saved = savePlayerName(modalNameInput);
+    if (!saved) {
+      setModalNameError("Player name cannot be empty.");
+      return;
+    }
+    setModalNameError(null);
+    setNameModalOpen(false);
+    setStorageVersion((prev) => prev + 1);
+  }
 
   function handleClearRecent() {
     if (!recentSession) {
@@ -211,10 +290,10 @@ export function LobbyClient() {
     setStorageVersion((prev) => prev + 1);
   }
 
-  async function handleJoinFromBrowser(roomId: string, playerName: string) {
+  async function handleJoinFromBrowser(roomId: string, name: string) {
     setBusyRoomId(roomId);
     setBrowserError(null);
-    const trimmedName = playerName.trim() || "Commander 2";
+    const trimmedName = name.trim() || "Commander 2";
     try {
       const joined = await runWithWakeupModal((signal) =>
         joinRoom(roomId, { playerName: trimmedName }, signal)
@@ -266,6 +345,118 @@ export function LobbyClient() {
     }
   }
 
+  if (!isClient) {
+    return null;
+  }
+
+  if (!playerName) {
+    return (
+      <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-8">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <Image
+            src="/logo.png"
+            alt="HexScript logo"
+            width={144}
+            height={144}
+            priority
+            className="h-32 w-32 rounded-2xl border border-primary/30 bg-card/90 p-2 shadow-lg shadow-primary/10 sm:h-36 sm:w-36"
+          />
+          <div className="space-y-2">
+            <h1 className="text-4xl font-bold tracking-tight text-foreground">
+              HexScript
+            </h1>
+            <p className="max-w-lg text-sm leading-relaxed text-muted-foreground">
+              Write tactical scripts to command your City Crew, claim hex
+              territory, and outsmart rivals in real time.
+            </p>
+          </div>
+        </div>
+
+        <Card className="w-full max-w-md border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">
+          <CardHeader className="pb-4">
+            <CardTitle className="flex items-center gap-2">
+              <User className="h-4 w-4 text-primary" />
+              Player Setup
+            </CardTitle>
+            <CardDescription>
+              Choose your callsign to host or join matches.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              onSubmit={handleWelcomeSubmit}
+              noValidate
+              className="space-y-4"
+            >
+              <div className="space-y-2">
+                <Label htmlFor="welcome-player-name">Player Name</Label>
+                <Input
+                  id="welcome-player-name"
+                  name="playerName"
+                  value={welcomeNameInput}
+                  onChange={(e) => setWelcomeNameInput(e.target.value)}
+                  placeholder="e.g. Commander Nova"
+                  maxLength={32}
+                  autoComplete="nickname"
+                  autoFocus
+                />
+              </div>
+
+              {welcomeError && (
+                <div
+                  role="alert"
+                  className="rounded-md border border-destructive/50 bg-destructive/15 px-3 py-2 text-xs text-destructive-foreground"
+                >
+                  {welcomeError}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button type="submit" className="flex-1" size="lg">
+                  Enter Lobby
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+                <Link
+                  href="/how-to-play"
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "lg" })
+                  )}
+                >
+                  <BookOpen className="h-4 w-4 text-primary" />
+                  How to Play
+                </Link>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+
+        <section
+          aria-label="Key Capabilities"
+          className="grid w-full gap-4 md:grid-cols-3"
+        >
+          {FEATURE_HIGHLIGHTS.map((feature) => {
+            const Icon = feature.icon;
+            return (
+              <Card key={feature.title} className="bg-card/75 backdrop-blur-xs">
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    <Icon className="h-4 w-4 text-primary" />
+                    {feature.title}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {feature.description}
+                  </p>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </section>
+      </div>
+    );
+  }
+
   const capacityFull =
     browser !== null && browser.activeCount >= browser.maxRooms;
 
@@ -276,6 +467,130 @@ export function LobbyClient() {
         elapsedMs={wakeupElapsedMs}
         onCancel={() => wakeupAbortRef.current?.abort()}
       />
+
+      {nameModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="change-name-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setNameModalOpen(false);
+            }
+          }}
+        >
+          <Card className="w-full max-w-md border-border bg-card shadow-2xl">
+            <CardHeader className="flex flex-row items-start justify-between gap-4 pb-3">
+              <div className="space-y-1">
+                <CardTitle id="change-name-title" className="text-lg">
+                  Change Player Name
+                </CardTitle>
+                <CardDescription>
+                  Update the name used when creating or joining rooms.
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Close modal"
+                onClick={() => setNameModalOpen(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </CardHeader>
+            <CardContent>
+              <form
+                onSubmit={handleSaveNameModal}
+                noValidate
+                className="space-y-4"
+              >
+                <div className="space-y-2">
+                  <Label htmlFor="modal-player-name">Player Name</Label>
+                  <Input
+                    id="modal-player-name"
+                    name="playerName"
+                    value={modalNameInput}
+                    onChange={(e) => setModalNameInput(e.target.value)}
+                    placeholder="Enter new player name"
+                    maxLength={32}
+                    autoFocus
+                  />
+                </div>
+
+                {modalNameError && (
+                  <div
+                    role="alert"
+                    className="rounded-md border border-destructive/50 bg-destructive/15 px-3 py-2 text-xs text-destructive-foreground"
+                  >
+                    {modalNameError}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setNameModalOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit">Save Name</Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <Image
+            src="/logo.png"
+            alt="HexScript logo"
+            width={52}
+            height={52}
+            priority
+            className="rounded-xl border border-border bg-card/90 p-1 shadow-sm"
+          />
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              HexScript
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card/90 py-1 pl-3 pr-1.5 text-sm shadow-xs">
+            <User className="h-3.5 w-3.5 text-primary" />
+            <span
+              className="font-medium text-foreground"
+              data-testid="active-player-name"
+            >
+              {playerName}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              onClick={handleOpenNameModal}
+              aria-label="Change Name"
+              title="Change Name"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+          <Link
+            href="/how-to-play"
+            className={cn(buttonVariants({ variant: "outline" }))}
+          >
+            <BookOpen className="h-4 w-4 text-primary" />
+            How to Play
+          </Link>
+        </div>
+      </header>
 
       {recentSession && (
         <Card className="border-primary/40 bg-card/90 backdrop-blur-sm">
@@ -312,12 +627,13 @@ export function LobbyClient() {
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
                 onClick={handleClearRecent}
                 aria-label="Clear saved match"
+                title="Clear saved match"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Clear
               </Button>
               <Link
                 href={`/play/${recentSession.roomId}`}
@@ -335,10 +651,9 @@ export function LobbyClient() {
         <div className="lg:col-span-6">
           <Card className="border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">
             <CardHeader className="pb-4">
-              <CardTitle>Command Lobby</CardTitle>
+              <CardTitle>Play Match</CardTitle>
               <CardDescription>
-                Launch a solo bot skirmish or create/join an online Fog-of-War
-                duel.
+                Start a solo bot match or duel another player online.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -350,6 +665,7 @@ export function LobbyClient() {
 
                 <TabsContent value="create" className="pt-2">
                   <CreateRoomForm
+                    playerName={playerName}
                     runWithWakeup={runWithWakeupModal}
                     capacityFull={capacityFull}
                     activeCount={browser?.activeCount}
@@ -362,6 +678,7 @@ export function LobbyClient() {
                   <JoinRoomForm
                     key={initialJoinCode || "manual"}
                     initialRoomId={initialJoinCode}
+                    playerName={playerName}
                     runWithWakeup={runWithWakeupModal}
                   />
                 </TabsContent>
@@ -378,39 +695,15 @@ export function LobbyClient() {
             error={browserError}
             savedSessions={savedSessions}
             busyRoomId={busyRoomId}
-            defaultPlayerName="Commander 2"
+            defaultPlayerName={playerName}
             onRefresh={() => void refreshRooms(true)}
-            onJoinRoom={(roomId, playerName) =>
-              void handleJoinFromBrowser(roomId, playerName)
+            onJoinRoom={(roomId, name) =>
+              void handleJoinFromBrowser(roomId, name)
             }
             onCloseRoom={(session) => void handleCloseFromBrowser(session)}
           />
         </div>
       </div>
-
-      <section
-        aria-label="Key Capabilities"
-        className="grid gap-4 md:grid-cols-3"
-      >
-        {FEATURE_HIGHLIGHTS.map((feature) => {
-          const Icon = feature.icon;
-          return (
-            <Card key={feature.title} className="bg-card/75 backdrop-blur-xs">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Icon className="h-4 w-4 text-primary" />
-                  {feature.title}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {feature.description}
-                </p>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </section>
     </div>
   );
 }

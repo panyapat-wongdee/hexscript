@@ -142,8 +142,7 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
           </div>
           <CardTitle>Join Match {normalizedRoomId}</CardTitle>
           <CardDescription>
-            No local seat token was found for this room. Enter your callsign to
-            claim the open Seat 2 slot.
+            Enter your callsign to claim Seat 2 and enter the match.
           </CardDescription>
         </CardHeader>
 

@@ -109,4 +109,37 @@ describe("RoomBrowser", () => {
     await user.click(screen.getByRole("button", { name: /refresh rooms/i }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
+
+  it("hides Close Room button for non-owner (seatIndex 1) saved sessions", () => {
+    render(
+      <RoomBrowser
+        browser={SAMPLE_BROWSER}
+        loading={false}
+        waking={false}
+        error={null}
+        savedSessions={{
+          DONE03: {
+            roomId: "DONE03",
+            seatToken: "guest-tok",
+            seatIndex: 1,
+            mode: "TWO_PLAYER_ONLINE",
+            playerName: "GuestP2",
+            savedAt: 1_700_000_000_000,
+          },
+        }}
+        busyRoomId={null}
+        defaultPlayerName="GuestP2"
+        onRefresh={vi.fn()}
+        onJoinRoom={vi.fn()}
+        onCloseRoom={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByRole("link", { name: /resume done03/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /close done03/i })
+    ).not.toBeInTheDocument();
+  });
 });

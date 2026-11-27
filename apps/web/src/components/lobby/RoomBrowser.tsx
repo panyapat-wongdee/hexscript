@@ -48,6 +48,7 @@ function renderRoomAction(
   const isBusy = busyRoomId === room.roomId;
 
   if (savedSession) {
+    const isOwner = savedSession.seatIndex === 0;
     return (
       <div className="flex flex-wrap items-center gap-2">
         <Link
@@ -57,21 +58,24 @@ function renderRoomAction(
         >
           Resume
         </Link>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isBusy}
-          aria-label={`Close ${room.roomId}`}
-          onClick={() => onCloseRoom(savedSession)}
-        >
-          {isBusy ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Trash2 className="h-3.5 w-3.5" />
-          )}
-          Close Room
-        </Button>
+        {isOwner && (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-8 w-8"
+            disabled={isBusy}
+            aria-label={`Close ${room.roomId}`}
+            title="Close Room"
+            onClick={() => onCloseRoom(savedSession)}
+          >
+            {isBusy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Trash2 className="h-3.5 w-3.5" />
+            )}
+          </Button>
+        )}
       </div>
     );
   }
@@ -146,11 +150,10 @@ export function RoomBrowser({
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2">
               <Server className="h-4 w-4 text-primary" />
-              Public Room Browser
+              Active Rooms
             </CardTitle>
             <CardDescription>
-              Join an open 2P lobby, resume your active seat, or monitor live
-              server capacity.
+              Join an open 2P match or jump back into your game.
             </CardDescription>
           </div>
 
@@ -165,15 +168,16 @@ export function RoomBrowser({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="icon"
+              className="h-8 w-8"
               disabled={loading}
               aria-label="Refresh rooms"
+              title="Refresh rooms"
               onClick={onRefresh}
             >
               <RefreshCw
                 className={cn("h-3.5 w-3.5", loading && "animate-spin")}
               />
-              Refresh
             </Button>
           </div>
         </div>
@@ -183,9 +187,9 @@ export function RoomBrowser({
         <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-background/50 px-3 py-2 text-xs text-muted-foreground">
           <Clock className="h-3.5 w-3.5 shrink-0 text-primary" />
           <span>
-            Auto-cleanup frees finished rooms in <strong>1 min</strong> and
-            idle rooms in <strong>10 min</strong>. Both 1P vs Bot and 2P Online
-            count toward the {maxRooms}-room limit.
+            Finished rooms close in <strong>1 min</strong> · Idle rooms close{" "}
+            <strong>10 min</strong> after host inactivity (max {maxRooms}{" "}
+            rooms).
           </span>
         </div>
 

@@ -338,7 +338,7 @@ describe("TileInspector", () => {
       />
     );
 
-    expect(screen.getByText(/select any hex on the board/i)).toBeInTheDocument();
+    expect(screen.getByText(/click any hex on the map/i)).toBeInTheDocument();
     expect(screen.getByText("currow")).toBeInTheDocument();
     expect(screen.getByText("curcol")).toBeInTheDocument();
   });
