@@ -14,6 +14,7 @@ import com.hexscript.room.GameSession;
 import com.hexscript.room.RoomBroadcaster;
 import com.hexscript.room.RoomManager;
 import com.hexscript.room.TurnPhase;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -56,6 +58,11 @@ class RoomRestControllerTest {
 
     @MockitoSpyBean
     private RoomBroadcaster broadcaster;
+
+    @BeforeEach
+    void clearRooms() {
+        roomManager.evictIdleRooms(Long.MAX_VALUE);
+    }
 
     @Test
     void createJoinAndFetchRoomEnforcesAuthPrivacyAndBroadcastsJoinTransition() throws Exception {
@@ -281,5 +288,77 @@ class RoomRestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status", is("UP")))
                 .andExpect(jsonPath("$.service", is("hexscript-server")));
+    }
+
+    @Test
+    void roomBrowserCapacityLimitAndDeleteEndpointWorkEndToEnd() throws Exception {
+        CreateRoomResponse r1 = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                        GameMode.ONE_PLAYER_BOT, "SoloOne", BotDifficulty.BALANCED, null, true))))
+                        .andExpect(status().isCreated())
+                        .andReturn().getResponse().getContentAsString(),
+                CreateRoomResponse.class);
+
+        CreateRoomResponse r2 = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                        GameMode.TWO_PLAYER_ONLINE, "WaitHost", null, null, true))))
+                        .andExpect(status().isCreated())
+                        .andReturn().getResponse().getContentAsString(),
+                CreateRoomResponse.class);
+
+        CreateRoomResponse r3 = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                        GameMode.TWO_PLAYER_ONLINE, "FullHost", null, null, true))))
+                        .andExpect(status().isCreated())
+                        .andReturn().getResponse().getContentAsString(),
+                CreateRoomResponse.class);
+        mockMvc.perform(post("/api/rooms/" + r3.roomId() + "/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new JoinRoomRequest("FullGuest"))))
+                .andExpect(status().isOk());
+
+        // 4th room hits 409 ROOM_CAPACITY_REACHED
+        mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status", is(409)))
+                .andExpect(jsonPath("$.error", is("ROOM_CAPACITY_REACHED")));
+
+        // Public browser returns 3/3 rooms sorted with LOBBY first, zero seatTokens
+        String browserBody = mockMvc.perform(get("/api/rooms"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeCount", is(3)))
+                .andExpect(jsonPath("$.maxRooms", is(3)))
+                .andExpect(jsonPath("$.rooms", hasSize(3)))
+                .andExpect(jsonPath("$.rooms[0].roomId", is(r2.roomId())))
+                .andExpect(jsonPath("$.rooms[0].phase", is("LOBBY")))
+                .andExpect(jsonPath("$.rooms[0].joinedPlayers", is(1)))
+                .andExpect(jsonPath("$.rooms[0].maxPlayers", is(2)))
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(browserBody.contains(r1.seatToken()));
+        assertFalse(browserBody.contains(r2.seatToken()));
+        assertFalse(browserBody.contains(r3.seatToken()));
+
+        // Unauthorized DELETE -> 403
+        mockMvc.perform(delete("/api/rooms/" + r1.roomId())
+                        .header("X-Seat-Token", r2.seatToken()))
+                .andExpect(status().isForbidden());
+
+        // Authorized DELETE -> 204 and slot opens immediately
+        mockMvc.perform(delete("/api/rooms/" + r1.roomId())
+                        .header("X-Seat-Token", r1.seatToken()))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isCreated());
     }
 }

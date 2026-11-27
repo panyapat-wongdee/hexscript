@@ -1,5 +1,6 @@
 package com.hexscript.room;
 
+import com.hexscript.api.dto.RoomSummaryItem;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.bot.BotDifficulty;
 import com.hexscript.bot.BotPlanLibrary;
@@ -42,6 +43,7 @@ public final class GameSession {
     private PlaybackSpeed speed = PlaybackSpeed.X1;
     private long lastActivityEpochMs;
     private Long phaseDeadlineEpochMs;
+    private Long finishedEpochMs;
     private long lastTickEpochMs;
 
     public GameSession(
@@ -171,6 +173,59 @@ public final class GameSession {
         lock.lock();
         try {
             return phaseDeadlineEpochMs;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public Long finishedEpochMs() {
+        lock.lock();
+        try {
+            return finishedEpochMs;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public RoomSummaryItem summaryView() {
+        lock.lock();
+        try {
+            int joinedPlayers = 0;
+            for (PlayerSeat seat : seats) {
+                if (seat.isJoined()) {
+                    joinedPlayers++;
+                }
+            }
+            return new RoomSummaryItem(
+                    roomId,
+                    mode,
+                    phase,
+                    seats[0].displayName(),
+                    seats[1].isJoined() ? seats[1].displayName() : null,
+                    seats[1].botDifficulty(),
+                    joinedPlayers,
+                    seats.length,
+                    config.rows(),
+                    config.cols(),
+                    engine.realTurn(),
+                    lastActivityEpochMs,
+                    finishedEpochMs
+            );
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean isEvictable(long nowMs, long idleTtlMs, long finishedTtlMs) {
+        lock.lock();
+        try {
+            if (phase == TurnPhase.GAME_OVER
+                    && finishedTtlMs > 0
+                    && finishedEpochMs != null
+                    && nowMs - finishedEpochMs >= finishedTtlMs) {
+                return true;
+            }
+            return idleTtlMs > 0 && nowMs - lastActivityEpochMs >= idleTtlMs;
         } finally {
             lock.unlock();
         }
@@ -533,8 +588,7 @@ public final class GameSession {
                     "Seat " + winner + " won the match"
             ));
             activeSeat.setActiveExecutor(null);
-            phase = TurnPhase.GAME_OVER;
-            phaseDeadlineEpochMs = null;
+            markGameOverLocked(nowMs);
             return;
         }
 
@@ -552,13 +606,20 @@ public final class GameSession {
     private void finishTurnAndAdvanceLocked(long nowMs) {
         seats[engine.activeSeatIndex()].setActiveExecutor(null);
         if (engine.isGameOver()) {
-            phase = TurnPhase.GAME_OVER;
-            phaseDeadlineEpochMs = null;
+            markGameOverLocked(nowMs);
             return;
         }
         TurnEvent startEvent = engine.startTurn();
         recordEventLocked(startEvent);
         enterActiveSeatPhaseLocked(nowMs);
+    }
+
+    private void markGameOverLocked(long nowMs) {
+        phase = TurnPhase.GAME_OVER;
+        phaseDeadlineEpochMs = null;
+        if (finishedEpochMs == null) {
+            finishedEpochMs = nowMs;
+        }
     }
 
     private void enterActiveSeatPhaseLocked(long nowMs) {

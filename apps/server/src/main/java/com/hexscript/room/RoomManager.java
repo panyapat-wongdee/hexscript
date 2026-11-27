@@ -4,13 +4,18 @@ import com.hexscript.api.dto.CreateRoomRequest;
 import com.hexscript.api.dto.CreateRoomResponse;
 import com.hexscript.api.dto.JoinRoomRequest;
 import com.hexscript.api.dto.JoinRoomResponse;
+import com.hexscript.api.dto.RoomBrowserResponse;
+import com.hexscript.api.dto.RoomSummaryItem;
 import com.hexscript.engine.GameConfig;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -19,10 +24,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Concurrent registry managing active game rooms and cryptographic per-seat authorization tokens.
+ * Concurrent registry managing active game rooms, capacity enforcement, eviction, and per-seat tokens.
  */
 @Service
 public class RoomManager {
+
+    public static final int DEFAULT_MAX_ACTIVE_ROOMS = 3;
 
     private static final String ROOM_ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private static final int ROOM_ID_LENGTH = 6;
@@ -31,17 +38,52 @@ public class RoomManager {
     public record AuthorizedSession(GameSession session, SeatPrincipal principal) {
     }
 
+    private final Object roomCreationLock = new Object();
     private final ConcurrentHashMap<String, GameSession> sessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, SeatPrincipal> seatTokens = new ConcurrentHashMap<>();
     private final SecureRandom secureRandom = new SecureRandom();
     private final Clock clock;
+    private final int maxActiveRooms;
+    private final long idleTtlMs;
+    private final long finishedTtlMs;
+
+    @Autowired
+    public RoomManager(
+            @Value("${hexscript.rooms.max-active:" + DEFAULT_MAX_ACTIVE_ROOMS + "}") int maxActiveRooms,
+            @Value("${hexscript.scheduler.idle-ttl-ms:" + TurnScheduler.DEFAULT_IDLE_TTL_MS + "}") long idleTtlMs,
+            @Value("${hexscript.scheduler.finished-ttl-ms:" + TurnScheduler.DEFAULT_FINISHED_TTL_MS + "}") long finishedTtlMs
+    ) {
+        this(Clock.systemUTC(), maxActiveRooms, idleTtlMs, finishedTtlMs);
+    }
 
     public RoomManager() {
         this(Clock.systemUTC());
     }
 
     public RoomManager(Clock clock) {
+        this(clock, DEFAULT_MAX_ACTIVE_ROOMS, TurnScheduler.DEFAULT_IDLE_TTL_MS, TurnScheduler.DEFAULT_FINISHED_TTL_MS);
+    }
+
+    public RoomManager(Clock clock, int maxActiveRooms) {
+        this(clock, maxActiveRooms, TurnScheduler.DEFAULT_IDLE_TTL_MS, TurnScheduler.DEFAULT_FINISHED_TTL_MS);
+    }
+
+    public RoomManager(Clock clock, int maxActiveRooms, long idleTtlMs, long finishedTtlMs) {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        if (maxActiveRooms <= 0) {
+            throw new IllegalArgumentException("maxActiveRooms must be positive");
+        }
+        this.maxActiveRooms = maxActiveRooms;
+        this.idleTtlMs = idleTtlMs;
+        this.finishedTtlMs = finishedTtlMs;
+    }
+
+    public int maxActiveRooms() {
+        return maxActiveRooms;
+    }
+
+    public boolean isEmpty() {
+        return sessions.isEmpty();
     }
 
     public CreateRoomResponse createRoom(CreateRoomRequest request) {
@@ -51,34 +93,43 @@ public class RoomManager {
         String playerName = request.resolvedPlayerName();
         long nowMs = clock.millis();
 
-        String seatToken = generateUniqueSeatToken();
-        GameSession created = null;
-        String roomId = null;
-
-        while (created == null) {
-            String candidateId = generateRoomId();
-            GameSession[] holder = new GameSession[1];
-            sessions.computeIfAbsent(candidateId, id -> {
-                GameSession candidateSession = new GameSession(
-                        id,
-                        mode,
-                        config,
-                        request.resolvedBotDifficulty(),
-                        playerName,
-                        seatToken,
-                        nowMs
-                );
-                seatTokens.put(seatToken, new SeatPrincipal(id, 0, seatToken));
-                holder[0] = candidateSession;
-                return candidateSession;
-            });
-            if (holder[0] != null) {
-                created = holder[0];
-                roomId = candidateId;
+        synchronized (roomCreationLock) {
+            evictExpiredRooms(nowMs);
+            if (sessions.size() >= maxActiveRooms) {
+                throw new RoomCapacityException(
+                        "Room capacity reached (" + maxActiveRooms + "/" + maxActiveRooms
+                                + "). Join an open room or wait for an inactive room to close.");
             }
-        }
 
-        return new CreateRoomResponse(roomId, seatToken, 0, created.mode(), created.phase());
+            String seatToken = generateUniqueSeatToken();
+            GameSession created = null;
+            String roomId = null;
+
+            while (created == null) {
+                String candidateId = generateRoomId();
+                GameSession[] holder = new GameSession[1];
+                sessions.computeIfAbsent(candidateId, id -> {
+                    GameSession candidateSession = new GameSession(
+                            id,
+                            mode,
+                            config,
+                            request.resolvedBotDifficulty(),
+                            playerName,
+                            seatToken,
+                            nowMs
+                    );
+                    seatTokens.put(seatToken, new SeatPrincipal(id, 0, seatToken));
+                    holder[0] = candidateSession;
+                    return candidateSession;
+                });
+                if (holder[0] != null) {
+                    created = holder[0];
+                    roomId = candidateId;
+                }
+            }
+
+            return new CreateRoomResponse(roomId, seatToken, 0, created.mode(), created.phase());
+        }
     }
 
     public JoinRoomResponse joinRoom(String roomId, String playerName) {
@@ -144,6 +195,55 @@ public class RoomManager {
         return List.copyOf(sessions.values());
     }
 
+    public RoomBrowserResponse listRoomSummaries() {
+        List<RoomSummaryItem> rooms = sessions.values().stream()
+                .map(GameSession::summaryView)
+                .sorted(Comparator
+                        .comparingInt((RoomSummaryItem item) -> phaseSortOrder(item.phase()))
+                        .thenComparing(Comparator.comparingLong(RoomSummaryItem::lastActivityEpochMs).reversed())
+                        .thenComparing(RoomSummaryItem::roomId))
+                .toList();
+        return new RoomBrowserResponse(rooms.size(), maxActiveRooms, rooms);
+    }
+
+    public void closeRoom(String roomId, String seatToken) {
+        AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
+        String targetRoomId = auth.session().roomId();
+        synchronized (roomCreationLock) {
+            sessions.computeIfPresent(targetRoomId, (id, session) -> {
+                for (String token : session.seatTokens()) {
+                    seatTokens.remove(token);
+                }
+                return null;
+            });
+        }
+    }
+
+    public int evictExpiredRooms(long nowMs) {
+        return evictExpiredRooms(nowMs, idleTtlMs, finishedTtlMs);
+    }
+
+    public int evictExpiredRooms(long nowMs, long customIdleTtlMs, long customFinishedTtlMs) {
+        int evicted = 0;
+        for (String roomId : sessions.keySet()) {
+            boolean[] removed = new boolean[1];
+            sessions.computeIfPresent(roomId, (id, session) -> {
+                if (session.isEvictable(nowMs, customIdleTtlMs, customFinishedTtlMs)) {
+                    for (String token : session.seatTokens()) {
+                        seatTokens.remove(token);
+                    }
+                    removed[0] = true;
+                    return null;
+                }
+                return session;
+            });
+            if (removed[0]) {
+                evicted++;
+            }
+        }
+        return evicted;
+    }
+
     public int evictIdleRooms(long cutoffEpochMs) {
         int evicted = 0;
         for (String roomId : sessions.keySet()) {
@@ -163,6 +263,21 @@ public class RoomManager {
             }
         }
         return evicted;
+    }
+
+    void registerSessionForTest(GameSession session) {
+        sessions.put(session.roomId(), session);
+        for (SeatPrincipal principal : session.humanPrincipals()) {
+            seatTokens.put(principal.seatToken(), principal);
+        }
+    }
+
+    private static int phaseSortOrder(TurnPhase phase) {
+        return switch (phase) {
+            case LOBBY -> 0;
+            case INIT_PLANNING, REVISION, EXECUTING -> 1;
+            case GAME_OVER -> 2;
+        };
     }
 
     int seatTokenCount() {

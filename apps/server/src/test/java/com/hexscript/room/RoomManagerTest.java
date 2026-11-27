@@ -4,6 +4,7 @@ import com.hexscript.api.dto.CreateRoomRequest;
 import com.hexscript.api.dto.CreateRoomResponse;
 import com.hexscript.api.dto.JoinRoomRequest;
 import com.hexscript.api.dto.JoinRoomResponse;
+import com.hexscript.api.dto.RoomBrowserResponse;
 import com.hexscript.bot.BotDifficulty;
 import com.hexscript.engine.GameConfig;
 import org.junit.jupiter.api.Test;
@@ -66,7 +67,7 @@ class RoomManagerTest {
     @Test
     void createConcurrentRoomsProducesUniqueSixCharCodesAndSeatTokens() {
         MutableClock clock = new MutableClock(1_000_000L);
-        RoomManager manager = new RoomManager(clock);
+        RoomManager manager = new RoomManager(clock, 64);
 
         Set<String> roomIds = new HashSet<>();
         Set<String> tokens = new HashSet<>();
@@ -212,7 +213,7 @@ class RoomManagerTest {
     @Test
     void concurrentRoomCreationAndJoinsAreIsolatedAndThreadSafe() throws Exception {
         MutableClock clock = new MutableClock(5_000L);
-        RoomManager manager = new RoomManager(clock);
+        RoomManager manager = new RoomManager(clock, 64);
         ExecutorService pool = Executors.newFixedThreadPool(8);
         Set<String> roomIds = ConcurrentHashMap.newKeySet();
         Set<String> tokens = ConcurrentHashMap.newKeySet();
@@ -310,5 +311,50 @@ class RoomManagerTest {
         } finally {
             pool.shutdown();
         }
+    }
+
+    @Test
+    void enforcesDefaultThreeRoomCapAutoEvictsExpiredRoomsListsSortedSummariesAndClosesRooms() {
+        MutableClock clock = new MutableClock(1_000L);
+        RoomManager manager = new RoomManager(clock);
+        assertEquals(RoomManager.DEFAULT_MAX_ACTIVE_ROOMS, manager.maxActiveRooms());
+
+        CreateRoomResponse r1 = manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "BotHost", BotDifficulty.BALANCED, GameConfig.defaults(), true));
+        clock.advanceMillis(100L);
+        CreateRoomResponse r2 = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "WaitHost", null, GameConfig.defaults(), true));
+        clock.advanceMillis(100L);
+        CreateRoomResponse r3 = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "ActiveHost", null, GameConfig.defaults(), true));
+        manager.joinRoom(r3.roomId(), "ActiveGuest");
+
+        assertThrows(RoomCapacityException.class, () -> manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Overflow", BotDifficulty.DEFENSIVE, GameConfig.defaults(), true)));
+
+        // listRoomSummaries sorts waiting LOBBY first, then active matches, then GAME_OVER
+        RoomBrowserResponse browser = manager.listRoomSummaries();
+        assertEquals(3, browser.activeCount());
+        assertEquals(3, browser.maxRooms());
+        assertEquals(r2.roomId(), browser.rooms().get(0).roomId());
+        assertEquals(TurnPhase.LOBBY, browser.rooms().get(0).phase());
+
+        // Close room r1 manually -> invalidates token and frees slot
+        assertThrows(RoomAccessDeniedException.class, () -> manager.closeRoom(r1.roomId(), r2.seatToken()));
+        manager.closeRoom(r1.roomId(), r1.seatToken());
+        assertTrue(manager.findSession(r1.roomId()).isEmpty());
+        assertTrue(manager.resolveSeat(r1.seatToken()).isEmpty());
+
+        CreateRoomResponse r4 = manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Replacement", BotDifficulty.AGGRESSIVE, GameConfig.defaults(), true));
+        assertEquals(3, manager.activeSessions().size());
+
+        // Advancing clock past 10m idle lets createRoom auto-evict expired slots immediately even between scheduler ticks
+        clock.advanceMillis(600_000L);
+        CreateRoomResponse r5 = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "FreshHost", null, GameConfig.defaults(), true));
+        assertTrue(manager.findSession(r5.roomId()).isPresent());
+        assertEquals(1, manager.activeSessions().size());
+        assertTrue(manager.findSession(r4.roomId()).isEmpty());
     }
 }
