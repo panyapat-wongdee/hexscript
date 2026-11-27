@@ -74,6 +74,7 @@ export function ActionFeed({
         ) : (
           <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
             {newestFirst.map((event, idx) => {
+              const chronologicalIndex = events.length - 1 - idx;
               const typeStyle =
                 EVENT_TYPE_STYLES[event.type] ??
                 "border-border bg-background text-muted-foreground";
@@ -86,7 +87,7 @@ export function ActionFeed({
 
               return (
                 <li
-                  key={`${event.turn}-${event.seatIndex}-${event.type}-${idx}`}
+                  key={`${event.turn}-${event.seatIndex}-${event.type}-${chronologicalIndex}`}
                   className="rounded-lg border border-border/80 bg-background/70 p-2.5 text-xs"
                 >
                   <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">

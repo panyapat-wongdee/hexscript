@@ -342,7 +342,7 @@ export function GameOverOverlay({
               >
                 <Crown className="h-3.5 w-3.5 text-primary" />
                 <span className="font-medium text-foreground">
-                  {player.displayName ?? `Seat ${player.seatIndex + 1}`}
+                  {player.displayName?.trim() || `Seat ${player.seatIndex + 1}`}
                 </span>
                 <span className="font-mono text-muted-foreground">
                   {player.ownedRegionCount} regions
