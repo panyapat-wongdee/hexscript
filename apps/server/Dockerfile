@@ -3,25 +3,33 @@ WORKDIR /workspace
 
 COPY gradle gradle
 COPY gradlew build.gradle settings.gradle ./
-RUN sed -i 's/\r$//' gradlew && chmod +x gradlew
+RUN sed -i 's/\r$//' gradlew && chmod +x gradlew \
+    && ./gradlew dependencies --no-daemon || true
 
 COPY src src
 RUN ./gradlew bootJar --no-daemon \
     && mkdir -p /app \
     && find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-plain.jar' -exec cp {} /app/app.jar \; \
-    && test -s /app/app.jar
+    && test -s /app/app.jar \
+    && java -Djarmode=tools -jar /app/app.jar extract --destination /app/application
 
 FROM eclipse-temurin:25-jre-alpine AS runtime
-WORKDIR /app
+WORKDIR /app/application
 
 RUN addgroup -S hexscript && adduser -S -G hexscript hexscript
-COPY --from=builder --chown=hexscript:hexscript /app/app.jar /app/app.jar
+COPY --from=builder --chown=hexscript:hexscript /app/application /app/application
 
 USER hexscript
+RUN java -XX:+UseSerialGC -XX:TieredStopAtLevel=1 \
+    -XX:ArchiveClassesAtExit=/app/application/app.jsa \
+    -Dspring.context.exit=onRefresh \
+    -jar /app/application/app.jar --server.port=0
+
 ENV PORT=8080
+ENV JAVA_OPTS="-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -Xss256k"
 EXPOSE 8080
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
     CMD wget -q -O - "http://127.0.0.1:${PORT:-8080}/api/health" > /dev/null || exit 1
 
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -Xss256k} -XX:SharedArchiveFile=/app/application/app.jsa -jar /app/application/app.jar"]
