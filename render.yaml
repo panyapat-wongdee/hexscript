@@ -9,3 +9,5 @@ services:
     envVars:
       - key: CORS_ALLOWED_ORIGINS
         sync: false
+      - key: JAVA_OPTS
+        value: -XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -Xss256k
