@@ -35,12 +35,42 @@ function waitWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  if (!signal) {
+    return promise;
+  }
+  if (signal.aborted) {
+    return Promise.reject(createAbortError());
+  }
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(createAbortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
 /**
  * Executes a REST request with zero idle keep-alive traffic, waking a sleeping backend via /api/health
  * only when the initial call hits a cold-start failure or crosses the slow-response threshold.
  */
 export async function executeWithServerWakeup<T>(
-  action: () => Promise<T>,
+  action: (signal?: AbortSignal) => Promise<T>,
   options: WakeupOptions = {}
 ): Promise<T> {
   const {
@@ -91,7 +121,7 @@ export async function executeWithServerWakeup<T>(
 
   try {
     try {
-      const immediate = await action();
+      const immediate = await raceWithAbort(action(signal), signal);
       cleanupTimers();
       return immediate;
     } catch (initialError) {
@@ -110,15 +140,17 @@ export async function executeWithServerWakeup<T>(
       ensureWakeStarted();
 
       let lastError: unknown = initialError;
+      let serverReady = false;
+
       while (Date.now() - startedAt < maxWaitMs) {
         if (signal?.aborted) {
           throw createAbortError();
         }
         try {
-          const health = await healthCheck(signal);
+          const health = await raceWithAbort(healthCheck(signal), signal);
           if (health.status === "UP") {
-            onWakeProgress?.(Date.now() - startedAt);
-            return await action();
+            serverReady = true;
+            break;
           }
         } catch (pollError) {
           if (signal?.aborted) {
@@ -130,7 +162,12 @@ export async function executeWithServerWakeup<T>(
         onWakeProgress?.(Date.now() - startedAt);
       }
 
-      throw lastError;
+      if (!serverReady) {
+        throw lastError;
+      }
+
+      onWakeProgress?.(Date.now() - startedAt);
+      return await raceWithAbort(action(signal), signal);
     }
   } finally {
     cleanupTimers();

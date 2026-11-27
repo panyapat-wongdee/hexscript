@@ -178,7 +178,9 @@ function validateAndBuildConfig(
 }
 
 export interface CreateRoomFormProps {
-  runWithWakeup?: <T>(action: () => Promise<T>) => Promise<T>;
+  runWithWakeup?: <T>(
+    action: (signal?: AbortSignal) => Promise<T>
+  ) => Promise<T>;
   capacityFull?: boolean;
   activeCount?: number;
   maxRooms?: number;
@@ -231,7 +233,7 @@ export function CreateRoomForm({
         config: validation.config,
       };
       const created = runWithWakeup
-        ? await runWithWakeup(() => createRoom(requestPayload))
+        ? await runWithWakeup((signal) => createRoom(requestPayload, signal))
         : await createRoom(requestPayload);
 
       saveSeatSession({

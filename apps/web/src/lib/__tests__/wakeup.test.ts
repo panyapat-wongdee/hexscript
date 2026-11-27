@@ -109,4 +109,69 @@ describe("executeWithServerWakeup", () => {
     expect(onWakeStart).toHaveBeenCalledTimes(1);
     expect(onWakeFinish).toHaveBeenCalledTimes(1);
   });
+
+  it("does not loop when post-wake retry rejects with a 4xx domain error", async () => {
+    vi.useFakeTimers();
+    const onWakeStart = vi.fn();
+    const onWakeFinish = vi.fn();
+
+    const action = vi
+      .fn<() => Promise<unknown>>()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(
+        new HexScriptApiError("Room capacity reached", 409, "ROOM_CAPACITY_REACHED")
+      );
+    const healthCheck = vi
+      .fn()
+      .mockResolvedValue({ status: "UP", service: "hexscript-server" });
+
+    const promise = executeWithServerWakeup(action, {
+      healthCheck,
+      pollIntervalMs: 100,
+      onWakeStart,
+      onWakeFinish,
+    });
+
+    const rejection = expect(promise).rejects.toMatchObject({
+      status: 409,
+      code: "ROOM_CAPACITY_REACHED",
+    });
+    await vi.runAllTimersAsync();
+    await rejection;
+
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(healthCheck).toHaveBeenCalledTimes(1);
+    expect(onWakeStart).toHaveBeenCalledTimes(1);
+    expect(onWakeFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects immediately on Cancel even while initial action promise is still hanging", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const onWakeStart = vi.fn();
+    const onWakeFinish = vi.fn();
+    let capturedSignal: AbortSignal | undefined;
+
+    const action = vi.fn((signal?: AbortSignal) => {
+      capturedSignal = signal;
+      return new Promise<string>(() => {
+        // Simulates a request held open during cold start
+      });
+    });
+
+    const promise = executeWithServerWakeup(action, {
+      signal: controller.signal,
+      slowThresholdMs: 50,
+      onWakeStart,
+      onWakeFinish,
+    });
+
+    await vi.advanceTimersByTimeAsync(60);
+    expect(onWakeStart).toHaveBeenCalledTimes(1);
+
+    controller.abort();
+    await expect(promise).rejects.toMatchObject({ name: "AbortError" });
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(onWakeFinish).toHaveBeenCalledTimes(1);
+  });
 });

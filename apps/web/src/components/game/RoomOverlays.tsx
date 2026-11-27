@@ -58,10 +58,14 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
 
     try {
       const joined = await executeWithServerWakeup(
-        () =>
-          joinRoom(normalizedRoomId, {
-            playerName: trimmedName,
-          }),
+        (signal) =>
+          joinRoom(
+            normalizedRoomId,
+            {
+              playerName: trimmedName,
+            },
+            signal
+          ),
         {
           signal: controller.signal,
           onWakeStart: () => setWakeupOpen(true),
