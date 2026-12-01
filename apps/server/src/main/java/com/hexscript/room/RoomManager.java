@@ -6,6 +6,7 @@ import com.hexscript.api.dto.JoinRoomRequest;
 import com.hexscript.api.dto.JoinRoomResponse;
 import com.hexscript.api.dto.RoomBrowserResponse;
 import com.hexscript.api.dto.RoomSummaryItem;
+import com.hexscript.bot.BotDifficulty;
 import com.hexscript.engine.GameConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -154,6 +155,12 @@ public class RoomManager {
             throw new RoomNotFoundException("Room not found: " + roomId);
         }
         return response;
+    }
+
+    public GameSession convertLobbyToBot(String roomId, String seatToken, BotDifficulty difficulty) {
+        AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
+        auth.session().convertToBot(auth.principal().seatIndex(), difficulty, clock.millis());
+        return auth.session();
     }
 
     public Optional<SeatPrincipal> resolveSeat(String seatToken) {

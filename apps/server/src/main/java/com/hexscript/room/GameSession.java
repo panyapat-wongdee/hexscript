@@ -32,7 +32,7 @@ public final class GameSession {
 
     private final ReentrantLock lock = new ReentrantLock();
     private final String roomId;
-    private final GameMode mode;
+    private GameMode mode;
     private final GameConfig config;
     private final GameEngine engine;
     private final PlayerSeat[] seats;
@@ -124,7 +124,12 @@ public final class GameSession {
     }
 
     public GameMode mode() {
-        return mode;
+        lock.lock();
+        try {
+            return mode;
+        } finally {
+            lock.unlock();
+        }
     }
 
     public GameConfig config() {
@@ -344,6 +349,30 @@ public final class GameSession {
                     ? null
                     : nowMs + config.initPlanSeconds() * 1000L;
             lastActivityEpochMs = nowMs;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void convertToBot(int callerSeat, BotDifficulty difficulty, long nowMs) {
+        lock.lock();
+        try {
+            if (callerSeat != 0) {
+                throw new RoomAccessDeniedException("Only host (Seat 0) can switch the room to a bot match");
+            }
+            if (mode != GameMode.TWO_PLAYER_ONLINE || phase != TurnPhase.LOBBY || seats[1].isJoined()) {
+                throw new IllegalRoomStateException(
+                        "Room " + roomId + " can only switch to a bot while waiting in LOBBY");
+            }
+            BotDifficulty resolved = difficulty != null ? difficulty : BotDifficulty.NORMAL;
+            seats[1] = PlayerSeat.bot(1, resolved);
+            mode = GameMode.ONE_PLAYER_BOT;
+            phase = TurnPhase.INIT_PLANNING;
+            phaseDeadlineEpochMs = config.unlimitedTimers()
+                    ? null
+                    : nowMs + config.initPlanSeconds() * 1000L;
+            lastActivityEpochMs = nowMs;
+            ownerLastActivityEpochMs = nowMs;
         } finally {
             lock.unlock();
         }

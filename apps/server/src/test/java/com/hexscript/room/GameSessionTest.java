@@ -806,4 +806,35 @@ class GameSessionTest {
         assertNull(session.viewForSeat(0).currentExecutingLine());
         assertNull(session.viewForSeat(1).currentExecutingLine());
     }
+
+    @Test
+    void convertToBotTransitionsTwoPlayerLobbyAndEnforcesStateGuards() {
+        GameSession timedLobby = GameSession.withSpawns(
+                "FILL01",
+                GameMode.TWO_PLAYER_ONLINE,
+                new GameConfig(8, 8, 25, 60, 10_000, 100, 100, 1_000_000, 5, false, 10_000),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+
+        assertThrows(RoomAccessDeniedException.class,
+                () -> timedLobby.convertToBot(1, BotDifficulty.HARD, 1_500L));
+        assertEquals(GameMode.TWO_PLAYER_ONLINE, timedLobby.mode());
+        assertEquals(TurnPhase.LOBBY, timedLobby.phase());
+
+        timedLobby.convertToBot(0, BotDifficulty.HARD, 2_000L);
+        assertEquals(GameMode.ONE_PLAYER_BOT, timedLobby.mode());
+        assertEquals(TurnPhase.INIT_PLANNING, timedLobby.phase());
+        assertEquals(2_000L + 25_000L, timedLobby.phaseDeadlineEpochMs());
+        assertTrue(timedLobby.seat(1).isBot());
+        assertEquals("HexBot (Hard)", timedLobby.seat(1).displayName());
+        assertEquals(BotDifficulty.HARD, timedLobby.seat(1).botDifficulty());
+
+        // Cannot convert again once already ONE_PLAYER_BOT / INIT_PLANNING
+        assertThrows(IllegalRoomStateException.class,
+                () -> timedLobby.convertToBot(0, BotDifficulty.EASY, 2_500L));
+    }
 }
