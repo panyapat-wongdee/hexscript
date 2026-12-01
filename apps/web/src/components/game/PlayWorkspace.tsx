@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Loader2, X } from "lucide-react";
 import type { StoreApi, UseBoundStore } from "zustand";
 import { ActionFeed } from "@/components/game/ActionFeed";
-import { HexBoard } from "@/components/game/HexBoard";
+import { type BoardVfxEffect, HexBoard } from "@/components/game/HexBoard";
 import { HexScriptEditor } from "@/components/game/HexScriptEditor";
 import { MatchHeader } from "@/components/game/MatchHeader";
 import { PlaybackControls } from "@/components/game/PlaybackControls";
@@ -26,10 +26,13 @@ import {
   HexScriptApiError,
   normalizeRoomId,
 } from "@/lib/api";
+import { playSfxCue, resumeSfxContext } from "@/lib/sound";
 import {
   clearSeatSession,
   loadSeatSession,
+  loadSfxMuted,
   saveSeatSession,
+  saveSfxMuted,
   type SeatSession,
 } from "@/lib/storage";
 import { cn } from "@/lib/utils";
@@ -44,7 +47,64 @@ import type {
   BotDifficulty,
   RoomViewResponse,
   SyntaxDiagnostic,
+  TurnEventView,
 } from "@/types/hexscript";
+
+function sameEvent(a: TurnEventView, b: TurnEventView): boolean {
+  return (
+    a.turn === b.turn &&
+    a.seatIndex === b.seatIndex &&
+    a.type === b.type &&
+    a.message === b.message &&
+    a.row === b.row &&
+    a.col === b.col &&
+    a.redacted === b.redacted
+  );
+}
+
+function computeAppendedEvents(
+  prev: TurnEventView[],
+  next: TurnEventView[]
+): TurnEventView[] {
+  if (next.length === 0) {
+    return [];
+  }
+  if (prev.length === 0) {
+    return next;
+  }
+  const maxOverlap = Math.min(prev.length, next.length);
+  for (let k = maxOverlap; k >= 1; k -= 1) {
+    let matched = true;
+    for (let i = 0; i < k; i += 1) {
+      if (!sameEvent(prev[prev.length - k + i]!, next[i]!)) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) {
+      return next.slice(k);
+    }
+  }
+  return next;
+}
+
+function extractAmountLabel(event: TurnEventView): string | undefined {
+  const match =
+    event.message.match(/for\s+(\d+)/i) ?? event.message.match(/(\d+)/);
+  if (!match) {
+    return undefined;
+  }
+  if (event.type === "SHOOT") {
+    return `-${match[1]}`;
+  }
+  if (event.type === "INVEST") {
+    return `+$${match[1]}`;
+  }
+  if (event.type === "COLLECT") {
+    return `+${match[1]}`;
+  }
+  return undefined;
+}
 
 export interface PlayWorkspaceProps {
   roomId: string;
@@ -76,6 +136,11 @@ interface RoomContentProps {
   skipLocalMonacoBootstrap: boolean;
   closingRoom: boolean;
   convertingToBot: boolean;
+  sfxMuted: boolean;
+  followAction: boolean;
+  vfxEffects: BoardVfxEffect[];
+  onToggleSfx: () => void;
+  onToggleFollowAction: (next: boolean) => void;
   onSyncRoom: () => void;
   onCloseRoom?: () => void;
   onConvertToBot?: (difficulty: BotDifficulty) => void;
@@ -106,6 +171,11 @@ function RoomContent({
   skipLocalMonacoBootstrap,
   closingRoom,
   convertingToBot,
+  sfxMuted,
+  followAction,
+  vfxEffects,
+  onToggleSfx,
+  onToggleFollowAction,
   onSyncRoom,
   onCloseRoom,
   onConvertToBot,
@@ -205,6 +275,8 @@ function RoomContent({
           onSyncRoom={onSyncRoom}
           onCloseRoom={onCloseRoom}
           closingRoom={closingRoom}
+          sfxMuted={sfxMuted}
+          onToggleSfx={onToggleSfx}
         />
 
         {errorBanner && (
@@ -272,6 +344,9 @@ function RoomContent({
               selectedTile={selectedTile}
               highlightedTile={highlightedTile}
               onSelectTile={onSelectTile}
+              vfxEffects={vfxEffects}
+              followAction={followAction}
+              onToggleFollowAction={onToggleFollowAction}
             />
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -359,6 +434,24 @@ export function PlayWorkspace({
   const [closeError, setCloseError] = useState<ErrorBanner | null>(null);
   const [convertingToBot, setConvertingToBot] = useState(false);
   const [botFillError, setBotFillError] = useState<ErrorBanner | null>(null);
+  const [sfxMuted, setSfxMuted] = useState<boolean>(() => loadSfxMuted());
+  const [followAction, setFollowAction] = useState(true);
+  const [vfxEffects, setVfxEffects] = useState<BoardVfxEffect[]>([]);
+
+  const sfxMutedRef = useRef(sfxMuted);
+  const followActionRef = useRef(followAction);
+  const prevEventsRef = useRef<TurnEventView[] | null>(null);
+  const prevCrewBySeatRef = useRef<Map<number, TileCoord>>(new Map());
+  const vfxIdRef = useRef(0);
+  const vfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  useEffect(() => {
+    sfxMutedRef.current = sfxMuted;
+  }, [sfxMuted]);
+
+  useEffect(() => {
+    followActionRef.current = followAction;
+  }, [followAction]);
 
   const storedSession =
     isClient && clearedSessionEpoch >= 0
@@ -406,6 +499,153 @@ export function PlayWorkspace({
       disconnectRoom();
     };
   }, [activeToken, connectRoom, disconnectRoom, normalizedRoomId]);
+
+  useEffect(() => {
+    const timers = vfxTimersRef.current;
+    const initialRoom = store.getState().room;
+    if (initialRoom && prevEventsRef.current === null) {
+      prevEventsRef.current = initialRoom.recentEvents;
+      const seededCrew = new Map<number, TileCoord>();
+      for (const player of initialRoom.players) {
+        if (player.crewRow !== null && player.crewCol !== null) {
+          seededCrew.set(player.seatIndex, {
+            row: player.crewRow,
+            col: player.crewCol,
+          });
+        }
+      }
+      prevCrewBySeatRef.current = seededCrew;
+    }
+
+    const unsubscribe = store.subscribe((nextState) => {
+      const nextRoom = nextState.room;
+      if (!nextRoom) {
+        prevEventsRef.current = null;
+        prevCrewBySeatRef.current.clear();
+        return;
+      }
+
+      const prevEvents = prevEventsRef.current;
+      if (prevEvents === null) {
+        prevEventsRef.current = nextRoom.recentEvents;
+        const seededCrew = new Map<number, TileCoord>();
+        for (const player of nextRoom.players) {
+          if (player.crewRow !== null && player.crewCol !== null) {
+            seededCrew.set(player.seatIndex, {
+              row: player.crewRow,
+              col: player.crewCol,
+            });
+          }
+        }
+        prevCrewBySeatRef.current = seededCrew;
+        return;
+      }
+
+      const appended = computeAppendedEvents(prevEvents, nextRoom.recentEvents);
+      prevEventsRef.current = nextRoom.recentEvents;
+
+      const addedEffects: BoardVfxEffect[] = [];
+      for (const ev of appended) {
+        if (ev.redacted) {
+          continue;
+        }
+        if (ev.type === "SHOOT") {
+          playSfxCue("shoot", sfxMutedRef.current);
+        } else if (ev.type === "INVEST") {
+          playSfxCue("invest", sfxMutedRef.current);
+        } else if (ev.type === "COLLECT") {
+          playSfxCue("collect", sfxMutedRef.current);
+        } else if (ev.type === "RELOCATE") {
+          playSfxCue("relocate", sfxMutedRef.current);
+        } else if (ev.type === "MOVE") {
+          playSfxCue("move", sfxMutedRef.current);
+        } else if (ev.type === "SCRIPT_ERROR") {
+          playSfxCue("error", sfxMutedRef.current);
+        } else if (ev.type === "VICTORY") {
+          playSfxCue(
+            ev.seatIndex === nextRoom.viewerSeat ? "victory" : "defeat",
+            sfxMutedRef.current
+          );
+        }
+
+        if (ev.row !== null && ev.col !== null) {
+          if (followActionRef.current) {
+            highlightTile({ row: ev.row, col: ev.col });
+          }
+          if (
+            ev.type === "SHOOT" ||
+            ev.type === "INVEST" ||
+            ev.type === "COLLECT" ||
+            ev.type === "RELOCATE" ||
+            ev.type === "DEFEAT" ||
+            ev.type === "VICTORY"
+          ) {
+            const origin =
+              prevCrewBySeatRef.current.get(ev.seatIndex) ??
+              (() => {
+                const actor = nextRoom.players.find(
+                  (p) => p.seatIndex === ev.seatIndex
+                );
+                return actor && actor.crewRow !== null && actor.crewCol !== null
+                  ? { row: actor.crewRow, col: actor.crewCol }
+                  : undefined;
+              })();
+
+            vfxIdRef.current += 1;
+            addedEffects.push({
+              id: `vfx-${vfxIdRef.current}`,
+              kind: ev.type,
+              targetRow: ev.row,
+              targetCol: ev.col,
+              fromRow: origin?.row,
+              fromCol: origin?.col,
+              label: extractAmountLabel(ev),
+            });
+          }
+        }
+      }
+
+      if (addedEffects.length > 0) {
+        const addedIds = new Set(addedEffects.map((fx) => fx.id));
+        setVfxEffects((prev) => [...prev, ...addedEffects]);
+        const timerId = setTimeout(() => {
+          timers.delete(timerId);
+          setVfxEffects((prev) => prev.filter((fx) => !addedIds.has(fx.id)));
+        }, 650);
+        timers.add(timerId);
+      }
+
+      const nextCrew = new Map<number, TileCoord>();
+      for (const player of nextRoom.players) {
+        if (player.crewRow !== null && player.crewCol !== null) {
+          nextCrew.set(player.seatIndex, {
+            row: player.crewRow,
+            col: player.crewCol,
+          });
+        }
+      }
+      prevCrewBySeatRef.current = nextCrew;
+    });
+
+    return () => {
+      unsubscribe();
+      for (const timerId of timers) {
+        clearTimeout(timerId);
+      }
+      timers.clear();
+    };
+  }, [highlightTile, store]);
+
+  function handleToggleSfx() {
+    setSfxMuted((prev) => {
+      const next = !prev;
+      saveSfxMuted(next);
+      if (!next) {
+        resumeSfxContext();
+      }
+      return next;
+    });
+  }
 
   function handleResetInvalidSession() {
     clearSeatSession(normalizedRoomId);
@@ -609,6 +849,11 @@ export function PlayWorkspace({
       skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
       closingRoom={closingRoom}
       convertingToBot={convertingToBot}
+      sfxMuted={sfxMuted}
+      followAction={followAction}
+      vfxEffects={vfxEffects}
+      onToggleSfx={handleToggleSfx}
+      onToggleFollowAction={setFollowAction}
       onSyncRoom={syncRoom}
       onCloseRoom={room.viewerSeat === 0 ? () => void handleCloseRoom() : undefined}
       onConvertToBot={
