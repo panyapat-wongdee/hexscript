@@ -199,6 +199,31 @@ export async function fillLobbyWithBot(
   );
 }
 
+export async function continueVsBot(
+  roomId: string,
+  seatToken: string,
+  request: BotFillRequest = {},
+  signal?: AbortSignal
+): Promise<RoomViewResponse> {
+  const normalizedId = requireRoomId(roomId);
+  const trimmedToken = seatToken.trim();
+  if (!trimmedToken) {
+    throw new HexScriptApiError("Seat token is required", 403, "ACCESS_DENIED");
+  }
+  return requestJson<RoomViewResponse>(
+    `/api/rooms/${encodeURIComponent(normalizedId)}/continue-bot`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Seat-Token": trimmedToken,
+      },
+      body: JSON.stringify(request),
+      signal,
+    }
+  );
+}
+
 export async function validatePlan(script: string): Promise<SyntaxCheckResponse> {
   return requestJson<SyntaxCheckResponse>("/api/plans/validate", {
     method: "POST",

@@ -12,6 +12,7 @@ import {
   type StompTransport,
   createStompTransport,
 } from "@/lib/stompClient";
+import { executeWithServerWakeup } from "@/lib/wakeup";
 import {
   type EmoteEvent,
   type EmoteType,
@@ -23,6 +24,16 @@ import {
   isApiErrorResponse,
   isSyntaxCheckResponse,
 } from "@/types/hexscript";
+
+const FATAL_ROOM_ERROR_CODES = new Set([
+  "ROOM_NOT_FOUND",
+  "ACCESS_DENIED",
+  "SERVER_RESTARTING",
+]);
+
+export function isFatalRoomErrorCode(code?: string): boolean {
+  return Boolean(code && FATAL_ROOM_ERROR_CODES.has(code));
+}
 
 export interface ErrorBanner {
   code?: string;
@@ -40,6 +51,7 @@ export interface GameStoreDeps {
     getRoom: typeof defaultGetRoom;
     validatePlan: typeof defaultValidatePlan;
   };
+  wakeup?: typeof executeWithServerWakeup;
   env?: () => RuntimeEnv;
 }
 
@@ -47,6 +59,9 @@ export interface GameStoreState {
   roomId: string | null;
   seatToken: string | null;
   connectionStatus: StompConnectionStatus;
+  wakingUp: boolean;
+  wakeElapsedMs: number;
+  fatalSessionError: boolean;
   room: RoomViewResponse | null;
   errorBanner: ErrorBanner | null;
   draftPlan: string;
@@ -61,6 +76,8 @@ export interface GameStoreState {
 
 export interface GameStoreActions {
   connectRoom: (roomId: string, seatToken: string) => Promise<void>;
+  reconnectRoom: () => void;
+  cancelWakeup: () => void;
   disconnectRoom: () => void;
   applySnapshot: (snapshot: RoomViewResponse) => void;
   applyDelta: (delta: RoomDeltaMessage) => void;
@@ -84,6 +101,9 @@ const INITIAL_STATE: GameStoreState = {
   roomId: null,
   seatToken: null,
   connectionStatus: "idle",
+  wakingUp: false,
+  wakeElapsedMs: 0,
+  fatalSessionError: false,
   room: null,
   errorBanner: null,
   draftPlan: "",
@@ -105,9 +125,11 @@ export function createGameStore(deps: GameStoreDeps = {}) {
     getRoom: defaultGetRoom,
     validatePlan: defaultValidatePlan,
   };
+  const wakeup = deps.wakeup ?? executeWithServerWakeup;
   const env = deps.env ?? getRuntimeEnv;
 
   let activeTransport: StompTransport | null = null;
+  let activeWakeAbort: AbortController | null = null;
   let connectionEpoch = 0;
   let validationEpoch = 0;
   let hasReceivedSnapshot = false;
@@ -212,6 +234,18 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             delta.phase === "GAME_OVER"
               ? (delta.revealedPlans ?? prev.revealedPlans ?? null)
               : null,
+          forfeitedByDisconnect:
+            delta.forfeitedByDisconnect ?? prev.forfeitedByDisconnect,
+          canContinueVsBot:
+            delta.canContinueVsBot ?? prev.canContinueVsBot,
+          evictionDeadlineEpochMs:
+            delta.evictionDeadlineEpochMs !== undefined
+              ? delta.evictionDeadlineEpochMs
+              : prev.evictionDeadlineEpochMs,
+          evictionReason:
+            delta.evictionReason !== undefined
+              ? delta.evictionReason
+              : prev.evictionReason,
         },
       });
       return true;
@@ -232,7 +266,13 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       }
 
       if (isApiErrorResponse(payload)) {
+        const fatal = isFatalRoomErrorCode(payload.error);
+        if (fatal) {
+          deactivateActiveTransport();
+        }
         set((state) => ({
+          connectionStatus: fatal ? "error" : state.connectionStatus,
+          fatalSessionError: fatal ? true : state.fatalSessionError,
           errorBanner: {
             code: payload.error,
             message: payload.message,
@@ -296,12 +336,15 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         hasReceivedSnapshot = false;
         hasReceivedStompSnapshot = false;
 
+        activeWakeAbort?.abort();
+        activeWakeAbort = null;
         deactivateActiveTransport();
 
         if (!normalizedRoomId || !trimmedToken) {
           set({
             ...INITIAL_STATE,
             connectionStatus: "error",
+            fatalSessionError: true,
             errorBanner: {
               code: "BAD_REQUEST",
               message: "Room ID and seat token are required",
@@ -310,12 +353,73 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           return;
         }
 
+        const wakeAbort = new AbortController();
+        activeWakeAbort = wakeAbort;
+
         set({
           ...INITIAL_STATE,
           roomId: normalizedRoomId,
           seatToken: trimmedToken,
           connectionStatus: "connecting",
         });
+
+        try {
+          const snapshot = await wakeup(
+            () => api.getRoom(normalizedRoomId, trimmedToken),
+            {
+              signal: wakeAbort.signal,
+              onWakingChange: (wakingUp, wakeElapsedMs) => {
+                if (epoch !== connectionEpoch) {
+                  return;
+                }
+                set({ wakingUp, wakeElapsedMs });
+              },
+            }
+          );
+          if (epoch !== connectionEpoch) {
+            return;
+          }
+          set({ wakingUp: false, wakeElapsedMs: 0 });
+          if (!hasReceivedStompSnapshot) {
+            applyRoomSnapshot(snapshot);
+          }
+        } catch (err) {
+          if (epoch !== connectionEpoch) {
+            return;
+          }
+          const fatal =
+            err instanceof HexScriptApiError && isFatalRoomErrorCode(err.code);
+          set({
+            wakingUp: false,
+            wakeElapsedMs: 0,
+            connectionStatus: "error",
+            fatalSessionError: fatal,
+            errorBanner:
+              err instanceof HexScriptApiError
+                ? {
+                    code: err.code,
+                    message: err.message,
+                  }
+                : {
+                    code: "HYDRATION_FAILED",
+                    message:
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to load room state",
+                  },
+            serverDiagnostics:
+              err instanceof HexScriptApiError ? err.diagnostics : [],
+          });
+          return;
+        } finally {
+          if (activeWakeAbort === wakeAbort) {
+            activeWakeAbort = null;
+          }
+        }
+
+        if (epoch !== connectionEpoch) {
+          return;
+        }
 
         const transport = transportFactory({
           wsUrl: env().wsUrl,
@@ -384,37 +488,25 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
         activeTransport = transport;
         transport.activate();
+      },
 
-        try {
-          const snapshot = await api.getRoom(normalizedRoomId, trimmedToken);
-          if (epoch !== connectionEpoch || hasReceivedStompSnapshot) {
-            return;
-          }
-          applyRoomSnapshot(snapshot);
-        } catch (err) {
-          if (epoch !== connectionEpoch) {
-            return;
-          }
-          if (err instanceof HexScriptApiError) {
-            set({
-              errorBanner: {
-                code: err.code,
-                message: err.message,
-              },
-              serverDiagnostics: err.diagnostics,
-            });
-          } else {
-            set({
-              errorBanner: {
-                code: "HYDRATION_FAILED",
-                message:
-                  err instanceof Error
-                    ? err.message
-                    : "Failed to load room state",
-              },
-            });
-          }
+      reconnectRoom() {
+        const { roomId, seatToken, fatalSessionError } = get();
+        if (!roomId || !seatToken || fatalSessionError) {
+          return;
         }
+        void get().connectRoom(roomId, seatToken);
+      },
+
+      cancelWakeup() {
+        connectionEpoch += 1;
+        activeWakeAbort?.abort();
+        activeWakeAbort = null;
+        set({
+          wakingUp: false,
+          wakeElapsedMs: 0,
+          connectionStatus: "disconnected",
+        });
       },
 
       disconnectRoom() {
@@ -422,6 +514,8 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         validationEpoch += 1;
         hasReceivedSnapshot = false;
         hasReceivedStompSnapshot = false;
+        activeWakeAbort?.abort();
+        activeWakeAbort = null;
         deactivateActiveTransport();
         set({ ...INITIAL_STATE });
       },

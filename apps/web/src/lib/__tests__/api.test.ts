@@ -3,6 +3,7 @@ import {
   HexScriptApiError,
   checkServerHealth,
   closeRoom,
+  continueVsBot,
   createRoom,
   fetchRooms,
   fillLobbyWithBot,
@@ -459,6 +460,39 @@ describe("api client", () => {
       expect.objectContaining({
         method: "DELETE",
         headers: { "X-Seat-Token": "spec-1" },
+      })
+    );
+  });
+
+  it("calls POST /api/rooms/{roomId}/continue-bot with X-Seat-Token and botDifficulty", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          roomId: "RM55",
+          mode: "ONE_PLAYER_BOT",
+          phase: "REVISION",
+          forfeitedByDisconnect: false,
+          canContinueVsBot: false,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const resumed = await continueVsBot(" rm55 ", " tok-0 ", {
+      botDifficulty: "HARD",
+    });
+
+    expect(resumed.mode).toBe("ONE_PLAYER_BOT");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/rooms/RM55/continue-bot",
+      expect.objectContaining({
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Seat-Token": "tok-0",
+        },
+        body: JSON.stringify({ botDifficulty: "HARD" }),
       })
     );
   });
