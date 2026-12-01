@@ -88,20 +88,26 @@ function computeAppendedEvents(
   return next;
 }
 
+function isSkippedOrNonDamagingAction(event: TurnEventView): boolean {
+  return (
+    /\bskipped\b/i.test(event.message) ||
+    /missed off-grid/i.test(event.message) ||
+    /^Shot neutral tile\b/i.test(event.message)
+  );
+}
+
 function extractAmountLabel(event: TurnEventView): string | undefined {
-  const match =
-    event.message.match(/for\s+(\d+)/i) ?? event.message.match(/(\d+)/);
-  if (!match) {
-    return undefined;
-  }
   if (event.type === "SHOOT") {
-    return `-${match[1]}`;
+    const match = event.message.match(/^Shot\s+\(\d+,\s*\d+\)\s+for\s+(\d+)/i);
+    return match ? `-${match[1]}` : undefined;
   }
   if (event.type === "INVEST") {
-    return `+$${match[1]}`;
+    const match = event.message.match(/^Invested\s+(\d+)/i);
+    return match ? `+$${match[1]}` : undefined;
   }
   if (event.type === "COLLECT") {
-    return `+${match[1]}`;
+    const match = event.message.match(/^Collected\s+(\d+)/i);
+    return match ? `+${match[1]}` : undefined;
   }
   return undefined;
 }
@@ -549,12 +555,19 @@ export function PlayWorkspace({
         if (ev.redacted) {
           continue;
         }
+        const skippedAction = isSkippedOrNonDamagingAction(ev);
         if (ev.type === "SHOOT") {
-          playSfxCue("shoot", sfxMutedRef.current);
+          if (!skippedAction) {
+            playSfxCue("shoot", sfxMutedRef.current);
+          }
         } else if (ev.type === "INVEST") {
-          playSfxCue("invest", sfxMutedRef.current);
+          if (!skippedAction) {
+            playSfxCue("invest", sfxMutedRef.current);
+          }
         } else if (ev.type === "COLLECT") {
-          playSfxCue("collect", sfxMutedRef.current);
+          if (!skippedAction) {
+            playSfxCue("collect", sfxMutedRef.current);
+          }
         } else if (ev.type === "RELOCATE") {
           playSfxCue("relocate", sfxMutedRef.current);
         } else if (ev.type === "MOVE") {
@@ -573,12 +586,13 @@ export function PlayWorkspace({
             highlightTile({ row: ev.row, col: ev.col });
           }
           if (
-            ev.type === "SHOOT" ||
-            ev.type === "INVEST" ||
-            ev.type === "COLLECT" ||
-            ev.type === "RELOCATE" ||
-            ev.type === "DEFEAT" ||
-            ev.type === "VICTORY"
+            !skippedAction &&
+            (ev.type === "SHOOT" ||
+              ev.type === "INVEST" ||
+              ev.type === "COLLECT" ||
+              ev.type === "RELOCATE" ||
+              ev.type === "DEFEAT" ||
+              ev.type === "VICTORY")
           ) {
             const origin =
               prevCrewBySeatRef.current.get(ev.seatIndex) ??

@@ -402,4 +402,45 @@ describe("HexScriptEditor", () => {
       screen.getByRole("option", { name: /★ My Custom Raid/i })
     ).toBeInTheDocument();
   });
+
+  it("applies executing-line decoration on async Monaco mount when currentExecutingLine is already set", async () => {
+    const clearSpy = vi.fn();
+    const setSpy = vi.fn();
+    const createDecorationsCollectionSpy = vi.fn(() => ({
+      clear: clearSpy,
+      set: setSpy,
+    }));
+    const editorWithDecorations = fakeEditor as typeof fakeEditor & {
+      createDecorationsCollection?: typeof createDecorationsCollectionSpy;
+    };
+    editorWithDecorations.createDecorationsCollection =
+      createDecorationsCollectionSpy;
+
+    try {
+      render(
+        <HexScriptEditor
+          value={"x = 1\ninvest 10\ndone"}
+          onChange={vi.fn()}
+          diagnostics={[]}
+          phase="EXECUTING"
+          revCost={100}
+          isDirty={false}
+          canSubmit={false}
+          validating={false}
+          onValidate={vi.fn()}
+          onSubmitPlan={vi.fn()}
+          currentExecutingLine={3}
+        />
+      );
+
+      await screen.findByTestId("mock-monaco-textarea");
+      expect(createDecorationsCollectionSpy).toHaveBeenCalledWith([
+        expect.objectContaining({
+          range: expect.objectContaining({ startLineNumber: 3 }),
+        }),
+      ]);
+    } finally {
+      delete editorWithDecorations.createDecorationsCollection;
+    }
+  });
 });

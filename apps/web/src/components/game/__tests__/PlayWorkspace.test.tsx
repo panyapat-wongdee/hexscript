@@ -1285,4 +1285,88 @@ describe("PlayWorkspace", () => {
     const vfxLayer = screen.getByTestId("hex-vfx-layer");
     expect(vfxLayer).toHaveTextContent("-50");
   });
+
+  it("does not render damage/economy VFX for neutral shots, skipped actions, or off-grid misses", async () => {
+    saveSeatSession({
+      roomId: "SKIP01",
+      seatToken: "tok-skip-0",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+
+    const initial = makeRoom({
+      roomId: "SKIP01",
+      phase: "EXECUTING",
+      activeSeatIndex: 0,
+    });
+    const harness = createHarness(initial);
+
+    render(
+      <PlayWorkspace
+        roomId="SKIP01"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+
+    act(() => {
+      harness.emitState({
+        ...initial,
+        recentEvents: [
+          ...initial.recentEvents,
+          {
+            turn: 3,
+            seatIndex: 0,
+            type: "SHOOT",
+            message: "Shot neutral tile (3, 4)",
+            row: 3,
+            col: 4,
+            redacted: false,
+          },
+          {
+            turn: 3,
+            seatIndex: 0,
+            type: "SHOOT",
+            message: "Shoot up 50 skipped",
+            row: 2,
+            col: 3,
+            redacted: false,
+          },
+          {
+            turn: 3,
+            seatIndex: 0,
+            type: "INVEST",
+            message: "Invest 40 skipped at (2, 3)",
+            row: 2,
+            col: 3,
+            redacted: false,
+          },
+          {
+            turn: 3,
+            seatIndex: 0,
+            type: "COLLECT",
+            message: "Collect 50 skipped at (2, 3)",
+            row: 2,
+            col: 3,
+            redacted: false,
+          },
+          {
+            turn: 3,
+            seatIndex: 0,
+            type: "SHOOT",
+            message: "Shot up missed off-grid",
+            row: 2,
+            col: 3,
+            redacted: false,
+          },
+        ],
+      });
+    });
+
+    const vfxLayer = screen.getByTestId("hex-vfx-layer");
+    expect(vfxLayer).toBeEmptyDOMElement();
+  });
 });
