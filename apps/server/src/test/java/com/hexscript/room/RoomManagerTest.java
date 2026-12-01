@@ -413,4 +413,44 @@ class RoomManagerTest {
         manager.closeRoom(room.roomId(), room.seatToken());
         assertTrue(manager.findSession(room.roomId()).isEmpty());
     }
+
+    @Test
+    void spectatorJoiningCapLeaveAndRoomCloseTokenCleanupAreEnforced() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse private2p = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "HostPrivate", null, GameConfig.defaults(), true));
+        assertThrows(RoomAccessDeniedException.class,
+                () -> manager.spectateRoom(private2p.roomId(), "Spy"));
+
+        CreateRoomResponse public2p = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "HostPublic", null, GameConfig.defaults(), true, true));
+        manager.joinRoom(public2p.roomId(), "Guest");
+
+        java.util.List<String> specTokens = new java.util.ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            var spec = manager.spectateRoom(public2p.roomId(), "Watcher-" + i);
+            assertEquals(SeatPrincipal.SPECTATOR_SEAT, spec.seatIndex());
+            assertEquals(public2p.roomId(), spec.roomId());
+            specTokens.add(spec.spectatorToken());
+        }
+        assertThrows(RoomJoinException.class, () -> manager.spectateRoom(public2p.roomId(), "Overflow"));
+        assertEquals(6, manager.findSession(public2p.roomId()).orElseThrow().summaryView().spectatorCount());
+
+        // Spectator leaving decrements count and removes only its token
+        manager.leaveSpectate(public2p.roomId(), specTokens.get(0));
+        assertTrue(manager.resolveSeat(specTokens.get(0)).isEmpty());
+        assertEquals(5, manager.findSession(public2p.roomId()).orElseThrow().summaryView().spectatorCount());
+
+        // Spectator cannot close or rematch or bot-fill
+        assertThrows(RoomAccessDeniedException.class, () -> manager.closeRoom(public2p.roomId(), specTokens.get(1)));
+        assertThrows(RoomAccessDeniedException.class, () -> manager.rematchRoom(public2p.roomId(), specTokens.get(1)));
+
+        // Closing room cleans up remaining spectator tokens too
+        manager.closeRoom(public2p.roomId(), public2p.seatToken());
+        for (String tok : specTokens) {
+            assertTrue(manager.resolveSeat(tok).isEmpty());
+        }
+    }
 }

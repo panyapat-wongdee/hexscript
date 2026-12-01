@@ -22,8 +22,44 @@ public record RoomSummaryItem(
         int cols,
         int realTurn,
         long lastActivityEpochMs,
-        Long finishedEpochMs
+        Long finishedEpochMs,
+        boolean allowSpectators,
+        int spectatorCount
 ) {
+    public RoomSummaryItem(
+            String roomId,
+            GameMode mode,
+            TurnPhase phase,
+            String hostName,
+            String guestName,
+            BotDifficulty botDifficulty,
+            int joinedPlayers,
+            int maxPlayers,
+            int rows,
+            int cols,
+            int realTurn,
+            long lastActivityEpochMs,
+            Long finishedEpochMs
+    ) {
+        this(
+                roomId,
+                mode,
+                phase,
+                hostName,
+                guestName,
+                botDifficulty,
+                joinedPlayers,
+                maxPlayers,
+                rows,
+                cols,
+                realTurn,
+                lastActivityEpochMs,
+                finishedEpochMs,
+                false,
+                0
+        );
+    }
+
     public RoomSummaryItem {
         Objects.requireNonNull(roomId, "roomId must not be null");
         Objects.requireNonNull(mode, "mode must not be null");

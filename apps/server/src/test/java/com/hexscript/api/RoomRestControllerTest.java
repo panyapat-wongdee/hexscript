@@ -450,4 +450,57 @@ class RoomRestControllerTest {
                 .andExpect(jsonPath("$.postMatchStats", is(nullValue())))
                 .andExpect(jsonPath("$.revealedPlans", is(nullValue())));
     }
+
+    @Test
+    void spectateEndpointsRespectAllowSpectatorsOptInAndBlockPrivilegeEscalation() throws Exception {
+        CreateRoomResponse private2p = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                        GameMode.TWO_PLAYER_ONLINE, "HostPrivate", null, null, true))))
+                        .andExpect(status().isCreated())
+                        .andReturn().getResponse().getContentAsString(),
+                CreateRoomResponse.class);
+
+        mockMvc.perform(post("/api/rooms/" + private2p.roomId() + "/spectate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"viewerName\":\"Sneaky\"}"))
+                .andExpect(status().isForbidden());
+
+        CreateRoomResponse openBot = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                        GameMode.ONE_PLAYER_BOT, "HostBot", BotDifficulty.NORMAL, null, true))))
+                        .andExpect(status().isCreated())
+                        .andReturn().getResponse().getContentAsString(),
+                CreateRoomResponse.class);
+
+        String spectateJson = mockMvc.perform(post("/api/rooms/" + openBot.roomId() + "/spectate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"viewerName\":\"Observer\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.seatIndex", is(-1)))
+                .andReturn().getResponse().getContentAsString();
+        String specToken = objectMapper.readTree(spectateJson).get("spectatorToken").asText();
+
+        mockMvc.perform(get("/api/rooms/" + openBot.roomId())
+                        .header("X-Seat-Token", specToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerSeat", is(-1)))
+                .andExpect(jsonPath("$.myPlan", is("")))
+                .andExpect(jsonPath("$.spectatorCount", is(1)));
+
+        mockMvc.perform(delete("/api/rooms/" + openBot.roomId())
+                        .header("X-Seat-Token", specToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/rooms/" + openBot.roomId() + "/spectate")
+                        .header("X-Seat-Token", specToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/rooms/" + openBot.roomId())
+                        .header("X-Seat-Token", specToken))
+                .andExpect(status().isForbidden());
+    }
 }

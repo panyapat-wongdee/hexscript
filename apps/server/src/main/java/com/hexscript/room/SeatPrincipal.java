@@ -8,9 +8,15 @@ import java.util.Objects;
  */
 public record SeatPrincipal(String roomId, int seatIndex, String seatToken) implements Principal {
 
+    public static final int SPECTATOR_SEAT = -1;
+
     public SeatPrincipal {
         Objects.requireNonNull(roomId, "roomId must not be null");
         Objects.requireNonNull(seatToken, "seatToken must not be null");
+    }
+
+    public boolean isSpectator() {
+        return seatIndex == SPECTATOR_SEAT;
     }
 
     @Override

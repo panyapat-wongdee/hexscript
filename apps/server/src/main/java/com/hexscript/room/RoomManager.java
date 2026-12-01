@@ -6,6 +6,8 @@ import com.hexscript.api.dto.JoinRoomRequest;
 import com.hexscript.api.dto.JoinRoomResponse;
 import com.hexscript.api.dto.RoomBrowserResponse;
 import com.hexscript.api.dto.RoomSummaryItem;
+import com.hexscript.api.dto.SpectateRoomRequest;
+import com.hexscript.api.dto.SpectateRoomResponse;
 import com.hexscript.bot.BotDifficulty;
 import com.hexscript.engine.GameConfig;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -117,7 +119,8 @@ public class RoomManager {
                             request.resolvedBotDifficulty(),
                             playerName,
                             seatToken,
-                            nowMs
+                            nowMs,
+                            request.resolvedAllowSpectators()
                     );
                     seatTokens.put(seatToken, new SeatPrincipal(id, 0, seatToken));
                     holder[0] = candidateSession;
@@ -167,6 +170,39 @@ public class RoomManager {
         AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
         auth.session().rematch(auth.principal().seatIndex(), clock.millis());
         return auth;
+    }
+
+    public SpectateRoomResponse spectateRoom(String roomId, String viewerName) {
+        return spectateRoom(roomId, new SpectateRoomRequest(viewerName));
+    }
+
+    public SpectateRoomResponse spectateRoom(String roomId, SpectateRoomRequest request) {
+        String normalizedRoomId = normalizeRoomId(roomId);
+        String resolvedViewerName = request != null ? request.resolvedViewerName() : "Spectator";
+        String spectatorToken = generateUniqueSeatToken();
+        AtomicReference<SpectateRoomResponse> responseRef = new AtomicReference<>();
+
+        sessions.computeIfPresent(normalizedRoomId, (id, session) -> {
+            SpectateRoomResponse response = session.addSpectator(spectatorToken, resolvedViewerName);
+            seatTokens.put(spectatorToken, new SeatPrincipal(id, SeatPrincipal.SPECTATOR_SEAT, spectatorToken));
+            responseRef.set(response);
+            return session;
+        });
+
+        SpectateRoomResponse response = responseRef.get();
+        if (response == null) {
+            throw new RoomNotFoundException("Room not found: " + roomId);
+        }
+        return response;
+    }
+
+    public void leaveSpectate(String roomId, String seatToken) {
+        AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
+        if (!auth.principal().isSpectator()) {
+            throw new RoomAccessDeniedException("Only spectators can leave spectate mode");
+        }
+        auth.session().removeSpectator(seatToken);
+        seatTokens.remove(seatToken);
     }
 
     public Optional<SeatPrincipal> resolveSeat(String seatToken) {

@@ -2,6 +2,8 @@ package com.hexscript.api;
 
 import com.hexscript.api.dto.ApiErrorResponse;
 import com.hexscript.api.dto.AutoPlayRequest;
+import com.hexscript.api.dto.EmoteEvent;
+import com.hexscript.api.dto.EmoteRequest;
 import com.hexscript.api.dto.PlanSubmitRequest;
 import com.hexscript.api.dto.PlaybackRequest;
 import com.hexscript.api.dto.SyntaxCheckResponse;
@@ -99,6 +101,20 @@ public class RoomWebSocketController {
     public void syncRoom(@DestinationVariable String roomId, Principal principal) {
         RoomManager.AuthorizedSession auth = authorize(roomId, principal);
         broadcaster.sendStateToSeat(auth.session(), auth.principal());
+    }
+
+    @MessageMapping("/rooms/{roomId}/emote")
+    public void sendEmote(
+            @DestinationVariable String roomId,
+            @Payload(required = false) EmoteRequest request,
+            Principal principal
+    ) {
+        RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        if (request == null || request.emote() == null) {
+            throw new IllegalArgumentException("Emote payload is required");
+        }
+        EmoteEvent event = auth.session().createEmote(auth.principal().seatIndex(), request.emote(), clock.millis());
+        broadcaster.broadcastEmote(auth.session(), event);
     }
 
     @MessageExceptionHandler(InvalidPlanException.class)
