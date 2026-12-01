@@ -1,10 +1,21 @@
 package com.hexscript.bot;
 
 /**
- * AI opponent strategy presets for single-player matches.
+ * AI opponent skill tiers for single-player matches.
  */
 public enum BotDifficulty {
-    BALANCED,
-    AGGRESSIVE,
-    DEFENSIVE
+    EASY("Easy"),
+    NORMAL("Normal"),
+    HARD("Hard"),
+    EXPERT("Expert");
+
+    private final String displayLabel;
+
+    BotDifficulty(String displayLabel) {
+        this.displayLabel = displayLabel;
+    }
+
+    public String displayLabel() {
+        return displayLabel;
+    }
 }
