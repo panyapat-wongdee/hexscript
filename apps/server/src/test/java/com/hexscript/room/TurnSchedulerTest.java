@@ -140,13 +140,17 @@ class TurnSchedulerTest {
         scheduler.tick(12_000L);
         verify(messagingTemplate, never()).convertAndSendToUser(any(), any(), any());
 
-        // Instant unpaused finishes remaining turn actions in one tick and broadcasts once
+        // Instant unpaused finishes remaining turn actions in one tick and broadcasts once (DELTA while still EXECUTING)
         session.setPlayback(0, false, PlaybackSpeed.INSTANT, 12_100L);
         scheduler.tick(12_100L);
+        ArgumentCaptor<com.hexscript.api.dto.RoomDeltaMessage> deltaCaptor =
+                ArgumentCaptor.forClass(com.hexscript.api.dto.RoomDeltaMessage.class);
         verify(messagingTemplate, times(1))
-                .convertAndSendToUser(eq(created.seatToken()), eq("/queue/state"), viewCaptor.capture());
-        assertEquals(1, viewCaptor.getValue().activeSeatIndex());
-        assertEquals(TurnPhase.EXECUTING, viewCaptor.getValue().phase());
+                .convertAndSendToUser(eq(created.seatToken()), eq("/queue/state"), deltaCaptor.capture());
+        assertEquals("DELTA", deltaCaptor.getValue().kind());
+        assertEquals(viewCaptor.getValue().stateSeq(), deltaCaptor.getValue().baseSeq());
+        assertEquals(1, deltaCaptor.getValue().activeSeatIndex());
+        assertEquals(TurnPhase.EXECUTING, deltaCaptor.getValue().phase());
     }
 
     @Test

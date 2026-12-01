@@ -541,17 +541,36 @@ class StompMultiRoomIntegrationTest {
             });
         }
 
+        final RoomViewResponse[] lastSnapshotRef = new RoomViewResponse[1];
         session.subscribe("/user/queue/state", new StompFrameHandler() {
             @Override
             public Type getPayloadType(StompHeaders headers) {
-                return RoomViewResponse.class;
+                return JsonNode.class;
             }
 
             @Override
             public void handleFrame(StompHeaders headers, Object payload) {
-                if (payload instanceof RoomViewResponse view) {
-                    history.add(view);
-                    stateQueue.offer(view);
+                if (!(payload instanceof JsonNode node)) {
+                    return;
+                }
+                try {
+                    RoomViewResponse resolved;
+                    if ("DELTA".equals(node.path("kind").asText())) {
+                        com.hexscript.api.dto.RoomDeltaMessage delta =
+                                objectMapper.treeToValue(node, com.hexscript.api.dto.RoomDeltaMessage.class);
+                        RoomViewResponse base = lastSnapshotRef[0];
+                        if (base == null) {
+                            return;
+                        }
+                        resolved = mergeDelta(base, delta);
+                    } else {
+                        resolved = objectMapper.treeToValue(node, RoomViewResponse.class);
+                    }
+                    lastSnapshotRef[0] = resolved;
+                    history.add(resolved);
+                    stateQueue.offer(resolved);
+                } catch (Exception ex) {
+                    errorOrDisconnect.complete(ex);
                 }
             }
         });
@@ -692,5 +711,47 @@ class StompMultiRoomIntegrationTest {
                     .map(v -> v.phase() + "(turn=" + v.realTurn() + ",seat=" + v.activeSeatIndex() + ")")
                     .toList();
         }
+    }
+
+    private static RoomViewResponse mergeDelta(RoomViewResponse base, com.hexscript.api.dto.RoomDeltaMessage delta) {
+        java.util.Map<String, TileView> tileMap = new java.util.LinkedHashMap<>(base.tiles().size());
+        for (TileView t : base.tiles()) {
+            tileMap.put(t.row() + "," + t.col(), t);
+        }
+        for (TileView changed : delta.changedTiles()) {
+            tileMap.put(changed.row() + "," + changed.col(), changed);
+        }
+        List<TurnEventView> mergedEvents = new ArrayList<>(base.recentEvents());
+        mergedEvents.addAll(delta.appendedEvents());
+        if (mergedEvents.size() > 100) {
+            mergedEvents = mergedEvents.subList(mergedEvents.size() - 100, mergedEvents.size());
+        }
+        return new RoomViewResponse(
+                base.roomId(),
+                base.mode(),
+                delta.phase(),
+                base.viewerSeat(),
+                delta.realTurn(),
+                delta.totalTurn(),
+                delta.activeSeatIndex(),
+                delta.winnerSeat(),
+                delta.paused(),
+                delta.speed(),
+                base.unlimitedTimers(),
+                delta.phaseDeadlineEpochMs(),
+                base.rows(),
+                base.cols(),
+                base.config(),
+                base.myPlan(),
+                delta.players(),
+                List.copyOf(tileMap.values()),
+                mergedEvents,
+                delta.myVariables(),
+                delta.currentExecutingLine(),
+                "SNAPSHOT",
+                delta.stateSeq(),
+                delta.postMatchStats() != null ? delta.postMatchStats() : base.postMatchStats(),
+                delta.revealedPlans() != null ? delta.revealedPlans() : base.revealedPlans()
+        );
     }
 }

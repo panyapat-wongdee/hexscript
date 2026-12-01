@@ -1,0 +1,123 @@
+package com.hexscript.room;
+
+import com.hexscript.api.dto.RoomDeltaMessage;
+import com.hexscript.api.dto.RoomViewResponse;
+import com.hexscript.api.dto.TileView;
+import com.hexscript.engine.GameConfig;
+import com.hexscript.engine.HexGrid;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+
+class RoomBroadcasterTest {
+
+    private static GameConfig config6x6() {
+        return new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+    }
+
+    @Test
+    void broadcastsSnapshotFirstThenDeltaDuringExecutingWithOnlyChangedTilesAndAppendedEvents() {
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+
+        GameSession session = GameSession.withSpawns(
+                "DLT101",
+                GameMode.TWO_PLAYER_ONLINE,
+                config6x6(),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, "move down\ninvest 50\ndone", 1_200L);
+        session.submitPlan(1, "done", 1_300L);
+        session.executeTurn(0, 1_400L);
+
+        // First broadcast (no prior baseline) -> full SNAPSHOT
+        broadcaster.broadcastRoomState(session);
+        ArgumentCaptor<Object> firstCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSendToUser(eq("tok-0"), eq("/queue/state"), firstCaptor.capture());
+        RoomViewResponse snap0 = assertInstanceOf(RoomViewResponse.class, firstCaptor.getValue());
+        assertEquals("SNAPSHOT", snap0.kind());
+        long seqAfterStart = snap0.stateSeq();
+        long prevMaxEventSeq = snap0.recentEvents().isEmpty()
+                ? 0L
+                : snap0.recentEvents().get(snap0.recentEvents().size() - 1).seq();
+
+        reset(messagingTemplate);
+
+        // Step 1: move down changes fog-of-war visibility around (3,2) without modifying all 36 tiles
+        assertTrue(session.stepExecution(2_000L));
+        broadcaster.broadcastRoomTick(session);
+
+        ArgumentCaptor<Object> deltaCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSendToUser(eq("tok-0"), eq("/queue/state"), deltaCaptor.capture());
+        RoomDeltaMessage delta1 = assertInstanceOf(RoomDeltaMessage.class, deltaCaptor.getValue());
+        assertEquals("DELTA", delta1.kind());
+        assertEquals(seqAfterStart, delta1.baseSeq());
+        assertTrue(delta1.stateSeq() > seqAfterStart);
+        assertFalseAllTilesReplaced(delta1.changedTiles(), 36);
+        assertEquals(1, delta1.appendedEvents().size());
+        assertEquals("MOVE", delta1.appendedEvents().get(0).type());
+        assertTrue(delta1.appendedEvents().get(0).seq() > prevMaxEventSeq);
+
+        reset(messagingTemplate);
+
+        // Explicit /sync sends full SNAPSHOT even during EXECUTING
+        SeatPrincipal principal0 = new SeatPrincipal("DLT101", 0, "tok-0");
+        broadcaster.sendStateToSeat(session, principal0);
+        ArgumentCaptor<Object> syncCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSendToUser(eq("tok-0"), eq("/queue/state"), syncCaptor.capture());
+        RoomViewResponse syncSnap = assertInstanceOf(RoomViewResponse.class, syncCaptor.getValue());
+        assertEquals("SNAPSHOT", syncSnap.kind());
+        assertEquals(delta1.stateSeq(), syncSnap.stateSeq());
+
+        reset(messagingTemplate);
+
+        // Step 2: invest 50 -> DELTA changes only the invested tile (3,2)
+        assertTrue(session.stepExecution(2_600L));
+        broadcaster.broadcastRoomTick(session);
+        ArgumentCaptor<Object> delta2Captor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSendToUser(eq("tok-0"), eq("/queue/state"), delta2Captor.capture());
+        RoomDeltaMessage delta2 = assertInstanceOf(RoomDeltaMessage.class, delta2Captor.getValue());
+        assertEquals(syncSnap.stateSeq(), delta2.baseSeq());
+        assertTrue(delta2.changedTiles().stream().anyMatch(t -> t.row() == 3 && t.col() == 2 && "OWNED".equals(t.visibility())));
+        assertFalseAllTilesReplaced(delta2.changedTiles(), 36);
+
+        reset(messagingTemplate);
+
+        // Step 3: done -> transitions to REVISION -> broadcaster sends full SNAPSHOT at phase boundary
+        assertTrue(session.stepExecution(3_200L));
+        assertEquals(TurnPhase.REVISION, session.phase());
+        broadcaster.broadcastRoomTick(session);
+        ArgumentCaptor<Object> boundaryCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSendToUser(eq("tok-0"), eq("/queue/state"), boundaryCaptor.capture());
+        RoomViewResponse revSnap = assertInstanceOf(RoomViewResponse.class, boundaryCaptor.getValue());
+        assertEquals("SNAPSHOT", revSnap.kind());
+
+        // Clear baselines forces next broadcast to be SNAPSHOT even if already cached
+        reset(messagingTemplate);
+        broadcaster.clearRoomBaselines("DLT101");
+        broadcaster.broadcastRoomState(session);
+        ArgumentCaptor<Object> resetCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSendToUser(eq("tok-0"), eq("/queue/state"), resetCaptor.capture());
+        assertInstanceOf(RoomViewResponse.class, resetCaptor.getValue());
+    }
+
+    private static void assertFalseAllTilesReplaced(List<TileView> changedTiles, int totalTiles) {
+        assertTrue(!changedTiles.isEmpty() && changedTiles.size() < totalTiles,
+                "Expected partial changedTiles (< " + totalTiles + "), got " + changedTiles.size());
+    }
+}

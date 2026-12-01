@@ -86,7 +86,12 @@ public class TurnScheduler {
 
         if (lastEvictionEpochMs == Long.MIN_VALUE || nowMs - lastEvictionEpochMs >= evictionIntervalMs) {
             lastEvictionEpochMs = nowMs;
-            roomManager.evictExpiredRooms(nowMs, idleTtlMs, finishedTtlMs);
+            int evicted = roomManager.evictExpiredRooms(nowMs, idleTtlMs, finishedTtlMs);
+            if (evicted > 0) {
+                broadcaster.retainActiveRooms(roomManager.activeSessions().stream()
+                        .map(GameSession::roomId)
+                        .collect(java.util.stream.Collectors.toSet()));
+            }
             if (roomManager.isEmpty()) {
                 return;
             }
@@ -96,8 +101,10 @@ public class TurnScheduler {
             try {
                 boolean deadlineChanged = session.checkDeadline(nowMs);
                 boolean stepped = session.stepExecutionIfDue(nowMs);
-                if (deadlineChanged || stepped) {
+                if (deadlineChanged) {
                     broadcaster.broadcastRoomState(session);
+                } else if (stepped) {
+                    broadcaster.broadcastRoomTick(session);
                 }
             } catch (RuntimeException ex) {
                 log.error("Unexpected error while ticking room {}", session.roomId(), ex);

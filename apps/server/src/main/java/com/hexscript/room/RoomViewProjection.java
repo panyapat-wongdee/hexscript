@@ -47,7 +47,7 @@ public final class RoomViewProjection {
             Long phaseDeadlineEpochMs,
             GameEngine engine,
             PlayerSeat[] seats,
-            List<TurnEvent> events,
+            List<GameSession.SequencedEvent> events,
             long stateSeq,
             MatchStatsSummary postMatchStats,
             int viewerSeat
@@ -242,7 +242,7 @@ public final class RoomViewProjection {
     }
 
     private static List<TurnEventView> projectEvents(
-            List<TurnEvent> events,
+            List<GameSession.SequencedEvent> events,
             GameMode mode,
             int viewerSeat,
             Set<HexGrid.Coord> vision
@@ -256,11 +256,12 @@ public final class RoomViewProjection {
     }
 
     private static TurnEventView projectEvent(
-            TurnEvent event,
+            GameSession.SequencedEvent sequencedEvent,
             GameMode mode,
             int viewerSeat,
             Set<HexGrid.Coord> vision
     ) {
+        TurnEvent event = sequencedEvent.event();
         boolean shouldRedact = (mode == GameMode.TWO_PLAYER_ONLINE)
                 && (event.seatIndex() != viewerSeat)
                 && event.positionSensitive()
@@ -275,7 +276,8 @@ public final class RoomViewProjection {
                     REDACTED_EVENT_MESSAGE,
                     null,
                     null,
-                    true
+                    true,
+                    sequencedEvent.seq()
             );
         }
         return new TurnEventView(
@@ -285,7 +287,8 @@ public final class RoomViewProjection {
                 event.message(),
                 event.row(),
                 event.col(),
-                false
+                false,
+                sequencedEvent.seq()
         );
     }
 }

@@ -78,19 +78,23 @@ public final class GameSession {
         }
     }
 
+    record SequencedEvent(long seq, TurnEvent event) {
+    }
+
     private final ReentrantLock lock = new ReentrantLock();
     private final String roomId;
     private GameMode mode;
     private final GameConfig config;
     private GameEngine engine;
     private final PlayerSeat[] seats;
-    private final List<TurnEvent> eventLog = new ArrayList<>();
+    private final List<SequencedEvent> eventLog = new ArrayList<>();
     private final MatchStatsAccumulator[] matchStats = { new MatchStatsAccumulator(), new MatchStatsAccumulator() };
 
     private TurnPhase phase;
     private boolean paused;
     private PlaybackSpeed speed = PlaybackSpeed.X1;
     private long stateSeq = 0L;
+    private long nextEventSeq = 1L;
     private long lastActivityEpochMs;
     private long ownerLastActivityEpochMs;
     private Long phaseDeadlineEpochMs;
@@ -400,6 +404,7 @@ public final class GameSession {
                     ? null
                     : nowMs + config.initPlanSeconds() * 1000L;
             lastActivityEpochMs = nowMs;
+            stateSeq++;
         } finally {
             lock.unlock();
         }
@@ -424,6 +429,7 @@ public final class GameSession {
                     : nowMs + config.initPlanSeconds() * 1000L;
             lastActivityEpochMs = nowMs;
             ownerLastActivityEpochMs = nowMs;
+            stateSeq++;
         } finally {
             lock.unlock();
         }
@@ -483,6 +489,7 @@ public final class GameSession {
                 if (allSeatsSubmittedInitialPlan()) {
                     beginFirstTurnLocked(nowMs);
                 }
+                stateSeq++;
                 return;
             }
 
@@ -508,6 +515,7 @@ public final class GameSession {
                 if (seatIndex == 0) {
                     ownerLastActivityEpochMs = nowMs;
                 }
+                stateSeq++;
                 return;
             }
 
@@ -531,6 +539,7 @@ public final class GameSession {
                 ownerLastActivityEpochMs = nowMs;
             }
             startExecutingActiveSeatLocked(nowMs);
+            stateSeq++;
         } finally {
             lock.unlock();
         }
@@ -551,6 +560,7 @@ public final class GameSession {
             if (enabled && phase == TurnPhase.REVISION && engine.activeSeatIndex() == seatIndex) {
                 startExecutingActiveSeatLocked(nowMs);
             }
+            stateSeq++;
         } finally {
             lock.unlock();
         }
@@ -586,6 +596,7 @@ public final class GameSession {
             if (seatIndex == 0) {
                 this.ownerLastActivityEpochMs = nowMs;
             }
+            this.stateSeq++;
         } finally {
             lock.unlock();
         }
@@ -630,12 +641,14 @@ public final class GameSession {
                 if (allSeatsSubmittedInitialPlan()) {
                     beginFirstTurnLocked(nowMs);
                     lastActivityEpochMs = nowMs;
+                    stateSeq++;
                     return true;
                 }
                 return false;
             }
             if (phase == TurnPhase.REVISION) {
                 startExecutingActiveSeatLocked(nowMs);
+                stateSeq++;
                 return true;
             }
             return false;
@@ -684,6 +697,7 @@ public final class GameSession {
         } else {
             stepSingleActionLocked(nowMs);
         }
+        stateSeq++;
         return true;
     }
 
@@ -861,7 +875,7 @@ public final class GameSession {
         if (eventLog.size() >= MAX_EVENT_HISTORY) {
             eventLog.remove(0);
         }
-        eventLog.add(event);
+        eventLog.add(new SequencedEvent(nextEventSeq++, event));
     }
 
     private static PlanProgram compilePlan(String script) {
