@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Bot,
   Clock,
+  Eye,
   Loader2,
   LogIn,
   RefreshCw,
@@ -38,6 +39,7 @@ export interface RoomBrowserProps {
   onRefresh: () => void;
   onJoinRoom: (roomId: string, playerName: string) => void;
   onCloseRoom: (session: SeatSession) => void;
+  onSpectateRoom?: (roomId: string, viewerName: string) => void;
 }
 
 function renderRoomAction(
@@ -46,7 +48,8 @@ function renderRoomAction(
   busyRoomId: string | null,
   defaultPlayerName: string,
   onJoinRoom: (roomId: string, playerName: string) => void,
-  onCloseRoom: (session: SeatSession) => void
+  onCloseRoom: (session: SeatSession) => void,
+  onSpectateRoom?: (roomId: string, viewerName: string) => void
 ) {
   const isBusy = busyRoomId === room.roomId;
 
@@ -106,6 +109,38 @@ function renderRoomAction(
     );
   }
 
+  const canSpectate =
+    Boolean(onSpectateRoom) &&
+    (room.mode === "ONE_PLAYER_BOT" ||
+      (Boolean(room.allowSpectators) && room.phase !== "LOBBY"));
+
+  if (canSpectate && onSpectateRoom) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {room.phase === "GAME_OVER" && (
+          <Badge variant="outline" className="text-muted-foreground">
+            Finished — closing soon
+          </Badge>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isBusy}
+          aria-label={`Spectate ${room.roomId}`}
+          onClick={() => onSpectateRoom(room.roomId, defaultPlayerName)}
+        >
+          {isBusy ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Eye className="h-3.5 w-3.5" />
+          )}
+          Spectate
+        </Button>
+      </div>
+    );
+  }
+
   if (room.phase === "GAME_OVER") {
     return (
       <Badge variant="outline" className="text-muted-foreground">
@@ -140,6 +175,7 @@ export function RoomBrowser({
   onRefresh,
   onJoinRoom,
   onCloseRoom,
+  onSpectateRoom,
 }: RoomBrowserProps) {
   const [customCallsign, setCustomCallsign] = useState<string | null>(null);
   const joinCallsign = customCallsign ?? (defaultPlayerName || "Commander 2");
@@ -280,6 +316,15 @@ export function RoomBrowser({
                       <Badge variant="outline" className="font-mono text-[11px]">
                         {room.phase}
                       </Badge>
+                      {(room.spectatorCount ?? 0) > 0 && (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 border-sky-500/40 bg-sky-500/10 text-[11px] text-sky-300"
+                        >
+                          <Eye className="h-3 w-3" />
+                          {room.spectatorCount} watching
+                        </Badge>
+                      )}
                     </div>
 
                     <p className="truncate text-xs text-muted-foreground">
@@ -306,7 +351,8 @@ export function RoomBrowser({
                       busyRoomId,
                       joinCallsign.trim() || defaultPlayerName || "Commander 2",
                       onJoinRoom,
-                      onCloseRoom
+                      onCloseRoom,
+                      onSpectateRoom
                     )}
                   </div>
                 </div>

@@ -46,6 +46,7 @@ import {
   HexScriptApiError,
   joinRoom,
   normalizeRoomId,
+  spectateRoom,
 } from "@/lib/api";
 import {
   clearSeatSession,
@@ -117,6 +118,12 @@ export function LobbyClient() {
   const [browserWaking, setBrowserWaking] = useState(false);
   const [browserError, setBrowserError] = useState<string | null>(null);
   const [busyRoomId, setBusyRoomId] = useState<string | null>(null);
+  const [hasServerResponded, setHasServerResponded] = useState(false);
+  const [isPageVisible, setIsPageVisible] = useState<boolean>(() =>
+    typeof document === "undefined"
+      ? true
+      : document.visibilityState === "visible"
+  );
 
   const [wakeupOpen, setWakeupOpen] = useState(false);
   const [wakeupElapsedMs, setWakeupElapsedMs] = useState(0);
@@ -198,6 +205,7 @@ export function LobbyClient() {
         const data = withModal
           ? await runWithWakeupModal((signal) => fetchRooms(signal))
           : await fetchRooms();
+        setHasServerResponded(true);
         setBrowser(data);
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") {
@@ -230,6 +238,7 @@ export function LobbyClient() {
     })
       .then((data) => {
         if (!controller.signal.aborted) {
+          setHasServerResponded(true);
           setBrowserError(null);
           setBrowser(data);
         }
@@ -252,6 +261,50 @@ export function LobbyClient() {
       controller.abort();
     };
   }, [playerName]);
+
+  useEffect(() => {
+    function handleVisibilityChange() {
+      setIsPageVisible(document.visibilityState === "visible");
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
+
+  const hasActiveRooms = (browser?.activeCount ?? 0) > 0;
+
+  useEffect(() => {
+    if (!playerName || !hasServerResponded || !isPageVisible || !hasActiveRooms) {
+      return;
+    }
+
+    const startedAtMs = Date.now();
+    const intervalId = setInterval(() => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
+      if (Date.now() - startedAtMs >= 300_000) {
+        clearInterval(intervalId);
+        return;
+      }
+      void fetchRooms()
+        .then((data) => {
+          setBrowser(data);
+          setBrowserError(null);
+        })
+        .catch(() => {
+          // Avoid surface noise or waking sleeping servers from passive refresh ticks.
+        });
+    }, 12_000);
+
+    return () => {
+      clearInterval(intervalId);
+    };
+  }, [playerName, hasServerResponded, isPageVisible, hasActiveRooms]);
 
   function handleWelcomeSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -312,6 +365,35 @@ export function LobbyClient() {
       } else {
         setBrowserError(
           err instanceof Error ? err.message : "Unable to join room."
+        );
+      }
+      setBusyRoomId(null);
+    }
+  }
+
+  async function handleSpectateFromBrowser(roomId: string, name: string) {
+    setBusyRoomId(roomId);
+    setBrowserError(null);
+    const trimmedName = name.trim() || "Spectator";
+    try {
+      const spectated = await runWithWakeupModal((signal) =>
+        spectateRoom(roomId, { viewerName: trimmedName }, signal)
+      );
+      setHasServerResponded(true);
+      saveSeatSession({
+        roomId: spectated.roomId,
+        seatToken: spectated.spectatorToken,
+        seatIndex: spectated.seatIndex,
+        mode: spectated.mode,
+        playerName: trimmedName,
+      });
+      router.push(`/play/${spectated.roomId}`);
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        setBrowserError("Cancelled while waking up server.");
+      } else {
+        setBrowserError(
+          err instanceof Error ? err.message : "Unable to spectate room."
         );
       }
       setBusyRoomId(null);
@@ -618,7 +700,11 @@ export function LobbyClient() {
                   <span className="font-medium text-foreground">
                     {recentSession.playerName}
                   </span>{" "}
-                  (Seat {recentSession.seatIndex + 1})
+                  (
+                  {recentSession.seatIndex < 0
+                    ? "Spectator"
+                    : `Seat ${recentSession.seatIndex + 1}`}
+                  )
                 </p>
               </div>
             </div>
@@ -701,6 +787,9 @@ export function LobbyClient() {
               void handleJoinFromBrowser(roomId, name)
             }
             onCloseRoom={(session) => void handleCloseFromBrowser(session)}
+            onSpectateRoom={(roomId, name) =>
+              void handleSpectateFromBrowser(roomId, name)
+            }
           />
         </div>
       </div>

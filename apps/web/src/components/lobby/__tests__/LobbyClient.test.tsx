@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LobbyClient } from "@/components/lobby/LobbyClient";
@@ -61,6 +61,11 @@ describe("LobbyClient", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    Object.defineProperty(document, "visibilityState", {
+      value: "visible",
+      configurable: true,
+    });
     memoryStorage.clear();
     window.history.replaceState({}, "", "/");
     vi.restoreAllMocks();
@@ -482,5 +487,150 @@ describe("LobbyClient", () => {
       expect(loadSeatSession("EVCT01")).toBeNull();
       expect(screen.queryByText(/resume recent match/i)).not.toBeInTheDocument();
     });
+  });
+
+  it("exposes allowSpectators switch in 2P Online create form", async () => {
+    vi.spyOn(api, "fetchRooms").mockResolvedValue({
+      activeCount: 1,
+      maxRooms: 3,
+      rooms: [
+        {
+          roomId: "ACT01",
+          mode: "ONE_PLAYER_BOT",
+          phase: "EXECUTING",
+          hostName: "Alice",
+          guestName: "HexBot (Normal)",
+          botDifficulty: "NORMAL",
+          joinedPlayers: 2,
+          maxPlayers: 2,
+          rows: 10,
+          cols: 10,
+          realTurn: 1,
+          lastActivityEpochMs: 1_700_000_000_000,
+          finishedEpochMs: null,
+          allowSpectators: true,
+          spectatorCount: 0,
+        },
+      ],
+    });
+    const createSpy = vi.spyOn(api, "createRoom").mockResolvedValue({
+      roomId: "SPEC2P",
+      seatToken: "tok-0",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "LOBBY",
+    });
+
+    const user = userEvent.setup();
+    render(<LobbyClient />);
+
+    expect(await screen.findByTestId("room-browser-row-ACT01")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /2p online/i }));
+    const specSwitch = screen.getByRole("switch", { name: /allow spectators/i });
+    expect(specSwitch).toHaveAttribute("data-state", "unchecked");
+    await user.click(specSwitch);
+    await user.click(screen.getByRole("button", { name: /launch match/i }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: "TWO_PLAYER_ONLINE",
+          allowSpectators: true,
+        }),
+        expect.anything()
+      );
+    });
+  });
+
+  it("auto-refreshes rooms every 12s only after initial server response while page is visible", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let resolveInitial!: (value: import("@/types/hexscript").RoomBrowserResponse) => void;
+    const initialPromise = new Promise<import("@/types/hexscript").RoomBrowserResponse>(
+      (resolve) => {
+        resolveInitial = resolve;
+      }
+    );
+    const fetchSpy = vi
+      .spyOn(api, "fetchRooms")
+      .mockReturnValueOnce(initialPromise)
+      .mockResolvedValue({
+        activeCount: 1,
+        maxRooms: 3,
+        rooms: [
+          {
+            roomId: "ACT01",
+            mode: "ONE_PLAYER_BOT",
+            phase: "EXECUTING",
+            hostName: "Alice",
+            guestName: "HexBot (Normal)",
+            botDifficulty: "NORMAL",
+            joinedPlayers: 2,
+            maxPlayers: 2,
+            rows: 10,
+            cols: 10,
+            realTurn: 1,
+            lastActivityEpochMs: 1_700_000_000_000,
+            finishedEpochMs: null,
+            allowSpectators: true,
+            spectatorCount: 0,
+          },
+        ],
+      });
+
+    render(<LobbyClient />);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // Before first server response succeeds, interval must NOT fire
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(24_000);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // Resolve initial response -> now hasServerResponded=true with activeCount=1
+    await act(async () => {
+      resolveInitial({
+        activeCount: 1,
+        maxRooms: 3,
+        rooms: [
+          {
+            roomId: "ACT01",
+            mode: "ONE_PLAYER_BOT",
+            phase: "EXECUTING",
+            hostName: "Alice",
+            guestName: "HexBot (Normal)",
+            botDifficulty: "NORMAL",
+            joinedPlayers: 2,
+            maxPlayers: 2,
+            rows: 10,
+            cols: 10,
+            realTurn: 1,
+            lastActivityEpochMs: 1_700_000_000_000,
+            finishedEpochMs: null,
+            allowSpectators: true,
+            spectatorCount: 0,
+          },
+        ],
+      });
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12_000);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    // Hiding tab pauses interval immediately
+    Object.defineProperty(document, "visibilityState", {
+      value: "hidden",
+      configurable: true,
+    });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(24_000);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 });

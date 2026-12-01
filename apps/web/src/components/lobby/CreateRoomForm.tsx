@@ -245,6 +245,7 @@ export function CreateRoomForm({
   const [localPlayerName, setLocalPlayerName] = useState("Commander 1");
   const [mode, setMode] = useState<GameMode>("ONE_PLAYER_BOT");
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("NORMAL");
+  const [allowSpectators, setAllowSpectators] = useState(false);
   const [unlimitedTimers, setUnlimitedTimers] = useState(
     DEFAULT_GAME_CONFIG.unlimitedTimers
   );
@@ -305,6 +306,7 @@ export function CreateRoomForm({
         playerName: trimmedName,
         botDifficulty: mode === "ONE_PLAYER_BOT" ? botDifficulty : null,
         unlimitedTimers,
+        ...(mode === "TWO_PLAYER_ONLINE" ? { allowSpectators } : {}),
         config: validation.config,
       };
       const created = runWithWakeup
@@ -455,6 +457,23 @@ export function CreateRoomForm({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {mode === "TWO_PLAYER_ONLINE" && (
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 p-3.5">
+          <div className="space-y-0.5">
+            <Label htmlFor="allow-spectators-switch">Allow Spectators</Label>
+            <p className="text-xs text-muted-foreground">
+              Off by default to keep Fog-of-War airtight. Turn on to let observers watch live.
+            </p>
+          </div>
+          <Switch
+            id="allow-spectators-switch"
+            aria-label="Allow Spectators"
+            checked={allowSpectators}
+            onCheckedChange={setAllowSpectators}
+          />
         </div>
       )}
 

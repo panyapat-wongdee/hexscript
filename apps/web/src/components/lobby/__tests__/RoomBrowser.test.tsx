@@ -147,4 +147,93 @@ describe("RoomBrowser", () => {
       screen.queryByRole("button", { name: /close done03/i })
     ).not.toBeInTheDocument();
   });
+
+  it("shows Spectate action only on open-spectator rooms without a saved player session", async () => {
+    const user = userEvent.setup();
+    const onSpectateRoom = vi.fn();
+
+    const browserWithSpectators: RoomBrowserResponse = {
+      activeCount: 3,
+      maxRooms: 3,
+      rooms: [
+        {
+          roomId: "BOT77",
+          mode: "ONE_PLAYER_BOT",
+          phase: "EXECUTING",
+          hostName: "Solo",
+          guestName: "HexBot (Normal)",
+          botDifficulty: "NORMAL",
+          joinedPlayers: 2,
+          maxPlayers: 2,
+          rows: 10,
+          cols: 10,
+          realTurn: 2,
+          lastActivityEpochMs: 1_700_000_000_000,
+          finishedEpochMs: null,
+          allowSpectators: true,
+          spectatorCount: 2,
+        },
+        {
+          roomId: "PUB2P",
+          mode: "TWO_PLAYER_ONLINE",
+          phase: "REVISION",
+          hostName: "P1",
+          guestName: "P2",
+          botDifficulty: null,
+          joinedPlayers: 2,
+          maxPlayers: 2,
+          rows: 10,
+          cols: 10,
+          realTurn: 3,
+          lastActivityEpochMs: 1_700_000_000_000,
+          finishedEpochMs: null,
+          allowSpectators: true,
+          spectatorCount: 1,
+        },
+        {
+          roomId: "PRIV2P",
+          mode: "TWO_PLAYER_ONLINE",
+          phase: "REVISION",
+          hostName: "P3",
+          guestName: "P4",
+          botDifficulty: null,
+          joinedPlayers: 2,
+          maxPlayers: 2,
+          rows: 10,
+          cols: 10,
+          realTurn: 3,
+          lastActivityEpochMs: 1_700_000_000_000,
+          finishedEpochMs: null,
+          allowSpectators: false,
+          spectatorCount: 0,
+        },
+      ],
+    };
+
+    render(
+      <RoomBrowser
+        browser={browserWithSpectators}
+        loading={false}
+        waking={false}
+        error={null}
+        savedSessions={{}}
+        busyRoomId={null}
+        defaultPlayerName="Observer"
+        onRefresh={vi.fn()}
+        onJoinRoom={vi.fn()}
+        onCloseRoom={vi.fn()}
+        onSpectateRoom={onSpectateRoom}
+      />
+    );
+
+    const botSpectateBtn = screen.getByRole("button", { name: /spectate bot77/i });
+    const pubSpectateBtn = screen.getByRole("button", { name: /spectate pub2p/i });
+    expect(botSpectateBtn).toBeInTheDocument();
+    expect(pubSpectateBtn).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /spectate priv2p/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/2 watching/i)).toBeInTheDocument();
+
+    await user.click(pubSpectateBtn);
+    expect(onSpectateRoom).toHaveBeenCalledWith("PUB2P", "Observer");
+  });
 });
