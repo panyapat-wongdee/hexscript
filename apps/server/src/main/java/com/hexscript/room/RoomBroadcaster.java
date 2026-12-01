@@ -25,6 +25,7 @@ public class RoomBroadcaster {
 
     private final SimpMessagingTemplate messagingTemplate;
     private final ConcurrentHashMap<String, RoomViewResponse> lastSnapshotsByPrincipal = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Object> roomLocks = new ConcurrentHashMap<>();
 
     public RoomBroadcaster(SimpMessagingTemplate messagingTemplate) {
         this.messagingTemplate = Objects.requireNonNull(messagingTemplate, "messagingTemplate must not be null");
@@ -40,11 +41,20 @@ public class RoomBroadcaster {
 
     private void broadcastInternal(GameSession session, boolean allowDelta) {
         Objects.requireNonNull(session, "session must not be null");
-        for (SeatPrincipal principal : session.allViewerPrincipals()) {
-            RoomViewResponse next = RoomViewProjection.project(session, principal.seatIndex());
-            RoomViewResponse prev = lastSnapshotsByPrincipal.put(principal.getName(), next);
-            Object payload = (allowDelta && canSendDelta(prev, next)) ? buildDelta(prev, next) : next;
-            messagingTemplate.convertAndSendToUser(principal.getName(), USER_STATE_QUEUE, payload);
+        Object roomLock = roomLocks.computeIfAbsent(session.roomId(), ignored -> new Object());
+        synchronized (roomLock) {
+            for (SeatPrincipal principal : session.allViewerPrincipals()) {
+                RoomViewResponse next = RoomViewProjection.project(session, principal.seatIndex());
+                RoomViewResponse prev = lastSnapshotsByPrincipal.get(principal.getName());
+                if (prev != null
+                        && prev.roomId().equals(next.roomId())
+                        && prev.stateSeq() > next.stateSeq()) {
+                    continue;
+                }
+                lastSnapshotsByPrincipal.put(principal.getName(), next);
+                Object payload = (allowDelta && canSendDelta(prev, next)) ? buildDelta(prev, next) : next;
+                messagingTemplate.convertAndSendToUser(principal.getName(), USER_STATE_QUEUE, payload);
+            }
         }
     }
 
@@ -59,9 +69,18 @@ public class RoomBroadcaster {
     public void sendStateToSeat(GameSession session, SeatPrincipal principal) {
         Objects.requireNonNull(session, "session must not be null");
         Objects.requireNonNull(principal, "principal must not be null");
-        RoomViewResponse view = RoomViewProjection.project(session, principal.seatIndex());
-        lastSnapshotsByPrincipal.put(principal.getName(), view);
-        messagingTemplate.convertAndSendToUser(principal.getName(), USER_STATE_QUEUE, view);
+        Object roomLock = roomLocks.computeIfAbsent(session.roomId(), ignored -> new Object());
+        synchronized (roomLock) {
+            RoomViewResponse view = RoomViewProjection.project(session, principal.seatIndex());
+            RoomViewResponse prev = lastSnapshotsByPrincipal.get(principal.getName());
+            if (prev != null
+                    && prev.roomId().equals(view.roomId())
+                    && prev.stateSeq() > view.stateSeq()) {
+                return;
+            }
+            lastSnapshotsByPrincipal.put(principal.getName(), view);
+            messagingTemplate.convertAndSendToUser(principal.getName(), USER_STATE_QUEUE, view);
+        }
     }
 
     public void clearPrincipalBaseline(String principalName) {
@@ -75,14 +94,17 @@ public class RoomBroadcaster {
             return;
         }
         lastSnapshotsByPrincipal.entrySet().removeIf(entry -> roomId.equals(entry.getValue().roomId()));
+        roomLocks.remove(roomId);
     }
 
     public void retainActiveRooms(Set<String> activeRoomIds) {
         if (activeRoomIds == null || activeRoomIds.isEmpty()) {
             lastSnapshotsByPrincipal.clear();
+            roomLocks.clear();
             return;
         }
         lastSnapshotsByPrincipal.entrySet().removeIf(entry -> !activeRoomIds.contains(entry.getValue().roomId()));
+        roomLocks.keySet().retainAll(activeRoomIds);
     }
 
     private static boolean canSendDelta(RoomViewResponse prev, RoomViewResponse next) {

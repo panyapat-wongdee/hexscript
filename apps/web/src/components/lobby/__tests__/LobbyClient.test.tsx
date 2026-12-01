@@ -633,4 +633,54 @@ describe("LobbyClient", () => {
     });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
+
+  it("stops passive 12s auto-refresh polling after a background fetch failure until explicit refresh succeeds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetchSpy = vi
+      .spyOn(api, "fetchRooms")
+      .mockResolvedValueOnce({
+        activeCount: 1,
+        maxRooms: 3,
+        rooms: [
+          {
+            roomId: "ERR01",
+            mode: "ONE_PLAYER_BOT",
+            phase: "EXECUTING",
+            hostName: "Alice",
+            guestName: "HexBot (Normal)",
+            botDifficulty: "NORMAL",
+            joinedPlayers: 2,
+            maxPlayers: 2,
+            rows: 10,
+            cols: 10,
+            realTurn: 1,
+            lastActivityEpochMs: 1_700_000_000_000,
+            finishedEpochMs: null,
+            allowSpectators: true,
+            spectatorCount: 0,
+          },
+        ],
+      })
+      .mockRejectedValueOnce(new Error("Network offline"))
+      .mockResolvedValue({
+        activeCount: 1,
+        maxRooms: 3,
+        rooms: [],
+      });
+
+    render(<LobbyClient />);
+    expect(await screen.findByTestId("room-browser-row-ERR01")).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // 12s tick fails -> polling must pause automatically
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12_000);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(36_000);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
 });

@@ -65,6 +65,12 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
   const [wakeupElapsedMs, setWakeupElapsedMs] = useState(0);
   const wakeupAbortRef = useRef<AbortController | null>(null);
 
+  useEffect(() => {
+    return () => {
+      wakeupAbortRef.current?.abort();
+    };
+  }, []);
+
   async function handleSpectate() {
     setErrorMessage(null);
     const trimmedName = playerName.trim() || "Spectator";
@@ -466,6 +472,15 @@ export function GameOverOverlay({
 }: GameOverOverlayProps) {
   const [showScripts, setShowScripts] = useState(false);
   const [copiedSeat, setCopiedSeat] = useState<number | null>(null);
+  const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimerRef.current !== null) {
+        clearTimeout(copyResetTimerRef.current);
+      }
+    };
+  }, []);
   const isSpectator = viewerSeat < 0;
   const orderedPlayers = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
   const winnerPlayer =
@@ -491,7 +506,10 @@ export function GameOverOverlay({
         await navigator.clipboard.writeText(script);
       }
       setCopiedSeat(seatIndex);
-      setTimeout(() => {
+      if (copyResetTimerRef.current !== null) {
+        clearTimeout(copyResetTimerRef.current);
+      }
+      copyResetTimerRef.current = setTimeout(() => {
         setCopiedSeat((prev) => (prev === seatIndex ? null : prev));
       }, 1500);
     } catch {
@@ -517,7 +535,7 @@ export function GameOverOverlay({
             <Button
               type="button"
               size="sm"
-              disabled={rematching}
+              disabled={rematching || closingRoom}
               onClick={onRematch}
             >
               {rematching ? (
@@ -533,7 +551,7 @@ export function GameOverOverlay({
               type="button"
               size="sm"
               variant="outline"
-              disabled={closingRoom}
+              disabled={closingRoom || rematching}
               onClick={onCloseRoom}
             >
               {closingRoom ? (

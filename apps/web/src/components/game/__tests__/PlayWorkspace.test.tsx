@@ -1622,4 +1622,65 @@ describe("PlayWorkspace", () => {
       /Bob:\s*Good Shot!/i
     );
   });
+
+  it("uses TurnEventView.seq to trigger VFX on repeated identical events when 100-event window slides", async () => {
+    saveSeatSession({
+      roomId: "WIN100",
+      seatToken: "tok-win-100",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+
+    const initialEvents = Array.from({ length: 100 }, (_, i) => ({
+      turn: 3,
+      seatIndex: 0,
+      type: "INVEST",
+      message: "Invested 40 at (2, 3)",
+      row: 2,
+      col: 3,
+      redacted: false,
+      seq: i + 1,
+    }));
+
+    const initial = makeRoom({
+      roomId: "WIN100",
+      phase: "EXECUTING",
+      activeSeatIndex: 0,
+      recentEvents: initialEvents,
+    });
+    const harness = createHarness(initial);
+
+    render(
+      <PlayWorkspace
+        roomId="WIN100"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+    expect(screen.getByTestId("hex-vfx-layer")).toBeEmptyDOMElement();
+
+    act(() => {
+      harness.emitState({
+        ...initial,
+        recentEvents: [
+          ...initialEvents.slice(1),
+          {
+            turn: 3,
+            seatIndex: 0,
+            type: "INVEST",
+            message: "Invested 40 at (2, 3)",
+            row: 2,
+            col: 3,
+            redacted: false,
+            seq: 101,
+          },
+        ],
+      });
+    });
+
+    expect(screen.getByTestId("hex-vfx-layer")).not.toBeEmptyDOMElement();
+  });
 });

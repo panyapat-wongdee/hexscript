@@ -87,7 +87,10 @@ export function ActionFeed({
 
               return (
                 <li
-                  key={`${event.turn}-${event.seatIndex}-${event.type}-${chronologicalIndex}`}
+                  key={
+                    event.seq ??
+                    `${event.turn}-${event.seatIndex}-${event.type}-${chronologicalIndex}`
+                  }
                   className="rounded-lg border border-border/80 bg-background/70 p-2.5 text-xs"
                 >
                   <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">

@@ -131,6 +131,16 @@ export function createGameStore(deps: GameStoreDeps = {}) {
   return create<GameStore>((set, get) => {
     function applyRoomSnapshot(snapshot: RoomViewResponse) {
       const state = get();
+      if (
+        state.room &&
+        state.room.roomId === snapshot.roomId &&
+        snapshot.stateSeq !== undefined &&
+        state.room.stateSeq !== undefined &&
+        snapshot.stateSeq < state.room.stateSeq
+      ) {
+        return;
+      }
+
       const incomingPlan = snapshot.myPlan ?? "";
       const isInitial = !hasReceivedSnapshot;
       hasReceivedSnapshot = true;
@@ -149,7 +159,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       }
     }
 
-    function applyRoomDelta(delta: RoomDeltaMessage) {
+    function applyRoomDelta(delta: RoomDeltaMessage): boolean {
       const prev = get().room;
       if (
         !prev ||
@@ -157,7 +167,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         (prev.stateSeq ?? 0) !== delta.baseSeq
       ) {
         publishToRoom("sync", {});
-        return;
+        return false;
       }
 
       let mergedTiles = prev.tiles;
@@ -194,10 +204,17 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           recentEvents: mergedEvents,
           myVariables: delta.myVariables,
           currentExecutingLine: delta.currentExecutingLine,
-          postMatchStats: delta.postMatchStats ?? prev.postMatchStats ?? null,
-          revealedPlans: delta.revealedPlans ?? prev.revealedPlans ?? null,
+          postMatchStats:
+            delta.phase === "GAME_OVER"
+              ? (delta.postMatchStats ?? prev.postMatchStats ?? null)
+              : null,
+          revealedPlans:
+            delta.phase === "GAME_OVER"
+              ? (delta.revealedPlans ?? prev.revealedPlans ?? null)
+              : null,
         },
       });
+      return true;
     }
 
     function applyErrorPayload(payload: unknown) {
@@ -341,8 +358,9 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             if (epoch !== connectionEpoch) {
               return;
             }
-            hasReceivedStompSnapshot = true;
-            applyRoomDelta(delta);
+            if (applyRoomDelta(delta)) {
+              hasReceivedStompSnapshot = true;
+            }
           },
           onEmote: (emote) => {
             if (epoch !== connectionEpoch) {

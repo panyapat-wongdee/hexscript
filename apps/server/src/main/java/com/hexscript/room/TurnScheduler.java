@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Fixed-delay scheduler driving turn deadlines, playback ticks, and idle/completed room eviction.
@@ -81,23 +82,28 @@ public class TurnScheduler {
 
     public void tick(long nowMs) {
         if (roomManager.isEmpty()) {
+            if (lastEvictionEpochMs == Long.MIN_VALUE || nowMs - lastEvictionEpochMs >= evictionIntervalMs) {
+                lastEvictionEpochMs = nowMs;
+                broadcaster.retainActiveRooms(Set.of());
+            }
             return;
         }
 
         if (lastEvictionEpochMs == Long.MIN_VALUE || nowMs - lastEvictionEpochMs >= evictionIntervalMs) {
             lastEvictionEpochMs = nowMs;
-            int evicted = roomManager.evictExpiredRooms(nowMs, idleTtlMs, finishedTtlMs);
-            if (evicted > 0) {
-                broadcaster.retainActiveRooms(roomManager.activeSessions().stream()
-                        .map(GameSession::roomId)
-                        .collect(java.util.stream.Collectors.toSet()));
-            }
+            roomManager.evictExpiredRooms(nowMs, idleTtlMs, finishedTtlMs);
+            broadcaster.retainActiveRooms(roomManager.activeSessions().stream()
+                    .map(GameSession::roomId)
+                    .collect(java.util.stream.Collectors.toSet()));
             if (roomManager.isEmpty()) {
                 return;
             }
         }
 
         for (GameSession session : roomManager.activeSessions()) {
+            if (roomManager.findSession(session.roomId()).isEmpty()) {
+                continue;
+            }
             try {
                 boolean deadlineChanged = session.checkDeadline(nowMs);
                 boolean stepped = session.stepExecutionIfDue(nowMs);
