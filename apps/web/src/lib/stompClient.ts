@@ -18,6 +18,7 @@ export interface StompConnectionOptions {
   wsUrl: string;
   roomId: string;
   seatToken: string;
+  maxReconnectAttempts?: number;
   onConnect?: () => void;
   onState: (room: RoomViewResponse) => void;
   onDelta?: (delta: RoomDeltaMessage) => void;
@@ -31,6 +32,7 @@ export interface StompTransport {
   activate(): void;
   deactivate(): Promise<void> | void;
   publish(destination: string, body?: unknown): void;
+  reconnect?: () => void;
 }
 
 function safeParseJson(raw: string): { ok: true; value: unknown } | { ok: false } {
@@ -85,6 +87,8 @@ function isEmotePayload(value: unknown): value is EmoteEvent {
   );
 }
 
+const RECONNECT_DELAYS_MS = [2000, 4000, 8000, 15000, 15000];
+
 /**
  * Creates a single-room STOMP-over-WebSocket transport backed by `@stomp/stompjs`.
  */
@@ -92,9 +96,11 @@ export function createStompTransport(
   options: StompConnectionOptions
 ): StompTransport {
   const normalizedRoomId = normalizeRoomId(options.roomId);
+  const maxReconnectAttempts = options.maxReconnectAttempts ?? 5;
   let disposed = false;
   let hasConnected = false;
   let stompErrorActive = false;
+  let reconnectAttempts = 0;
   let subscriptions: StompSubscription[] = [];
 
   const clearSubscriptions = () => {
@@ -113,7 +119,7 @@ export function createStompTransport(
     connectHeaders: {
       "X-Seat-Token": options.seatToken,
     },
-    reconnectDelay: 2500,
+    reconnectDelay: RECONNECT_DELAYS_MS[0],
     heartbeatIncoming: 10000,
     heartbeatOutgoing: 10000,
   });
@@ -125,6 +131,8 @@ export function createStompTransport(
 
     hasConnected = true;
     stompErrorActive = false;
+    reconnectAttempts = 0;
+    client.reconnectDelay = RECONNECT_DELAYS_MS[0];
     clearSubscriptions();
 
     subscriptions = [
@@ -235,6 +243,16 @@ export function createStompTransport(
     if (disposed || stompErrorActive) {
       return;
     }
+    reconnectAttempts += 1;
+    if (reconnectAttempts > maxReconnectAttempts) {
+      disposed = true;
+      clearSubscriptions();
+      void client.deactivate();
+      options.onStatusChange("error", "Disconnected after multiple retries");
+      return;
+    }
+    const delayIdx = Math.min(reconnectAttempts - 1, RECONNECT_DELAYS_MS.length - 1);
+    client.reconnectDelay = RECONNECT_DELAYS_MS[delayIdx];
     options.onStatusChange(hasConnected ? "reconnecting" : "disconnected");
   };
 
@@ -252,6 +270,17 @@ export function createStompTransport(
         return;
       }
       stompErrorActive = false;
+      reconnectAttempts = 0;
+      client.reconnectDelay = RECONNECT_DELAYS_MS[0];
+      options.onStatusChange("connecting");
+      client.activate();
+    },
+
+    reconnect() {
+      disposed = false;
+      stompErrorActive = false;
+      reconnectAttempts = 0;
+      client.reconnectDelay = RECONNECT_DELAYS_MS[0];
       options.onStatusChange("connecting");
       client.activate();
     },

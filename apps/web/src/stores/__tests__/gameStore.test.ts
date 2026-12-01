@@ -212,7 +212,7 @@ describe("createStompTransport", () => {
     const client = mockClients[0];
     expect(client.brokerURL).toBe("ws://localhost:8080/ws");
     expect(client.connectHeaders).toEqual({ "X-Seat-Token": "seat-secret" });
-    expect(client.reconnectDelay).toBe(2500);
+    expect(client.reconnectDelay).toBe(2000);
     expect(client.heartbeatIncoming).toBe(10000);
     expect(client.heartbeatOutgoing).toBe(10000);
 
@@ -401,14 +401,14 @@ describe("gameStore", () => {
     expect(store.getState().connectionStatus).toBe("connecting");
 
     store.getState().disconnectRoom();
-    expect(created[0].deactivate).toHaveBeenCalledTimes(1);
+    expect(created).toHaveLength(0);
     expect(store.getState().connectionStatus).toBe("idle");
     expect(store.getState().roomId).toBeNull();
 
-    // Late REST hydration and late STOMP callback must both be ignored.
+    // Late REST hydration must be ignored and must not activate STOMP.
     deferredRoom.resolve(makeRoomSnapshot({ roomId: "ROOM01", myPlan: "late" }));
     await connectPromise;
-    created[0].emitState(makeRoomSnapshot({ roomId: "ROOM01", myPlan: "late-ws" }));
+    expect(created).toHaveLength(0);
 
     expect(store.getState().room).toBeNull();
     expect(store.getState().draftPlan).toBe("");
@@ -879,9 +879,14 @@ describe("gameStore", () => {
     });
 
     const connectPromise = store.getState().connectRoom("SEQ8", "tok-0");
-    created[0].simulateConnect();
+    deferredGetRoom.resolve(makeRoomSnapshot({ roomId: "SEQ8", stateSeq: 10, realTurn: 5 }));
+    await connectPromise;
 
-    // Stray DELTA before any snapshot arrives is dropped & requests /sync without blocking getRoom hydration
+    created[0].simulateConnect();
+    expect(store.getState().room?.stateSeq).toBe(10);
+    expect(store.getState().room?.realTurn).toBe(5);
+
+    // Out-of-order DELTA with mismatched baseSeq is dropped & requests /sync
     created[0].emitDelta({
       kind: "DELTA",
       roomId: "SEQ8",
@@ -903,16 +908,129 @@ describe("gameStore", () => {
     });
     expect(created[0].publish).toHaveBeenCalledWith("/app/rooms/SEQ8/sync", {});
 
-    deferredGetRoom.resolve(makeRoomSnapshot({ roomId: "SEQ8", stateSeq: 10, realTurn: 5 }));
-    await connectPromise;
-    expect(store.getState().room?.stateSeq).toBe(10);
-    expect(store.getState().room?.realTurn).toBe(5);
-
     // Out-of-order older SNAPSHOT (stateSeq: 9 < 10) must be ignored cleanly
     store.getState().applySnapshot(
       makeRoomSnapshot({ roomId: "SEQ8", stateSeq: 9, realTurn: 4 })
     );
     expect(store.getState().room?.stateSeq).toBe(10);
     expect(store.getState().room?.realTurn).toBe(5);
+  });
+
+  it("wakes sleeping server before activating STOMP in connectRoom", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const getRoomMock = vi.fn().mockResolvedValue(makeRoomSnapshot({ roomId: "WKE1" }));
+    const wakeupMock = vi.fn(async (op, options) => {
+      options?.onWakingChange?.(true, 3500);
+      const res = await op(new AbortController().signal);
+      options?.onWakingChange?.(false, 0);
+      return res;
+    });
+
+    const store = createGameStore({
+      transportFactory: factory,
+      api: { getRoom: getRoomMock, validatePlan: vi.fn() },
+      wakeup: wakeupMock,
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("WKE1", "tok-0");
+    expect(wakeupMock).toHaveBeenCalledTimes(1);
+    expect(getRoomMock).toHaveBeenCalledTimes(1);
+    expect(created[0].activate).toHaveBeenCalledTimes(1);
+    expect(store.getState().wakingUp).toBe(false);
+  });
+
+  it("does not activate STOMP when getRoom returns 404 ROOM_NOT_FOUND or 403 ACCESS_DENIED", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi
+          .fn()
+          .mockRejectedValue(
+            new HexScriptApiError("Room not found", 404, "ROOM_NOT_FOUND")
+          ),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("GONE", "tok-0");
+    expect(created).toHaveLength(0);
+    expect(store.getState().connectionStatus).toBe("error");
+    expect(store.getState().fatalSessionError).toBe(true);
+    expect(store.getState().errorBanner?.code).toBe("ROOM_NOT_FOUND");
+  });
+
+  it("deactivates active STOMP immediately on SERVER_RESTARTING or ROOM_NOT_FOUND", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot({ roomId: "RST1" })),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("RST1", "tok-0");
+    created[0].simulateConnect();
+
+    created[0].emitErrorPayload({
+      status: 503,
+      error: "SERVER_RESTARTING",
+      message: "Server restarting",
+      diagnostics: [],
+    });
+
+    expect(created[0].deactivate).toHaveBeenCalledTimes(1);
+    expect(store.getState().connectionStatus).toBe("error");
+    expect(store.getState().fatalSessionError).toBe(true);
+    expect(store.getState().errorBanner?.code).toBe("SERVER_RESTARTING");
+  });
+
+  it("applyRoomDelta preserves and updates eviction and continue-vs-bot flags", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot({ roomId: "DLT1", stateSeq: 1 })),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("DLT1", "tok-0");
+    created[0].simulateConnect();
+
+    created[0].emitDelta({
+      kind: "DELTA",
+      roomId: "DLT1",
+      stateSeq: 2,
+      baseSeq: 1,
+      phase: "EXECUTING",
+      realTurn: 1,
+      totalTurn: 1,
+      activeSeatIndex: 0,
+      winnerSeat: null,
+      paused: false,
+      speed: "X1",
+      phaseDeadlineEpochMs: null,
+      players: [],
+      changedTiles: [],
+      appendedEvents: [],
+      myVariables: {},
+      currentExecutingLine: null,
+      forfeitedByDisconnect: false,
+      canContinueVsBot: false,
+      evictionDeadlineEpochMs: 99_000,
+      evictionReason: "ABANDONED",
+    });
+
+    expect(store.getState().room?.evictionDeadlineEpochMs).toBe(99_000);
+    expect(store.getState().room?.evictionReason).toBe("ABANDONED");
   });
 });

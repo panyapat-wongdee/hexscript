@@ -129,6 +129,8 @@ export interface RoomSummaryItem {
   finishedEpochMs: number | null;
   allowSpectators?: boolean;
   spectatorCount?: number;
+  evictionDeadlineEpochMs?: number | null;
+  evictionReason?: string | null;
 }
 
 export interface RoomBrowserResponse {
@@ -188,6 +190,8 @@ export interface PlayerSummaryView {
   cityCenterCol: number | null;
   crewRow: number | null;
   crewCol: number | null;
+  connected?: boolean;
+  disconnectDeadlineEpochMs?: number | null;
 }
 
 export type TileVisibility =
@@ -247,6 +251,10 @@ export interface RoomViewResponse {
   revealedPlans?: Record<string, string> | null;
   allowSpectators?: boolean;
   spectatorCount?: number;
+  forfeitedByDisconnect?: boolean;
+  canContinueVsBot?: boolean;
+  evictionDeadlineEpochMs?: number | null;
+  evictionReason?: string | null;
 }
 
 export interface RoomDeltaMessage {
@@ -269,6 +277,10 @@ export interface RoomDeltaMessage {
   currentExecutingLine: number | null;
   postMatchStats?: MatchStatsSummary | null;
   revealedPlans?: Record<string, string> | null;
+  forfeitedByDisconnect?: boolean;
+  canContinueVsBot?: boolean;
+  evictionDeadlineEpochMs?: number | null;
+  evictionReason?: string | null;
 }
 
 export type RoomStateWireMessage = RoomViewResponse | RoomDeltaMessage;
