@@ -14,6 +14,7 @@ const mockFillLobbyWithBot = vi.fn();
 const mockSpectateRoom = vi.fn();
 const mockLeaveSpectate = vi.fn();
 const mockRematchRoom = vi.fn();
+const mockContinueVsBot = vi.fn();
 const mockPush = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -32,6 +33,7 @@ vi.mock("@/lib/api", async () => {
     spectateRoom: (...args: unknown[]) => mockSpectateRoom(...args),
     leaveSpectate: (...args: unknown[]) => mockLeaveSpectate(...args),
     rematchRoom: (...args: unknown[]) => mockRematchRoom(...args),
+    continueVsBot: (...args: unknown[]) => mockContinueVsBot(...args),
   };
 });
 
@@ -1682,5 +1684,202 @@ describe("PlayWorkspace", () => {
     });
 
     expect(screen.getByTestId("hex-vfx-layer")).not.toBeEmptyDOMElement();
+  });
+
+  it("renders opponent disconnect forfeit countdown in HUD and closing countdown in header", async () => {
+    const now = Date.now();
+    saveSeatSession({
+      roomId: "DSC01",
+      seatToken: "tok-dsc-0",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Alice",
+    });
+
+    const initial = makeRoom({
+      roomId: "DSC01",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "REVISION",
+      evictionDeadlineEpochMs: now + 50_000,
+      evictionReason: "ABANDONED",
+      players: [
+        {
+          seatIndex: 0,
+          displayName: "Alice",
+          bot: false,
+          botDifficulty: null,
+          joined: true,
+          submittedInitialPlan: true,
+          autoPlay: false,
+          defeated: false,
+          budget: 10_000,
+          ownedRegionCount: 1,
+          cityCenterRow: 2,
+          cityCenterCol: 2,
+          crewRow: 2,
+          crewCol: 2,
+          connected: true,
+          disconnectDeadlineEpochMs: null,
+        },
+        {
+          seatIndex: 1,
+          displayName: "Bob",
+          bot: false,
+          botDifficulty: null,
+          joined: true,
+          submittedInitialPlan: true,
+          autoPlay: false,
+          defeated: false,
+          budget: null,
+          ownedRegionCount: 1,
+          cityCenterRow: null,
+          cityCenterCol: null,
+          crewRow: null,
+          crewCol: null,
+          connected: false,
+          disconnectDeadlineEpochMs: now + 45_000,
+        },
+      ],
+    });
+    const harness = createHarness(initial);
+
+    render(
+      <PlayWorkspace
+        roomId="DSC01"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+    expect(screen.getByText(/disconnected\s*·\s*forfeit in/i)).toBeInTheDocument();
+    expect(screen.getByText(/closes in/i)).toBeInTheDocument();
+  });
+
+  it("renders forfeit victory with Continue vs Bot and hides Rematch", async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    saveSeatSession({
+      roomId: "FRF01",
+      seatToken: "tok-frf-0",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Alice",
+    });
+
+    const initial = makeRoom({
+      roomId: "FRF01",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "GAME_OVER",
+      winnerSeat: 0,
+      forfeitedByDisconnect: true,
+      canContinueVsBot: true,
+      evictionDeadlineEpochMs: now + 55_000,
+      evictionReason: "GAME_OVER",
+    });
+    const resumed = makeRoom({
+      roomId: "FRF01",
+      mode: "ONE_PLAYER_BOT",
+      phase: "REVISION",
+      winnerSeat: null,
+      forfeitedByDisconnect: false,
+      canContinueVsBot: false,
+      stateSeq: 12,
+    });
+    mockContinueVsBot.mockResolvedValueOnce(resumed);
+    const harness = createHarness(initial);
+
+    render(
+      <PlayWorkspace
+        roomId="FRF01"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByText(/victory by forfeit/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /rematch/i })).not.toBeInTheDocument();
+
+    const continueBtn = screen.getByRole("button", { name: /continue vs bot/i });
+    await user.click(continueBtn);
+
+    await waitFor(() => {
+      expect(mockContinueVsBot).toHaveBeenCalledWith(
+        "FRF01",
+        "tok-frf-0",
+        expect.objectContaining({ botDifficulty: expect.any(String) })
+      );
+    });
+  });
+
+  it("clears stale spectator session on ACCESS_DENIED and shows JoinRoomGate", async () => {
+    saveSeatSession({
+      roomId: "SPC01",
+      seatToken: "tok-spec-stale",
+      seatIndex: -1,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Observer",
+    });
+
+    const store = createGameStore({
+      api: {
+        getRoom: vi
+          .fn()
+          .mockRejectedValue(
+            new (await import("@/lib/api")).HexScriptApiError(
+              "Spectator expired",
+              403,
+              "ACCESS_DENIED"
+            )
+          ),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+    });
+
+    render(
+      <PlayWorkspace
+        roomId="SPC01"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(
+      await screen.findByTestId("join-room-gate")
+    ).toBeInTheDocument();
+    expect(loadSeatSession("SPC01")).toBeNull();
+  });
+
+  it("renders ServerWakeupOverlay while wakingUp is true on cold start", async () => {
+    saveSeatSession({
+      roomId: "WKE01",
+      seatToken: "tok-wke-0",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+
+    const store = createGameStore({
+      api: {
+        getRoom: () => new Promise(() => {}),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (_op, opts) => {
+        opts?.onWakeStart?.();
+        opts?.onWakeProgress?.(5000);
+        return new Promise(() => {});
+      },
+    });
+
+    render(
+      <PlayWorkspace
+        roomId="WKE01"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByText(/waking up hexscript server/i)).toBeInTheDocument();
   });
 });

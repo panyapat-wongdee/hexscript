@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Eye, Loader2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Eye, Loader2, RefreshCw, X } from "lucide-react";
 import type { StoreApi, UseBoundStore } from "zustand";
 import { ActionFeed } from "@/components/game/ActionFeed";
 import { type BoardVfxEffect, HexBoard } from "@/components/game/HexBoard";
@@ -17,11 +17,13 @@ import {
   WaitingOpponentBanner,
 } from "@/components/game/RoomOverlays";
 import { TileInspector } from "@/components/game/TileInspector";
+import { ServerWakeupOverlay } from "@/components/lobby/ServerWakeupOverlay";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   closeRoom,
+  continueVsBot,
   fillLobbyWithBot,
   HexScriptApiError,
   leaveSpectate,
@@ -150,6 +152,7 @@ interface RoomContentProps {
   closingRoom: boolean;
   leavingSpectate: boolean;
   convertingToBot: boolean;
+  continuingVsBot: boolean;
   rematching: boolean;
   sfxMuted: boolean;
   followAction: boolean;
@@ -158,9 +161,11 @@ interface RoomContentProps {
   onToggleSfx: () => void;
   onToggleFollowAction: (next: boolean) => void;
   onSyncRoom: () => void;
+  onReconnect?: () => void;
   onCloseRoom?: () => void;
   onLeaveSpectate?: () => void;
   onRematch?: () => void;
+  onContinueVsBot?: (difficulty: BotDifficulty) => void;
   onSendEmote?: (emote: EmoteType) => void;
   onConvertToBot?: (difficulty: BotDifficulty) => void;
   onClearError: () => void;
@@ -191,6 +196,7 @@ function RoomContent({
   closingRoom,
   leavingSpectate,
   convertingToBot,
+  continuingVsBot,
   rematching,
   sfxMuted,
   followAction,
@@ -199,9 +205,11 @@ function RoomContent({
   onToggleSfx,
   onToggleFollowAction,
   onSyncRoom,
+  onReconnect,
   onCloseRoom,
   onLeaveSpectate,
   onRematch,
+  onContinueVsBot,
   onSendEmote,
   onConvertToBot,
   onClearError,
@@ -308,8 +316,11 @@ function RoomContent({
           totalTurn={room.totalTurn}
           unlimitedTimers={room.unlimitedTimers}
           phaseDeadlineEpochMs={room.phaseDeadlineEpochMs}
+          evictionDeadlineEpochMs={room.evictionDeadlineEpochMs ?? null}
+          evictionReason={room.evictionReason ?? null}
           connectionStatus={connectionStatus}
           onSyncRoom={onSyncRoom}
+          onReconnect={onReconnect}
           onCloseRoom={onCloseRoom}
           closingRoom={closingRoom}
           onLeaveSpectate={onLeaveSpectate}
@@ -374,6 +385,11 @@ function RoomContent({
             revealedPlans={room.revealedPlans ?? null}
             onRematch={onRematch}
             rematching={rematching}
+            forfeitedByDisconnect={room.forfeitedByDisconnect ?? false}
+            canContinueVsBot={room.canContinueVsBot ?? false}
+            continuingVsBot={continuingVsBot}
+            onContinueVsBot={onContinueVsBot}
+            evictionDeadlineEpochMs={room.evictionDeadlineEpochMs ?? null}
           />
         )}
 
@@ -501,6 +517,7 @@ export function PlayWorkspace({
   const [rematching, setRematching] = useState(false);
   const [closeError, setCloseError] = useState<ErrorBanner | null>(null);
   const [convertingToBot, setConvertingToBot] = useState(false);
+  const [continuingVsBot, setContinuingVsBot] = useState(false);
   const [botFillError, setBotFillError] = useState<ErrorBanner | null>(null);
   const [rematchError, setRematchError] = useState<ErrorBanner | null>(null);
   const [sfxMuted, setSfxMuted] = useState<boolean>(() => loadSfxMuted());
@@ -535,6 +552,9 @@ export function PlayWorkspace({
   const activeToken = activeSession?.seatToken ?? null;
 
   const connectionStatus = store((state) => state.connectionStatus);
+  const wakingUp = store((state) => state.wakingUp);
+  const wakeElapsedMs = store((state) => state.wakeElapsedMs);
+  const fatalSessionError = store((state) => state.fatalSessionError);
   const room = store((state) => state.room);
   const errorBanner = store((state) => state.errorBanner);
   const draftPlan = store((state) => state.draftPlan);
@@ -547,6 +567,8 @@ export function PlayWorkspace({
   const activeEmote = store((state) => state.activeEmote);
 
   const connectRoom = store((state) => state.connectRoom);
+  const reconnectRoom = store((state) => state.reconnectRoom);
+  const cancelWakeup = store((state) => state.cancelWakeup);
   const disconnectRoom = store((state) => state.disconnectRoom);
   const applySnapshot = store((state) => state.applySnapshot);
   const setDraftPlan = store((state) => state.setDraftPlan);
@@ -571,6 +593,26 @@ export function PlayWorkspace({
       disconnectRoom();
     };
   }, [activeToken, connectRoom, disconnectRoom, normalizedRoomId]);
+
+  useEffect(() => {
+    if (
+      activeSession &&
+      activeSession.seatIndex < 0 &&
+      fatalSessionError &&
+      errorBanner?.code === "ACCESS_DENIED"
+    ) {
+      clearSeatSession(normalizedRoomId);
+      setJoinedSession(null);
+      setClearedSessionEpoch((n) => n + 1);
+      disconnectRoom();
+    }
+  }, [
+    activeSession,
+    disconnectRoom,
+    errorBanner?.code,
+    fatalSessionError,
+    normalizedRoomId,
+  ]);
 
   useEffect(() => {
     const timers = vfxTimersRef.current;
@@ -852,6 +894,37 @@ export function PlayWorkspace({
     }
   }
 
+  async function handleContinueVsBot(difficulty: BotDifficulty) {
+    if (!activeToken || continuingVsBot) {
+      return;
+    }
+    setContinuingVsBot(true);
+    setBotFillError(null);
+    try {
+      const updated = await continueVsBot(normalizedRoomId, activeToken, {
+        botDifficulty: difficulty,
+      });
+      if (activeSession) {
+        saveSeatSession({
+          ...activeSession,
+          mode: updated.mode,
+        });
+      }
+      applySnapshot(updated);
+    } catch (error) {
+      setBotFillError({
+        code:
+          error instanceof HexScriptApiError ? error.code : "CONTINUE_BOT_FAILED",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Failed to continue match vs Bot.",
+      });
+    } finally {
+      setContinuingVsBot(false);
+    }
+  }
+
   if (!isClient) {
     return (
       <main className="mx-auto flex min-h-screen max-w-[1440px] items-center justify-center px-4 py-12">
@@ -940,18 +1013,36 @@ export function PlayWorkspace({
                 </p>
               </div>
               {canRecoverSession && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleResetInvalidSession}
-                >
-                  Clear Local Seat & Rejoin
-                </Button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {connectionStatus === "error" && !fatalSessionError && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={reconnectRoom}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Reconnect
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetInvalidSession}
+                  >
+                    Clear Local Seat & Rejoin
+                  </Button>
+                </div>
               )}
             </CardContent>
           </Card>
         </div>
+
+        <ServerWakeupOverlay
+          open={wakingUp}
+          elapsedMs={wakeElapsedMs}
+          onCancel={cancelWakeup}
+        />
       </main>
     );
   }
@@ -984,6 +1075,7 @@ export function PlayWorkspace({
       closingRoom={closingRoom}
       leavingSpectate={leavingSpectate}
       convertingToBot={convertingToBot}
+      continuingVsBot={continuingVsBot}
       rematching={rematching}
       sfxMuted={sfxMuted}
       followAction={followAction}
@@ -992,11 +1084,17 @@ export function PlayWorkspace({
       onToggleSfx={handleToggleSfx}
       onToggleFollowAction={setFollowAction}
       onSyncRoom={syncRoom}
+      onReconnect={!fatalSessionError ? reconnectRoom : undefined}
       onCloseRoom={room.viewerSeat === 0 ? () => void handleCloseRoom() : undefined}
       onLeaveSpectate={
         room.viewerSeat < 0 ? () => void handleLeaveSpectate() : undefined
       }
       onRematch={room.viewerSeat >= 0 ? () => void handleRematch() : undefined}
+      onContinueVsBot={
+        room.viewerSeat >= 0
+          ? (difficulty) => void handleContinueVsBot(difficulty)
+          : undefined
+      }
       onSendEmote={
         room.mode === "TWO_PLAYER_ONLINE" && room.viewerSeat >= 0
           ? sendEmote

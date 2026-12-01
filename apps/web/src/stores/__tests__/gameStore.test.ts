@@ -920,9 +920,10 @@ describe("gameStore", () => {
     const { factory, created } = createMockTransportFactory();
     const getRoomMock = vi.fn().mockResolvedValue(makeRoomSnapshot({ roomId: "WKE1" }));
     const wakeupMock = vi.fn(async (op, options) => {
-      options?.onWakingChange?.(true, 3500);
+      options?.onWakeStart?.();
+      options?.onWakeProgress?.(3500);
       const res = await op(new AbortController().signal);
-      options?.onWakingChange?.(false, 0);
+      options?.onWakeFinish?.();
       return res;
     });
 
