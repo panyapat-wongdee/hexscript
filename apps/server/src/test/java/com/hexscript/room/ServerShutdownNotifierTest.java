@@ -1,0 +1,69 @@
+package com.hexscript.room;
+
+import com.hexscript.api.dto.ApiErrorResponse;
+import com.hexscript.api.dto.CreateRoomRequest;
+import com.hexscript.api.dto.CreateRoomResponse;
+import com.hexscript.bot.BotDifficulty;
+import com.hexscript.engine.GameConfig;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.TaskScheduler;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.concurrent.ScheduledFuture;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class ServerShutdownNotifierTest {
+
+    @Test
+    void stopBroadcastsServerRestartingToAllHumanAndSpectatorViewersAndStopsScheduler() {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(10_000L), ZoneOffset.UTC);
+        RoomManager roomManager = new RoomManager(clock);
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+
+        TaskScheduler taskScheduler = mock(TaskScheduler.class);
+        @SuppressWarnings("unchecked")
+        ScheduledFuture<Object> future = mock(ScheduledFuture.class);
+        when(taskScheduler.scheduleWithFixedDelay(any(Runnable.class), any(java.time.Duration.class)))
+                .thenAnswer(inv -> future);
+
+        TurnScheduler turnScheduler = new TurnScheduler(roomManager, broadcaster, clock, 600_000L, 60_000L, 5_000L, 1_000L, 100L, taskScheduler);
+        turnScheduler.registerLifecycleHooks();
+
+        CreateRoomResponse room = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.NORMAL, GameConfig.defaults(true), true, true));
+        var spec = roomManager.spectateRoom(room.roomId(), "Watcher");
+        assertTrue(turnScheduler.isRunning());
+
+        ServerShutdownNotifier notifier = new ServerShutdownNotifier(roomManager, broadcaster, turnScheduler);
+        notifier.start();
+        assertTrue(notifier.isRunning());
+
+        notifier.stop();
+
+        assertFalse(notifier.isRunning());
+        assertFalse(turnScheduler.isRunning());
+
+        ArgumentCaptor<ApiErrorResponse> playerErr = ArgumentCaptor.forClass(ApiErrorResponse.class);
+        verify(messagingTemplate).convertAndSendToUser(eq(room.seatToken()), eq(RoomBroadcaster.USER_ERROR_QUEUE), playerErr.capture());
+        assertEquals(503, playerErr.getValue().status());
+        assertEquals("SERVER_RESTARTING", playerErr.getValue().error());
+
+        ArgumentCaptor<ApiErrorResponse> specErr = ArgumentCaptor.forClass(ApiErrorResponse.class);
+        verify(messagingTemplate).convertAndSendToUser(eq(spec.spectatorToken()), eq(RoomBroadcaster.USER_ERROR_QUEUE), specErr.capture());
+        assertEquals(503, specErr.getValue().status());
+        assertEquals("SERVER_RESTARTING", specErr.getValue().error());
+    }
+}
