@@ -85,12 +85,13 @@ hexscript/
 - [x] **Phase 1 — Multi-Room Backend & Stack Upgrade:** Replaced static singletons with `GameContext` injection, added `RoomManager` + ephemeral `X-Seat-Token` auth, `TurnScheduler`, **1P vs Bot** + **2P Online** Fog-of-War, optional timers, REST (`/api/rooms`, `/api/plans/validate`), STOMP (`/ws`, `/app/rooms/*`, `/user/queue/state`, `/user/queue/errors`), upgraded backend to **Java 25 LTS / Spring Boot 4.2.0 / Gradle 9.9.2** with virtual threads, and upgraded `apps/web` foundation to **Next.js 16 / React 19 / Tailwind CSS v4 / shadcn/ui / Monaco Editor / Motion / Zustand / Vitest**.
 - [x] **Phase 2 — Full Gameplay UI (`apps/web`):** Lobby & room creation/join flow (`/`), dedicated `/how-to-play` reference guide, single Zustand + `@stomp/stompjs` store, SVG + Motion `HexBoard` with Fog-of-War & `TileInspector`, custom Monaco `HexScriptEditor` with Monarch highlighting & diagnostic markers, and `/play/[roomId]` live match workspace with HUD, turn/playback controls, countdown timers, and `ActionFeed`.
 - [x] **Phase 3 — CI Docker Verification, Cloud Deployment & Polish:** Backend `/api/health` readiness endpoint, multi-stage Dockerfiles (`eclipse-temurin:25-jre-alpine`, `node:24-alpine` standalone), `docker-compose.yml` with healthchecks, GitHub Actions `docker-ci` live container smoke tests, `render.yaml` & `docs/deployment.md`, and portfolio documentation polish.
+- [x] **Phase 4 — Gameplay Polish, Live IDE Debugger, 4-Tier Bots & Board UX:** International 4-tier bot skill levels (`EASY`, `NORMAL`, `HARD`, `EXPERT`) with a tactical hunter `EXPERT` AI, AST line tracking & viewer-scoped live script debugger (`myVariables`, `currentExecutingLine`, Monaco executing-line highlight, collapsible `Reference`/snippet drawer, `localStorage` saved scripts, `Ctrl/Cmd+Enter` & guarded `Space` shortcuts), `HexBoard` tactical VFX, wheel zoom, drag-pan, Fog-safe hover tooltip, `Center Crew`/`Follow Action`, procedural Web Audio SFX toggle, Match Archetypes (`Quick Duel`, `Standard`, `Mega Map`), editable Room Browser callsign, and `POST /api/rooms/{roomId}/bot-fill`.
 
 ---
 
 ## Current Status & Quick Start
 
-> **Current Status:** Phases 0–3 are complete. `apps/server` passes its JUnit 5 + STOMP test suite and packages an executable `bootJar`; `apps/web` passes ESLint 9, TypeScript strict checking, Vitest component/store/unit tests, and Next.js standalone production builds; and multi-stage Docker images + `docker-compose.yml` are verified in GitHub Actions `docker-ci`.
+> **Current Status:** Phases 0–4 are complete. `apps/server` passes its JUnit 5 + STOMP test suite and packages an executable `bootJar`; `apps/web` passes ESLint 9, TypeScript strict checking, Vitest component/store/unit tests, and Next.js standalone production builds; and multi-stage Docker images + `docker-compose.yml` are verified in GitHub Actions `docker-ci`.
 
 ### Prerequisites
 - **Java 25 (JDK)** (Eclipse Temurin 25)
@@ -153,6 +154,7 @@ HexScript is ready for split Cloud deployment (**Vercel** for `apps/web` + **Ren
 - [Cloud & Docker Deployment Guide](docs/deployment.md)
 - [Construction Plan Language Specification](docs/language-spec.md)
 - [Portfolio Transformation Design Spec](docs/superpowers/specs/2026-11-25-upbeat-portfolio-design.md)
+- [Phase 4 Gameplay, IDE Debugger & Bot Polish Spec](docs/superpowers/specs/2026-11-27-phase4-ide-vfx-bots-design.md)
 
 ---
 
