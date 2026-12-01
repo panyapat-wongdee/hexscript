@@ -10,6 +10,18 @@ public record TurnEventView(
         String message,
         Integer row,
         Integer col,
-        boolean redacted
+        boolean redacted,
+        long seq
 ) {
+    public TurnEventView(
+            int turn,
+            int seatIndex,
+            String type,
+            String message,
+            Integer row,
+            Integer col,
+            boolean redacted
+    ) {
+        this(turn, seatIndex, type, message, row, col, redacted, 0L);
+    }
 }

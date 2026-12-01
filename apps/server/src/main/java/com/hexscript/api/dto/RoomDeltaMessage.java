@@ -1,0 +1,47 @@
+package com.hexscript.api.dto;
+
+import com.hexscript.room.PlaybackSpeed;
+import com.hexscript.room.TurnPhase;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+
+/**
+ * Incremental viewer-scoped WebSocket patch pushed during EXECUTING ticks.
+ */
+public record RoomDeltaMessage(
+        String kind,
+        String roomId,
+        long stateSeq,
+        long baseSeq,
+        TurnPhase phase,
+        int realTurn,
+        int totalTurn,
+        int activeSeatIndex,
+        Integer winnerSeat,
+        boolean paused,
+        PlaybackSpeed speed,
+        Long phaseDeadlineEpochMs,
+        List<PlayerSummaryView> players,
+        List<TileView> changedTiles,
+        List<TurnEventView> appendedEvents,
+        Map<String, Integer> myVariables,
+        Integer currentExecutingLine,
+        MatchStatsSummary postMatchStats,
+        Map<Integer, String> revealedPlans
+) {
+    public RoomDeltaMessage {
+        kind = (kind == null || kind.isBlank()) ? "DELTA" : kind;
+        Objects.requireNonNull(roomId, "roomId must not be null");
+        Objects.requireNonNull(phase, "phase must not be null");
+        Objects.requireNonNull(speed, "speed must not be null");
+        players = players == null ? List.of() : List.copyOf(players);
+        changedTiles = changedTiles == null ? List.of() : List.copyOf(changedTiles);
+        appendedEvents = appendedEvents == null ? List.of() : List.copyOf(appendedEvents);
+        myVariables = myVariables == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(myVariables));
+        revealedPlans = revealedPlans == null ? null : Collections.unmodifiableMap(new TreeMap<>(revealedPlans));
+    }
+}

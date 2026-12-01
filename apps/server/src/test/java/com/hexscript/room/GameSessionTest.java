@@ -906,4 +906,46 @@ class GameSessionTest {
         assertEquals(0, rematchView0.realTurn());
         assertNull(rematchView0.winnerSeat());
     }
+
+    @Test
+    void stateSeqAndEventSeqAdvanceMonotonicallyIncludingRepeatedIdenticalMessages() {
+        GameSession session = GameSession.withSpawns(
+                "SEQ303",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(6, 6, 10_000, 100, true),
+                BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        long s0 = session.viewForSeat(0).stateSeq();
+
+        session.submitPlan(0, "done", 1_100L);
+        long s1 = session.viewForSeat(0).stateSeq();
+        assertTrue(s1 > s0);
+
+        session.executeTurn(0, 1_200L);
+        long s2 = session.viewForSeat(0).stateSeq();
+        assertTrue(s2 > s1);
+
+        // Seat 0 emits "Seat 0 finished construction plan" and Seat 1 bot executes turn 1
+        assertTrue(session.stepExecution(1_800L));
+        long s3 = session.viewForSeat(0).stateSeq();
+        assertTrue(s3 > s2);
+
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(10_000L);
+        }
+        // Turn 2: Seat 0 again executes "done" -> identical message must still receive a higher seq
+        session.executeTurn(0, 20_000L);
+        assertTrue(session.stepExecution(20_600L));
+
+        List<TurnEventView> doneEvents = session.viewForSeat(0).recentEvents().stream()
+                .filter(e -> e.seatIndex() == 0 && e.type().equals("DONE"))
+                .toList();
+        assertEquals(2, doneEvents.size());
+        assertEquals(doneEvents.get(0).message(), doneEvents.get(1).message());
+        assertTrue(doneEvents.get(1).seq() > doneEvents.get(0).seq());
+    }
 }

@@ -1,13 +1,20 @@
 package com.hexscript.room;
 
+import com.hexscript.api.dto.RoomDeltaMessage;
 import com.hexscript.api.dto.RoomViewResponse;
+import com.hexscript.api.dto.TileView;
+import com.hexscript.api.dto.TurnEventView;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Projects and pushes viewer-scoped room snapshots over STOMP user queues.
+ * Projects and pushes viewer-scoped room snapshots and incremental EXECUTING delta patches over STOMP user queues.
  */
 @Component
 public class RoomBroadcaster {
@@ -15,15 +22,27 @@ public class RoomBroadcaster {
     public static final String USER_STATE_QUEUE = "/queue/state";
 
     private final SimpMessagingTemplate messagingTemplate;
+    private final ConcurrentHashMap<String, RoomViewResponse> lastSnapshotsByPrincipal = new ConcurrentHashMap<>();
 
     public RoomBroadcaster(SimpMessagingTemplate messagingTemplate) {
         this.messagingTemplate = Objects.requireNonNull(messagingTemplate, "messagingTemplate must not be null");
     }
 
     public void broadcastRoomState(GameSession session) {
+        broadcastInternal(session, false);
+    }
+
+    public void broadcastRoomTick(GameSession session) {
+        broadcastInternal(session, true);
+    }
+
+    private void broadcastInternal(GameSession session, boolean allowDelta) {
         Objects.requireNonNull(session, "session must not be null");
         for (SeatPrincipal principal : session.humanPrincipals()) {
-            sendStateToSeat(session, principal);
+            RoomViewResponse next = RoomViewProjection.project(session, principal.seatIndex());
+            RoomViewResponse prev = lastSnapshotsByPrincipal.put(principal.getName(), next);
+            Object payload = (allowDelta && canSendDelta(prev, next)) ? buildDelta(prev, next) : next;
+            messagingTemplate.convertAndSendToUser(principal.getName(), USER_STATE_QUEUE, payload);
         }
     }
 
@@ -31,6 +50,76 @@ public class RoomBroadcaster {
         Objects.requireNonNull(session, "session must not be null");
         Objects.requireNonNull(principal, "principal must not be null");
         RoomViewResponse view = RoomViewProjection.project(session, principal.seatIndex());
+        lastSnapshotsByPrincipal.put(principal.getName(), view);
         messagingTemplate.convertAndSendToUser(principal.getName(), USER_STATE_QUEUE, view);
+    }
+
+    public void clearRoomBaselines(String roomId) {
+        if (roomId == null || roomId.isBlank()) {
+            return;
+        }
+        lastSnapshotsByPrincipal.entrySet().removeIf(entry -> roomId.equals(entry.getValue().roomId()));
+    }
+
+    public void retainActiveRooms(Set<String> activeRoomIds) {
+        if (activeRoomIds == null || activeRoomIds.isEmpty()) {
+            lastSnapshotsByPrincipal.clear();
+            return;
+        }
+        lastSnapshotsByPrincipal.entrySet().removeIf(entry -> !activeRoomIds.contains(entry.getValue().roomId()));
+    }
+
+    private static boolean canSendDelta(RoomViewResponse prev, RoomViewResponse next) {
+        return prev != null
+                && prev.roomId().equals(next.roomId())
+                && prev.viewerSeat() == next.viewerSeat()
+                && prev.phase() == TurnPhase.EXECUTING
+                && next.phase() == TurnPhase.EXECUTING
+                && next.stateSeq() > prev.stateSeq()
+                && prev.tiles().size() == next.tiles().size();
+    }
+
+    private static RoomDeltaMessage buildDelta(RoomViewResponse prev, RoomViewResponse next) {
+        List<TileView> prevTiles = prev.tiles();
+        List<TileView> nextTiles = next.tiles();
+        List<TileView> changedTiles = new ArrayList<>();
+        for (int i = 0; i < nextTiles.size(); i++) {
+            TileView candidate = nextTiles.get(i);
+            if (!Objects.equals(prevTiles.get(i), candidate)) {
+                changedTiles.add(candidate);
+            }
+        }
+
+        long prevMaxEventSeq = prev.recentEvents().isEmpty()
+                ? 0L
+                : prev.recentEvents().get(prev.recentEvents().size() - 1).seq();
+        List<TurnEventView> appendedEvents = new ArrayList<>();
+        for (TurnEventView ev : next.recentEvents()) {
+            if (ev.seq() > prevMaxEventSeq) {
+                appendedEvents.add(ev);
+            }
+        }
+
+        return new RoomDeltaMessage(
+                "DELTA",
+                next.roomId(),
+                next.stateSeq(),
+                prev.stateSeq(),
+                next.phase(),
+                next.realTurn(),
+                next.totalTurn(),
+                next.activeSeatIndex(),
+                next.winnerSeat(),
+                next.paused(),
+                next.speed(),
+                next.phaseDeadlineEpochMs(),
+                next.players(),
+                changedTiles,
+                appendedEvents,
+                next.myVariables(),
+                next.currentExecutingLine(),
+                next.postMatchStats(),
+                next.revealedPlans()
+        );
     }
 }

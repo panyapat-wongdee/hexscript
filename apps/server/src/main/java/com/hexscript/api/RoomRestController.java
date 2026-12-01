@@ -81,6 +81,7 @@ public class RoomRestController {
             @RequestHeader("X-Seat-Token") String seatToken
     ) {
         RoomManager.AuthorizedSession auth = roomManager.rematchRoom(roomId, seatToken);
+        broadcaster.clearRoomBaselines(auth.session().roomId());
         broadcaster.broadcastRoomState(auth.session());
         return ResponseEntity.ok(RoomViewProjection.project(auth.session(), auth.principal().seatIndex()));
     }
@@ -105,6 +106,7 @@ public class RoomRestController {
             @RequestHeader("X-Seat-Token") String seatToken
     ) {
         roomManager.closeRoom(roomId, seatToken);
+        broadcaster.clearRoomBaselines(roomId == null ? "" : roomId.trim().toUpperCase(java.util.Locale.ROOT));
         return ResponseEntity.noContent().build();
     }
 
