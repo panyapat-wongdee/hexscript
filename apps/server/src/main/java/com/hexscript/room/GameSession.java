@@ -1,9 +1,11 @@
 package com.hexscript.room;
 
+import com.hexscript.api.dto.EmoteEvent;
 import com.hexscript.api.dto.MatchStatsSummary;
 import com.hexscript.api.dto.PlayerMatchStatsView;
 import com.hexscript.api.dto.RoomSummaryItem;
 import com.hexscript.api.dto.RoomViewResponse;
+import com.hexscript.api.dto.SpectateRoomResponse;
 import com.hexscript.bot.BotDifficulty;
 import com.hexscript.bot.BotPlanLibrary;
 import com.hexscript.engine.GameConfig;
@@ -30,6 +32,8 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 public final class GameSession {
 
+    public static final int MAX_SPECTATORS_PER_ROOM = 6;
+    public static final long EMOTE_COOLDOWN_MS = 1_500L;
     private static final int MAX_EVENT_HISTORY = 200;
 
     private static final class MatchStatsAccumulator {
@@ -89,7 +93,10 @@ public final class GameSession {
     private final PlayerSeat[] seats;
     private final List<SequencedEvent> eventLog = new ArrayList<>();
     private final MatchStatsAccumulator[] matchStats = { new MatchStatsAccumulator(), new MatchStatsAccumulator() };
+    private final java.util.Map<String, String> spectatorTokens = new java.util.LinkedHashMap<>();
+    private final long[] lastEmoteEpochMs = { Long.MIN_VALUE / 2, Long.MIN_VALUE / 2 };
 
+    private boolean allowSpectators;
     private TurnPhase phase;
     private boolean paused;
     private PlaybackSpeed speed = PlaybackSpeed.X1;
@@ -110,7 +117,20 @@ public final class GameSession {
             String seat0Token,
             long nowMs
     ) {
-        this(roomId, mode, config, botDifficulty, seat0Name, seat0Token, nowMs, new GameEngine(config, 2, new Random()));
+        this(roomId, mode, config, botDifficulty, seat0Name, seat0Token, nowMs, false);
+    }
+
+    public GameSession(
+            String roomId,
+            GameMode mode,
+            GameConfig config,
+            BotDifficulty botDifficulty,
+            String seat0Name,
+            String seat0Token,
+            long nowMs,
+            boolean allowSpectators
+    ) {
+        this(roomId, mode, config, botDifficulty, seat0Name, seat0Token, nowMs, new GameEngine(config, 2, new Random()), allowSpectators);
     }
 
     public static GameSession withSpawns(
@@ -123,6 +143,20 @@ public final class GameSession {
             long nowMs,
             List<HexGrid.Coord> spawns
     ) {
+        return withSpawns(roomId, mode, config, botDifficulty, seat0Name, seat0Token, nowMs, spawns, false);
+    }
+
+    public static GameSession withSpawns(
+            String roomId,
+            GameMode mode,
+            GameConfig config,
+            BotDifficulty botDifficulty,
+            String seat0Name,
+            String seat0Token,
+            long nowMs,
+            List<HexGrid.Coord> spawns,
+            boolean allowSpectators
+    ) {
         return new GameSession(
                 roomId,
                 mode,
@@ -131,7 +165,8 @@ public final class GameSession {
                 seat0Name,
                 seat0Token,
                 nowMs,
-                GameEngine.withSpawns(config, spawns)
+                GameEngine.withSpawns(config, spawns),
+                allowSpectators
         );
     }
 
@@ -143,7 +178,8 @@ public final class GameSession {
             String seat0Name,
             String seat0Token,
             long nowMs,
-            GameEngine engine
+            GameEngine engine,
+            boolean allowSpectators
     ) {
         this.roomId = Objects.requireNonNull(roomId, "roomId must not be null");
         this.mode = Objects.requireNonNull(mode, "mode must not be null");
@@ -152,6 +188,7 @@ public final class GameSession {
         if (engine.playerCount() != 2) {
             throw new IllegalArgumentException("GameSession requires exactly 2 seats");
         }
+        this.allowSpectators = (mode == GameMode.ONE_PLAYER_BOT) || allowSpectators;
 
         this.seats = new PlayerSeat[2];
         this.seats[0] = PlayerSeat.humanJoined(0, seat0Name, seat0Token);
@@ -280,7 +317,9 @@ public final class GameSession {
                     config.cols(),
                     engine.realTurn(),
                     lastActivityEpochMs,
-                    finishedEpochMs
+                    finishedEpochMs,
+                    allowSpectators,
+                    spectatorTokens.size()
             );
         } finally {
             lock.unlock();
@@ -362,12 +401,13 @@ public final class GameSession {
     public List<String> seatTokens() {
         lock.lock();
         try {
-            List<String> tokens = new ArrayList<>(2);
+            List<String> tokens = new ArrayList<>(2 + spectatorTokens.size());
             for (PlayerSeat seat : seats) {
                 if (seat.seatToken() != null) {
                     tokens.add(seat.seatToken());
                 }
             }
+            tokens.addAll(spectatorTokens.keySet());
             return List.copyOf(tokens);
         } finally {
             lock.unlock();
@@ -384,6 +424,37 @@ public final class GameSession {
                 }
             }
             return List.copyOf(principals);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public List<SeatPrincipal> spectatorPrincipals() {
+        lock.lock();
+        try {
+            List<SeatPrincipal> principals = new ArrayList<>(spectatorTokens.size());
+            for (String token : spectatorTokens.keySet()) {
+                principals.add(new SeatPrincipal(roomId, SeatPrincipal.SPECTATOR_SEAT, token));
+            }
+            return List.copyOf(principals);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public List<SeatPrincipal> allViewerPrincipals() {
+        lock.lock();
+        try {
+            List<SeatPrincipal> all = new ArrayList<>(2 + spectatorTokens.size());
+            for (PlayerSeat seat : seats) {
+                if (!seat.isBot() && seat.isJoined() && seat.seatToken() != null) {
+                    all.add(new SeatPrincipal(roomId, seat.seatIndex(), seat.seatToken()));
+                }
+            }
+            for (String token : spectatorTokens.keySet()) {
+                all.add(new SeatPrincipal(roomId, SeatPrincipal.SPECTATOR_SEAT, token));
+            }
+            return List.copyOf(all);
         } finally {
             lock.unlock();
         }
@@ -423,6 +494,7 @@ public final class GameSession {
             BotDifficulty resolved = difficulty != null ? difficulty : BotDifficulty.NORMAL;
             seats[1] = PlayerSeat.bot(1, resolved);
             mode = GameMode.ONE_PLAYER_BOT;
+            allowSpectators = true;
             phase = TurnPhase.INIT_PLANNING;
             phaseDeadlineEpochMs = config.unlimitedTimers()
                     ? null
@@ -469,6 +541,62 @@ public final class GameSession {
                 }
             }
             resetMatchStatsLocked();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public SpectateRoomResponse addSpectator(String spectatorToken, String viewerName) {
+        Objects.requireNonNull(spectatorToken, "spectatorToken must not be null");
+        lock.lock();
+        try {
+            if (!allowSpectators) {
+                throw new RoomAccessDeniedException("Spectators are disabled for room " + roomId);
+            }
+            if (spectatorTokens.size() >= MAX_SPECTATORS_PER_ROOM) {
+                throw new RoomJoinException(
+                        "Spectator limit reached (" + MAX_SPECTATORS_PER_ROOM + "/" + MAX_SPECTATORS_PER_ROOM + ")");
+            }
+            String resolvedName = (viewerName == null || viewerName.isBlank()) ? "Spectator" : viewerName.trim();
+            spectatorTokens.put(spectatorToken, resolvedName);
+            return new SpectateRoomResponse(roomId, spectatorToken, SeatPrincipal.SPECTATOR_SEAT, mode, phase);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean removeSpectator(String spectatorToken) {
+        if (spectatorToken == null || spectatorToken.isBlank()) {
+            return false;
+        }
+        lock.lock();
+        try {
+            return spectatorTokens.remove(spectatorToken) != null;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public EmoteEvent createEmote(int seatIndex, EmoteType emote, long nowMs) {
+        Objects.requireNonNull(emote, "emote must not be null");
+        lock.lock();
+        try {
+            if (seatIndex == SeatPrincipal.SPECTATOR_SEAT) {
+                throw new RoomAccessDeniedException("Spectators cannot send emotes");
+            }
+            PlayerSeat seat = requireHumanJoinedSeat(seatIndex);
+            if (mode != GameMode.TWO_PLAYER_ONLINE) {
+                throw new IllegalRoomStateException("Quick emotes are only available in 2P Online matches");
+            }
+            if (nowMs - lastEmoteEpochMs[seatIndex] < EMOTE_COOLDOWN_MS) {
+                throw new IllegalRoomStateException("Emote cooldown active; please wait briefly");
+            }
+            lastEmoteEpochMs[seatIndex] = nowMs;
+            lastActivityEpochMs = nowMs;
+            if (seatIndex == 0) {
+                ownerLastActivityEpochMs = nowMs;
+            }
+            return new EmoteEvent(seatIndex, seat.displayName(), emote, nowMs);
         } finally {
             lock.unlock();
         }
@@ -672,6 +800,8 @@ public final class GameSession {
                     eventLog,
                     stateSeq,
                     matchStatsSummaryLocked(),
+                    allowSpectators,
+                    spectatorTokens.size(),
                     viewerSeat
             );
         } finally {

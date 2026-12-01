@@ -50,27 +50,34 @@ public final class RoomViewProjection {
             List<GameSession.SequencedEvent> events,
             long stateSeq,
             MatchStatsSummary postMatchStats,
+            boolean allowSpectators,
+            int spectatorCount,
             int viewerSeat
     ) {
-        if (viewerSeat < 0 || viewerSeat >= seats.length) {
+        boolean spectator = (viewerSeat == SeatPrincipal.SPECTATOR_SEAT);
+        if (!spectator && (viewerSeat < 0 || viewerSeat >= seats.length)) {
             throw new IllegalArgumentException("Invalid viewerSeat: " + viewerSeat);
         }
-        if (!seats[viewerSeat].isJoined()) {
+        if (!spectator && !seats[viewerSeat].isJoined()) {
             throw new RoomAccessDeniedException("Viewer seat has not joined room " + roomId);
         }
 
         GameConfig config = engine.config();
         Territory territory = engine.territory();
-        Set<HexGrid.Coord> vision = (mode == GameMode.TWO_PLAYER_ONLINE)
-                ? computeVisionSet(engine, viewerSeat)
-                : Set.of();
+        boolean openObserver = (mode == GameMode.ONE_PLAYER_BOT) || spectator;
+        Set<HexGrid.Coord> vision = openObserver
+                ? Set.of()
+                : computeVisionSet(engine, viewerSeat);
 
         List<TileView> tiles = projectTiles(territory, mode, viewerSeat, vision);
         List<PlayerSummaryView> players = projectPlayers(engine, seats, mode, viewerSeat, vision);
         List<TurnEventView> recentEvents = projectEvents(events, mode, viewerSeat, vision);
-        Map<String, Integer> myVariables = new TreeMap<>(seats[viewerSeat].mutableVariables());
-        Integer lastLine = seats[viewerSeat].lastExecutedLine();
-        Integer currentExecutingLine = (phase == TurnPhase.EXECUTING
+        Map<String, Integer> myVariables = spectator
+                ? Map.of()
+                : new TreeMap<>(seats[viewerSeat].mutableVariables());
+        Integer lastLine = spectator ? null : seats[viewerSeat].lastExecutedLine();
+        Integer currentExecutingLine = (!spectator
+                && phase == TurnPhase.EXECUTING
                 && engine.activeSeatIndex() == viewerSeat
                 && lastLine != null
                 && lastLine > 0)
@@ -103,7 +110,7 @@ public final class RoomViewProjection {
                 config.rows(),
                 config.cols(),
                 config,
-                seats[viewerSeat].planSource(),
+                spectator ? "" : seats[viewerSeat].planSource(),
                 players,
                 tiles,
                 recentEvents,
@@ -112,7 +119,9 @@ public final class RoomViewProjection {
                 "SNAPSHOT",
                 stateSeq,
                 finalStats,
-                revealedPlans
+                revealedPlans,
+                allowSpectators,
+                spectatorCount
         );
     }
 
@@ -160,6 +169,12 @@ public final class RoomViewProjection {
             int viewerSeat,
             Set<HexGrid.Coord> vision
     ) {
+        if (viewerSeat == SeatPrincipal.SPECTATOR_SEAT) {
+            String visibility = region.isOwnedBy(0)
+                    ? "OWNED"
+                    : (region.isOwned() ? "ENEMY" : "NEUTRAL");
+            return visibleTile(region, visibility);
+        }
         if (mode == GameMode.ONE_PLAYER_BOT) {
             String visibility = region.isOwnedBy(viewerSeat)
                     ? "OWNED"
@@ -217,7 +232,9 @@ public final class RoomViewProjection {
 
             PlayerState ps = engine.player(seatIdx);
             int ownedCount = territory.ownedCoords(seatIdx).size();
-            boolean unrestricted = (mode == GameMode.ONE_PLAYER_BOT) || (seatIdx == viewerSeat);
+            boolean unrestricted = (mode == GameMode.ONE_PLAYER_BOT)
+                    || (viewerSeat == SeatPrincipal.SPECTATOR_SEAT)
+                    || (seatIdx == viewerSeat);
             boolean showCenter = unrestricted || vision.contains(ps.centerCoord());
             boolean showCrew = unrestricted || vision.contains(ps.crew().coord());
 
@@ -263,6 +280,7 @@ public final class RoomViewProjection {
     ) {
         TurnEvent event = sequencedEvent.event();
         boolean shouldRedact = (mode == GameMode.TWO_PLAYER_ONLINE)
+                && (viewerSeat != SeatPrincipal.SPECTATOR_SEAT)
                 && (event.seatIndex() != viewerSeat)
                 && event.positionSensitive()
                 && (event.row() == null || event.col() == null

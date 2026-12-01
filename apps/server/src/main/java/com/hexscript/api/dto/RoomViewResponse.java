@@ -39,7 +39,9 @@ public record RoomViewResponse(
         String kind,
         long stateSeq,
         MatchStatsSummary postMatchStats,
-        Map<Integer, String> revealedPlans
+        Map<Integer, String> revealedPlans,
+        boolean allowSpectators,
+        int spectatorCount
 ) {
     public RoomViewResponse(
             String roomId,
@@ -87,7 +89,9 @@ public record RoomViewResponse(
                 "SNAPSHOT",
                 0L,
                 null,
-                null
+                null,
+                false,
+                0
         );
     }
 
@@ -139,7 +143,67 @@ public record RoomViewResponse(
                 "SNAPSHOT",
                 0L,
                 null,
-                null
+                null,
+                false,
+                0
+        );
+    }
+
+    public RoomViewResponse(
+            String roomId,
+            GameMode mode,
+            TurnPhase phase,
+            int viewerSeat,
+            int realTurn,
+            int totalTurn,
+            int activeSeatIndex,
+            Integer winnerSeat,
+            boolean paused,
+            PlaybackSpeed speed,
+            boolean unlimitedTimers,
+            Long phaseDeadlineEpochMs,
+            int rows,
+            int cols,
+            GameConfig config,
+            String myPlan,
+            List<PlayerSummaryView> players,
+            List<TileView> tiles,
+            List<TurnEventView> recentEvents,
+            Map<String, Integer> myVariables,
+            Integer currentExecutingLine,
+            String kind,
+            long stateSeq,
+            MatchStatsSummary postMatchStats,
+            Map<Integer, String> revealedPlans
+    ) {
+        this(
+                roomId,
+                mode,
+                phase,
+                viewerSeat,
+                realTurn,
+                totalTurn,
+                activeSeatIndex,
+                winnerSeat,
+                paused,
+                speed,
+                unlimitedTimers,
+                phaseDeadlineEpochMs,
+                rows,
+                cols,
+                config,
+                myPlan,
+                players,
+                tiles,
+                recentEvents,
+                myVariables,
+                currentExecutingLine,
+                kind,
+                stateSeq,
+                postMatchStats,
+                revealedPlans,
+                false,
+                0
         );
     }
 

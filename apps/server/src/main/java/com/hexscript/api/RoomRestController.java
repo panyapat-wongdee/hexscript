@@ -7,6 +7,8 @@ import com.hexscript.api.dto.JoinRoomRequest;
 import com.hexscript.api.dto.JoinRoomResponse;
 import com.hexscript.api.dto.RoomBrowserResponse;
 import com.hexscript.api.dto.RoomViewResponse;
+import com.hexscript.api.dto.SpectateRoomRequest;
+import com.hexscript.api.dto.SpectateRoomResponse;
 import com.hexscript.api.dto.SyntaxCheckRequest;
 import com.hexscript.api.dto.SyntaxCheckResponse;
 import com.hexscript.bot.BotDifficulty;
@@ -48,7 +50,7 @@ public class RoomRestController {
     public ResponseEntity<CreateRoomResponse> createRoom(@RequestBody(required = false) CreateRoomRequest request) {
         CreateRoomRequest resolved = request != null
                 ? request
-                : new CreateRoomRequest(null, null, null, null, null);
+                : new CreateRoomRequest(null, null, null, null, null, null);
         CreateRoomResponse created = roomManager.createRoom(resolved);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
@@ -84,6 +86,25 @@ public class RoomRestController {
         broadcaster.clearRoomBaselines(auth.session().roomId());
         broadcaster.broadcastRoomState(auth.session());
         return ResponseEntity.ok(RoomViewProjection.project(auth.session(), auth.principal().seatIndex()));
+    }
+
+    @PostMapping("/rooms/{roomId}/spectate")
+    public ResponseEntity<SpectateRoomResponse> spectateRoom(
+            @PathVariable String roomId,
+            @RequestBody(required = false) SpectateRoomRequest request
+    ) {
+        SpectateRoomResponse response = roomManager.spectateRoom(roomId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/rooms/{roomId}/spectate")
+    public ResponseEntity<Void> leaveSpectate(
+            @PathVariable String roomId,
+            @RequestHeader("X-Seat-Token") String seatToken
+    ) {
+        roomManager.leaveSpectate(roomId, seatToken);
+        broadcaster.clearPrincipalBaseline(seatToken);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/rooms")

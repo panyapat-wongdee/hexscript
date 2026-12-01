@@ -141,6 +141,27 @@ class SeatTokenChannelInterceptorTest {
         assertSame(heartbeatMsg, interceptor.preSend(heartbeatMsg, channel));
     }
 
+    @Test
+    void spectatorPrincipalCanSubscribeAndSyncButCannotSendGameplayOrEmoteFrames() {
+        SeatPrincipal spectator = new SeatPrincipal(roomB.roomId(), SeatPrincipal.SPECTATOR_SEAT, "spec-token-1");
+
+        assertSameMessageReturned(StompCommand.SUBSCRIBE, "/user/queue/state", spectator);
+        assertSameMessageReturned(StompCommand.SUBSCRIBE, "/user/queue/errors", spectator);
+        assertSameMessageReturned(StompCommand.SUBSCRIBE, "/user/queue/emotes", spectator);
+        assertSameMessageReturned(StompCommand.SEND, "/app/rooms/" + roomB.roomId() + "/sync", spectator);
+
+        assertThrows(RoomAccessDeniedException.class,
+                () -> sendFrame(StompCommand.SEND, "/app/rooms/" + roomB.roomId() + "/plan", spectator));
+        assertThrows(RoomAccessDeniedException.class,
+                () -> sendFrame(StompCommand.SEND, "/app/rooms/" + roomB.roomId() + "/turn/execute", spectator));
+        assertThrows(RoomAccessDeniedException.class,
+                () -> sendFrame(StompCommand.SEND, "/app/rooms/" + roomB.roomId() + "/turn/auto-play", spectator));
+        assertThrows(RoomAccessDeniedException.class,
+                () -> sendFrame(StompCommand.SEND, "/app/rooms/" + roomB.roomId() + "/playback", spectator));
+        assertThrows(RoomAccessDeniedException.class,
+                () -> sendFrame(StompCommand.SEND, "/app/rooms/" + roomB.roomId() + "/emote", spectator));
+    }
+
     private void assertSameMessageReturned(StompCommand command, String destination, SeatPrincipal principal) {
         Message<byte[]> msg = buildFrame(command, destination, principal);
         assertSame(msg, interceptor.preSend(msg, channel));

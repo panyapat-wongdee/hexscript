@@ -1,5 +1,6 @@
 package com.hexscript.room;
 
+import com.hexscript.api.dto.EmoteEvent;
 import com.hexscript.api.dto.RoomDeltaMessage;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.TileView;
@@ -14,12 +15,13 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Projects and pushes viewer-scoped room snapshots and incremental EXECUTING delta patches over STOMP user queues.
+ * Projects and pushes viewer-scoped room snapshots, incremental EXECUTING deltas, and emotes over STOMP user queues.
  */
 @Component
 public class RoomBroadcaster {
 
     public static final String USER_STATE_QUEUE = "/queue/state";
+    public static final String USER_EMOTE_QUEUE = "/queue/emotes";
 
     private final SimpMessagingTemplate messagingTemplate;
     private final ConcurrentHashMap<String, RoomViewResponse> lastSnapshotsByPrincipal = new ConcurrentHashMap<>();
@@ -38,11 +40,19 @@ public class RoomBroadcaster {
 
     private void broadcastInternal(GameSession session, boolean allowDelta) {
         Objects.requireNonNull(session, "session must not be null");
-        for (SeatPrincipal principal : session.humanPrincipals()) {
+        for (SeatPrincipal principal : session.allViewerPrincipals()) {
             RoomViewResponse next = RoomViewProjection.project(session, principal.seatIndex());
             RoomViewResponse prev = lastSnapshotsByPrincipal.put(principal.getName(), next);
             Object payload = (allowDelta && canSendDelta(prev, next)) ? buildDelta(prev, next) : next;
             messagingTemplate.convertAndSendToUser(principal.getName(), USER_STATE_QUEUE, payload);
+        }
+    }
+
+    public void broadcastEmote(GameSession session, EmoteEvent emote) {
+        Objects.requireNonNull(session, "session must not be null");
+        Objects.requireNonNull(emote, "emote must not be null");
+        for (SeatPrincipal principal : session.allViewerPrincipals()) {
+            messagingTemplate.convertAndSendToUser(principal.getName(), USER_EMOTE_QUEUE, emote);
         }
     }
 
@@ -52,6 +62,12 @@ public class RoomBroadcaster {
         RoomViewResponse view = RoomViewProjection.project(session, principal.seatIndex());
         lastSnapshotsByPrincipal.put(principal.getName(), view);
         messagingTemplate.convertAndSendToUser(principal.getName(), USER_STATE_QUEUE, view);
+    }
+
+    public void clearPrincipalBaseline(String principalName) {
+        if (principalName != null && !principalName.isBlank()) {
+            lastSnapshotsByPrincipal.remove(principalName);
+        }
     }
 
     public void clearRoomBaselines(String roomId) {

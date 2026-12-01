@@ -9,6 +9,7 @@ import com.hexscript.api.dto.PlanSubmitRequest;
 import com.hexscript.api.dto.PlaybackRequest;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.SyntaxCheckResponse;
+import com.hexscript.bot.BotDifficulty;
 import com.hexscript.engine.GameConfig;
 import com.hexscript.room.GameMode;
 import com.hexscript.room.GameSession;
@@ -160,5 +161,32 @@ class RoomWebSocketControllerTest {
         controller.setPlayback(roomA.roomId(), new PlaybackRequest(true, PlaybackSpeed.X2), seat1Principal);
         assertTrue(session.isPaused());
         assertEquals(PlaybackSpeed.X2, session.speed());
+    }
+
+    @Test
+    void emotesBroadcastToJoinedSeatsAndEnforceCooldownAndSpectatorRejection() {
+        reset(messagingTemplate);
+        controller.sendEmote(roomA.roomId(), new com.hexscript.api.dto.EmoteRequest(com.hexscript.room.EmoteType.GLHF), seat0Principal);
+
+        ArgumentCaptor<com.hexscript.api.dto.EmoteEvent> emoteCaptor =
+                ArgumentCaptor.forClass(com.hexscript.api.dto.EmoteEvent.class);
+        verify(messagingTemplate, times(1))
+                .convertAndSendToUser(eq(roomA.seatToken()), eq("/queue/emotes"), emoteCaptor.capture());
+        verify(messagingTemplate, times(1))
+                .convertAndSendToUser(eq(roomASeat1.seatToken()), eq("/queue/emotes"), emoteCaptor.capture());
+        assertEquals(com.hexscript.room.EmoteType.GLHF, emoteCaptor.getValue().emote());
+        assertEquals(0, emoteCaptor.getValue().seatIndex());
+
+        // Sending again immediately (< 1500ms) hits rate limit
+        assertThrows(IllegalRoomStateException.class, () -> controller.sendEmote(
+                roomA.roomId(), new com.hexscript.api.dto.EmoteRequest(com.hexscript.room.EmoteType.GG), seat0Principal));
+
+        // Spectator cannot emit emotes
+        var botRoom = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Eve", BotDifficulty.NORMAL, GameConfig.defaults(true), true));
+        var spec = roomManager.spectateRoom(botRoom.roomId(), "Watcher");
+        SeatPrincipal specPrincipal = new SeatPrincipal(botRoom.roomId(), SeatPrincipal.SPECTATOR_SEAT, spec.spectatorToken());
+        assertThrows(RoomAccessDeniedException.class, () -> controller.sendEmote(
+                botRoom.roomId(), new com.hexscript.api.dto.EmoteRequest(com.hexscript.room.EmoteType.GG), specPrincipal));
     }
 }

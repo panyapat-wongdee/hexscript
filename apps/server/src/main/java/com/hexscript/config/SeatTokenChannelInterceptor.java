@@ -27,6 +27,7 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
 
     private static final String USER_QUEUE_STATE = "/user/queue/state";
     private static final String USER_QUEUE_ERRORS = "/user/queue/errors";
+    private static final String USER_QUEUE_EMOTES = "/user/queue/emotes";
     private static final String TOPIC_ROOMS_PREFIX = "/topic/rooms/";
     private static final String APP_ROOMS_PREFIX = "/app/rooms/";
 
@@ -77,7 +78,9 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
         if (destination == null || destination.isBlank()) {
             throw new RoomAccessDeniedException("Missing STOMP subscription destination");
         }
-        if (USER_QUEUE_STATE.equals(destination) || USER_QUEUE_ERRORS.equals(destination)) {
+        if (USER_QUEUE_STATE.equals(destination)
+                || USER_QUEUE_ERRORS.equals(destination)
+                || USER_QUEUE_EMOTES.equals(destination)) {
             return;
         }
         if (destination.startsWith(TOPIC_ROOMS_PREFIX)) {
@@ -98,6 +101,13 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
         String targetRoomId = extractRoomIdSegment(destination, APP_ROOMS_PREFIX);
         if (targetRoomId.isEmpty() || !targetRoomId.equals(principal.roomId())) {
             throw new RoomAccessDeniedException("Seat token is not authorized for room destination: " + destination);
+        }
+        if (principal.isSpectator()) {
+            String suffix = destination.substring((APP_ROOMS_PREFIX + targetRoomId).length());
+            if (!"/sync".equals(suffix)) {
+                throw new RoomAccessDeniedException(
+                        "Spectator token cannot send commands to destination: " + destination);
+            }
         }
     }
 

@@ -12,14 +12,32 @@ public record CreateRoomRequest(
         String playerName,
         BotDifficulty botDifficulty,
         GameConfig config,
-        Boolean unlimitedTimers
+        Boolean unlimitedTimers,
+        Boolean allowSpectators
 ) {
     public CreateRoomRequest(GameMode mode, String playerName, BotDifficulty botDifficulty, GameConfig config) {
-        this(mode, playerName, botDifficulty, config, null);
+        this(mode, playerName, botDifficulty, config, null, null);
+    }
+
+    public CreateRoomRequest(
+            GameMode mode,
+            String playerName,
+            BotDifficulty botDifficulty,
+            GameConfig config,
+            Boolean unlimitedTimers
+    ) {
+        this(mode, playerName, botDifficulty, config, unlimitedTimers, null);
     }
 
     public GameMode resolvedMode() {
         return mode != null ? mode : GameMode.ONE_PLAYER_BOT;
+    }
+
+    public boolean resolvedAllowSpectators() {
+        if (resolvedMode() == GameMode.ONE_PLAYER_BOT) {
+            return true;
+        }
+        return Boolean.TRUE.equals(allowSpectators);
     }
 
     public String resolvedPlayerName() {
