@@ -13,9 +13,13 @@ import {
   createStompTransport,
 } from "@/lib/stompClient";
 import {
+  type EmoteEvent,
+  type EmoteType,
   type PlaybackSpeed,
+  type RoomDeltaMessage,
   type RoomViewResponse,
   type SyntaxDiagnostic,
+  type TileView,
   isApiErrorResponse,
   isSyntaxCheckResponse,
 } from "@/types/hexscript";
@@ -52,18 +56,22 @@ export interface GameStoreState {
   liveDiagnostics: SyntaxDiagnostic[];
   selectedTile: TileCoord | null;
   highlightedTile: TileCoord | null;
+  activeEmote: EmoteEvent | null;
 }
 
 export interface GameStoreActions {
   connectRoom: (roomId: string, seatToken: string) => Promise<void>;
   disconnectRoom: () => void;
   applySnapshot: (snapshot: RoomViewResponse) => void;
+  applyDelta: (delta: RoomDeltaMessage) => void;
   setDraftPlan: (script: string) => void;
   validateDraftPlan: () => Promise<void>;
   submitPlan: () => void;
   executeTurn: () => void;
   setAutoPlay: (enabled: boolean) => void;
   setPlayback: (paused: boolean | null, speed: PlaybackSpeed | null) => void;
+  sendEmote: (emote: EmoteType) => void;
+  clearActiveEmote: () => void;
   syncRoom: () => void;
   selectTile: (coord: TileCoord | null) => void;
   highlightTile: (coord: TileCoord | null) => void;
@@ -85,6 +93,7 @@ const INITIAL_STATE: GameStoreState = {
   liveDiagnostics: [],
   selectedTile: null,
   highlightedTile: null,
+  activeEmote: null,
 };
 
 /**
@@ -138,6 +147,57 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           room: snapshot,
         });
       }
+    }
+
+    function applyRoomDelta(delta: RoomDeltaMessage) {
+      const prev = get().room;
+      if (
+        !prev ||
+        prev.roomId !== delta.roomId ||
+        (prev.stateSeq ?? 0) !== delta.baseSeq
+      ) {
+        publishToRoom("sync", {});
+        return;
+      }
+
+      let mergedTiles = prev.tiles;
+      if (delta.changedTiles.length > 0) {
+        const patchMap = new Map<string, TileView>();
+        for (const tile of delta.changedTiles) {
+          patchMap.set(`${tile.row},${tile.col}`, tile);
+        }
+        mergedTiles = prev.tiles.map(
+          (tile) => patchMap.get(`${tile.row},${tile.col}`) ?? tile
+        );
+      }
+
+      const mergedEvents =
+        delta.appendedEvents.length > 0
+          ? [...prev.recentEvents, ...delta.appendedEvents].slice(-100)
+          : prev.recentEvents;
+
+      set({
+        room: {
+          ...prev,
+          kind: "SNAPSHOT",
+          stateSeq: delta.stateSeq,
+          phase: delta.phase,
+          realTurn: delta.realTurn,
+          totalTurn: delta.totalTurn,
+          activeSeatIndex: delta.activeSeatIndex,
+          winnerSeat: delta.winnerSeat,
+          paused: delta.paused,
+          speed: delta.speed,
+          phaseDeadlineEpochMs: delta.phaseDeadlineEpochMs,
+          players: delta.players,
+          tiles: mergedTiles,
+          recentEvents: mergedEvents,
+          myVariables: delta.myVariables,
+          currentExecutingLine: delta.currentExecutingLine,
+          postMatchStats: delta.postMatchStats ?? prev.postMatchStats ?? null,
+          revealedPlans: delta.revealedPlans ?? prev.revealedPlans ?? null,
+        },
+      });
     }
 
     function applyErrorPayload(payload: unknown) {
@@ -277,6 +337,19 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             hasReceivedStompSnapshot = true;
             applyRoomSnapshot(snapshot);
           },
+          onDelta: (delta) => {
+            if (epoch !== connectionEpoch) {
+              return;
+            }
+            hasReceivedStompSnapshot = true;
+            applyRoomDelta(delta);
+          },
+          onEmote: (emote) => {
+            if (epoch !== connectionEpoch) {
+              return;
+            }
+            set({ activeEmote: emote });
+          },
           onErrorPayload: (payload) => {
             if (epoch !== connectionEpoch) {
               return;
@@ -337,6 +410,10 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
       applySnapshot(snapshot: RoomViewResponse) {
         applyRoomSnapshot(snapshot);
+      },
+
+      applyDelta(delta: RoomDeltaMessage) {
+        applyRoomDelta(delta);
       },
 
       setDraftPlan(script: string) {
@@ -412,6 +489,18 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
       setPlayback(paused: boolean | null, speed: PlaybackSpeed | null) {
         publishToRoom("playback", { paused, speed });
+      },
+
+      sendEmote(emote: EmoteType) {
+        const room = get().room;
+        if (room && room.viewerSeat < 0) {
+          return;
+        }
+        publishToRoom("emote", { emote });
+      },
+
+      clearActiveEmote() {
+        set({ activeEmote: null });
       },
 
       syncRoom() {

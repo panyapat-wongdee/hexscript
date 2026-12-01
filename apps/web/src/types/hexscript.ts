@@ -11,6 +11,47 @@ export type TurnPhase =
 
 export type PlaybackSpeed = "X1" | "X2" | "X4" | "INSTANT";
 
+export type EmoteType =
+  | "GLHF"
+  | "NICE_MOVE"
+  | "GOOD_SHOT"
+  | "THINKING"
+  | "GG"
+  | "CLOSE_CALL";
+
+export interface EmoteEvent {
+  seatIndex: number;
+  senderName: string;
+  emote: EmoteType;
+  sentEpochMs: number;
+}
+
+export interface PlayerMatchStatsView {
+  seatIndex: number;
+  shotsFired: number;
+  totalDamageDealt: number;
+  totalInvested: number;
+  totalCollected: number;
+  peakOwnedRegions: number;
+  peakBudget: number;
+}
+
+export interface MatchStatsSummary {
+  players: PlayerMatchStatsView[];
+}
+
+export interface SpectateRoomRequest {
+  viewerName?: string;
+}
+
+export interface SpectateRoomResponse {
+  roomId: string;
+  spectatorToken: string;
+  seatIndex: number;
+  mode: GameMode;
+  phase: TurnPhase;
+}
+
 export interface GameConfig {
   rows: number;
   cols: number;
@@ -86,6 +127,8 @@ export interface RoomSummaryItem {
   realTurn: number;
   lastActivityEpochMs: number;
   finishedEpochMs: number | null;
+  allowSpectators?: boolean;
+  spectatorCount?: number;
 }
 
 export interface RoomBrowserResponse {
@@ -107,6 +150,7 @@ export interface CreateRoomRequest {
   botDifficulty?: BotDifficulty | null;
   config?: GameConfig;
   unlimitedTimers?: boolean | null;
+  allowSpectators?: boolean | null;
 }
 
 export interface CreateRoomResponse {
@@ -172,6 +216,7 @@ export interface TurnEventView {
   row: number | null;
   col: number | null;
   redacted: boolean;
+  seq?: number;
 }
 
 export interface RoomViewResponse {
@@ -196,7 +241,37 @@ export interface RoomViewResponse {
   recentEvents: TurnEventView[];
   myVariables: Record<string, number>;
   currentExecutingLine: number | null;
+  kind?: "SNAPSHOT";
+  stateSeq?: number;
+  postMatchStats?: MatchStatsSummary | null;
+  revealedPlans?: Record<string, string> | null;
+  allowSpectators?: boolean;
+  spectatorCount?: number;
 }
+
+export interface RoomDeltaMessage {
+  kind: "DELTA";
+  roomId: string;
+  stateSeq: number;
+  baseSeq: number;
+  phase: TurnPhase;
+  realTurn: number;
+  totalTurn: number;
+  activeSeatIndex: number;
+  winnerSeat: number | null;
+  paused: boolean;
+  speed: PlaybackSpeed;
+  phaseDeadlineEpochMs: number | null;
+  players: PlayerSummaryView[];
+  changedTiles: TileView[];
+  appendedEvents: TurnEventView[];
+  myVariables: Record<string, number>;
+  currentExecutingLine: number | null;
+  postMatchStats?: MatchStatsSummary | null;
+  revealedPlans?: Record<string, string> | null;
+}
+
+export type RoomStateWireMessage = RoomViewResponse | RoomDeltaMessage;
 
 export interface BotFillRequest {
   botDifficulty?: BotDifficulty | null;

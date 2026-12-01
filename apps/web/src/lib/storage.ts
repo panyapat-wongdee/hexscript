@@ -64,7 +64,7 @@ function isValidSeatSession(value: unknown): value is SeatSession {
     candidate.seatToken.trim().length > 0 &&
     typeof candidate.seatIndex === "number" &&
     Number.isInteger(candidate.seatIndex) &&
-    candidate.seatIndex >= 0 &&
+    candidate.seatIndex >= -1 &&
     (candidate.mode === "ONE_PLAYER_BOT" ||
       candidate.mode === "TWO_PLAYER_ONLINE") &&
     typeof candidate.playerName === "string" &&
@@ -86,7 +86,9 @@ export function saveSeatSession(input: SaveSeatSessionInput): SeatSession | null
     seatToken,
     seatIndex: input.seatIndex,
     mode: input.mode,
-    playerName: input.playerName.trim() || `Player ${input.seatIndex + 1}`,
+    playerName:
+      input.playerName.trim() ||
+      (input.seatIndex === -1 ? "Spectator" : `Player ${input.seatIndex + 1}`),
     savedAt: input.savedAt ?? Date.now(),
   };
 

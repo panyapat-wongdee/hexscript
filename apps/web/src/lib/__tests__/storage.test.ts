@@ -210,4 +210,29 @@ describe("storage helpers", () => {
     memoryStorage.setItem("hexscript.sfxMuted.v1", "not-a-bool");
     expect(loadSfxMuted()).toBe(false);
   });
+
+  it("supports seatIndex -1 for spectators while rejecting seatIndex below -1", () => {
+    const saved = saveSeatSession({
+      roomId: "SPC9",
+      seatToken: "spec-tok",
+      seatIndex: -1,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Watcher",
+    });
+    expect(saved).not.toBeNull();
+    expect(loadSeatSession("SPC9")?.seatIndex).toBe(-1);
+
+    memoryStorage.setItem(
+      "hexscript.seat.BAD2",
+      JSON.stringify({
+        roomId: "BAD2",
+        seatToken: "tok",
+        seatIndex: -2,
+        mode: "ONE_PLAYER_BOT",
+        playerName: "Bad",
+        savedAt: 1000,
+      })
+    );
+    expect(loadSeatSession("BAD2")).toBeNull();
+  });
 });

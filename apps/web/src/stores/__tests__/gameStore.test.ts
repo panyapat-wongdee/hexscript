@@ -8,6 +8,8 @@ import {
 import { createGameStore } from "@/stores/gameStore";
 import {
   DEFAULT_GAME_CONFIG,
+  type EmoteEvent,
+  type RoomDeltaMessage,
   type RoomViewResponse,
   type SyntaxCheckResponse,
 } from "@/types/hexscript";
@@ -125,6 +127,8 @@ interface MockTransportHandle {
   publish: ReturnType<typeof vi.fn>;
   simulateConnect: () => void;
   emitState: (snapshot: RoomViewResponse) => void;
+  emitDelta: (delta: RoomDeltaMessage) => void;
+  emitEmote: (emote: EmoteEvent) => void;
   emitErrorPayload: (payload: unknown) => void;
 }
 
@@ -154,6 +158,12 @@ function createMockTransportFactory() {
       },
       emitState(snapshot) {
         options.onState(snapshot);
+      },
+      emitDelta(delta) {
+        options.onDelta?.(delta);
+      },
+      emitEmote(emote) {
+        options.onEmote?.(emote);
       },
       emitErrorPayload(payload) {
         options.onErrorPayload(payload);
@@ -673,5 +683,186 @@ describe("gameStore", () => {
     expect(store.getState().room?.myVariables).toEqual({ steps: 3 });
     expect(store.getState().room?.currentExecutingLine).toBe(4);
     expect(store.getState().draftPlan).toBe("invest 25\ndone");
+  });
+
+  it("merges matching RoomDeltaMessage patches and triggers syncRoom on baseSeq gap", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const initialSnapshot = makeRoomSnapshot({
+      roomId: "DLT1",
+      stateSeq: 5,
+      phase: "EXECUTING",
+      tiles: [
+        { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 100 },
+        { row: 0, col: 1, visibility: "NEUTRAL", ownerSeat: null, type: "NEUTRAL", deposit: 0 },
+      ],
+      recentEvents: [
+        { turn: 1, seatIndex: 0, type: "TURN_START", message: "Turn 1", row: null, col: null, redacted: false, seq: 1 },
+      ],
+    });
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(initialSnapshot),
+        validatePlan: vi.fn(),
+      },
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("DLT1", "tok-0");
+    created[0].simulateConnect();
+    created[0].emitState(initialSnapshot);
+    created[0].publish.mockClear();
+
+    // Matching DELTA (baseSeq: 5 -> stateSeq: 6) updates only changed tile (0,1) and appends event
+    created[0].emitDelta({
+      kind: "DELTA",
+      roomId: "DLT1",
+      stateSeq: 6,
+      baseSeq: 5,
+      phase: "EXECUTING",
+      realTurn: 1,
+      totalTurn: 1,
+      activeSeatIndex: 0,
+      winnerSeat: null,
+      paused: false,
+      speed: "X2",
+      phaseDeadlineEpochMs: null,
+      players: [],
+      changedTiles: [
+        { row: 0, col: 1, visibility: "OWNED", ownerSeat: 0, type: "TERRITORY", deposit: 40 },
+      ],
+      appendedEvents: [
+        { turn: 1, seatIndex: 0, type: "INVEST", message: "Invested 40 at (0, 1)", row: 0, col: 1, redacted: false, seq: 2 },
+      ],
+      myVariables: { x: 4 },
+      currentExecutingLine: 2,
+      postMatchStats: null,
+      revealedPlans: null,
+    });
+
+    const roomAfterDelta = store.getState().room!;
+    expect(roomAfterDelta.stateSeq).toBe(6);
+    expect(roomAfterDelta.speed).toBe("X2");
+    expect(roomAfterDelta.tiles).toEqual([
+      { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 100 },
+      { row: 0, col: 1, visibility: "OWNED", ownerSeat: 0, type: "TERRITORY", deposit: 40 },
+    ]);
+    expect(roomAfterDelta.recentEvents).toHaveLength(2);
+    expect(roomAfterDelta.myVariables).toEqual({ x: 4 });
+    expect(roomAfterDelta.currentExecutingLine).toBe(2);
+    expect(created[0].publish).not.toHaveBeenCalled();
+
+    // Sequence gap (baseSeq: 8 !== 6) must NOT corrupt state and must invoke /sync
+    created[0].emitDelta({
+      kind: "DELTA",
+      roomId: "DLT1",
+      stateSeq: 9,
+      baseSeq: 8,
+      phase: "EXECUTING",
+      realTurn: 2,
+      totalTurn: 3,
+      activeSeatIndex: 1,
+      winnerSeat: null,
+      paused: false,
+      speed: "X4",
+      phaseDeadlineEpochMs: null,
+      players: [],
+      changedTiles: [
+        { row: 0, col: 0, visibility: "FOG", ownerSeat: null, type: "HIDDEN", deposit: null },
+      ],
+      appendedEvents: [],
+      myVariables: {},
+      currentExecutingLine: null,
+      postMatchStats: null,
+      revealedPlans: null,
+    });
+
+    expect(store.getState().room?.stateSeq).toBe(6);
+    expect(store.getState().room?.tiles[0]?.visibility).toBe("OWNED");
+    expect(created[0].publish).toHaveBeenCalledWith("/app/rooms/DLT1/sync", {});
+  });
+
+  it("handles emotes on STOMP transport and ignores sendEmote in spectator mode", async () => {
+    const onDelta = vi.fn();
+    const onEmote = vi.fn();
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "EMT1",
+      seatToken: "tok-0",
+      onState: vi.fn(),
+      onDelta,
+      onEmote,
+      onErrorPayload: vi.fn(),
+      onStatusChange: vi.fn(),
+    });
+    transport.activate();
+    const rawClient = mockClients[mockClients.length - 1]!;
+    rawClient.onConnect({});
+
+    const stateHandler = rawClient.subscriptions.get("/user/queue/state")!.callback;
+    stateHandler({
+      body: JSON.stringify({
+        kind: "DELTA",
+        roomId: "EMT1",
+        stateSeq: 3,
+        baseSeq: 2,
+        phase: "EXECUTING",
+        realTurn: 1,
+        totalTurn: 1,
+        activeSeatIndex: 0,
+        winnerSeat: null,
+        paused: false,
+        speed: "X1",
+        phaseDeadlineEpochMs: null,
+        players: [],
+        changedTiles: [],
+        appendedEvents: [],
+        myVariables: {},
+        currentExecutingLine: null,
+      }),
+    });
+    expect(onDelta).toHaveBeenCalledTimes(1);
+
+    const emoteHandler = rawClient.subscriptions.get("/user/queue/emotes")!.callback;
+    emoteHandler({
+      body: JSON.stringify({
+        seatIndex: 1,
+        senderName: "Bob",
+        emote: "GLHF",
+        sentEpochMs: 1234,
+      }),
+    });
+    expect(onEmote).toHaveBeenCalledWith({
+      seatIndex: 1,
+      senderName: "Bob",
+      emote: "GLHF",
+      sentEpochMs: 1234,
+    });
+
+    const { factory, created } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot({ roomId: "EMT1", viewerSeat: 0 })),
+        validatePlan: vi.fn(),
+      },
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+    await store.getState().connectRoom("EMT1", "tok-0");
+    created[0].simulateConnect();
+
+    store.getState().sendEmote("NICE_MOVE");
+    expect(created[0].publish).toHaveBeenCalledWith("/app/rooms/EMT1/emote", { emote: "NICE_MOVE" });
+
+    created[0].emitEmote({ seatIndex: 1, senderName: "Bob", emote: "GG", sentEpochMs: 9000 });
+    expect(store.getState().activeEmote?.emote).toBe("GG");
+    store.getState().clearActiveEmote();
+    expect(store.getState().activeEmote).toBeNull();
+
+    // Spectator cannot sendEmote
+    created[0].publish.mockClear();
+    created[0].emitState(makeRoomSnapshot({ roomId: "EMT1", viewerSeat: -1 }));
+    store.getState().sendEmote("GG");
+    expect(created[0].publish).not.toHaveBeenCalled();
   });
 });
