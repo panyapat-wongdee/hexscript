@@ -9,15 +9,21 @@ import Editor, {
 import type * as MonacoTypes from "monaco-editor";
 import {
   AlertTriangle,
+  BookmarkPlus,
+  BookOpen,
   CheckCircle2,
   Code2,
+  Cpu,
   Loader2,
   Play,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
+import { HexScriptCheatSheet } from "@/components/game/HexScriptCheatSheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   HEXSCRIPT_LANGUAGE_ID,
   HEXSCRIPT_THEME_ID,
@@ -25,7 +31,20 @@ import {
   toMonacoMarkers,
 } from "@/lib/hexscriptLanguage";
 import { HEXSCRIPT_PRESETS } from "@/lib/presets";
+import {
+  deleteCustomScript,
+  loadSavedScripts,
+  saveCustomScript,
+  type SavedScript,
+} from "@/lib/storage";
 import type { SyntaxDiagnostic, TurnPhase } from "@/types/hexscript";
+
+export interface ViewerTelemetry {
+  budget: number | null;
+  crewRow: number | null;
+  crewCol: number | null;
+  centerDeposit?: number | null;
+}
 
 export interface HexScriptEditorProps {
   value: string;
@@ -42,6 +61,9 @@ export interface HexScriptEditorProps {
   onApplyPreset?: (script: string) => void;
   readOnly?: boolean;
   skipLocalMonacoBootstrap?: boolean;
+  myVariables?: Record<string, number>;
+  currentExecutingLine?: number | null;
+  viewerTelemetry?: ViewerTelemetry;
 }
 
 function getSubmitButtonLabel(
@@ -101,13 +123,24 @@ export function HexScriptEditor({
   onApplyPreset,
   readOnly = false,
   skipLocalMonacoBootstrap = false,
+  myVariables,
+  currentExecutingLine = null,
+  viewerTelemetry,
 }: HexScriptEditorProps) {
   const [localMonacoReady, setLocalMonacoReady] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
+  const [showCheatSheet, setShowCheatSheet] = useState(false);
+  const [showSaveBar, setShowSaveBar] = useState(false);
+  const [saveScriptName, setSaveScriptName] = useState("");
+  const [savedScripts, setSavedScripts] = useState<SavedScript[]>(() =>
+    loadSavedScripts()
+  );
   const editorRef = useRef<MonacoTypes.editor.IStandaloneCodeEditor | null>(
     null
   );
   const monacoRef = useRef<Monaco | null>(null);
+  const decorationsRef =
+    useRef<MonacoTypes.editor.IEditorDecorationsCollection | null>(null);
 
   const isMonacoReady = skipLocalMonacoBootstrap || localMonacoReady;
   const isPhaseLocked = phase === "EXECUTING" || phase === "GAME_OVER";
@@ -119,8 +152,22 @@ export function HexScriptEditor({
     phase === "EXECUTING" ||
     phase === "GAME_OVER";
 
-  const selectedPresetId =
-    HEXSCRIPT_PRESETS.find((preset) => preset.script === value)?.id ?? "";
+  const actionRef = useRef({
+    submitDisabled,
+    onSubmitPlan,
+    onValidate,
+  });
+  useEffect(() => {
+    actionRef.current = { submitDisabled, onSubmitPlan, onValidate };
+  }, [submitDisabled, onSubmitPlan, onValidate]);
+
+  const builtInMatch = HEXSCRIPT_PRESETS.find((preset) => preset.script === value);
+  const savedMatch = savedScripts.find((item) => item.script === value);
+  const selectedPresetId = builtInMatch
+    ? builtInMatch.id
+    : savedMatch
+      ? `saved:${savedMatch.id}`
+      : "";
 
   const submitLabel = getSubmitButtonLabel(phase, revCost, isDirty, submitting);
   const lockNote = getSubmissionLockNote(phase, canSubmit);
@@ -178,7 +225,41 @@ export function HexScriptEditor({
   }, [diagnostics]);
 
   useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || typeof editor.createDecorationsCollection !== "function") {
+      return;
+    }
+
+    decorationsRef.current?.clear();
+    if (!currentExecutingLine || currentExecutingLine <= 0) {
+      return;
+    }
+
+    const model = editor.getModel?.();
+    const maxLines = model?.getLineCount?.() ?? currentExecutingLine;
+    const clampedLine = Math.min(Math.max(1, currentExecutingLine), maxLines);
+    decorationsRef.current = editor.createDecorationsCollection([
+      {
+        range: {
+          startLineNumber: clampedLine,
+          startColumn: 1,
+          endLineNumber: clampedLine,
+          endColumn: 1,
+        },
+        options: {
+          isWholeLine: true,
+          className: "hexscript-executing-line",
+          glyphMarginClassName: "hexscript-executing-glyph",
+        },
+      },
+    ]);
+    editor.revealLineInCenter?.(clampedLine);
+  }, [currentExecutingLine]);
+
+  useEffect(() => {
     return () => {
+      decorationsRef.current?.clear();
+      decorationsRef.current = null;
       const editor = editorRef.current;
       const monaco = monacoRef.current;
       const model = editor?.getModel();
@@ -207,15 +288,77 @@ export function HexScriptEditor({
         toMonacoMarkers(diagnostics, model)
       );
     }
+
+    if (
+      typeof editor.addCommand === "function" &&
+      monaco.KeyMod &&
+      monaco.KeyCode
+    ) {
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+        if (!actionRef.current.submitDisabled) {
+          actionRef.current.onSubmitPlan();
+        } else {
+          actionRef.current.onValidate();
+        }
+      });
+    }
   };
 
   const handlePresetChange = (presetId: string) => {
+    if (presetId.startsWith("saved:")) {
+      const savedId = presetId.slice("saved:".length);
+      const saved = savedScripts.find((item) => item.id === savedId);
+      if (saved) {
+        (onApplyPreset ?? onChange)(saved.script);
+      }
+      return;
+    }
     const preset = HEXSCRIPT_PRESETS.find((item) => item.id === presetId);
     if (!preset) {
       return;
     }
     const apply = onApplyPreset ?? onChange;
     apply(preset.script);
+  };
+
+  const handleSaveCustomScript = () => {
+    if (!saveScriptName.trim()) {
+      return;
+    }
+    const updated = saveCustomScript(saveScriptName, value);
+    setSavedScripts(updated);
+    setSaveScriptName("");
+    setShowSaveBar(false);
+  };
+
+  const handleDeleteSavedScript = () => {
+    if (!savedMatch) {
+      return;
+    }
+    setSavedScripts(deleteCustomScript(savedMatch.id));
+  };
+
+  const handleInsertSnippet = (snippet: string) => {
+    if (effectiveReadOnly) {
+      return;
+    }
+    const editor = editorRef.current;
+    if (
+      editor &&
+      typeof editor.executeEdits === "function" &&
+      typeof editor.getSelection === "function"
+    ) {
+      const selection = editor.getSelection();
+      if (selection) {
+        editor.executeEdits("hexscript-snippet", [
+          { range: selection, text: snippet, forceMoveMarkers: true },
+        ]);
+        editor.focus?.();
+        return;
+      }
+    }
+    const prefix = value.trim().length === 0 ? "" : value.endsWith("\n") ? "" : "\n";
+    onChange(`${value}${prefix}${snippet}`);
   };
 
   const handleDiagnosticJump = (diagnostic: SyntaxDiagnostic) => {
@@ -281,7 +424,48 @@ export function HexScriptEditor({
                   {preset.name}
                 </option>
               ))}
+              {savedScripts.map((saved) => (
+                <option key={saved.id} value={`saved:${saved.id}`}>
+                  ★ {saved.name}
+                </option>
+              ))}
             </select>
+
+            {savedMatch && !effectiveReadOnly && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                aria-label="Delete saved script"
+                title="Delete saved script"
+                onClick={handleDeleteSavedScript}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={showSaveBar}
+              onClick={() => setShowSaveBar((prev) => !prev)}
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" />
+              Save Script
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={showCheatSheet}
+              onClick={() => setShowCheatSheet((prev) => !prev)}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Reference
+            </Button>
 
             <Button
               type="button"
@@ -309,6 +493,34 @@ export function HexScriptEditor({
             </Button>
           </div>
         </div>
+
+        {showSaveBar && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-border/80 bg-background/70 p-2">
+            <Input
+              aria-label="Saved script name"
+              value={saveScriptName}
+              onChange={(e) => setSaveScriptName(e.target.value)}
+              placeholder="Name your script (max 48 chars)"
+              maxLength={48}
+              className="h-8 flex-1 text-xs"
+            />
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSaveCustomScript}
+              disabled={!saveScriptName.trim()}
+            >
+              Save
+            </Button>
+          </div>
+        )}
+
+        {showCheatSheet && (
+          <HexScriptCheatSheet
+            readOnly={effectiveReadOnly}
+            onInsertSnippet={handleInsertSnippet}
+          />
+        )}
 
         {lockNote && (
           <p
@@ -355,6 +567,7 @@ export function HexScriptEditor({
               }
               options={{
                 readOnly: effectiveReadOnly,
+                glyphMargin: true,
                 minimap: { enabled: false },
                 fontSize: 13,
                 lineNumbers: "on",
@@ -368,6 +581,68 @@ export function HexScriptEditor({
             />
           )}
         </div>
+
+        {(myVariables !== undefined ||
+          viewerTelemetry !== undefined ||
+          (currentExecutingLine !== null && currentExecutingLine > 0)) && (
+          <div
+            data-testid="variable-watch-panel"
+            className="space-y-1.5 rounded-lg border border-border bg-background/70 p-2.5 text-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                <Cpu className="h-3.5 w-3.5 text-primary" />
+                Live Script Watch
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {currentExecutingLine !== null && currentExecutingLine > 0 && (
+                  <Badge
+                    variant="default"
+                    data-testid="executing-line-badge"
+                    className="font-mono text-[11px]"
+                  >
+                    Executing Line {currentExecutingLine}
+                  </Badge>
+                )}
+                {viewerTelemetry && (
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    budget:{" "}
+                    {viewerTelemetry.budget !== null
+                      ? viewerTelemetry.budget.toLocaleString("en-US")
+                      : "-"}
+                    {viewerTelemetry.crewRow !== null &&
+                    viewerTelemetry.crewCol !== null
+                      ? ` · crew (${viewerTelemetry.crewRow}, ${viewerTelemetry.crewCol})`
+                      : ""}
+                    {viewerTelemetry.centerDeposit !== undefined &&
+                    viewerTelemetry.centerDeposit !== null
+                      ? ` · deposit ${viewerTelemetry.centerDeposit}`
+                      : ""}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {myVariables && Object.keys(myVariables).length > 0 ? (
+                Object.entries(myVariables)
+                  .sort(([a], [b]) => a.localeCompare(b))
+                  .map(([varName, varValue]) => (
+                    <Badge
+                      key={varName}
+                      variant="secondary"
+                      className="font-mono text-[11px]"
+                    >
+                      {varName}: {varValue}
+                    </Badge>
+                  ))
+              ) : (
+                <span className="text-[11px] text-muted-foreground">
+                  No script variables yet.
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         <div
           className="rounded-lg border border-border bg-background/70 p-2.5"

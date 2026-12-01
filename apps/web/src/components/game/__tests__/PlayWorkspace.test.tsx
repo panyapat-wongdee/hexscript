@@ -1177,4 +1177,56 @@ describe("PlayWorkspace", () => {
       screen.queryByTestId("waiting-opponent-banner")
     ).not.toBeInTheDocument();
   });
+
+  it("triggers executeTurn on Space keydown outside inputs/Monaco and ignores Space inside them", async () => {
+    saveSeatSession({
+      roomId: "KEY001",
+      seatToken: "tok-key-0",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+
+    const harness = createHarness(
+      makeRoom({
+        roomId: "KEY001",
+        phase: "REVISION",
+        viewerSeat: 0,
+        activeSeatIndex: 0,
+      })
+    );
+
+    render(
+      <PlayWorkspace
+        roomId="KEY001"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+    harness.publishSpy.mockClear();
+
+    // Pressing Space on document body triggers turn execution in viewer's REVISION
+    fireEvent.keyDown(document.body, { key: " ", code: "Space" });
+    expect(harness.publishSpy).toHaveBeenCalledWith(
+      "/app/rooms/KEY001/turn/execute",
+      {}
+    );
+
+    harness.publishSpy.mockClear();
+
+    // Pressing Space while focused inside an <input> or .monaco-editor must be ignored
+    const textarea = screen.getByTestId("mock-monaco-textarea");
+    const wrapper = document.createElement("div");
+    wrapper.className = "monaco-editor";
+    document.body.appendChild(wrapper);
+    try {
+      fireEvent.keyDown(textarea, { key: " ", code: "Space" });
+      fireEvent.keyDown(wrapper, { key: " ", code: "Space" });
+      expect(harness.publishSpy).not.toHaveBeenCalled();
+    } finally {
+      wrapper.remove();
+    }
+  });
 });
