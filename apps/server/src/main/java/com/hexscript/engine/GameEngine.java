@@ -18,10 +18,23 @@ public final class GameEngine {
 
     private static final int RANDOM_BOUND = 999;
 
-    public record ActionOutcome(boolean turnEnded, Optional<Integer> winnerSeat, TurnEvent event) {
+    public record ActionMetrics(int shotsFiredDelta, long damageDealtDelta, long investedDelta, long collectedDelta) {
+        public static final ActionMetrics ZERO = new ActionMetrics(0, 0L, 0L, 0L);
+    }
+
+    public record ActionOutcome(boolean turnEnded, Optional<Integer> winnerSeat, TurnEvent event, ActionMetrics metrics) {
+        public ActionOutcome(boolean turnEnded, Optional<Integer> winnerSeat, TurnEvent event) {
+            this(turnEnded, winnerSeat, event, ActionMetrics.ZERO);
+        }
+
         public ActionOutcome {
             Objects.requireNonNull(winnerSeat, "winnerSeat must not be null");
             Objects.requireNonNull(event, "event must not be null");
+            metrics = metrics == null ? ActionMetrics.ZERO : metrics;
+        }
+
+        public ActionOutcome withMetrics(ActionMetrics metrics) {
+            return new ActionOutcome(turnEnded, winnerSeat, event, metrics);
         }
     }
 
@@ -321,7 +334,8 @@ public final class GameEngine {
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
                 "Invested " + (int) actual + " at (" + crew.row() + ", " + crew.col() + ")",
-                crew.row(), crew.col(), true));
+                crew.row(), crew.col(), true),
+                new ActionMetrics(0, 0L, (long) actual, 0L));
     }
 
     private ActionOutcome executeCollect(PlayerState active, int amount) {
@@ -340,15 +354,17 @@ public final class GameEngine {
         boolean lostRegion = region.withdraw(amount);
         active.receive(amount);
 
+        ActionMetrics metrics = new ActionMetrics(0, 0L, 0L, amount);
         if (lostRegion && wasCityCenter) {
             return defeatSeat(active.seatIndex(), true,
                     "Seat " + active.seatIndex() + " withdrew its City Center at (" + crew.row() + ", " + crew.col() + ") and was defeated",
-                    crew.row(), crew.col());
+                    crew.row(), crew.col()).withMetrics(metrics);
         }
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.COLLECT,
                 "Collected " + amount + " at (" + crew.row() + ", " + crew.col() + ")",
-                crew.row(), crew.col(), true));
+                crew.row(), crew.col(), true),
+                metrics);
     }
 
     private ActionOutcome executeShoot(PlayerState active, Direction dir, int amount) {
@@ -368,7 +384,8 @@ public final class GameEngine {
             return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
                     "Shot " + dir.keyword() + " missed off-grid",
-                    crew.row(), crew.col(), true));
+                    crew.row(), crew.col(), true),
+                    new ActionMetrics(1, 0L, 0L, 0L));
         }
         HexGrid.Coord targetCoord = maybeTarget.get();
         Region target = territory.regionAt(targetCoord.row(), targetCoord.col());
@@ -377,20 +394,25 @@ public final class GameEngine {
             return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
                     "Shot neutral tile (" + targetCoord.row() + ", " + targetCoord.col() + ")",
-                    targetCoord.row(), targetCoord.col(), true));
+                    targetCoord.row(), targetCoord.col(), true),
+                    new ActionMetrics(1, 0L, 0L, 0L));
         }
+        long beforeDeposit = target.depositInt();
+        long damageDealt = Math.min(amount, beforeDeposit);
+        ActionMetrics metrics = new ActionMetrics(1, damageDealt, 0L, 0L);
         boolean wasCityCenter = target.isCityCenter();
         boolean lostRegion = target.applyAttack(amount);
         if (lostRegion && wasCityCenter) {
             return defeatSeat(oldOwner, oldOwner == active.seatIndex(),
                     "Seat " + active.seatIndex() + " destroyed Seat " + oldOwner + "'s City Center at ("
                             + targetCoord.row() + ", " + targetCoord.col() + ")",
-                    targetCoord.row(), targetCoord.col());
+                    targetCoord.row(), targetCoord.col()).withMetrics(metrics);
         }
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
                 "Shot (" + targetCoord.row() + ", " + targetCoord.col() + ") for " + amount,
-                targetCoord.row(), targetCoord.col(), true));
+                targetCoord.row(), targetCoord.col(), true),
+                metrics);
     }
 
     private ActionOutcome executeRelocate(PlayerState active) {

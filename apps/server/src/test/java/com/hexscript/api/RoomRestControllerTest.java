@@ -399,4 +399,55 @@ class RoomRestControllerTest {
                         .header("X-Seat-Token", twoPlayerLobby.seatToken()))
                 .andExpect(status().isConflict());
     }
+
+    @Test
+    void rematchEndpointResetsFinishedRoomAndRejectsNonGameOverOrInvalidTokens() throws Exception {
+        CreateRoomResponse created = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                        GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.EASY, null, true))))
+                        .andExpect(status().isCreated())
+                        .andReturn().getResponse().getContentAsString(),
+                CreateRoomResponse.class);
+
+        // Before GAME_OVER -> 409 Conflict
+        mockMvc.perform(post("/api/rooms/" + created.roomId() + "/rematch")
+                        .header("X-Seat-Token", created.seatToken()))
+                .andExpect(status().isConflict());
+
+        // Invalid token -> 403 Forbidden
+        mockMvc.perform(post("/api/rooms/" + created.roomId() + "/rematch")
+                        .header("X-Seat-Token", "bad-token"))
+                .andExpect(status().isForbidden());
+
+        roomManager.closeRoom(created.roomId(), created.seatToken());
+        GameSession finishable = GameSession.withSpawns(
+                "WIN505",
+                GameMode.ONE_PLAYER_BOT,
+                new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000),
+                BotDifficulty.EASY,
+                "Alice",
+                "tok-win-0",
+                1_000L,
+                java.util.List.of(new com.hexscript.engine.HexGrid.Coord(2, 2), new com.hexscript.engine.HexGrid.Coord(1, 2))
+        );
+        finishable.submitPlan(0, "shoot up 100\ndone", 1_100L);
+        finishable.executeTurn(0, 1_200L);
+        finishable.stepExecution(1_800L);
+        assertEquals(TurnPhase.GAME_OVER, finishable.phase());
+
+        com.hexscript.room.RoomTestFixtures.registerSession(roomManager, finishable);
+
+        mockMvc.perform(post("/api/rooms/WIN505/rematch")
+                        .header("X-Seat-Token", "tok-win-0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phase", is("INIT_PLANNING")))
+                .andExpect(jsonPath("$.players[1].bot", is(true)))
+                .andExpect(jsonPath("$.players[1].submittedInitialPlan", is(true)))
+                .andExpect(jsonPath("$.players[0].submittedInitialPlan", is(false)))
+                .andExpect(jsonPath("$.myPlan", is("shoot up 100\ndone")))
+                .andExpect(jsonPath("$.postMatchStats", is(nullValue())))
+                .andExpect(jsonPath("$.revealedPlans", is(nullValue())));
+    }
 }
