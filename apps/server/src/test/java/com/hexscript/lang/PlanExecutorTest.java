@@ -275,4 +275,27 @@ class PlanExecutorTest {
         assertEquals(1, vars.get("t"));
         assertEquals(0, vars.get("m"));
     }
+
+    @Test
+    void tracksCurrentLineAcrossStatementsAndResetsOnFinish() throws SyntaxError {
+        PlanProgram program = PlanParser.parse("""
+                x = 1
+                if (x) then {
+                  y = 2
+                  invest 10
+                } else done
+                done
+                """);
+        PlanExecutor executor = program.newExecutor(new HashMap<>(), new StubGameContext());
+        assertEquals(0, executor.currentLine());
+
+        assertEquals(Optional.of(PlanAction.invest(10)), executor.nextAction());
+        assertEquals(4, executor.currentLine());
+
+        assertEquals(Optional.of(PlanAction.done()), executor.nextAction());
+        assertEquals(6, executor.currentLine());
+
+        assertEquals(Optional.empty(), executor.nextAction());
+        assertEquals(0, executor.currentLine());
+    }
 }

@@ -5,8 +5,11 @@ import com.hexscript.room.GameMode;
 import com.hexscript.room.PlaybackSpeed;
 import com.hexscript.room.TurnPhase;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 /**
  * Leak-proof, viewer-scoped room snapshot pushed to a single seat over REST or STOMP /user/queue/state.
@@ -30,8 +33,56 @@ public record RoomViewResponse(
         String myPlan,
         List<PlayerSummaryView> players,
         List<TileView> tiles,
-        List<TurnEventView> recentEvents
+        List<TurnEventView> recentEvents,
+        Map<String, Integer> myVariables,
+        Integer currentExecutingLine
 ) {
+    public RoomViewResponse(
+            String roomId,
+            GameMode mode,
+            TurnPhase phase,
+            int viewerSeat,
+            int realTurn,
+            int totalTurn,
+            int activeSeatIndex,
+            Integer winnerSeat,
+            boolean paused,
+            PlaybackSpeed speed,
+            boolean unlimitedTimers,
+            Long phaseDeadlineEpochMs,
+            int rows,
+            int cols,
+            GameConfig config,
+            String myPlan,
+            List<PlayerSummaryView> players,
+            List<TileView> tiles,
+            List<TurnEventView> recentEvents
+    ) {
+        this(
+                roomId,
+                mode,
+                phase,
+                viewerSeat,
+                realTurn,
+                totalTurn,
+                activeSeatIndex,
+                winnerSeat,
+                paused,
+                speed,
+                unlimitedTimers,
+                phaseDeadlineEpochMs,
+                rows,
+                cols,
+                config,
+                myPlan,
+                players,
+                tiles,
+                recentEvents,
+                Map.of(),
+                null
+        );
+    }
+
     public RoomViewResponse {
         Objects.requireNonNull(roomId, "roomId must not be null");
         Objects.requireNonNull(mode, "mode must not be null");
@@ -41,5 +92,6 @@ public record RoomViewResponse(
         players = players == null ? List.of() : List.copyOf(players);
         tiles = tiles == null ? List.of() : List.copyOf(tiles);
         recentEvents = recentEvents == null ? List.of() : List.copyOf(recentEvents);
+        myVariables = myVariables == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(myVariables));
     }
 }

@@ -26,6 +26,7 @@ public final class PlayerSeat {
     private String planSource = "";
     private PlanProgram compiledPlan;
     private PlanExecutor activeExecutor;
+    private Integer lastExecutedLine;
     private boolean autoPlay;
 
     private PlayerSeat(
@@ -152,6 +153,14 @@ public final class PlayerSeat {
 
     void setActiveExecutor(PlanExecutor activeExecutor) {
         this.activeExecutor = activeExecutor;
+    }
+
+    public Integer lastExecutedLine() {
+        return lastExecutedLine;
+    }
+
+    void setLastExecutedLine(Integer lastExecutedLine) {
+        this.lastExecutedLine = lastExecutedLine;
     }
 
     void setAutoPlay(boolean autoPlay) {

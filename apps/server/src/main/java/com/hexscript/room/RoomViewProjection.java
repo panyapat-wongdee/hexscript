@@ -15,8 +15,10 @@ import com.hexscript.engine.TurnEvent;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Leak-proof, per-viewer projection builder enforcing plan privacy and Fog-of-War rules.
@@ -62,6 +64,14 @@ public final class RoomViewProjection {
         List<TileView> tiles = projectTiles(territory, mode, viewerSeat, vision);
         List<PlayerSummaryView> players = projectPlayers(engine, seats, mode, viewerSeat, vision);
         List<TurnEventView> recentEvents = projectEvents(events, mode, viewerSeat, vision);
+        Map<String, Integer> myVariables = new TreeMap<>(seats[viewerSeat].mutableVariables());
+        Integer lastLine = seats[viewerSeat].lastExecutedLine();
+        Integer currentExecutingLine = (phase == TurnPhase.EXECUTING
+                && engine.activeSeatIndex() == viewerSeat
+                && lastLine != null
+                && lastLine > 0)
+                ? lastLine
+                : null;
 
         return new RoomViewResponse(
                 roomId,
@@ -82,7 +92,9 @@ public final class RoomViewProjection {
                 seats[viewerSeat].planSource(),
                 players,
                 tiles,
-                recentEvents
+                recentEvents,
+                myVariables,
+                currentExecutingLine
         );
     }
 

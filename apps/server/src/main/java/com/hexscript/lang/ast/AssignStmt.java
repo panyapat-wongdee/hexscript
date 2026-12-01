@@ -5,7 +5,11 @@ import com.hexscript.engine.GameContext;
 import java.util.Map;
 import java.util.Objects;
 
-public record AssignStmt(String variable, Expr expression) implements Statement {
+public record AssignStmt(String variable, Expr expression, int line) implements Statement {
+    public AssignStmt(String variable, Expr expression) {
+        this(variable, expression, 0);
+    }
+
     public AssignStmt {
         Objects.requireNonNull(variable, "variable must not be null");
         Objects.requireNonNull(expression, "expression must not be null");
