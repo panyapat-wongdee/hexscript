@@ -77,6 +77,20 @@ public class RoomRestController {
         return ResponseEntity.ok(RoomViewProjection.project(session, 0));
     }
 
+    @PostMapping("/rooms/{roomId}/continue-bot")
+    public ResponseEntity<RoomViewResponse> continueVsBot(
+            @PathVariable String roomId,
+            @RequestHeader("X-Seat-Token") String seatToken,
+            @RequestBody(required = false) BotFillRequest request
+    ) {
+        RoomManager.AuthorizedSession auth = roomManager.getAuthorizedSession(roomId, seatToken);
+        BotDifficulty difficulty = request != null ? request.resolvedBotDifficulty() : BotDifficulty.NORMAL;
+        GameSession session = roomManager.continueVsBot(roomId, seatToken, difficulty);
+        broadcaster.clearRoomBaselines(session.roomId());
+        broadcaster.broadcastRoomState(session);
+        return ResponseEntity.ok(RoomViewProjection.project(session, auth.principal().seatIndex()));
+    }
+
     @PostMapping("/rooms/{roomId}/rematch")
     public ResponseEntity<RoomViewResponse> rematchRoom(
             @PathVariable String roomId,

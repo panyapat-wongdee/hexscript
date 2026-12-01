@@ -503,4 +503,60 @@ class RoomRestControllerTest {
                         .header("X-Seat-Token", specToken))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void continueBotReturnsResumedMatchAndRejectsUnauthorizedCaller() throws Exception {
+        CreateRoomResponse created = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                        GameMode.TWO_PLAYER_ONLINE, "Alice", null, null, true))))
+                        .andExpect(status().isCreated())
+                        .andReturn().getResponse().getContentAsString(),
+                CreateRoomResponse.class);
+
+        JoinRoomResponse joined = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms/" + created.roomId() + "/join")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"playerName\":\"Bob\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString(),
+                JoinRoomResponse.class);
+
+        GameSession session = roomManager.findSession(created.roomId()).orElseThrow();
+        session.submitPlan(0, "invest 20\ndone", System.currentTimeMillis());
+        session.submitPlan(1, "invest 30\ndone", System.currentTimeMillis());
+
+        // Non-forfeit state -> 409
+        mockMvc.perform(post("/api/rooms/" + created.roomId() + "/continue-bot")
+                        .header("X-Seat-Token", created.seatToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"botDifficulty\":\"EXPERT\"}"))
+                .andExpect(status().isConflict());
+
+        // Simulate disconnect + grace expiry for Seat 1
+        var seat1Principal = new com.hexscript.room.SeatPrincipal(created.roomId(), 1, joined.seatToken());
+        roomManager.onPrincipalDisconnected(seat1Principal, 1_000L);
+        roomManager.processRoomPresence(session, 62_000L);
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+
+        // Wrong token -> 403
+        mockMvc.perform(post("/api/rooms/" + created.roomId() + "/continue-bot")
+                        .header("X-Seat-Token", joined.seatToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"botDifficulty\":\"EXPERT\"}"))
+                .andExpect(status().isForbidden());
+
+        // Winner continues vs Bot -> 200
+        mockMvc.perform(post("/api/rooms/" + created.roomId() + "/continue-bot")
+                        .header("X-Seat-Token", created.seatToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"botDifficulty\":\"EXPERT\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode", is("ONE_PLAYER_BOT")))
+                .andExpect(jsonPath("$.forfeitedByDisconnect", is(false)))
+                .andExpect(jsonPath("$.canContinueVsBot", is(false)))
+                .andExpect(jsonPath("$.players[1].bot", is(true)))
+                .andExpect(jsonPath("$.players[1].botDifficulty", is("EXPERT")));
+    }
 }
