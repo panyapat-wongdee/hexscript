@@ -361,4 +361,42 @@ class RoomRestControllerTest {
                         .content("{}"))
                 .andExpect(status().isCreated());
     }
+
+    @Test
+    void botFillEndpointConvertsTwoPlayerLobbyAndRejectsUnauthorizedOrInvalidStates() throws Exception {
+        CreateRoomResponse twoPlayerLobby = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                        GameMode.TWO_PLAYER_ONLINE, "Host", null, null, true))))
+                        .andExpect(status().isCreated())
+                        .andReturn().getResponse().getContentAsString(),
+                CreateRoomResponse.class);
+
+        mockMvc.perform(post("/api/rooms/" + twoPlayerLobby.roomId() + "/bot-fill")
+                        .header("X-Seat-Token", "bad-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"botDifficulty\":\"EXPERT\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/rooms/NOPE99/bot-fill")
+                        .header("X-Seat-Token", twoPlayerLobby.seatToken()))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/rooms/" + twoPlayerLobby.roomId() + "/bot-fill")
+                        .header("X-Seat-Token", twoPlayerLobby.seatToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"botDifficulty\":\"EXPERT\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode", is("ONE_PLAYER_BOT")))
+                .andExpect(jsonPath("$.phase", is("INIT_PLANNING")))
+                .andExpect(jsonPath("$.players[1].bot", is(true)))
+                .andExpect(jsonPath("$.players[1].botDifficulty", is("EXPERT")))
+                .andExpect(jsonPath("$.players[1].displayName", is("HexBot (Expert)")));
+
+        // Second call while already ONE_PLAYER_BOT / INIT_PLANNING -> 409
+        mockMvc.perform(post("/api/rooms/" + twoPlayerLobby.roomId() + "/bot-fill")
+                        .header("X-Seat-Token", twoPlayerLobby.seatToken()))
+                .andExpect(status().isConflict());
+    }
 }

@@ -1,5 +1,6 @@
 package com.hexscript.api;
 
+import com.hexscript.api.dto.BotFillRequest;
 import com.hexscript.api.dto.CreateRoomRequest;
 import com.hexscript.api.dto.CreateRoomResponse;
 import com.hexscript.api.dto.JoinRoomRequest;
@@ -8,7 +9,9 @@ import com.hexscript.api.dto.RoomBrowserResponse;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.SyntaxCheckRequest;
 import com.hexscript.api.dto.SyntaxCheckResponse;
+import com.hexscript.bot.BotDifficulty;
 import com.hexscript.lang.PlanParser;
+import com.hexscript.room.GameSession;
 import com.hexscript.room.RoomBroadcaster;
 import com.hexscript.room.RoomManager;
 import com.hexscript.room.RoomViewProjection;
@@ -58,6 +61,18 @@ public class RoomRestController {
         JoinRoomResponse joined = roomManager.joinRoom(roomId, request);
         roomManager.findSession(joined.roomId()).ifPresent(broadcaster::broadcastRoomState);
         return ResponseEntity.ok(joined);
+    }
+
+    @PostMapping("/rooms/{roomId}/bot-fill")
+    public ResponseEntity<RoomViewResponse> convertLobbyToBot(
+            @PathVariable String roomId,
+            @RequestHeader("X-Seat-Token") String seatToken,
+            @RequestBody(required = false) BotFillRequest request
+    ) {
+        BotDifficulty difficulty = request != null ? request.resolvedBotDifficulty() : BotDifficulty.NORMAL;
+        GameSession session = roomManager.convertLobbyToBot(roomId, seatToken, difficulty);
+        broadcaster.broadcastRoomState(session);
+        return ResponseEntity.ok(RoomViewProjection.project(session, 0));
     }
 
     @GetMapping("/rooms")
