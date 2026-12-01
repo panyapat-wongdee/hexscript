@@ -948,4 +948,112 @@ class GameSessionTest {
         assertEquals(doneEvents.get(0).message(), doneEvents.get(1).message());
         assertTrue(doneEvents.get(1).seq() > doneEvents.get(0).seq());
     }
+
+    @Test
+    void playerDisconnectTriggersForfeitVictoryAndRevokesTokenAfterGrace() {
+        GameSession session = GameSession.withSpawns(
+                "DSC101",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(6, 6))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        session.submitPlan(0, "invest 20\ndone", 1_100L);
+        session.submitPlan(1, "invest 30\ndone", 1_150L);
+        assertEquals(TurnPhase.REVISION, session.phase());
+
+        assertTrue(session.markSeatDisconnected(1, "tok-1", 2_000L, 60_000L, 10_000L, 60_000L));
+        assertFalse(session.seat(1).isConnected());
+        assertEquals(62_000L, session.seat(1).disconnectDeadlineEpochMs());
+
+        // Before 60s grace expires, still REVISION
+        var before = session.processPresenceAndTimeouts(61_999L, 60_000L);
+        assertFalse(before.stateChanged());
+        assertEquals(TurnPhase.REVISION, session.phase());
+
+        // At 62_000ms, Seat 1 forfeits -> Seat 0 wins
+        var after = session.processPresenceAndTimeouts(62_000L, 60_000L);
+        assertTrue(after.stateChanged());
+        assertEquals(List.of("tok-1"), after.revokedTokens());
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+        assertEquals(0, session.winnerSeat().orElseThrow());
+
+        RoomViewResponse seat0View = session.viewForSeat(0);
+        assertTrue(seat0View.forfeitedByDisconnect());
+        assertTrue(seat0View.canContinueVsBot());
+        assertEquals(0, seat0View.winnerSeat());
+
+        RoomViewResponse specView = session.viewForSeat(SeatPrincipal.SPECTATOR_SEAT);
+        assertTrue(specView.forfeitedByDisconnect());
+        assertFalse(specView.canContinueVsBot());
+    }
+
+    @Test
+    void playerReconnectBeforeGraceCancelsForfeitAndAbandonedDeadlines() {
+        GameSession session = GameSession.withSpawns(
+                "REC102",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(6, 6))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        session.submitPlan(0, "done", 1_100L);
+        session.submitPlan(1, "done", 1_150L);
+
+        assertTrue(session.markSeatDisconnected(1, "tok-1", 2_000L, 60_000L, 10_000L, 60_000L));
+        assertTrue(session.markSeatConnected(1, "tok-1", 30_000L));
+        assertTrue(session.seat(1).isConnected());
+        assertNull(session.seat(1).disconnectDeadlineEpochMs());
+
+        var outcome = session.processPresenceAndTimeouts(70_000L, 60_000L);
+        assertFalse(outcome.stateChanged());
+        assertEquals(TurnPhase.REVISION, session.phase());
+    }
+
+    @Test
+    void continueVsBotResumesFromPreForfeitPhaseWithFreshBotScript() {
+        GameSession session = GameSession.withSpawns(
+                "BOT202",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(6, 6))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        session.submitPlan(0, "invest 20\ndone", 1_100L);
+        String humanOpponentPlan = "invest 40\ndone";
+        session.submitPlan(1, humanOpponentPlan, 1_150L);
+
+        int seat0BudgetBefore = session.engine().player(0).budget();
+        session.markSeatDisconnected(1, "tok-1", 2_000L, 60_000L, 10_000L, 60_000L);
+        session.processPresenceAndTimeouts(62_000L, 60_000L);
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+
+        session.continueVsBot(0, BotDifficulty.HARD, 65_000L);
+
+        assertEquals(GameMode.ONE_PLAYER_BOT, session.mode());
+        assertEquals(TurnPhase.REVISION, session.phase());
+        assertTrue(session.seat(1).isBot());
+        assertEquals(com.hexscript.bot.BotPlanLibrary.planSource(BotDifficulty.HARD), session.seat(1).planSource());
+        assertFalse(humanOpponentPlan.equals(session.seat(1).planSource()));
+        assertNull(session.finishedEpochMs());
+        assertEquals(seat0BudgetBefore, session.engine().player(0).budget());
+
+        RoomViewResponse resumedView = session.viewForSeat(0);
+        assertFalse(resumedView.forfeitedByDisconnect());
+        assertFalse(resumedView.canContinueVsBot());
+        assertNull(resumedView.revealedPlans());
+        assertNull(resumedView.winnerSeat());
+    }
 }

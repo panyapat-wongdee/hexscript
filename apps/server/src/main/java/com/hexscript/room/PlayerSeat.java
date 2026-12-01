@@ -28,6 +28,8 @@ public final class PlayerSeat {
     private PlanExecutor activeExecutor;
     private Integer lastExecutedLine;
     private boolean autoPlay;
+    private boolean connected;
+    private Long disconnectDeadlineEpochMs;
 
     private PlayerSeat(
             int seatIndex,
@@ -39,7 +41,8 @@ public final class PlayerSeat {
             boolean submittedInitialPlan,
             String planSource,
             PlanProgram compiledPlan,
-            boolean autoPlay
+            boolean autoPlay,
+            boolean connected
     ) {
         this.seatIndex = seatIndex;
         this.bot = bot;
@@ -51,6 +54,8 @@ public final class PlayerSeat {
         this.planSource = planSource == null ? "" : planSource;
         this.compiledPlan = compiledPlan;
         this.autoPlay = autoPlay;
+        this.connected = connected;
+        this.disconnectDeadlineEpochMs = null;
     }
 
     public static PlayerSeat humanJoined(int seatIndex, String displayName, String seatToken) {
@@ -58,11 +63,11 @@ public final class PlayerSeat {
         String resolvedName = (displayName == null || displayName.isBlank())
                 ? "Player " + (seatIndex + 1)
                 : displayName.trim();
-        return new PlayerSeat(seatIndex, false, null, resolvedName, seatToken, true, false, "", null, false);
+        return new PlayerSeat(seatIndex, false, null, resolvedName, seatToken, true, false, "", null, false, true);
     }
 
     public static PlayerSeat humanPending(int seatIndex) {
-        return new PlayerSeat(seatIndex, false, null, null, null, false, false, "", null, false);
+        return new PlayerSeat(seatIndex, false, null, null, null, false, false, "", null, false, false);
     }
 
     public static PlayerSeat bot(int seatIndex, BotDifficulty difficulty) {
@@ -77,6 +82,7 @@ public final class PlayerSeat {
                 true,
                 BotPlanLibrary.planSource(resolved),
                 BotPlanLibrary.planProgram(resolved),
+                true,
                 true
         );
     }
@@ -139,6 +145,30 @@ public final class PlayerSeat {
                 : displayName.trim();
         this.seatToken = Objects.requireNonNull(seatToken, "seatToken must not be null");
         this.joined = true;
+        this.connected = true;
+        this.disconnectDeadlineEpochMs = null;
+    }
+
+    public boolean isConnected() {
+        return connected;
+    }
+
+    public Long disconnectDeadlineEpochMs() {
+        return disconnectDeadlineEpochMs;
+    }
+
+    void markConnected() {
+        this.connected = true;
+        this.disconnectDeadlineEpochMs = null;
+    }
+
+    void markDisconnected(long deadlineEpochMs) {
+        this.connected = false;
+        this.disconnectDeadlineEpochMs = deadlineEpochMs;
+    }
+
+    void clearSeatToken() {
+        this.seatToken = null;
     }
 
     void setPlan(String source, PlanProgram program) {

@@ -24,8 +24,48 @@ public record RoomSummaryItem(
         long lastActivityEpochMs,
         Long finishedEpochMs,
         boolean allowSpectators,
-        int spectatorCount
+        int spectatorCount,
+        Long evictionDeadlineEpochMs,
+        String evictionReason
 ) {
+    public RoomSummaryItem(
+            String roomId,
+            GameMode mode,
+            TurnPhase phase,
+            String hostName,
+            String guestName,
+            BotDifficulty botDifficulty,
+            int joinedPlayers,
+            int maxPlayers,
+            int rows,
+            int cols,
+            int realTurn,
+            long lastActivityEpochMs,
+            Long finishedEpochMs,
+            boolean allowSpectators,
+            int spectatorCount
+    ) {
+        this(
+                roomId,
+                mode,
+                phase,
+                hostName,
+                guestName,
+                botDifficulty,
+                joinedPlayers,
+                maxPlayers,
+                rows,
+                cols,
+                realTurn,
+                lastActivityEpochMs,
+                finishedEpochMs,
+                allowSpectators,
+                spectatorCount,
+                null,
+                null
+        );
+    }
+
     public RoomSummaryItem(
             String roomId,
             GameMode mode,
