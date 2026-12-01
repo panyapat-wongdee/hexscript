@@ -163,6 +163,12 @@ public class RoomManager {
         return auth.session();
     }
 
+    public AuthorizedSession rematchRoom(String roomId, String seatToken) {
+        AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
+        auth.session().rematch(auth.principal().seatIndex(), clock.millis());
+        return auth;
+    }
+
     public Optional<SeatPrincipal> resolveSeat(String seatToken) {
         if (seatToken == null || seatToken.isBlank()) {
             return Optional.empty();

@@ -837,4 +837,73 @@ class GameSessionTest {
         assertThrows(IllegalRoomStateException.class,
                 () -> timedLobby.convertToBot(0, BotDifficulty.EASY, 2_500L));
     }
+
+    @Test
+    void postMatchStatsAndRevealedPlansStayNullUntilGameOverThenRematchResetsRoomCleanly() {
+        GameSession session = GameSession.withSpawns(
+                "REM101",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(6, 6, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        String seat0Plan = "invest 40\ncollect 10\nshoot up 100\ndone";
+        String seat1Plan = "invest 20\ndone";
+        session.submitPlan(0, seat0Plan, 1_200L);
+        session.submitPlan(1, seat1Plan, 1_300L);
+
+        assertNull(session.viewForSeat(0).postMatchStats());
+        assertNull(session.viewForSeat(0).revealedPlans());
+        assertNull(session.viewForSeat(1).postMatchStats());
+        assertNull(session.viewForSeat(1).revealedPlans());
+        assertThrows(IllegalRoomStateException.class, () -> session.rematch(0, 1_350L));
+
+        session.executeTurn(0, 1_400L);
+        assertTrue(session.stepExecution(2_000L)); // invest 40
+        assertNull(session.viewForSeat(0).postMatchStats());
+        assertNull(session.viewForSeat(0).revealedPlans());
+
+        assertTrue(session.stepExecution(2_600L)); // collect 10
+        assertTrue(session.stepExecution(3_200L)); // shoot up 100 -> defeats Seat 1 City Center
+
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+        assertNotNull(session.finishedEpochMs());
+
+        RoomViewResponse finalView = session.viewForSeat(0);
+        assertEquals("SNAPSHOT", finalView.kind());
+        assertNotNull(finalView.postMatchStats());
+        assertEquals(2, finalView.postMatchStats().players().size());
+        var seat0Stats = finalView.postMatchStats().players().get(0);
+        assertEquals(1, seat0Stats.shotsFired());
+        assertEquals(100L, seat0Stats.totalDamageDealt());
+        assertEquals(40L, seat0Stats.totalInvested());
+        assertEquals(10L, seat0Stats.totalCollected());
+        assertTrue(seat0Stats.peakOwnedRegions() >= 1);
+        assertTrue(seat0Stats.peakBudget() >= 10_000);
+
+        assertNotNull(finalView.revealedPlans());
+        assertEquals(seat0Plan, finalView.revealedPlans().get(0));
+        assertEquals(seat1Plan, finalView.revealedPlans().get(1));
+
+        // Near eviction window: rematch cancels eviction timer, preserves human drafts, resets stats & privacy
+        session.rematch(1, 60_000L);
+        assertEquals(TurnPhase.INIT_PLANNING, session.phase());
+        assertNull(session.finishedEpochMs());
+        assertFalse(session.isEvictable(65_000L, 600_000L, 60_000L));
+
+        RoomViewResponse rematchView0 = session.viewForSeat(0);
+        RoomViewResponse rematchView1 = session.viewForSeat(1);
+        assertEquals(seat0Plan, rematchView0.myPlan());
+        assertEquals(seat1Plan, rematchView1.myPlan());
+        assertFalse(session.seat(0).hasSubmittedInitialPlan());
+        assertFalse(session.seat(1).hasSubmittedInitialPlan());
+        assertNull(rematchView0.postMatchStats());
+        assertNull(rematchView0.revealedPlans());
+        assertEquals(0, rematchView0.realTurn());
+        assertNull(rematchView0.winnerSeat());
+    }
 }

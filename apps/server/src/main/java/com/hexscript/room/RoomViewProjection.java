@@ -1,5 +1,7 @@
 package com.hexscript.room;
 
+import com.hexscript.api.dto.MatchStatsSummary;
+import com.hexscript.api.dto.PlayerMatchStatsView;
 import com.hexscript.api.dto.PlayerSummaryView;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.TileView;
@@ -46,6 +48,8 @@ public final class RoomViewProjection {
             GameEngine engine,
             PlayerSeat[] seats,
             List<TurnEvent> events,
+            long stateSeq,
+            MatchStatsSummary postMatchStats,
             int viewerSeat
     ) {
         if (viewerSeat < 0 || viewerSeat >= seats.length) {
@@ -73,6 +77,16 @@ public final class RoomViewProjection {
                 ? lastLine
                 : null;
 
+        MatchStatsSummary finalStats = (phase == TurnPhase.GAME_OVER) ? postMatchStats : null;
+        Map<Integer, String> revealedPlans = null;
+        if (phase == TurnPhase.GAME_OVER) {
+            Map<Integer, String> plans = new TreeMap<>();
+            for (PlayerSeat seat : seats) {
+                plans.put(seat.seatIndex(), seat.planSource());
+            }
+            revealedPlans = plans;
+        }
+
         return new RoomViewResponse(
                 roomId,
                 mode,
@@ -94,7 +108,11 @@ public final class RoomViewProjection {
                 tiles,
                 recentEvents,
                 myVariables,
-                currentExecutingLine
+                currentExecutingLine,
+                "SNAPSHOT",
+                stateSeq,
+                finalStats,
+                revealedPlans
         );
     }
 

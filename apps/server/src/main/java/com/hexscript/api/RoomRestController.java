@@ -75,6 +75,16 @@ public class RoomRestController {
         return ResponseEntity.ok(RoomViewProjection.project(session, 0));
     }
 
+    @PostMapping("/rooms/{roomId}/rematch")
+    public ResponseEntity<RoomViewResponse> rematchRoom(
+            @PathVariable String roomId,
+            @RequestHeader("X-Seat-Token") String seatToken
+    ) {
+        RoomManager.AuthorizedSession auth = roomManager.rematchRoom(roomId, seatToken);
+        broadcaster.broadcastRoomState(auth.session());
+        return ResponseEntity.ok(RoomViewProjection.project(auth.session(), auth.principal().seatIndex()));
+    }
+
     @GetMapping("/rooms")
     public ResponseEntity<RoomBrowserResponse> listRooms() {
         return ResponseEntity.ok(roomManager.listRoomSummaries());

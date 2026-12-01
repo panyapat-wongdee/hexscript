@@ -35,7 +35,11 @@ public record RoomViewResponse(
         List<TileView> tiles,
         List<TurnEventView> recentEvents,
         Map<String, Integer> myVariables,
-        Integer currentExecutingLine
+        Integer currentExecutingLine,
+        String kind,
+        long stateSeq,
+        MatchStatsSummary postMatchStats,
+        Map<Integer, String> revealedPlans
 ) {
     public RoomViewResponse(
             String roomId,
@@ -79,6 +83,62 @@ public record RoomViewResponse(
                 tiles,
                 recentEvents,
                 Map.of(),
+                null,
+                "SNAPSHOT",
+                0L,
+                null,
+                null
+        );
+    }
+
+    public RoomViewResponse(
+            String roomId,
+            GameMode mode,
+            TurnPhase phase,
+            int viewerSeat,
+            int realTurn,
+            int totalTurn,
+            int activeSeatIndex,
+            Integer winnerSeat,
+            boolean paused,
+            PlaybackSpeed speed,
+            boolean unlimitedTimers,
+            Long phaseDeadlineEpochMs,
+            int rows,
+            int cols,
+            GameConfig config,
+            String myPlan,
+            List<PlayerSummaryView> players,
+            List<TileView> tiles,
+            List<TurnEventView> recentEvents,
+            Map<String, Integer> myVariables,
+            Integer currentExecutingLine
+    ) {
+        this(
+                roomId,
+                mode,
+                phase,
+                viewerSeat,
+                realTurn,
+                totalTurn,
+                activeSeatIndex,
+                winnerSeat,
+                paused,
+                speed,
+                unlimitedTimers,
+                phaseDeadlineEpochMs,
+                rows,
+                cols,
+                config,
+                myPlan,
+                players,
+                tiles,
+                recentEvents,
+                myVariables,
+                currentExecutingLine,
+                "SNAPSHOT",
+                0L,
+                null,
                 null
         );
     }
@@ -93,5 +153,7 @@ public record RoomViewResponse(
         tiles = tiles == null ? List.of() : List.copyOf(tiles);
         recentEvents = recentEvents == null ? List.of() : List.copyOf(recentEvents);
         myVariables = myVariables == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(myVariables));
+        kind = (kind == null || kind.isBlank()) ? "SNAPSHOT" : kind;
+        revealedPlans = revealedPlans == null ? null : Collections.unmodifiableMap(new TreeMap<>(revealedPlans));
     }
 }

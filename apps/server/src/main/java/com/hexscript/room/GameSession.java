@@ -1,5 +1,7 @@
 package com.hexscript.room;
 
+import com.hexscript.api.dto.MatchStatsSummary;
+import com.hexscript.api.dto.PlayerMatchStatsView;
 import com.hexscript.api.dto.RoomSummaryItem;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.bot.BotDifficulty;
@@ -30,17 +32,65 @@ public final class GameSession {
 
     private static final int MAX_EVENT_HISTORY = 200;
 
+    private static final class MatchStatsAccumulator {
+        int shotsFired;
+        long totalDamageDealt;
+        long totalInvested;
+        long totalCollected;
+        int peakOwnedRegions;
+        int peakBudget;
+
+        void reset(int initRegions, int initBudget) {
+            shotsFired = 0;
+            totalDamageDealt = 0L;
+            totalInvested = 0L;
+            totalCollected = 0L;
+            peakOwnedRegions = initRegions;
+            peakBudget = initBudget;
+        }
+
+        void record(GameEngine.ActionMetrics metrics) {
+            shotsFired += metrics.shotsFiredDelta();
+            totalDamageDealt += metrics.damageDealtDelta();
+            totalInvested += metrics.investedDelta();
+            totalCollected += metrics.collectedDelta();
+        }
+
+        void observePeaks(int ownedRegions, int budget) {
+            if (ownedRegions > peakOwnedRegions) {
+                peakOwnedRegions = ownedRegions;
+            }
+            if (budget > peakBudget) {
+                peakBudget = budget;
+            }
+        }
+
+        PlayerMatchStatsView toView(int seatIndex) {
+            return new PlayerMatchStatsView(
+                    seatIndex,
+                    shotsFired,
+                    totalDamageDealt,
+                    totalInvested,
+                    totalCollected,
+                    peakOwnedRegions,
+                    peakBudget
+            );
+        }
+    }
+
     private final ReentrantLock lock = new ReentrantLock();
     private final String roomId;
     private GameMode mode;
     private final GameConfig config;
-    private final GameEngine engine;
+    private GameEngine engine;
     private final PlayerSeat[] seats;
     private final List<TurnEvent> eventLog = new ArrayList<>();
+    private final MatchStatsAccumulator[] matchStats = { new MatchStatsAccumulator(), new MatchStatsAccumulator() };
 
     private TurnPhase phase;
     private boolean paused;
     private PlaybackSpeed speed = PlaybackSpeed.X1;
+    private long stateSeq = 0L;
     private long lastActivityEpochMs;
     private long ownerLastActivityEpochMs;
     private Long phaseDeadlineEpochMs;
@@ -117,6 +167,7 @@ public final class GameSession {
         this.lastActivityEpochMs = nowMs;
         this.ownerLastActivityEpochMs = nowMs;
         this.lastTickEpochMs = nowMs;
+        resetMatchStatsLocked();
     }
 
     public String roomId() {
@@ -378,6 +429,45 @@ public final class GameSession {
         }
     }
 
+    public void rematch(int callerSeat, long nowMs) {
+        lock.lock();
+        try {
+            requireHumanJoinedSeat(callerSeat);
+            if (phase != TurnPhase.GAME_OVER) {
+                throw new IllegalRoomStateException(
+                        "Room " + roomId + " can only rematch after GAME_OVER");
+            }
+            this.engine = new GameEngine(config, seats.length, new Random());
+            this.eventLog.clear();
+            this.paused = false;
+            this.finishedEpochMs = null;
+            this.phase = TurnPhase.INIT_PLANNING;
+            this.phaseDeadlineEpochMs = config.unlimitedTimers()
+                    ? null
+                    : nowMs + config.initPlanSeconds() * 1000L;
+            this.lastActivityEpochMs = nowMs;
+            this.ownerLastActivityEpochMs = nowMs;
+            this.lastTickEpochMs = nowMs;
+            this.stateSeq++;
+
+            for (PlayerSeat seat : seats) {
+                seat.mutableVariables().clear();
+                seat.setActiveExecutor(null);
+                seat.setLastExecutedLine(null);
+                if (seat.isBot()) {
+                    seat.setAutoPlay(true);
+                    seat.setSubmittedInitialPlan(true);
+                } else {
+                    seat.setAutoPlay(false);
+                    seat.setSubmittedInitialPlan(false);
+                }
+            }
+            resetMatchStatsLocked();
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public void submitPlan(int seatIndex, String script, long nowMs) {
         PlanProgram compiled = compilePlan(script);
         lock.lock();
@@ -567,6 +657,8 @@ public final class GameSession {
                     engine,
                     seats,
                     eventLog,
+                    stateSeq,
+                    matchStatsSummaryLocked(),
                     viewerSeat
             );
         } finally {
@@ -628,6 +720,8 @@ public final class GameSession {
 
         PlanAction action = nextOpt.get();
         GameEngine.ActionOutcome outcome = engine.executeAction(action);
+        matchStats[activeIdx].record(outcome.metrics());
+        observePeakStatsLocked();
         if (executor.isStepLimitReached()) {
             recordEventLocked(TurnEvent.publicEvent(
                     engine.realTurn(),
@@ -659,6 +753,7 @@ public final class GameSession {
 
     private void beginFirstTurnLocked(long nowMs) {
         TurnEvent startEvent = engine.startTurn();
+        observePeakStatsLocked();
         recordEventLocked(startEvent);
         enterActiveSeatPhaseLocked(nowMs);
     }
@@ -672,6 +767,7 @@ public final class GameSession {
             return;
         }
         TurnEvent startEvent = engine.startTurn();
+        observePeakStatsLocked();
         recordEventLocked(startEvent);
         enterActiveSeatPhaseLocked(nowMs);
     }
@@ -732,6 +828,33 @@ public final class GameSession {
             }
         }
         return true;
+    }
+
+    private void resetMatchStatsLocked() {
+        for (int i = 0; i < seats.length; i++) {
+            int ownedCount = engine.territory().ownedCoords(i).size();
+            int budget = engine.player(i).budget();
+            matchStats[i].reset(ownedCount, budget);
+        }
+    }
+
+    private void observePeakStatsLocked() {
+        for (int i = 0; i < seats.length; i++) {
+            int ownedCount = engine.territory().ownedCoords(i).size();
+            int budget = engine.player(i).budget();
+            matchStats[i].observePeaks(ownedCount, budget);
+        }
+    }
+
+    private MatchStatsSummary matchStatsSummaryLocked() {
+        if (phase != TurnPhase.GAME_OVER) {
+            return null;
+        }
+        List<PlayerMatchStatsView> items = new ArrayList<>(seats.length);
+        for (int i = 0; i < seats.length; i++) {
+            items.add(matchStats[i].toView(i));
+        }
+        return new MatchStatsSummary(items);
     }
 
     private void recordEventLocked(TurnEvent event) {
