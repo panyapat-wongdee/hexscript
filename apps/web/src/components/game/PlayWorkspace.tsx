@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Loader2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Eye, Loader2, X } from "lucide-react";
 import type { StoreApi, UseBoundStore } from "zustand";
 import { ActionFeed } from "@/components/game/ActionFeed";
 import { type BoardVfxEffect, HexBoard } from "@/components/game/HexBoard";
@@ -24,6 +24,7 @@ import {
   closeRoom,
   fillLobbyWithBot,
   HexScriptApiError,
+  leaveSpectate,
   normalizeRoomId,
 } from "@/lib/api";
 import { playSfxCue, resumeSfxContext } from "@/lib/sound";
@@ -141,6 +142,7 @@ interface RoomContentProps {
   highlightedTile: TileCoord | null;
   skipLocalMonacoBootstrap: boolean;
   closingRoom: boolean;
+  leavingSpectate: boolean;
   convertingToBot: boolean;
   sfxMuted: boolean;
   followAction: boolean;
@@ -149,6 +151,7 @@ interface RoomContentProps {
   onToggleFollowAction: (next: boolean) => void;
   onSyncRoom: () => void;
   onCloseRoom?: () => void;
+  onLeaveSpectate?: () => void;
   onConvertToBot?: (difficulty: BotDifficulty) => void;
   onClearError: () => void;
   onSelectTile: (coord: TileCoord | null) => void;
@@ -176,6 +179,7 @@ function RoomContent({
   highlightedTile,
   skipLocalMonacoBootstrap,
   closingRoom,
+  leavingSpectate,
   convertingToBot,
   sfxMuted,
   followAction,
@@ -184,6 +188,7 @@ function RoomContent({
   onToggleFollowAction,
   onSyncRoom,
   onCloseRoom,
+  onLeaveSpectate,
   onConvertToBot,
   onClearError,
   onSelectTile,
@@ -197,9 +202,10 @@ function RoomContent({
 }: RoomContentProps) {
   const [gameOverDismissed, setGameOverDismissed] = useState(false);
 
-  const viewerPlayer = room.players.find(
-    (player) => player.seatIndex === room.viewerSeat
-  );
+  const isSpectator = room.viewerSeat < 0;
+  const viewerPlayer = isSpectator
+    ? undefined
+    : room.players.find((player) => player.seatIndex === room.viewerSeat);
 
   const crewTile =
     viewerPlayer &&
@@ -219,12 +225,16 @@ function RoomContent({
         : false;
 
   const canControlPlayback =
+    !isSpectator &&
     room.phase === "EXECUTING" &&
     (room.mode === "ONE_PLAYER_BOT" ||
       room.activeSeatIndex === room.viewerSeat);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (isSpectator) {
+        return;
+      }
       if (
         event.repeat ||
         event.ctrlKey ||
@@ -255,6 +265,7 @@ function RoomContent({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     canControlPlayback,
+    isSpectator,
     onExecuteTurn,
     onSetPlayback,
     room.activeSeatIndex,
@@ -273,6 +284,8 @@ function RoomContent({
           roomId={room.roomId}
           mode={room.mode}
           phase={room.phase}
+          viewerSeat={room.viewerSeat}
+          spectatorCount={room.spectatorCount ?? 0}
           realTurn={room.realTurn}
           totalTurn={room.totalTurn}
           unlimitedTimers={room.unlimitedTimers}
@@ -281,6 +294,8 @@ function RoomContent({
           onSyncRoom={onSyncRoom}
           onCloseRoom={onCloseRoom}
           closingRoom={closingRoom}
+          onLeaveSpectate={onLeaveSpectate}
+          leavingSpectate={leavingSpectate}
           sfxMuted={sfxMuted}
           onToggleSfx={onToggleSfx}
         />
@@ -379,44 +394,65 @@ function RoomContent({
               phase={room.phase}
             />
 
-            <PlaybackControls
-              mode={room.mode}
-              phase={room.phase}
-              viewerSeat={room.viewerSeat}
-              activeSeatIndex={room.activeSeatIndex}
-              paused={room.paused}
-              speed={room.speed}
-              autoPlay={viewerPlayer?.autoPlay ?? false}
-              onExecuteTurn={onExecuteTurn}
-              onSetAutoPlay={onSetAutoPlay}
-              onSetPlayback={onSetPlayback}
-            />
+            {isSpectator ? (
+              <Card
+                className="border-sky-500/30 bg-card/90"
+                data-testid="spectator-readonly-panel"
+              >
+                <CardContent className="space-y-2 p-4 text-sm">
+                  <div className="flex items-center gap-2 font-semibold text-sky-300">
+                    <Eye className="h-4 w-4" />
+                    Read-Only Spectator View
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Watching live territory, crew positions, and combat telemetry.
+                    Construction plans and private script internals stay hidden
+                    until Game Over.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <>
+                <PlaybackControls
+                  mode={room.mode}
+                  phase={room.phase}
+                  viewerSeat={room.viewerSeat}
+                  activeSeatIndex={room.activeSeatIndex}
+                  paused={room.paused}
+                  speed={room.speed}
+                  autoPlay={viewerPlayer?.autoPlay ?? false}
+                  onExecuteTurn={onExecuteTurn}
+                  onSetAutoPlay={onSetAutoPlay}
+                  onSetPlayback={onSetPlayback}
+                />
 
-            <HexScriptEditor
-              value={draftPlan}
-              onChange={onChangeDraft}
-              diagnostics={editorDiagnostics}
-              phase={room.phase}
-              revCost={room.config.revCost}
-              isDirty={isDirty}
-              canSubmit={canSubmitPlan}
-              validating={validating}
-              onValidate={onValidateDraft}
-              onSubmitPlan={onSubmitPlan}
-              skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
-              myVariables={room.myVariables}
-              currentExecutingLine={room.currentExecutingLine}
-              viewerTelemetry={
-                viewerPlayer
-                  ? {
-                      budget: viewerPlayer.budget,
-                      crewRow: viewerPlayer.crewRow,
-                      crewCol: viewerPlayer.crewCol,
-                      centerDeposit: crewTile?.deposit ?? null,
-                    }
-                  : undefined
-              }
-            />
+                <HexScriptEditor
+                  value={draftPlan}
+                  onChange={onChangeDraft}
+                  diagnostics={editorDiagnostics}
+                  phase={room.phase}
+                  revCost={room.config.revCost}
+                  isDirty={isDirty}
+                  canSubmit={canSubmitPlan}
+                  validating={validating}
+                  onValidate={onValidateDraft}
+                  onSubmitPlan={onSubmitPlan}
+                  skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
+                  myVariables={room.myVariables}
+                  currentExecutingLine={room.currentExecutingLine}
+                  viewerTelemetry={
+                    viewerPlayer
+                      ? {
+                          budget: viewerPlayer.budget,
+                          crewRow: viewerPlayer.crewRow,
+                          crewCol: viewerPlayer.crewCol,
+                          centerDeposit: crewTile?.deposit ?? null,
+                        }
+                      : undefined
+                  }
+                />
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -437,6 +473,7 @@ export function PlayWorkspace({
   const [joinedSession, setJoinedSession] = useState<SeatSession | null>(null);
   const [clearedSessionEpoch, setClearedSessionEpoch] = useState(0);
   const [closingRoom, setClosingRoom] = useState(false);
+  const [leavingSpectate, setLeavingSpectate] = useState(false);
   const [closeError, setCloseError] = useState<ErrorBanner | null>(null);
   const [convertingToBot, setConvertingToBot] = useState(false);
   const [botFillError, setBotFillError] = useState<ErrorBanner | null>(null);
@@ -704,6 +741,26 @@ export function PlayWorkspace({
     }
   }
 
+  async function handleLeaveSpectate() {
+    if (!activeToken || leavingSpectate) {
+      return;
+    }
+    setLeavingSpectate(true);
+    try {
+      await leaveSpectate(normalizedRoomId, activeToken);
+    } catch {
+      // Clear local spectator session even if the room already expired or closed.
+    }
+    clearSeatSession(normalizedRoomId);
+    setJoinedSession(null);
+    disconnectRoom();
+    if (onRoomClosed) {
+      onRoomClosed();
+    } else {
+      router.push("/");
+    }
+  }
+
   async function handleConvertToBot(difficulty: BotDifficulty) {
     if (!activeToken || convertingToBot) {
       return;
@@ -862,6 +919,7 @@ export function PlayWorkspace({
       highlightedTile={highlightedTile}
       skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
       closingRoom={closingRoom}
+      leavingSpectate={leavingSpectate}
       convertingToBot={convertingToBot}
       sfxMuted={sfxMuted}
       followAction={followAction}
@@ -870,6 +928,9 @@ export function PlayWorkspace({
       onToggleFollowAction={setFollowAction}
       onSyncRoom={syncRoom}
       onCloseRoom={room.viewerSeat === 0 ? () => void handleCloseRoom() : undefined}
+      onLeaveSpectate={
+        room.viewerSeat < 0 ? () => void handleLeaveSpectate() : undefined
+      }
       onConvertToBot={
         room.viewerSeat === 0 && room.mode === "TWO_PLAYER_ONLINE"
           ? (difficulty) => void handleConvertToBot(difficulty)

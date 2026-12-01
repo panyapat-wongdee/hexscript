@@ -7,7 +7,9 @@ import {
   Check,
   Clock,
   Copy,
+  Eye,
   Loader2,
+  LogOut,
   RefreshCw,
   Trash2,
   Volume2,
@@ -25,6 +27,8 @@ export interface MatchHeaderProps {
   roomId: string;
   mode: GameMode;
   phase: TurnPhase;
+  viewerSeat?: number;
+  spectatorCount?: number;
   realTurn: number;
   totalTurn: number;
   unlimitedTimers: boolean;
@@ -33,6 +37,8 @@ export interface MatchHeaderProps {
   onSyncRoom: () => void;
   onCloseRoom?: () => void;
   closingRoom?: boolean;
+  onLeaveSpectate?: () => void;
+  leavingSpectate?: boolean;
   sfxMuted?: boolean;
   onToggleSfx?: () => void;
 }
@@ -151,6 +157,8 @@ export function MatchHeader({
   roomId,
   mode,
   phase,
+  viewerSeat = 0,
+  spectatorCount = 0,
   realTurn,
   totalTurn,
   unlimitedTimers,
@@ -159,9 +167,12 @@ export function MatchHeader({
   onSyncRoom,
   onCloseRoom,
   closingRoom = false,
+  onLeaveSpectate,
+  leavingSpectate = false,
   sfxMuted = false,
   onToggleSfx,
 }: MatchHeaderProps) {
+  const isSpectator = viewerSeat < 0;
   const [copied, setCopied] = useState(false);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -251,6 +262,27 @@ export function MatchHeader({
         <Badge variant={phaseBadgeVariant(phase)} data-testid="header-phase-badge">
           {PHASE_LABELS[phase]}
         </Badge>
+
+        {isSpectator && (
+          <Badge
+            variant="outline"
+            data-testid="spectator-mode-badge"
+            className="gap-1 border-sky-500/50 bg-sky-500/15 text-sky-300"
+          >
+            <Eye className="h-3 w-3" />
+            Spectator Mode
+          </Badge>
+        )}
+
+        {spectatorCount > 0 && (
+          <Badge
+            variant="outline"
+            className="gap-1 border-border/80 bg-background/70 text-[11px] text-muted-foreground"
+          >
+            <Eye className="h-3 w-3" />
+            {spectatorCount} watching
+          </Badge>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
@@ -333,7 +365,26 @@ export function MatchHeader({
           <RefreshCw className="h-3.5 w-3.5" />
         </Button>
 
-        {onCloseRoom && (
+        {isSpectator && onLeaveSpectate && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onLeaveSpectate}
+            disabled={leavingSpectate}
+            aria-label="Leave Spectate"
+            className="gap-1.5"
+          >
+            {leavingSpectate ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <LogOut className="h-3.5 w-3.5" />
+            )}
+            Leave Spectate
+          </Button>
+        )}
+
+        {!isSpectator && onCloseRoom && (
           <Button
             type="button"
             variant="outline"

@@ -8,6 +8,7 @@ import {
   Check,
   Copy,
   Crown,
+  Eye,
   Loader2,
   LogIn,
   ShieldAlert,
@@ -27,7 +28,12 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { HexScriptApiError, joinRoom, normalizeRoomId } from "@/lib/api";
+import {
+  HexScriptApiError,
+  joinRoom,
+  normalizeRoomId,
+  spectateRoom,
+} from "@/lib/api";
 import { saveSeatSession, type SeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import { executeWithServerWakeup } from "@/lib/wakeup";
@@ -43,10 +49,80 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
   const normalizedRoomId = normalizeRoomId(roomId);
   const [playerName, setPlayerName] = useState("Commander 2");
   const [submitting, setSubmitting] = useState(false);
+  const [spectating, setSpectating] = useState(false);
+  const [spectatePreferred] = useState(() =>
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("spectate") === "1"
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [wakeupOpen, setWakeupOpen] = useState(false);
   const [wakeupElapsedMs, setWakeupElapsedMs] = useState(0);
   const wakeupAbortRef = useRef<AbortController | null>(null);
+
+  async function handleSpectate() {
+    setErrorMessage(null);
+    const trimmedName = playerName.trim() || "Spectator";
+    setSpectating(true);
+    wakeupAbortRef.current?.abort();
+    const controller = new AbortController();
+    wakeupAbortRef.current = controller;
+
+    try {
+      const spectated = await executeWithServerWakeup(
+        (signal) =>
+          spectateRoom(
+            normalizedRoomId,
+            {
+              viewerName: trimmedName,
+            },
+            signal
+          ),
+        {
+          signal: controller.signal,
+          onWakeStart: () => setWakeupOpen(true),
+          onWakeProgress: (elapsedMs) => setWakeupElapsedMs(elapsedMs),
+          onWakeFinish: () => {
+            setWakeupOpen(false);
+            setWakeupElapsedMs(0);
+          },
+        }
+      );
+
+      const saved = saveSeatSession({
+        roomId: spectated.roomId,
+        seatToken: spectated.spectatorToken,
+        seatIndex: spectated.seatIndex,
+        mode: spectated.mode,
+        playerName: trimmedName,
+      });
+
+      const session: SeatSession = saved ?? {
+        roomId: spectated.roomId,
+        seatToken: spectated.spectatorToken,
+        seatIndex: spectated.seatIndex,
+        mode: spectated.mode,
+        playerName: trimmedName,
+        savedAt: Date.now(),
+      };
+
+      onJoined(session);
+    } catch (err) {
+      if (err instanceof HexScriptApiError) {
+        setErrorMessage(err.message);
+      } else if (err instanceof Error && err.name === "AbortError") {
+        setErrorMessage("Cancelled while waking up server.");
+      } else if (err instanceof Error) {
+        setErrorMessage(err.message);
+      } else {
+        setErrorMessage("Unable to spectate this room.");
+      }
+      setSpectating(false);
+    } finally {
+      if (wakeupAbortRef.current === controller) {
+        wakeupAbortRef.current = null;
+      }
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -174,9 +250,10 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
 
             <Button
               type="submit"
+              variant={spectatePreferred ? "outline" : "default"}
               className="w-full"
               size="lg"
-              disabled={submitting}
+              disabled={submitting || spectating}
             >
               {submitting ? (
                 <>
@@ -187,6 +264,27 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
                 <>
                   <LogIn className="h-4 w-4" />
                   Join Match
+                </>
+              )}
+            </Button>
+
+            <Button
+              type="button"
+              variant={spectatePreferred ? "default" : "outline"}
+              className="w-full"
+              size="lg"
+              disabled={submitting || spectating}
+              onClick={() => void handleSpectate()}
+            >
+              {spectating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Connecting Spectator...
+                </>
+              ) : (
+                <>
+                  <Eye className="h-4 w-4" />
+                  Watch as Spectator
                 </>
               )}
             </Button>

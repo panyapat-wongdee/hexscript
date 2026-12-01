@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGameStore } from "@/stores/gameStore";
-import { saveSeatSession } from "@/lib/storage";
+import { loadSeatSession, saveSeatSession } from "@/lib/storage";
 import type { StompConnectionOptions, StompTransport } from "@/lib/stompClient";
 import type { RoomViewResponse } from "@/types/hexscript";
 import { DEFAULT_GAME_CONFIG } from "@/types/hexscript";
@@ -11,6 +11,9 @@ import { DEFAULT_GAME_CONFIG } from "@/types/hexscript";
 const mockJoinRoom = vi.fn();
 const mockCloseRoom = vi.fn();
 const mockFillLobbyWithBot = vi.fn();
+const mockSpectateRoom = vi.fn();
+const mockLeaveSpectate = vi.fn();
+const mockRematchRoom = vi.fn();
 const mockPush = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -26,6 +29,9 @@ vi.mock("@/lib/api", async () => {
     joinRoom: (...args: unknown[]) => mockJoinRoom(...args),
     closeRoom: (...args: unknown[]) => mockCloseRoom(...args),
     fillLobbyWithBot: (...args: unknown[]) => mockFillLobbyWithBot(...args),
+    spectateRoom: (...args: unknown[]) => mockSpectateRoom(...args),
+    leaveSpectate: (...args: unknown[]) => mockLeaveSpectate(...args),
+    rematchRoom: (...args: unknown[]) => mockRematchRoom(...args),
   };
 });
 
@@ -1368,5 +1374,93 @@ describe("PlayWorkspace", () => {
 
     const vfxLayer = screen.getByTestId("hex-vfx-layer");
     expect(vfxLayer).toBeEmptyDOMElement();
+  });
+
+  it("supports Watch as Spectator in JoinRoomGate and read-only Spectator Workspace with Leave Spectate", async () => {
+    const user = userEvent.setup();
+    mockSpectateRoom.mockResolvedValue({
+      roomId: "SPC88",
+      spectatorToken: "spec-tok-88",
+      seatIndex: -1,
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "EXECUTING",
+    });
+    mockLeaveSpectate.mockResolvedValue(undefined);
+    mockCloseRoom.mockReset();
+
+    const specRoom = makeRoom({
+      roomId: "SPC88",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "EXECUTING",
+      viewerSeat: -1,
+      myPlan: "",
+      players: [
+        {
+          seatIndex: 0,
+          displayName: "Alice",
+          bot: false,
+          botDifficulty: null,
+          joined: true,
+          submittedInitialPlan: true,
+          autoPlay: false,
+          defeated: false,
+          budget: 8500,
+          ownedRegionCount: 4,
+          cityCenterRow: 1,
+          cityCenterCol: 1,
+          crewRow: 1,
+          crewCol: 1,
+        },
+        {
+          seatIndex: 1,
+          displayName: "Bob",
+          bot: false,
+          botDifficulty: null,
+          joined: true,
+          submittedInitialPlan: true,
+          autoPlay: false,
+          defeated: false,
+          budget: 9100,
+          ownedRegionCount: 3,
+          cityCenterRow: 5,
+          cityCenterCol: 5,
+          crewRow: 5,
+          crewCol: 5,
+        },
+      ],
+    });
+    const harness = createHarness(specRoom);
+
+    render(
+      <PlayWorkspace
+        roomId="SPC88"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("join-room-gate")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /watch as spectator/i }));
+
+    await waitFor(() => {
+      expect(mockSpectateRoom).toHaveBeenCalledWith(
+        "SPC88",
+        { viewerName: "Commander 2" },
+        expect.anything()
+      );
+      expect(loadSeatSession("SPC88")?.seatIndex).toBe(-1);
+    });
+
+    expect(await screen.findByTestId("spectator-mode-badge")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /submit plan/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /run turn/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /close room/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /leave spectate/i }));
+    await waitFor(() => {
+      expect(mockLeaveSpectate).toHaveBeenCalledWith("SPC88", "spec-tok-88");
+      expect(mockCloseRoom).not.toHaveBeenCalled();
+      expect(loadSeatSession("SPC88")).toBeNull();
+    });
   });
 });
