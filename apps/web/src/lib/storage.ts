@@ -4,6 +4,16 @@ import type { GameMode } from "@/types/hexscript";
 const SEAT_STORAGE_PREFIX = "hexscript.seat.";
 const LAST_ROOM_ID_KEY = "hexscript.lastRoomId";
 const PLAYER_NAME_KEY = "hexscript.playerName";
+const SAVED_SCRIPTS_KEY = "hexscript.savedScripts.v1";
+const SFX_MUTED_KEY = "hexscript.sfxMuted.v1";
+const MAX_SAVED_SCRIPTS = 20;
+
+export interface SavedScript {
+  id: string;
+  name: string;
+  script: string;
+  updatedAt: number;
+}
 
 export interface SeatSession {
   roomId: string;
@@ -256,6 +266,119 @@ export function clearPlayerName(): void {
   }
   try {
     storage.removeItem(PLAYER_NAME_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function isValidSavedScript(value: unknown): value is SavedScript {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.id === "string" &&
+    candidate.id.trim().length > 0 &&
+    typeof candidate.name === "string" &&
+    candidate.name.trim().length > 0 &&
+    typeof candidate.script === "string" &&
+    typeof candidate.updatedAt === "number" &&
+    Number.isFinite(candidate.updatedAt)
+  );
+}
+
+export function loadSavedScripts(): SavedScript[] {
+  const storage = getSafeStorage();
+  if (!storage) {
+    return [];
+  }
+  let raw: string | null = null;
+  try {
+    raw = storage.getItem(SAVED_SCRIPTS_KEY);
+  } catch {
+    return [];
+  }
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      storage.removeItem(SAVED_SCRIPTS_KEY);
+      return [];
+    }
+    return parsed
+      .filter(isValidSavedScript)
+      .slice(0, MAX_SAVED_SCRIPTS);
+  } catch {
+    try {
+      storage.removeItem(SAVED_SCRIPTS_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    return [];
+  }
+}
+
+export function saveCustomScript(name: string, script: string): SavedScript[] {
+  const storage = getSafeStorage();
+  const current = loadSavedScripts();
+  const resolvedName = name.trim().slice(0, 48) || "Custom Script";
+  const now = Date.now();
+  const entry: SavedScript = {
+    id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+    name: resolvedName,
+    script,
+    updatedAt: now,
+  };
+  const next = [entry, ...current.filter((item) => item.name !== resolvedName)].slice(
+    0,
+    MAX_SAVED_SCRIPTS
+  );
+  if (!storage) {
+    return next;
+  }
+  try {
+    storage.setItem(SAVED_SCRIPTS_KEY, JSON.stringify(next));
+  } catch {
+    // Return latest list in memory even if quota exceeded
+  }
+  return next;
+}
+
+export function deleteCustomScript(id: string): SavedScript[] {
+  const storage = getSafeStorage();
+  const next = loadSavedScripts().filter((item) => item.id !== id);
+  if (!storage) {
+    return next;
+  }
+  try {
+    storage.setItem(SAVED_SCRIPTS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function loadSfxMuted(): boolean {
+  const storage = getSafeStorage();
+  if (!storage) {
+    return false;
+  }
+  try {
+    return storage.getItem(SFX_MUTED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function saveSfxMuted(muted: boolean): void {
+  const storage = getSafeStorage();
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.setItem(SFX_MUTED_KEY, muted ? "true" : "false");
   } catch {
     // Ignore storage errors
   }

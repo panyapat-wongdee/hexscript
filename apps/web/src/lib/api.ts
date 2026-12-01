@@ -1,5 +1,6 @@
 import { getRuntimeEnv } from "@/lib/env";
 import {
+  type BotFillRequest,
   type CreateRoomRequest,
   type CreateRoomResponse,
   type HealthResponse,
@@ -167,6 +168,31 @@ export async function getRoom(
       headers: {
         "X-Seat-Token": trimmedToken,
       },
+    }
+  );
+}
+
+export async function fillLobbyWithBot(
+  roomId: string,
+  seatToken: string,
+  request: BotFillRequest = {},
+  signal?: AbortSignal
+): Promise<RoomViewResponse> {
+  const normalizedId = requireRoomId(roomId);
+  const trimmedToken = seatToken.trim();
+  if (!trimmedToken) {
+    throw new HexScriptApiError("Seat token is required", 403, "ACCESS_DENIED");
+  }
+  return requestJson<RoomViewResponse>(
+    `/api/rooms/${encodeURIComponent(normalizedId)}/bot-fill`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Seat-Token": trimmedToken,
+      },
+      body: JSON.stringify(request),
+      signal,
     }
   );
 }

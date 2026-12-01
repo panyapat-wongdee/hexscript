@@ -2,11 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearLastRoomId,
   clearSeatSession,
+  deleteCustomScript,
   listSavedRooms,
   loadLastRoomId,
   loadLastSeatSession,
+  loadSavedScripts,
   loadSeatSession,
+  loadSfxMuted,
+  saveCustomScript,
   saveSeatSession,
+  saveSfxMuted,
 } from "@/lib/storage";
 
 function createMemoryStorage(): Storage {
@@ -177,5 +182,32 @@ describe("storage helpers", () => {
     expect(loadLastRoomId()).toBeNull();
     expect(getItemSpy).toHaveBeenCalled();
     expect(setItemSpy).toHaveBeenCalled();
+  });
+
+  it("saves, lists, deletes custom scripts, recovers corrupt JSON, and enforces max 20 cap", () => {
+    memoryStorage.setItem("hexscript.savedScripts.v1", "{bad-json");
+    expect(loadSavedScripts()).toEqual([]);
+
+    for (let i = 1; i <= 22; i += 1) {
+      saveCustomScript(`Script ${i}`, `invest ${i}\ndone`);
+    }
+
+    const loaded = loadSavedScripts();
+    expect(loaded).toHaveLength(20);
+    expect(loaded[0]?.name).toBe("Script 22");
+    expect(loaded[loaded.length - 1]?.name).toBe("Script 3");
+
+    const idToDelete = loaded[0]!.id;
+    const afterDelete = deleteCustomScript(idToDelete);
+    expect(afterDelete).toHaveLength(19);
+    expect(afterDelete.some((s) => s.id === idToDelete)).toBe(false);
+  });
+
+  it("persists SFX mute toggle cleanly with safe fallback", () => {
+    expect(loadSfxMuted()).toBe(false);
+    saveSfxMuted(true);
+    expect(loadSfxMuted()).toBe(true);
+    memoryStorage.setItem("hexscript.sfxMuted.v1", "not-a-bool");
+    expect(loadSfxMuted()).toBe(false);
   });
 });

@@ -5,6 +5,7 @@ import {
   closeRoom,
   createRoom,
   fetchRooms,
+  fillLobbyWithBot,
   getRoom,
   isWakeableColdStartError,
   joinRoom,
@@ -48,7 +49,7 @@ describe("api client", () => {
     const created = await createRoom({
       mode: "ONE_PLAYER_BOT",
       playerName: "Alice",
-      botDifficulty: "BALANCED",
+      botDifficulty: "NORMAL",
       config: DEFAULT_GAME_CONFIG,
       unlimitedTimers: true,
     });
@@ -62,7 +63,7 @@ describe("api client", () => {
     expect(JSON.parse(String(init.body))).toMatchObject({
       mode: "ONE_PLAYER_BOT",
       playerName: "Alice",
-      botDifficulty: "BALANCED",
+      botDifficulty: "NORMAL",
     });
   });
 
@@ -113,6 +114,8 @@ describe("api client", () => {
           players: [],
           tiles: [],
           recentEvents: [],
+          myVariables: {},
+          currentExecutingLine: null,
         }),
         { status: 200 }
       )
@@ -329,6 +332,53 @@ describe("api client", () => {
     expect(
       isWakeableColdStartError(new HexScriptApiError("Bad config", 400, "BAD_REQUEST"))
     ).toBe(false);
+  });
+
+  it("calls POST /api/rooms/{roomId}/bot-fill with X-Seat-Token and botDifficulty", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          roomId: "RM2P",
+          mode: "ONE_PLAYER_BOT",
+          phase: "INIT_PLANNING",
+          viewerSeat: 0,
+          realTurn: 0,
+          totalTurn: 0,
+          activeSeatIndex: 0,
+          winnerSeat: null,
+          paused: false,
+          speed: "X1",
+          unlimitedTimers: true,
+          phaseDeadlineEpochMs: null,
+          rows: 20,
+          cols: 15,
+          config: DEFAULT_GAME_CONFIG,
+          myPlan: "",
+          players: [],
+          tiles: [],
+          recentEvents: [],
+          myVariables: {},
+          currentExecutingLine: null,
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const view = await fillLobbyWithBot(" rm2p ", " tok-0 ", {
+      botDifficulty: "EXPERT",
+    });
+    expect(view.mode).toBe("ONE_PLAYER_BOT");
+    expect(view.phase).toBe("INIT_PLANNING");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/rooms/RM2P/bot-fill");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({
+      "Content-Type": "application/json",
+      "X-Seat-Token": "tok-0",
+    });
+    expect(JSON.parse(String(init.body))).toEqual({ botDifficulty: "EXPERT" });
   });
 });
 

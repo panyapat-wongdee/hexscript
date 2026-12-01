@@ -117,7 +117,7 @@ describe("LobbyClient", () => {
 
     render(<LobbyClient />);
 
-    await user.click(screen.getByRole("button", { name: /aggressive/i }));
+    await user.click(screen.getByRole("button", { name: /hard/i }));
     await user.click(screen.getByRole("switch", { name: /unlimited timers/i }));
 
     const initPlanInput = screen.getByLabelText(/initial plan \(sec\)/i);
@@ -131,7 +131,7 @@ describe("LobbyClient", () => {
         {
           mode: "ONE_PLAYER_BOT",
           playerName: "Alice",
-          botDifficulty: "AGGRESSIVE",
+          botDifficulty: "HARD",
           unlimitedTimers: false,
           config: {
             ...DEFAULT_GAME_CONFIG,
@@ -415,8 +415,8 @@ describe("LobbyClient", () => {
             mode: "ONE_PLAYER_BOT",
             phase: "GAME_OVER",
             hostName: "Alice",
-            guestName: "HexBot (BALANCED)",
-            botDifficulty: "BALANCED",
+            guestName: "HexBot (Normal)",
+            botDifficulty: "NORMAL",
             joinedPlayers: 2,
             maxPlayers: 2,
             rows: 20,
