@@ -89,9 +89,14 @@ describe("RoomBrowser", () => {
 
     expect(screen.getByText(/active rooms:\s*3\s*\/\s*3/i)).toBeInTheDocument();
 
-    // Open 2P lobby room exposes Join Match
+    // Open 2P lobby room exposes Join Match with editable Join Callsign
+    const callsignInput = screen.getByLabelText(/join callsign/i);
+    expect(callsignInput).toHaveValue("Challenger");
+    await user.clear(callsignInput);
+    await user.type(callsignInput, "Alice");
+
     await user.click(screen.getByRole("button", { name: /join open01/i }));
-    expect(onJoinRoom).toHaveBeenCalledWith("OPEN01", "Challenger");
+    expect(onJoinRoom).toHaveBeenCalledWith("OPEN01", "Alice");
 
     // Locally owned saved room exposes Resume + Close Room
     expect(screen.getByRole("link", { name: /resume bot002/i })).toHaveAttribute(

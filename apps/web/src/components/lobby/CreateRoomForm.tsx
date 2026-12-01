@@ -38,6 +38,50 @@ const BOT_DIFFICULTIES: readonly {
   { value: "EXPERT", label: "Expert", hint: "Tactical Hunter · Efficient economy & lethal finishers" },
 ];
 
+type MatchArchetypeId = "quick_duel" | "standard" | "mega_map" | "custom";
+
+const MATCH_ARCHETYPES: readonly {
+  id: Exclude<MatchArchetypeId, "custom">;
+  label: string;
+  subtitle: string;
+  patch: Partial<GameConfig>;
+}[] = [
+  {
+    id: "quick_duel",
+    label: "Quick Duel",
+    subtitle: "8×8 · Fast start",
+    patch: {
+      rows: 8,
+      cols: 8,
+      initBudget: 5000,
+      initCenterDeposit: 80,
+      revCost: 50,
+      interestPct: 6,
+      unlimitedTimers: true,
+    },
+  },
+  {
+    id: "standard",
+    label: "Standard",
+    subtitle: "20×15 · Classic rules",
+    patch: { ...DEFAULT_GAME_CONFIG },
+  },
+  {
+    id: "mega_map",
+    label: "Mega Map",
+    subtitle: "28×22 · High economy",
+    patch: {
+      rows: 28,
+      cols: 22,
+      initBudget: 25000,
+      initCenterDeposit: 200,
+      revCost: 150,
+      interestPct: 8,
+      unlimitedTimers: true,
+    },
+  },
+];
+
 interface FormNumericConfig {
   rows: string;
   cols: string;
@@ -204,6 +248,7 @@ export function CreateRoomForm({
   const [unlimitedTimers, setUnlimitedTimers] = useState(
     DEFAULT_GAME_CONFIG.unlimitedTimers
   );
+  const [archetype, setArchetype] = useState<MatchArchetypeId>("standard");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [numericConfig, setNumericConfig] = useState<FormNumericConfig>(
     toInitialNumericConfig
@@ -212,7 +257,33 @@ export function CreateRoomForm({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   function updateField(field: keyof FormNumericConfig, value: string) {
+    setArchetype("custom");
     setNumericConfig((prev) => ({ ...prev, [field]: value }));
+  }
+
+  function applyArchetype(presetId: Exclude<MatchArchetypeId, "custom">) {
+    const preset = MATCH_ARCHETYPES.find((item) => item.id === presetId);
+    if (!preset) {
+      return;
+    }
+    const merged: GameConfig = {
+      ...DEFAULT_GAME_CONFIG,
+      ...preset.patch,
+    };
+    setArchetype(presetId);
+    setUnlimitedTimers(merged.unlimitedTimers);
+    setNumericConfig({
+      rows: String(merged.rows),
+      cols: String(merged.cols),
+      initPlanSeconds: String(merged.initPlanSeconds),
+      planRevSeconds: String(merged.planRevSeconds),
+      initBudget: String(merged.initBudget),
+      initCenterDeposit: String(merged.initCenterDeposit),
+      revCost: String(merged.revCost),
+      maxDeposit: String(merged.maxDeposit),
+      interestPct: String(merged.interestPct),
+      maxStatementsPerTurn: String(merged.maxStatementsPerTurn),
+    });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -284,6 +355,41 @@ export function CreateRoomForm({
       )}
 
       <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <Label>Match Archetype</Label>
+          {archetype === "custom" && (
+            <span className="rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+              Custom
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {MATCH_ARCHETYPES.map((preset) => {
+            const selected = archetype === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => applyArchetype(preset.id)}
+                className={cn(
+                  "flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  selected
+                    ? "border-primary bg-primary/15 text-foreground"
+                    : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <span className="text-xs font-semibold">{preset.label}</span>
+                <span className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
+                  {preset.subtitle}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-2">
         <Label>Match Mode</Label>
         <div className="grid grid-cols-2 gap-2">
           <button
@@ -324,7 +430,7 @@ export function CreateRoomForm({
             id="bot-difficulty"
             role="group"
             aria-label="Bot Difficulty"
-            className="grid grid-cols-3 gap-2"
+            className="grid grid-cols-2 gap-2"
           >
             {BOT_DIFFICULTIES.map((option) => {
               const selected = botDifficulty === option.value;
@@ -370,7 +476,10 @@ export function CreateRoomForm({
             id="unlimited-timers-switch"
             aria-label="Unlimited Timers"
             checked={unlimitedTimers}
-            onCheckedChange={setUnlimitedTimers}
+            onCheckedChange={(checked) => {
+              setArchetype("custom");
+              setUnlimitedTimers(checked);
+            }}
           />
         </div>
 

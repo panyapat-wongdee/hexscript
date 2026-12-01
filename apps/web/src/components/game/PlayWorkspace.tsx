@@ -20,10 +20,16 @@ import { TileInspector } from "@/components/game/TileInspector";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { closeRoom, HexScriptApiError, normalizeRoomId } from "@/lib/api";
+import {
+  closeRoom,
+  fillLobbyWithBot,
+  HexScriptApiError,
+  normalizeRoomId,
+} from "@/lib/api";
 import {
   clearSeatSession,
   loadSeatSession,
+  saveSeatSession,
   type SeatSession,
 } from "@/lib/storage";
 import { cn } from "@/lib/utils";
@@ -34,7 +40,11 @@ import {
   type TileCoord,
   useGameStore,
 } from "@/stores/gameStore";
-import type { RoomViewResponse, SyntaxDiagnostic } from "@/types/hexscript";
+import type {
+  BotDifficulty,
+  RoomViewResponse,
+  SyntaxDiagnostic,
+} from "@/types/hexscript";
 
 export interface PlayWorkspaceProps {
   roomId: string;
@@ -65,8 +75,10 @@ interface RoomContentProps {
   highlightedTile: TileCoord | null;
   skipLocalMonacoBootstrap: boolean;
   closingRoom: boolean;
+  convertingToBot: boolean;
   onSyncRoom: () => void;
   onCloseRoom?: () => void;
+  onConvertToBot?: (difficulty: BotDifficulty) => void;
   onClearError: () => void;
   onSelectTile: (coord: TileCoord | null) => void;
   onFocusTile: (coord: TileCoord) => void;
@@ -93,8 +105,10 @@ function RoomContent({
   highlightedTile,
   skipLocalMonacoBootstrap,
   closingRoom,
+  convertingToBot,
   onSyncRoom,
   onCloseRoom,
+  onConvertToBot,
   onClearError,
   onSelectTile,
   onFocusTile,
@@ -168,7 +182,14 @@ function RoomContent({
         )}
 
         {room.phase === "LOBBY" && (
-          <WaitingOpponentBanner roomId={room.roomId} />
+          <WaitingOpponentBanner
+            roomId={room.roomId}
+            canConvertToBot={
+              room.viewerSeat === 0 && room.mode === "TWO_PLAYER_ONLINE"
+            }
+            convertingToBot={convertingToBot}
+            onConvertToBot={onConvertToBot}
+          />
         )}
 
         {room.phase === "GAME_OVER" && (
@@ -269,6 +290,8 @@ export function PlayWorkspace({
   const [clearedSessionEpoch, setClearedSessionEpoch] = useState(0);
   const [closingRoom, setClosingRoom] = useState(false);
   const [closeError, setCloseError] = useState<ErrorBanner | null>(null);
+  const [convertingToBot, setConvertingToBot] = useState(false);
+  const [botFillError, setBotFillError] = useState<ErrorBanner | null>(null);
 
   const storedSession =
     isClient && clearedSessionEpoch >= 0
@@ -295,6 +318,7 @@ export function PlayWorkspace({
 
   const connectRoom = store((state) => state.connectRoom);
   const disconnectRoom = store((state) => state.disconnectRoom);
+  const applySnapshot = store((state) => state.applySnapshot);
   const setDraftPlan = store((state) => state.setDraftPlan);
   const validateDraftPlan = store((state) => state.validateDraftPlan);
   const submitPlan = store((state) => state.submitPlan);
@@ -356,6 +380,36 @@ export function PlayWorkspace({
       onRoomClosed();
     } else {
       router.push("/");
+    }
+  }
+
+  async function handleConvertToBot(difficulty: BotDifficulty) {
+    if (!activeToken || convertingToBot) {
+      return;
+    }
+    setConvertingToBot(true);
+    setBotFillError(null);
+    try {
+      const updated = await fillLobbyWithBot(normalizedRoomId, activeToken, {
+        botDifficulty: difficulty,
+      });
+      if (activeSession) {
+        saveSeatSession({
+          ...activeSession,
+          mode: updated.mode,
+        });
+      }
+      applySnapshot(updated);
+    } catch (error) {
+      setBotFillError({
+        code: error instanceof HexScriptApiError ? error.code : "BOT_FILL_FAILED",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Failed to switch room to Bot mode.",
+      });
+    } finally {
+      setConvertingToBot(false);
     }
   }
 
@@ -465,10 +519,11 @@ export function PlayWorkspace({
 
   const editorDiagnostics =
     serverDiagnostics.length > 0 ? serverDiagnostics : liveDiagnostics;
-  const visibleErrorBanner = closeError ?? errorBanner;
+  const visibleErrorBanner = closeError ?? botFillError ?? errorBanner;
 
   function handleClearErrorBanner() {
     setCloseError(null);
+    setBotFillError(null);
     clearError();
   }
 
@@ -486,8 +541,14 @@ export function PlayWorkspace({
       highlightedTile={highlightedTile}
       skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
       closingRoom={closingRoom}
+      convertingToBot={convertingToBot}
       onSyncRoom={syncRoom}
       onCloseRoom={room.viewerSeat === 0 ? () => void handleCloseRoom() : undefined}
+      onConvertToBot={
+        room.viewerSeat === 0 && room.mode === "TWO_PLAYER_ONLINE"
+          ? (difficulty) => void handleConvertToBot(difficulty)
+          : undefined
+      }
       onClearError={handleClearErrorBanner}
       onSelectTile={selectTile}
       onFocusTile={handleFocusTile}

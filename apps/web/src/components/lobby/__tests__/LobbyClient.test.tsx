@@ -153,6 +153,43 @@ describe("LobbyClient", () => {
     expect(mockPush).toHaveBeenCalledWith("/play/BOT777");
   });
 
+  it("supports Match Archetype Presets (Quick Duel, Mega Map, Custom) and Expert bot selection", async () => {
+    const user = userEvent.setup();
+    savePlayerName("Alice");
+    const createRoomSpy = vi.spyOn(api, "createRoom").mockResolvedValue({
+      roomId: "QCK101",
+      seatToken: "tok-qck-1",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      phase: "INIT_PLANNING",
+    });
+
+    render(<LobbyClient />);
+
+    await user.click(screen.getByRole("button", { name: /quick duel/i }));
+    await user.click(screen.getByRole("button", { name: /expert/i }));
+    await user.click(screen.getByRole("button", { name: /launch match/i }));
+
+    await waitFor(() => {
+      expect(createRoomSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          botDifficulty: "EXPERT",
+          unlimitedTimers: true,
+          config: expect.objectContaining({
+            rows: 8,
+            cols: 8,
+            initBudget: 5000,
+            initCenterDeposit: 80,
+            revCost: 50,
+            interestPct: 6,
+            unlimitedTimers: true,
+          }),
+        }),
+        expect.any(AbortSignal)
+      );
+    });
+  });
+
   it("creates a 2P Online room and hides bot difficulty selector", async () => {
     const user = userEvent.setup();
     const createRoomSpy = vi.spyOn(api, "createRoom").mockResolvedValue({
