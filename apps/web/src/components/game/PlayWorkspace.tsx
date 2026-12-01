@@ -125,12 +125,67 @@ function RoomContent({
     (player) => player.seatIndex === room.viewerSeat
   );
 
+  const crewTile =
+    viewerPlayer &&
+    viewerPlayer.crewRow !== null &&
+    viewerPlayer.crewCol !== null
+      ? room.tiles.find(
+          (t) =>
+            t.row === viewerPlayer.crewRow && t.col === viewerPlayer.crewCol
+        )
+      : undefined;
+
   const canSubmitPlan =
     room.phase === "INIT_PLANNING"
       ? Boolean(viewerPlayer?.joined && !viewerPlayer?.defeated)
       : room.phase === "REVISION"
         ? room.activeSeatIndex === room.viewerSeat
         : false;
+
+  const canControlPlayback =
+    room.phase === "EXECUTING" &&
+    (room.mode === "ONE_PLAYER_BOT" ||
+      room.activeSeatIndex === room.viewerSeat);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        (event.code !== "Space" && event.key !== " ")
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest(
+          "input, textarea, select, button, [role='button'], [contenteditable='true'], .monaco-editor"
+        )
+      ) {
+        return;
+      }
+      if (room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat) {
+        event.preventDefault();
+        onExecuteTurn();
+      } else if (canControlPlayback) {
+        event.preventDefault();
+        onSetPlayback(!room.paused, null);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    canControlPlayback,
+    onExecuteTurn,
+    onSetPlayback,
+    room.activeSeatIndex,
+    room.paused,
+    room.phase,
+    room.viewerSeat,
+  ]);
 
   return (
     <main
@@ -268,6 +323,18 @@ function RoomContent({
               onValidate={onValidateDraft}
               onSubmitPlan={onSubmitPlan}
               skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
+              myVariables={room.myVariables}
+              currentExecutingLine={room.currentExecutingLine}
+              viewerTelemetry={
+                viewerPlayer
+                  ? {
+                      budget: viewerPlayer.budget,
+                      crewRow: viewerPlayer.crewRow,
+                      crewCol: viewerPlayer.crewCol,
+                      centerDeposit: crewTile?.deposit ?? null,
+                    }
+                  : undefined
+              }
             />
           </div>
         </div>

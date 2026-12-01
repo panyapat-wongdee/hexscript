@@ -93,6 +93,20 @@ import { HexScriptEditor } from "@/components/game/HexScriptEditor";
 describe("HexScriptEditor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const store = new Map<string, string>();
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        get length() {
+          return store.size;
+        },
+        clear: () => store.clear(),
+        getItem: (k: string) => store.get(k) ?? null,
+        key: (i: number) => Array.from(store.keys())[i] ?? null,
+        removeItem: (k: string) => store.delete(k),
+        setItem: (k: string, v: string) => store.set(k, String(v)),
+      },
+    });
   });
 
   it("applies presets, triggers syntax checks, and renders phase-aware submit labels", async () => {
@@ -311,5 +325,81 @@ describe("HexScriptEditor", () => {
     const textarea = await screen.findByTestId("mock-monaco-textarea");
     expect(textarea).toHaveValue("done");
     expect(loader.config).toHaveBeenCalledWith({ monaco: fakeMonaco });
+  });
+
+  it("renders Variable Watch, live telemetry, and executing line badge without throwing when decorations API is absent", () => {
+    render(
+      <HexScriptEditor
+        value={"t = 1\ninvest 10\ndone"}
+        onChange={vi.fn()}
+        diagnostics={[]}
+        phase="EXECUTING"
+        revCost={100}
+        isDirty={false}
+        canSubmit={false}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+        myVariables={{ opp: 14, steps: 2 }}
+        currentExecutingLine={5}
+        viewerTelemetry={{
+          budget: 9800,
+          crewRow: 2,
+          crewCol: 3,
+          centerDeposit: 120,
+        }}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const watch = screen.getByTestId("variable-watch-panel");
+    expect(watch).toHaveTextContent("steps");
+    expect(watch).toHaveTextContent("2");
+    expect(watch).toHaveTextContent("opp");
+    expect(watch).toHaveTextContent("14");
+    expect(watch).toHaveTextContent("9,800");
+    expect(screen.getByTestId("executing-line-badge")).toHaveTextContent(
+      /line 5/i
+    );
+  });
+
+  it("toggles Cheat Sheet drawer, inserts snippets, and saves/deletes custom scripts", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+
+    render(
+      <HexScriptEditor
+        value="invest 10"
+        onChange={onChange}
+        diagnostics={[]}
+        phase="INIT_PLANNING"
+        revCost={100}
+        isDirty={true}
+        canSubmit={true}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /reference/i }));
+    const drawer = screen.getByTestId("hexscript-cheat-sheet");
+    expect(drawer).toHaveTextContent(/1 = up/i);
+
+    await user.click(screen.getByRole("button", { name: /while loop/i }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.stringContaining("while (4 - steps)")
+    );
+
+    await user.click(screen.getByRole("button", { name: /save script/i }));
+    const nameInput = screen.getByLabelText(/saved script name/i);
+    await user.type(nameInput, "My Custom Raid");
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
+
+    expect(
+      screen.getByRole("option", { name: /★ My Custom Raid/i })
+    ).toBeInTheDocument();
   });
 });

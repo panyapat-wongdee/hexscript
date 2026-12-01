@@ -1,0 +1,92 @@
+"use client";
+
+import { BookOpen, Sparkles } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+
+export interface HexScriptCheatSheetProps {
+  readOnly?: boolean;
+  onInsertSnippet: (snippet: string) => void;
+}
+
+const SNIPPETS: readonly { label: string; code: string }[] = [
+  {
+    label: "While Loop",
+    code: "steps = 0\nwhile (4 - steps) {\n  steps = steps + 1\n}\n",
+  },
+  {
+    label: "If-Else Branch",
+    code: "if (budget - 100) then {\n  invest 40\n} else done\n",
+  },
+  {
+    label: "Chase Opponent",
+    code: "opp = opponent\nif (opp / 10 - 1) then {\n  d = opp % 10\n  if (d - 5) then move upleft else if (d - 4) then move downleft else if (d - 3) then move down else if (d - 2) then move downright else if (d - 1) then move upright else move up\n} else {}\n",
+  },
+  {
+    label: "Shoot Adjacent",
+    code: "dmg = 10 ^ (nearby up % 100 + 1)\nif (budget - dmg) then shoot up dmg else done\n",
+  },
+];
+
+export function HexScriptCheatSheet({
+  readOnly = false,
+  onInsertSnippet,
+}: HexScriptCheatSheetProps) {
+  return (
+    <div
+      data-testid="hexscript-cheat-sheet"
+      className="space-y-2.5 rounded-lg border border-border/80 bg-background/85 p-3 text-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-semibold text-foreground">
+          <BookOpen className="h-3.5 w-3.5 text-primary" />
+          HexScript Quick Reference
+        </div>
+        <span className="text-[11px] text-muted-foreground">
+          Shortcut: Ctrl/Cmd+Enter submit · Space play/pause
+        </span>
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="space-y-1 rounded border border-border/60 bg-card/60 p-2">
+          <p className="font-semibold text-foreground">Actions &amp; Radar</p>
+          <p className="font-mono text-[11px] text-muted-foreground">
+            move &lt;dir&gt; · invest &lt;n&gt; · collect &lt;n&gt; · shoot &lt;dir&gt; &lt;n&gt; · relocate · done
+          </p>
+          <p className="font-mono text-[11px] text-primary">
+            1 = up · 2 = upright · 3 = downright · 4 = down · 5 = downleft · 6 = upleft
+          </p>
+        </div>
+        <div className="space-y-1 rounded border border-border/60 bg-card/60 p-2">
+          <p className="font-semibold text-foreground">Built-ins &amp; Operators</p>
+          <p className="font-mono text-[11px] text-muted-foreground">
+            budget, deposit, currow, curcol, rows, cols, int, maxdeposit, random, opponent, nearby &lt;dir&gt;
+          </p>
+          <p className="font-mono text-[11px] text-muted-foreground">
+            Precedence: ^ &gt; * / % &gt; + - · (&gt; 0 truthy)
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant="outline" className="gap-1 text-[10px]">
+          <Sparkles className="h-3 w-3 text-primary" />
+          Snippets
+        </Badge>
+        {SNIPPETS.map((snippet) => (
+          <Button
+            key={snippet.label}
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={readOnly}
+            onClick={() => onInsertSnippet(snippet.code)}
+            className="h-6 px-2 text-[11px]"
+          >
+            {snippet.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}

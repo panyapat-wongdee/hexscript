@@ -116,3 +116,14 @@
   background-size: 100% 100%, 100% 100%, 48px 84px, 48px 84px, 48px 84px, 48px 84px;
   background-position: 0 0, 0 0, 0 0, 0 0, 24px 42px, 24px 42px;
 }
+
+.hexscript-executing-line {
+  background: rgba(20, 184, 166, 0.16);
+  border-left: 3px solid #2dd4bf;
+}
+
+.hexscript-executing-glyph {
+  background: #2dd4bf;
+  border-radius: 9999px;
+  margin-left: 4px;
+}
