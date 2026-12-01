@@ -21,7 +21,25 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { StompConnectionStatus } from "@/lib/stompClient";
 import { cn } from "@/lib/utils";
-import type { GameMode, TurnPhase } from "@/types/hexscript";
+import type {
+  EmoteEvent,
+  EmoteType,
+  GameMode,
+  TurnPhase,
+} from "@/types/hexscript";
+
+const EMOTE_PRESETS: readonly {
+  emote: EmoteType;
+  label: string;
+  toastText: string;
+}[] = [
+  { emote: "GLHF", label: "GLHF", toastText: "GLHF!" },
+  { emote: "NICE_MOVE", label: "Nice!", toastText: "Nice move!" },
+  { emote: "GOOD_SHOT", label: "Good Shot", toastText: "Good Shot!" },
+  { emote: "THINKING", label: "Thinking...", toastText: "Thinking..." },
+  { emote: "GG", label: "GG", toastText: "Good game!" },
+  { emote: "CLOSE_CALL", label: "Close!", toastText: "Close call!" },
+];
 
 export interface MatchHeaderProps {
   roomId: string;
@@ -41,6 +59,8 @@ export interface MatchHeaderProps {
   leavingSpectate?: boolean;
   sfxMuted?: boolean;
   onToggleSfx?: () => void;
+  activeEmote?: EmoteEvent | null;
+  onSendEmote?: (emote: EmoteType) => void;
 }
 
 const PHASE_LABELS: Record<TurnPhase, string> = {
@@ -171,10 +191,16 @@ export function MatchHeader({
   leavingSpectate = false,
   sfxMuted = false,
   onToggleSfx,
+  activeEmote = null,
+  onSendEmote,
 }: MatchHeaderProps) {
   const isSpectator = viewerSeat < 0;
   const [copied, setCopied] = useState(false);
+  const [emoteCooldownActive, setEmoteCooldownActive] = useState(false);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const emoteCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   const hasTimedCountdown =
     !unlimitedTimers &&
@@ -186,8 +212,25 @@ export function MatchHeader({
       if (copyResetTimerRef.current !== null) {
         clearTimeout(copyResetTimerRef.current);
       }
+      if (emoteCooldownTimerRef.current !== null) {
+        clearTimeout(emoteCooldownTimerRef.current);
+      }
     };
   }, []);
+
+  function handleEmoteClick(emote: EmoteType) {
+    if (!onSendEmote || emoteCooldownActive) {
+      return;
+    }
+    onSendEmote(emote);
+    setEmoteCooldownActive(true);
+    if (emoteCooldownTimerRef.current !== null) {
+      clearTimeout(emoteCooldownTimerRef.current);
+    }
+    emoteCooldownTimerRef.current = setTimeout(() => {
+      setEmoteCooldownActive(false);
+    }, 1500);
+  }
 
   async function handleCopyInvite() {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -210,12 +253,18 @@ export function MatchHeader({
   }
 
   const connMeta = connectionBadgeMeta(connectionStatus);
+  const activeEmoteMeta = activeEmote
+    ? EMOTE_PRESETS.find((p) => p.emote === activeEmote.emote)
+    : undefined;
+  const showEmoteStrip =
+    mode === "TWO_PLAYER_ONLINE" && !isSpectator && Boolean(onSendEmote);
 
   return (
     <header
-      className="flex flex-col gap-3 rounded-xl border border-border bg-card/90 p-4 shadow-sm backdrop-blur-sm lg:flex-row lg:items-center lg:justify-between"
+      className="flex flex-col gap-3 rounded-xl border border-border bg-card/90 p-4 shadow-sm backdrop-blur-sm"
       data-testid="match-header"
     >
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href="/"
@@ -403,6 +452,50 @@ export function MatchHeader({
           </Button>
         )}
       </div>
+      </div>
+
+      {(showEmoteStrip || activeEmote) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+          {showEmoteStrip ? (
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Quick emotes"
+            >
+              <span className="mr-1 text-[11px] font-medium text-muted-foreground">
+                Quick Emotes:
+              </span>
+              {EMOTE_PRESETS.map((preset) => (
+                <Button
+                  key={preset.emote}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2 text-[11px]"
+                  disabled={emoteCooldownActive}
+                  aria-label={`Emote ${preset.emote}`}
+                  onClick={() => handleEmoteClick(preset.emote)}
+                >
+                  {preset.label}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <div />
+          )}
+
+          {activeEmote && (
+            <Badge
+              variant="secondary"
+              data-testid="emote-toast"
+              className="animate-in fade-in slide-in-from-right-2 border border-primary/40 bg-primary/15 px-3 py-1 text-xs font-medium text-primary"
+            >
+              {activeEmote.senderName}:{" "}
+              {activeEmoteMeta?.toastText ?? activeEmote.emote}
+            </Badge>
+          )}
+        </div>
+      )}
     </header>
   );
 }

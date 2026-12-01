@@ -6,11 +6,13 @@ import {
   ArrowLeft,
   Bot,
   Check,
+  Code2,
   Copy,
   Crown,
   Eye,
   Loader2,
   LogIn,
+  RotateCcw,
   ShieldAlert,
   Trash2,
   Trophy,
@@ -38,7 +40,11 @@ import { saveSeatSession, type SeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import { executeWithServerWakeup } from "@/lib/wakeup";
 import { ServerWakeupOverlay } from "@/components/lobby/ServerWakeupOverlay";
-import type { BotDifficulty, PlayerSummaryView } from "@/types/hexscript";
+import type {
+  BotDifficulty,
+  MatchStatsSummary,
+  PlayerSummaryView,
+} from "@/types/hexscript";
 
 export interface JoinRoomGateProps {
   roomId: string;
@@ -438,6 +444,10 @@ export interface GameOverOverlayProps {
   onRestore: () => void;
   onCloseRoom?: () => void;
   closingRoom?: boolean;
+  postMatchStats?: MatchStatsSummary | null;
+  revealedPlans?: Record<string, string> | null;
+  onRematch?: () => void;
+  rematching?: boolean;
 }
 
 export function GameOverOverlay({
@@ -449,7 +459,14 @@ export function GameOverOverlay({
   onRestore,
   onCloseRoom,
   closingRoom = false,
+  postMatchStats = null,
+  revealedPlans = null,
+  onRematch,
+  rematching = false,
 }: GameOverOverlayProps) {
+  const [showScripts, setShowScripts] = useState(false);
+  const [copiedSeat, setCopiedSeat] = useState<number | null>(null);
+  const isSpectator = viewerSeat < 0;
   const orderedPlayers = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
   const winnerPlayer =
     winnerSeat !== null
@@ -461,7 +478,25 @@ export function GameOverOverlay({
 
   let headline = "Match Ended";
   if (winnerSeat !== null) {
-    headline = winnerSeat === viewerSeat ? "Victory!" : "Defeat";
+    if (isSpectator) {
+      headline = winnerName ? `${winnerName} Wins!` : "Match Ended";
+    } else {
+      headline = winnerSeat === viewerSeat ? "Victory!" : "Defeat";
+    }
+  }
+
+  async function handleCopyScript(seatIndex: number, script: string) {
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(script);
+      }
+      setCopiedSeat(seatIndex);
+      setTimeout(() => {
+        setCopiedSeat((prev) => (prev === seatIndex ? null : prev));
+      }, 1500);
+    } catch {
+      setCopiedSeat(null);
+    }
   }
 
   if (dismissed) {
@@ -478,7 +513,22 @@ export function GameOverOverlay({
           <Button type="button" size="sm" variant="outline" onClick={onRestore}>
             Show Summary
           </Button>
-          {onCloseRoom && (
+          {!isSpectator && onRematch && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={rematching}
+              onClick={onRematch}
+            >
+              {rematching ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5" />
+              )}
+              Rematch (Keep Room)
+            </Button>
+          )}
+          {!isSpectator && onCloseRoom && (
             <Button
               type="button"
               size="sm"
@@ -494,7 +544,15 @@ export function GameOverOverlay({
               Close Room
             </Button>
           )}
-          <Link href="/" className={cn(buttonVariants({ size: "sm" }))}>
+          <Link
+            href="/"
+            className={cn(
+              buttonVariants({
+                variant: !isSpectator && onRematch ? "outline" : "default",
+                size: "sm",
+              })
+            )}
+          >
             Play Again / New Match
           </Link>
         </div>
@@ -502,86 +560,240 @@ export function GameOverOverlay({
     );
   }
 
+  const statRows = postMatchStats?.players ?? [];
+  const hasRevealedPlans =
+    revealedPlans !== null && Object.keys(revealedPlans).length > 0;
+
   return (
     <Card
       className={cn(
         "border-2 shadow-lg",
-        winnerSeat === viewerSeat
-          ? "border-emerald-500/60 bg-emerald-950/25"
-          : winnerSeat !== null
-            ? "border-rose-500/60 bg-rose-950/20"
-            : "border-border bg-card/95"
+        isSpectator
+          ? "border-sky-500/50 bg-card/95"
+          : winnerSeat === viewerSeat
+            ? "border-emerald-500/60 bg-emerald-950/25"
+            : winnerSeat !== null
+              ? "border-rose-500/60 bg-rose-950/20"
+              : "border-border bg-card/95"
       )}
       data-testid="game-over-overlay"
     >
-      <CardContent className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Trophy
-              className={cn(
-                "h-5 w-5",
-                winnerSeat === viewerSeat ? "text-emerald-400" : "text-amber-400"
+      <CardContent className="space-y-4 p-4">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Trophy
+                className={cn(
+                  "h-5 w-5",
+                  winnerSeat === viewerSeat ? "text-emerald-400" : "text-amber-400"
+                )}
+              />
+              <h2 className="text-lg font-bold text-foreground">{headline}</h2>
+              {winnerName && (
+                <Badge variant="secondary" className="font-medium">
+                  Winner: {winnerName}
+                </Badge>
               )}
-            />
-            <h2 className="text-lg font-bold text-foreground">{headline}</h2>
-            {winnerName && (
-              <Badge variant="secondary" className="font-medium">
-                Winner: {winnerName}
+              <Badge variant="outline" className="text-[11px] text-muted-foreground">
+                Auto-closes in 1m
               </Badge>
-            )}
-            <Badge variant="outline" className="text-[11px] text-muted-foreground">
-              Auto-closes in 1m
-            </Badge>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+              {orderedPlayers.map((player) => (
+                <span
+                  key={player.seatIndex}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background/70 px-2.5 py-1"
+                >
+                  <Crown className="h-3.5 w-3.5 text-primary" />
+                  <span className="font-medium text-foreground">
+                    {player.displayName?.trim() || `Seat ${player.seatIndex + 1}`}
+                  </span>
+                  <span className="font-mono text-muted-foreground">
+                    {player.ownedRegionCount} regions
+                  </span>
+                </span>
+              ))}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            {orderedPlayers.map((player) => (
-              <span
-                key={player.seatIndex}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background/70 px-2.5 py-1"
-              >
-                <Crown className="h-3.5 w-3.5 text-primary" />
-                <span className="font-medium text-foreground">
-                  {player.displayName?.trim() || `Seat ${player.seatIndex + 1}`}
-                </span>
-                <span className="font-mono text-muted-foreground">
-                  {player.ownedRegionCount} regions
-                </span>
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onDismiss}
-          >
-            <X className="h-3.5 w-3.5" />
-            Inspect Board
-          </Button>
-          {onCloseRoom && (
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={closingRoom}
-              onClick={onCloseRoom}
+              onClick={onDismiss}
             >
-              {closingRoom ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Trash2 className="h-3.5 w-3.5" />
-              )}
-              Close Room
+              <X className="h-3.5 w-3.5" />
+              Inspect Board
             </Button>
-          )}
-          <Link href="/" className={cn(buttonVariants({ size: "sm" }))}>
-            Play Again / New Match
-          </Link>
+            {hasRevealedPlans && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowScripts((prev) => !prev)}
+                aria-expanded={showScripts}
+              >
+                <Code2 className="h-3.5 w-3.5" />
+                {showScripts ? "Hide Scripts" : "Reveal Scripts"}
+              </Button>
+            )}
+            {!isSpectator && onCloseRoom && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={closingRoom || rematching}
+                onClick={onCloseRoom}
+              >
+                {closingRoom ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                Close Room
+              </Button>
+            )}
+            {!isSpectator && onRematch && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={rematching || closingRoom}
+                onClick={onRematch}
+              >
+                {rematching ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5" />
+                )}
+                Rematch (Keep Room)
+              </Button>
+            )}
+            <Link
+              href="/"
+              className={cn(
+                buttonVariants({
+                  variant: !isSpectator && onRematch ? "outline" : "default",
+                  size: "sm",
+                })
+              )}
+            >
+              Play Again / New Match
+            </Link>
+          </div>
         </div>
+
+        {statRows.length > 0 && (
+          <div
+            className="grid gap-2.5 border-t border-border/70 pt-3 md:grid-cols-2"
+            data-testid="post-match-stats"
+          >
+            {statRows.map((stat) => {
+              const player = orderedPlayers.find(
+                (p) => p.seatIndex === stat.seatIndex
+              );
+              const name =
+                player?.displayName?.trim() || `Seat ${stat.seatIndex + 1}`;
+              return (
+                <div
+                  key={stat.seatIndex}
+                  className="rounded-lg border border-border/80 bg-background/60 p-3 text-xs"
+                >
+                  <div className="mb-2 flex items-center justify-between font-semibold text-foreground">
+                    <span>{name}</span>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      Seat {stat.seatIndex + 1}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-[11px]">
+                    <div>
+                      <span className="text-muted-foreground">Shots: </span>
+                      <span className="font-mono text-foreground">
+                        {stat.shotsFired}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Damage: </span>
+                      <span className="font-mono text-foreground">
+                        {stat.totalDamageDealt.toLocaleString("en-US")}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Peak Terr: </span>
+                      <span className="font-mono text-foreground">
+                        {stat.peakOwnedRegions}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Invested: </span>
+                      <span className="font-mono text-foreground">
+                        {stat.totalInvested.toLocaleString("en-US")}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Collected: </span>
+                      <span className="font-mono text-foreground">
+                        {stat.totalCollected.toLocaleString("en-US")}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Peak Budget: </span>
+                      <span className="font-mono text-foreground">
+                        {stat.peakBudget.toLocaleString("en-US")}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {showScripts && revealedPlans && (
+          <div
+            className="grid gap-3 border-t border-border/70 pt-3 md:grid-cols-2"
+            data-testid="revealed-plans-panel"
+          >
+            {orderedPlayers.map((player) => {
+              const source =
+                revealedPlans[String(player.seatIndex)] ?? "";
+              const name =
+                player.displayName?.trim() || `Seat ${player.seatIndex + 1}`;
+              return (
+                <div
+                  key={player.seatIndex}
+                  className="flex flex-col gap-1.5 rounded-lg border border-border/80 bg-background/80 p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-foreground">
+                      {name} Script
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1 px-2 text-xs"
+                      onClick={() =>
+                        void handleCopyScript(player.seatIndex, source)
+                      }
+                    >
+                      {copiedSeat === player.seatIndex ? (
+                        <Check className="h-3 w-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      {copiedSeat === player.seatIndex ? "Copied" : "Copy"}
+                    </Button>
+                  </div>
+                  <pre className="max-h-48 overflow-auto rounded-md border border-border/60 bg-slate-950/80 p-2.5 font-mono text-[11px] leading-relaxed text-slate-200">
+                    <code>{source || "(empty script)"}</code>
+                  </pre>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

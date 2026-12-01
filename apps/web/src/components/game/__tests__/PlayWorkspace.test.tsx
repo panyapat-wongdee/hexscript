@@ -1463,4 +1463,163 @@ describe("PlayWorkspace", () => {
       expect(loadSeatSession("SPC88")).toBeNull();
     });
   });
+
+  it("renders GAME_OVER post-match stats, script reveal, and Rematch (Keep Room) for joined player while hiding rematch for spectators", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "OVER99",
+      seatToken: "tok-over-0",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Alice",
+    });
+
+    const gameOverRoom = makeRoom({
+      roomId: "OVER99",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "GAME_OVER",
+      viewerSeat: 0,
+      winnerSeat: 0,
+      postMatchStats: {
+        players: [
+          {
+            seatIndex: 0,
+            shotsFired: 4,
+            totalDamageDealt: 280,
+            totalInvested: 120,
+            totalCollected: 30,
+            peakOwnedRegions: 7,
+            peakBudget: 12400,
+          },
+          {
+            seatIndex: 1,
+            shotsFired: 2,
+            totalDamageDealt: 90,
+            totalInvested: 80,
+            totalCollected: 15,
+            peakOwnedRegions: 5,
+            peakBudget: 10200,
+          },
+        ],
+      },
+      revealedPlans: {
+        "0": "shoot up 100\ndone",
+        "1": "invest 50\ncollect 10\ndone",
+      },
+    });
+    mockRematchRoom.mockResolvedValue({
+      ...gameOverRoom,
+      phase: "INIT_PLANNING",
+      winnerSeat: null,
+      realTurn: 0,
+      totalTurn: 0,
+      postMatchStats: null,
+      revealedPlans: null,
+    });
+    const harness = createHarness(gameOverRoom);
+
+    const { unmount } = render(
+      <PlayWorkspace
+        roomId="OVER99"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const overlay = await screen.findByTestId("game-over-overlay");
+    expect(overlay).toHaveTextContent(/victory/i);
+    expect(overlay).toHaveTextContent(/280/);
+    expect(overlay).toHaveTextContent(/12,400/);
+
+    // Toggle Opponent / Match Scripts Reveal
+    await user.click(screen.getByRole("button", { name: /reveal scripts/i }));
+    expect(screen.getByTestId("revealed-plans-panel")).toHaveTextContent("invest 50");
+
+    // Trigger Rematch (Keep Room)
+    await user.click(screen.getByRole("button", { name: /rematch \(keep room\)/i }));
+    await waitFor(() => {
+      expect(mockRematchRoom).toHaveBeenCalledWith("OVER99", "tok-over-0");
+      expect(screen.getByTestId("header-phase-badge")).toHaveTextContent("INIT_PLANNING");
+    });
+
+    unmount();
+
+    // Spectator view on GAME_OVER hides Rematch & Close Room while still allowing stats/script inspection
+    saveSeatSession({
+      roomId: "OVER99S",
+      seatToken: "spec-tok-99",
+      seatIndex: -1,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Observer",
+    });
+    const spectatorOver = {
+      ...gameOverRoom,
+      roomId: "OVER99S",
+      viewerSeat: -1,
+      myPlan: "",
+    };
+    const specHarness = createHarness(spectatorOver);
+    render(
+      <PlayWorkspace
+        roomId="OVER99S"
+        store={specHarness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const specOverlay = await screen.findByTestId("game-over-overlay");
+    expect(specOverlay).not.toHaveTextContent(/defeat/i);
+    expect(
+      screen.queryByRole("button", { name: /rematch \(keep room\)/i })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /close room/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /reveal scripts/i })).toBeInTheDocument();
+  });
+
+  it("supports 2P quick emotes and displays ephemeral emote toast", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "EMT2P",
+      seatToken: "tok-emt-0",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Alice",
+    });
+    const room = makeRoom({
+      roomId: "EMT2P",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "REVISION",
+      viewerSeat: 0,
+    });
+    const harness = createHarness(room);
+
+    render(
+      <PlayWorkspace
+        roomId="EMT2P"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /emote glhf/i }));
+    expect(harness.publishSpy).toHaveBeenCalledWith("/app/rooms/EMT2P/emote", {
+      emote: "GLHF",
+    });
+
+    act(() => {
+      harness.store.setState({
+        activeEmote: {
+          seatIndex: 1,
+          senderName: "Bob",
+          emote: "GOOD_SHOT",
+          sentEpochMs: Date.now(),
+        },
+      });
+    });
+
+    expect(await screen.findByTestId("emote-toast")).toHaveTextContent(
+      /Bob:\s*Good Shot!/i
+    );
+  });
 });

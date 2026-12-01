@@ -26,6 +26,7 @@ import {
   HexScriptApiError,
   leaveSpectate,
   normalizeRoomId,
+  rematchRoom,
 } from "@/lib/api";
 import { playSfxCue, resumeSfxContext } from "@/lib/sound";
 import {
@@ -46,6 +47,8 @@ import {
 } from "@/stores/gameStore";
 import type {
   BotDifficulty,
+  EmoteEvent,
+  EmoteType,
   RoomViewResponse,
   SyntaxDiagnostic,
   TurnEventView,
@@ -144,14 +147,18 @@ interface RoomContentProps {
   closingRoom: boolean;
   leavingSpectate: boolean;
   convertingToBot: boolean;
+  rematching: boolean;
   sfxMuted: boolean;
   followAction: boolean;
   vfxEffects: BoardVfxEffect[];
+  activeEmote: EmoteEvent | null;
   onToggleSfx: () => void;
   onToggleFollowAction: (next: boolean) => void;
   onSyncRoom: () => void;
   onCloseRoom?: () => void;
   onLeaveSpectate?: () => void;
+  onRematch?: () => void;
+  onSendEmote?: (emote: EmoteType) => void;
   onConvertToBot?: (difficulty: BotDifficulty) => void;
   onClearError: () => void;
   onSelectTile: (coord: TileCoord | null) => void;
@@ -181,14 +188,18 @@ function RoomContent({
   closingRoom,
   leavingSpectate,
   convertingToBot,
+  rematching,
   sfxMuted,
   followAction,
   vfxEffects,
+  activeEmote,
   onToggleSfx,
   onToggleFollowAction,
   onSyncRoom,
   onCloseRoom,
   onLeaveSpectate,
+  onRematch,
+  onSendEmote,
   onConvertToBot,
   onClearError,
   onSelectTile,
@@ -200,7 +211,11 @@ function RoomContent({
   onValidateDraft,
   onSubmitPlan,
 }: RoomContentProps) {
-  const [gameOverDismissed, setGameOverDismissed] = useState(false);
+  const [gameOverDismissedSeq, setGameOverDismissedSeq] = useState<number | null>(
+    null
+  );
+  const currentSeq = room.stateSeq ?? 0;
+  const gameOverDismissed = gameOverDismissedSeq === currentSeq;
 
   const isSpectator = room.viewerSeat < 0;
   const viewerPlayer = isSpectator
@@ -298,6 +313,8 @@ function RoomContent({
           leavingSpectate={leavingSpectate}
           sfxMuted={sfxMuted}
           onToggleSfx={onToggleSfx}
+          activeEmote={activeEmote}
+          onSendEmote={onSendEmote}
         />
 
         {errorBanner && (
@@ -346,10 +363,14 @@ function RoomContent({
             winnerSeat={room.winnerSeat}
             viewerSeat={room.viewerSeat}
             dismissed={gameOverDismissed}
-            onDismiss={() => setGameOverDismissed(true)}
-            onRestore={() => setGameOverDismissed(false)}
+            onDismiss={() => setGameOverDismissedSeq(currentSeq)}
+            onRestore={() => setGameOverDismissedSeq(null)}
             onCloseRoom={onCloseRoom}
             closingRoom={closingRoom}
+            postMatchStats={room.postMatchStats ?? null}
+            revealedPlans={room.revealedPlans ?? null}
+            onRematch={onRematch}
+            rematching={rematching}
           />
         )}
 
@@ -474,9 +495,11 @@ export function PlayWorkspace({
   const [clearedSessionEpoch, setClearedSessionEpoch] = useState(0);
   const [closingRoom, setClosingRoom] = useState(false);
   const [leavingSpectate, setLeavingSpectate] = useState(false);
+  const [rematching, setRematching] = useState(false);
   const [closeError, setCloseError] = useState<ErrorBanner | null>(null);
   const [convertingToBot, setConvertingToBot] = useState(false);
   const [botFillError, setBotFillError] = useState<ErrorBanner | null>(null);
+  const [rematchError, setRematchError] = useState<ErrorBanner | null>(null);
   const [sfxMuted, setSfxMuted] = useState<boolean>(() => loadSfxMuted());
   const [followAction, setFollowAction] = useState(true);
   const [vfxEffects, setVfxEffects] = useState<BoardVfxEffect[]>([]);
@@ -518,6 +541,7 @@ export function PlayWorkspace({
   const liveDiagnostics = store((state) => state.liveDiagnostics);
   const selectedTile = store((state) => state.selectedTile);
   const highlightedTile = store((state) => state.highlightedTile);
+  const activeEmote = store((state) => state.activeEmote);
 
   const connectRoom = store((state) => state.connectRoom);
   const disconnectRoom = store((state) => state.disconnectRoom);
@@ -528,6 +552,8 @@ export function PlayWorkspace({
   const executeTurn = store((state) => state.executeTurn);
   const setAutoPlay = store((state) => state.setAutoPlay);
   const setPlayback = store((state) => state.setPlayback);
+  const sendEmote = store((state) => state.sendEmote);
+  const clearActiveEmote = store((state) => state.clearActiveEmote);
   const syncRoom = store((state) => state.syncRoom);
   const selectTile = store((state) => state.selectTile);
   const highlightTile = store((state) => state.highlightTile);
@@ -761,6 +787,36 @@ export function PlayWorkspace({
     }
   }
 
+  useEffect(() => {
+    if (!activeEmote) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      clearActiveEmote();
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [activeEmote, clearActiveEmote]);
+
+  async function handleRematch() {
+    if (!activeToken || rematching) {
+      return;
+    }
+    setRematching(true);
+    setRematchError(null);
+    try {
+      const updated = await rematchRoom(normalizedRoomId, activeToken);
+      applySnapshot(updated);
+    } catch (error) {
+      setRematchError({
+        code: error instanceof HexScriptApiError ? error.code : "REMATCH_FAILED",
+        message:
+          error instanceof Error ? error.message : "Failed to start rematch.",
+      });
+    } finally {
+      setRematching(false);
+    }
+  }
+
   async function handleConvertToBot(difficulty: BotDifficulty) {
     if (!activeToken || convertingToBot) {
       return;
@@ -897,11 +953,13 @@ export function PlayWorkspace({
 
   const editorDiagnostics =
     serverDiagnostics.length > 0 ? serverDiagnostics : liveDiagnostics;
-  const visibleErrorBanner = closeError ?? botFillError ?? errorBanner;
+  const visibleErrorBanner =
+    closeError ?? botFillError ?? rematchError ?? errorBanner;
 
   function handleClearErrorBanner() {
     setCloseError(null);
     setBotFillError(null);
+    setRematchError(null);
     clearError();
   }
 
@@ -921,15 +979,23 @@ export function PlayWorkspace({
       closingRoom={closingRoom}
       leavingSpectate={leavingSpectate}
       convertingToBot={convertingToBot}
+      rematching={rematching}
       sfxMuted={sfxMuted}
       followAction={followAction}
       vfxEffects={vfxEffects}
+      activeEmote={activeEmote}
       onToggleSfx={handleToggleSfx}
       onToggleFollowAction={setFollowAction}
       onSyncRoom={syncRoom}
       onCloseRoom={room.viewerSeat === 0 ? () => void handleCloseRoom() : undefined}
       onLeaveSpectate={
         room.viewerSeat < 0 ? () => void handleLeaveSpectate() : undefined
+      }
+      onRematch={room.viewerSeat >= 0 ? () => void handleRematch() : undefined}
+      onSendEmote={
+        room.mode === "TWO_PLAYER_ONLINE" && room.viewerSeat >= 0
+          ? sendEmote
+          : undefined
       }
       onConvertToBot={
         room.viewerSeat === 0 && room.mode === "TWO_PLAYER_ONLINE"
