@@ -52,7 +52,8 @@ describe("createStompTransport backoff and max retries", () => {
       seatToken: "tok-0",
       maxReconnectAttempts: 5,
       onStatusChange: (status, detail) => statusChanges.push({ status, detail }),
-      onSnapshot: vi.fn(),
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
     });
 
     transport.activate();

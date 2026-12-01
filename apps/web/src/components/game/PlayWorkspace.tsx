@@ -601,10 +601,13 @@ export function PlayWorkspace({
       fatalSessionError &&
       errorBanner?.code === "ACCESS_DENIED"
     ) {
-      clearSeatSession(normalizedRoomId);
-      setJoinedSession(null);
-      setClearedSessionEpoch((n) => n + 1);
-      disconnectRoom();
+      const timer = setTimeout(() => {
+        clearSeatSession(normalizedRoomId);
+        setJoinedSession(null);
+        setClearedSessionEpoch((n) => n + 1);
+        disconnectRoom();
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [
     activeSession,
