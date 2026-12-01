@@ -515,4 +515,25 @@ class RoomManagerTest {
         assertEquals(1, manager.evictExpiredRooms(clock.millis()));
         assertTrue(manager.findSession(room.roomId()).isEmpty());
     }
+
+    @Test
+    void seat1CanCloseRoomAfterContinueVsBot() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse created = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(true), true, false));
+        JoinRoomResponse joined = manager.joinRoom(created.roomId(), "Bob");
+        GameSession session = manager.findSession(created.roomId()).orElseThrow();
+        session.submitPlan(0, "done", clock.millis());
+        session.submitPlan(1, "done", clock.millis());
+
+        manager.onPrincipalDisconnected(new SeatPrincipal(created.roomId(), 0, created.seatToken()), clock.millis());
+        clock.advanceMillis(60_000L);
+        manager.processRoomPresence(session, clock.millis());
+        manager.continueVsBot(created.roomId(), joined.seatToken(), BotDifficulty.NORMAL);
+
+        manager.closeRoom(created.roomId(), joined.seatToken());
+        assertTrue(manager.findSession(created.roomId()).isEmpty());
+    }
 }

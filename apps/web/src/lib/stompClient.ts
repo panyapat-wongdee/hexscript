@@ -101,7 +101,15 @@ export function createStompTransport(
   let hasConnected = false;
   let stompErrorActive = false;
   let reconnectAttempts = 0;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let subscriptions: StompSubscription[] = [];
+
+  const clearReconnectTimer = () => {
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  };
 
   const clearSubscriptions = () => {
     for (const sub of subscriptions) {
@@ -119,7 +127,7 @@ export function createStompTransport(
     connectHeaders: {
       "X-Seat-Token": options.seatToken,
     },
-    reconnectDelay: RECONNECT_DELAYS_MS[0],
+    reconnectDelay: 0,
     heartbeatIncoming: 10000,
     heartbeatOutgoing: 10000,
   });
@@ -132,7 +140,7 @@ export function createStompTransport(
     hasConnected = true;
     stompErrorActive = false;
     reconnectAttempts = 0;
-    client.reconnectDelay = RECONNECT_DELAYS_MS[0];
+    clearReconnectTimer();
     clearSubscriptions();
 
     subscriptions = [
@@ -246,13 +254,21 @@ export function createStompTransport(
     reconnectAttempts += 1;
     if (reconnectAttempts > maxReconnectAttempts) {
       disposed = true;
+      clearReconnectTimer();
       clearSubscriptions();
       void client.deactivate();
       options.onStatusChange("error", "Disconnected after multiple retries");
       return;
     }
     const delayIdx = Math.min(reconnectAttempts - 1, RECONNECT_DELAYS_MS.length - 1);
-    client.reconnectDelay = RECONNECT_DELAYS_MS[delayIdx];
+    const delayMs = RECONNECT_DELAYS_MS[delayIdx];
+    clearReconnectTimer();
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (!disposed && !stompErrorActive) {
+        client.activate();
+      }
+    }, delayMs);
     options.onStatusChange(hasConnected ? "reconnecting" : "disconnected");
   };
 
@@ -260,6 +276,7 @@ export function createStompTransport(
     if (disposed) {
       return;
     }
+    clearReconnectTimer();
     options.onStatusChange("disconnected");
     options.onDisconnect?.();
   };
@@ -271,7 +288,7 @@ export function createStompTransport(
       }
       stompErrorActive = false;
       reconnectAttempts = 0;
-      client.reconnectDelay = RECONNECT_DELAYS_MS[0];
+      clearReconnectTimer();
       options.onStatusChange("connecting");
       client.activate();
     },
@@ -280,7 +297,7 @@ export function createStompTransport(
       disposed = false;
       stompErrorActive = false;
       reconnectAttempts = 0;
-      client.reconnectDelay = RECONNECT_DELAYS_MS[0];
+      clearReconnectTimer();
       options.onStatusChange("connecting");
       client.activate();
     },
@@ -290,6 +307,7 @@ export function createStompTransport(
         return;
       }
       disposed = true;
+      clearReconnectTimer();
       clearSubscriptions();
       return client.deactivate();
     },

@@ -29,6 +29,7 @@ const FATAL_ROOM_ERROR_CODES = new Set([
   "ROOM_NOT_FOUND",
   "ACCESS_DENIED",
   "SERVER_RESTARTING",
+  "STOMP_ERROR",
 ]);
 
 export function isFatalRoomErrorCode(code?: string): boolean {

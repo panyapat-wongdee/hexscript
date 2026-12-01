@@ -179,6 +179,16 @@ public class TurnScheduler {
         }
     }
 
+    public boolean stopIfEmpty() {
+        synchronized (lifecycleLock) {
+            if (!roomManager.isEmpty()) {
+                return false;
+            }
+            stop();
+            return true;
+        }
+    }
+
     public void scheduledTick() {
         tick(clock.millis());
     }
@@ -189,7 +199,7 @@ public class TurnScheduler {
                 lastEvictionEpochMs = nowMs;
                 broadcaster.retainActiveRooms(Set.of());
             }
-            stop();
+            stopIfEmpty();
             return;
         }
 
@@ -215,8 +225,7 @@ public class TurnScheduler {
             broadcaster.retainActiveRooms(roomManager.activeSessions().stream()
                     .map(GameSession::roomId)
                     .collect(java.util.stream.Collectors.toSet()));
-            if (roomManager.isEmpty()) {
-                stop();
+            if (stopIfEmpty()) {
                 return;
             }
         }

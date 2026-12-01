@@ -142,4 +142,26 @@ class RateLimitFilterTest {
         }
         assertEquals(10, passed.get());
     }
+
+    @Test
+    void corsFilterBeanRunsBeforeRateLimitFilterAndAttachesCorsHeadersOn429() throws Exception {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(100_000L), ZoneOffset.UTC);
+        CorsConfig corsConfig = new CorsConfig(new String[]{"http://localhost:3000"});
+        var corsFilter = corsConfig.corsFilter();
+        RateLimitFilter rateLimitFilter = new RateLimitFilter(true, clock);
+
+        FilterChain chain = (req, res) -> rateLimitFilter.doFilter(req, res, (r, s) -> {});
+
+        for (int i = 0; i < 6; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms");
+            req.setRemoteAddr("203.0.113.55");
+            req.addHeader("Origin", "http://localhost:3000");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            corsFilter.doFilter(req, res, chain);
+            if (i == 5) {
+                assertEquals(429, res.getStatus());
+                assertEquals("http://localhost:3000", res.getHeader("Access-Control-Allow-Origin"));
+            }
+        }
+    }
 }

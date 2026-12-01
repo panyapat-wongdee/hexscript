@@ -44,34 +44,41 @@ describe("createStompTransport backoff and max retries", () => {
     vi.restoreAllMocks();
   });
 
-  it("escalates reconnectDelay 2000 -> 4000 -> 8000 -> 15000 -> 15000 and stops after 5 failed attempts", async () => {
-    const statusChanges: Array<{ status: string; detail?: string }> = [];
-    const transport = createStompTransport({
-      wsUrl: "ws://localhost:8080/ws",
-      roomId: "RM01",
-      seatToken: "tok-0",
-      maxReconnectAttempts: 5,
-      onStatusChange: (status, detail) => statusChanges.push({ status, detail }),
-      onState: vi.fn(),
-      onErrorPayload: vi.fn(),
-    });
+  it("escalates reconnect delays 2000 -> 4000 -> 8000 -> 15000 -> 15000 via timers and stops after 5 failed attempts", async () => {
+    vi.useFakeTimers();
+    try {
+      const statusChanges: Array<{ status: string; detail?: string }> = [];
+      const transport = createStompTransport({
+        wsUrl: "ws://localhost:8080/ws",
+        roomId: "RM01",
+        seatToken: "tok-0",
+        maxReconnectAttempts: 5,
+        onStatusChange: (status, detail) => statusChanges.push({ status, detail }),
+        onState: vi.fn(),
+        onErrorPayload: vi.fn(),
+      });
 
-    transport.activate();
-    const client = mockClients[0];
-    expect(client).toBeDefined();
+      transport.activate();
+      const client = mockClients[0];
+      expect(client).toBeDefined();
+      expect(client.reconnectDelay).toBe(0);
+      expect(client.activate).toHaveBeenCalledTimes(1);
 
-    // Simulate 5 failed close cycles after initial connect attempt
-    const observedDelays: number[] = [];
-    for (let i = 0; i < 5; i++) {
+      const expectedDelays = [2000, 4000, 8000, 15000, 15000];
+      for (let i = 0; i < expectedDelays.length; i++) {
+        client.onWebSocketClose({ code: 1006 });
+        await vi.advanceTimersByTimeAsync(expectedDelays[i] - 1);
+        expect(client.activate).toHaveBeenCalledTimes(i + 1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(client.activate).toHaveBeenCalledTimes(i + 2);
+      }
+
+      // 6th close exceeds maxReconnectAttempts=5 -> deactivates & emits error
       client.onWebSocketClose({ code: 1006 });
-      observedDelays.push(client.reconnectDelay);
+      expect(client.deactivate).toHaveBeenCalledTimes(1);
+      expect(statusChanges.at(-1)?.status).toBe("error");
+    } finally {
+      vi.useRealTimers();
     }
-
-    expect(observedDelays).toEqual([2000, 4000, 8000, 15000, 15000]);
-
-    // 6th close exceeds maxReconnectAttempts=5 -> deactivates & emits error
-    client.onWebSocketClose({ code: 1006 });
-    expect(client.deactivate).toHaveBeenCalledTimes(1);
-    expect(statusChanges.at(-1)?.status).toBe("error");
   });
 });

@@ -348,7 +348,9 @@ public class RoomManager {
 
     public void closeRoom(String roomId, String seatToken) {
         AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
-        if (auth.principal().seatIndex() != 0) {
+        boolean isSoleHumanInBotMode = auth.session().mode() == GameMode.ONE_PLAYER_BOT
+                && auth.session().isHumanParticipant(auth.principal().seatIndex());
+        if (auth.principal().seatIndex() != 0 && !isSoleHumanInBotMode) {
             throw new RoomAccessDeniedException("Only the room owner can close this room.");
         }
         String targetRoomId = auth.session().roomId();
