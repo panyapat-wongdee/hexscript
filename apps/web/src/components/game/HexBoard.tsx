@@ -1,8 +1,21 @@
 "use client";
 
-import { useMemo, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { motion } from "motion/react";
-import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  Crosshair,
+  Maximize2,
+  Navigation,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   computeBoardMetrics,
@@ -12,6 +25,16 @@ import {
 } from "@/lib/hexGeometry";
 import { cn } from "@/lib/utils";
 import type { PlayerSummaryView, TileView } from "@/types/hexscript";
+
+export interface BoardVfxEffect {
+  id: string;
+  kind: "SHOOT" | "INVEST" | "COLLECT" | "RELOCATE" | "DEFEAT" | "VICTORY";
+  targetRow: number;
+  targetCol: number;
+  fromRow?: number;
+  fromCol?: number;
+  label?: string;
+}
 
 export interface HexBoardProps {
   rows: number;
@@ -23,6 +46,9 @@ export interface HexBoardProps {
   selectedTile: HexCoord | null;
   highlightedTile: HexCoord | null;
   onSelectTile: (coord: HexCoord) => void;
+  vfxEffects?: BoardVfxEffect[];
+  followAction?: boolean;
+  onToggleFollowAction?: (next: boolean) => void;
   className?: string;
 }
 
@@ -166,9 +192,41 @@ export function HexBoard({
   selectedTile,
   highlightedTile,
   onSelectTile,
+  vfxEffects = [],
+  followAction = true,
+  onToggleFollowAction,
   className,
 }: HexBoardProps) {
   const [zoom, setZoom] = useState(1);
+  const [hoveredCoord, setHoveredCoord] = useState<HexCoord | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef({
+    active: false,
+    startX: 0,
+    startY: 0,
+    scrollLeft: 0,
+    scrollTop: 0,
+  });
+  const dragSuppressClickRef = useRef(false);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) {
+      return;
+    }
+    const handleWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) === 0) {
+        return;
+      }
+      event.preventDefault();
+      const delta = event.deltaY < 0 ? 0.15 : -0.15;
+      setZoom((prev) =>
+        Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number((prev + delta).toFixed(2))))
+      );
+    };
+    container.addEventListener("wheel", handleWheel, { passive: false });
+    return () => container.removeEventListener("wheel", handleWheel);
+  }, []);
 
   const metrics = useMemo(
     () => computeBoardMetrics(rows, cols, BASE_HEX_SIZE, BOARD_PADDING),
@@ -218,6 +276,111 @@ export function HexBoard({
     setZoom(1);
   }
 
+  function handleCenterCrew() {
+    const container = scrollContainerRef.current;
+    const viewer = players.find((p) => p.seatIndex === viewerSeat);
+    if (
+      !container ||
+      !viewer ||
+      viewer.crewRow === null ||
+      viewer.crewCol === null
+    ) {
+      return;
+    }
+    const { cx, cy } = hexCenter(
+      viewer.crewRow,
+      viewer.crewCol,
+      BASE_HEX_SIZE,
+      BOARD_PADDING
+    );
+    const scaleX = (container.scrollWidth || metrics.width) / metrics.width;
+    const scaleY = (container.scrollHeight || metrics.height) / metrics.height;
+    const targetLeft = Math.max(0, cx * scaleX - container.clientWidth / 2);
+    const targetTop = Math.max(0, cy * scaleY - container.clientHeight / 2);
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({ left: targetLeft, top: targetTop, behavior: "smooth" });
+    } else {
+      container.scrollLeft = targetLeft;
+      container.scrollTop = targetTop;
+    }
+  }
+
+  function handleMouseDown(event: MouseEvent<HTMLDivElement>) {
+    if (event.button !== 0) {
+      return;
+    }
+    const container = scrollContainerRef.current;
+    if (!container) {
+      return;
+    }
+    dragSuppressClickRef.current = false;
+    dragStateRef.current = {
+      active: true,
+      startX: event.clientX,
+      startY: event.clientY,
+      scrollLeft: container.scrollLeft,
+      scrollTop: container.scrollTop,
+    };
+  }
+
+  function handleMouseMove(event: MouseEvent<HTMLDivElement>) {
+    const container = scrollContainerRef.current;
+    const drag = dragStateRef.current;
+    if (!container || !drag.active) {
+      return;
+    }
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (Math.hypot(dx, dy) > 5) {
+      dragSuppressClickRef.current = true;
+      container.scrollLeft = drag.scrollLeft - dx;
+      container.scrollTop = drag.scrollTop - dy;
+    }
+  }
+
+  function handleMouseUpOrLeave() {
+    dragStateRef.current.active = false;
+  }
+
+  function handleClickCapture(event: MouseEvent<HTMLDivElement>) {
+    if (dragSuppressClickRef.current) {
+      dragSuppressClickRef.current = false;
+      event.stopPropagation();
+      event.preventDefault();
+    }
+  }
+
+  function handleTileClick(row: number, col: number) {
+    if (dragSuppressClickRef.current) {
+      dragSuppressClickRef.current = false;
+      return;
+    }
+    onSelectTile({ row, col });
+  }
+
+  const hoveredTile = useMemo(() => {
+    if (!hoveredCoord) {
+      return null;
+    }
+    return (
+      tileMap.get(`${hoveredCoord.row},${hoveredCoord.col}`) ?? {
+        row: hoveredCoord.row,
+        col: hoveredCoord.col,
+        visibility: "FOG" as const,
+        ownerSeat: null,
+        type: "HIDDEN" as const,
+        deposit: null,
+      }
+    );
+  }, [hoveredCoord, tileMap]);
+
+  const viewerPlayer = players.find((p) => p.seatIndex === viewerSeat);
+  const canCenterCrew = Boolean(
+    viewerPlayer &&
+      viewerPlayer.crewRow !== null &&
+      viewerPlayer.crewCol !== null
+  );
+
   function handleTileKeyDown(
     event: KeyboardEvent<SVGGElement>,
     row: number,
@@ -255,7 +418,31 @@ export function HexBoard({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5" role="toolbar" aria-label="Board zoom controls">
+        <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Board zoom controls">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleCenterCrew}
+            disabled={!canCenterCrew}
+            aria-label="Center Crew"
+          >
+            <Crosshair className="h-3.5 w-3.5" />
+            <span>Center Crew</span>
+          </Button>
+          {onToggleFollowAction && (
+            <Button
+              type="button"
+              variant={followAction ? "default" : "outline"}
+              size="sm"
+              aria-pressed={followAction}
+              onClick={() => onToggleFollowAction(!followAction)}
+              aria-label="Follow Action"
+            >
+              <Navigation className="h-3.5 w-3.5" />
+              <span>Follow Action</span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -328,7 +515,16 @@ export function HexBoard({
       </div>
 
       <div
-        className="relative max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2"
+        ref={scrollContainerRef}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUpOrLeave}
+        onClickCapture={handleClickCapture}
+        onMouseLeave={() => {
+          handleMouseUpOrLeave();
+          setHoveredCoord(null);
+        }}
+        className="relative max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
         data-testid="hex-board-scroll-container"
       >
         <svg
@@ -385,7 +581,8 @@ export function HexBoard({
                     data-tile-type={tile.type}
                     data-selected={isSelected ? "true" : undefined}
                     data-highlighted={isHighlighted ? "true" : undefined}
-                    onClick={() => onSelectTile({ row, col })}
+                    onMouseEnter={() => setHoveredCoord({ row, col })}
+                    onClick={() => handleTileClick(row, col)}
                     onKeyDown={(event) => handleTileKeyDown(event, row, col)}
                     className="cursor-pointer outline-none focus-visible:opacity-90"
                   >
@@ -579,7 +776,126 @@ export function HexBoard({
               );
             })}
           </g>
+
+          <g data-testid="hex-vfx-layer" pointerEvents="none">
+            {vfxEffects.map((effect) => {
+              const target = hexCenter(
+                effect.targetRow,
+                effect.targetCol,
+                BASE_HEX_SIZE,
+                BOARD_PADDING
+              );
+              const origin =
+                effect.fromRow !== undefined && effect.fromCol !== undefined
+                  ? hexCenter(
+                      effect.fromRow,
+                      effect.fromCol,
+                      BASE_HEX_SIZE,
+                      BOARD_PADDING
+                    )
+                  : { cx: target.cx - 22, cy: target.cy - 22 };
+              const ringColor =
+                effect.kind === "SHOOT" || effect.kind === "DEFEAT"
+                  ? "#fb7185"
+                  : effect.kind === "INVEST"
+                    ? "#34d399"
+                    : effect.kind === "COLLECT"
+                      ? "#fbbf24"
+                      : effect.kind === "RELOCATE"
+                        ? "#818cf8"
+                        : "#2dd4bf";
+
+              return (
+                <g key={effect.id}>
+                  {effect.kind === "SHOOT" && (
+                    <line
+                      x1={origin.cx}
+                      y1={origin.cy}
+                      x2={target.cx}
+                      y2={target.cy}
+                      stroke="#fb7185"
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                      className="hex-vfx-beam"
+                      data-testid={`vfx-shoot-${effect.id}`}
+                    />
+                  )}
+                  <polygon
+                    points={hexPolygonPoints(
+                      target.cx,
+                      target.cy,
+                      BASE_HEX_SIZE - 1
+                    )}
+                    fill="none"
+                    stroke={ringColor}
+                    strokeWidth={2.6}
+                    className="hex-vfx-ring"
+                  />
+                  {effect.kind === "RELOCATE" && (
+                    <polygon
+                      points={hexPolygonPoints(
+                        target.cx,
+                        target.cy,
+                        BASE_HEX_SIZE * 0.65
+                      )}
+                      fill="none"
+                      stroke="#a5b4fc"
+                      strokeWidth={1.8}
+                      className="hex-vfx-ring"
+                    />
+                  )}
+                  {effect.label && (
+                    <text
+                      x={target.cx}
+                      y={target.cy - 14}
+                      textAnchor="middle"
+                      fontSize={10}
+                      fontWeight={700}
+                      fill={ringColor}
+                      className="hex-vfx-float"
+                    >
+                      {effect.label}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
         </svg>
+
+        {hoveredTile && (
+          <div
+            data-testid="hex-hover-tooltip"
+            className="pointer-events-none sticky bottom-2 left-2 z-10 inline-flex items-center gap-2 rounded-md border border-border/80 bg-card/95 px-2.5 py-1 text-[11px] text-foreground shadow-md backdrop-blur-xs"
+          >
+            {(() => {
+              const info = classifyTile(hoveredTile, viewerSeat);
+              if (info.isFog) {
+                return (
+                  <span className="font-mono text-muted-foreground">
+                    ({hoveredTile.row}, {hoveredTile.col}) · Hidden in Fog
+                  </span>
+                );
+              }
+              const ownerText = info.isOwned
+                ? "You"
+                : info.isEnemy
+                  ? "Enemy"
+                  : "Unclaimed";
+              const typeText = info.isCityCenter
+                ? "City Center"
+                : hoveredTile.type === "NEUTRAL"
+                  ? "Neutral"
+                  : "Territory";
+              return (
+                <span className="font-mono">
+                  ({hoveredTile.row}, {hoveredTile.col}) · {ownerText} ·{" "}
+                  {typeText} · Deposit {hoveredTile.deposit ?? 0}
+                </span>
+              );
+            })()}
+          </div>
+        )}
       </div>
     </div>
   );

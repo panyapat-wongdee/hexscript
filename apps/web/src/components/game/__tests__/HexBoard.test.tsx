@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HexBoard } from "@/components/game/HexBoard";
@@ -324,6 +324,81 @@ describe("HexBoard", () => {
     await user.click(screen.getByRole("button", { name: /zoom out/i }));
     expect(svg).toHaveAttribute("data-zoom", "0.75");
     expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("75%");
+  });
+
+  it("displays Fog-safe hover tooltip, drag-pans without false tile select, and renders active VFX overlay", async () => {
+    const user = userEvent.setup();
+    const onSelectTile = vi.fn();
+    const onToggleFollow = vi.fn();
+
+    render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={onSelectTile}
+        followAction={true}
+        onToggleFollowAction={onToggleFollow}
+        vfxEffects={[
+          {
+            id: "shoot-1",
+            kind: "SHOOT",
+            fromRow: 1,
+            fromCol: 0,
+            targetRow: 0,
+            targetCol: 2,
+            label: "-50",
+          },
+        ]}
+      />
+    );
+
+    // VFX overlay renders beam + floating damage label
+    const vfxLayer = screen.getByTestId("hex-vfx-layer");
+    expect(vfxLayer).toHaveTextContent("-50");
+    expect(screen.getByTestId("vfx-shoot-shoot-1")).toBeInTheDocument();
+
+    // Hover owned tile -> shows coordinates, owner, and deposit
+    const ownedTile = screen.getByRole("button", {
+      name: /Hex row 1, col 0/i,
+    });
+    fireEvent.mouseEnter(ownedTile);
+    const tooltip = screen.getByTestId("hex-hover-tooltip");
+    expect(tooltip).toHaveTextContent("(1, 0)");
+    expect(tooltip).toHaveTextContent("220");
+
+    // Hover fog tile -> shows Hidden in Fog only
+    const fogTile = screen.getByRole("button", {
+      name: /Hex row 3, col 3, Fog of war, Hidden/i,
+    });
+    fireEvent.mouseEnter(fogTile);
+    expect(screen.getByTestId("hex-hover-tooltip")).toHaveTextContent(
+      /hidden in fog/i
+    );
+
+    // Drag pan >= 10px suppresses the subsequent click on a hex tile
+    const container = screen.getByTestId("hex-board-scroll-container");
+    fireEvent.mouseDown(container, { button: 0, clientX: 120, clientY: 120 });
+    fireEvent.mouseMove(container, { clientX: 95, clientY: 100 });
+    fireEvent.mouseUp(container, { clientX: 95, clientY: 100 });
+    fireEvent.click(ownedTile);
+    expect(onSelectTile).not.toHaveBeenCalled();
+
+    // Normal click (< 5px) still selects tile
+    await user.click(ownedTile);
+    expect(onSelectTile).toHaveBeenCalledWith({ row: 1, col: 0 });
+
+    // Toolbar Center Crew & Follow Action toggle present
+    expect(
+      screen.getByRole("button", { name: /center crew/i })
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /follow action/i }));
+    expect(onToggleFollow).toHaveBeenCalledWith(false);
   });
 });
 

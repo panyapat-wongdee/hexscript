@@ -127,3 +127,55 @@
   border-radius: 9999px;
   margin-left: 4px;
 }
+
+@keyframes hexVfxRing {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes hexVfxBeam {
+  0% {
+    opacity: 0.95;
+    stroke-dashoffset: 0;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes hexVfxFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+}
+
+.hex-vfx-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hexVfxRing 650ms ease-out forwards;
+}
+
+.hex-vfx-beam {
+  stroke-dasharray: 6 4;
+  animation: hexVfxBeam 650ms ease-out forwards;
+}
+
+.hex-vfx-float {
+  animation: hexVfxFloat 650ms ease-out forwards;
+}

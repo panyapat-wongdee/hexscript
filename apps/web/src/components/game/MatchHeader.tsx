@@ -10,6 +10,8 @@ import {
   Loader2,
   RefreshCw,
   Trash2,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -31,6 +33,8 @@ export interface MatchHeaderProps {
   onSyncRoom: () => void;
   onCloseRoom?: () => void;
   closingRoom?: boolean;
+  sfxMuted?: boolean;
+  onToggleSfx?: () => void;
 }
 
 const PHASE_LABELS: Record<TurnPhase, string> = {
@@ -155,6 +159,8 @@ export function MatchHeader({
   onSyncRoom,
   onCloseRoom,
   closingRoom = false,
+  sfxMuted = false,
+  onToggleSfx,
 }: MatchHeaderProps) {
   const [copied, setCopied] = useState(false);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -295,6 +301,25 @@ export function MatchHeader({
           )}
           {connMeta.label}
         </Badge>
+
+        {onToggleSfx && (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-8 w-8"
+            onClick={onToggleSfx}
+            aria-label="Toggle sound effects"
+            aria-pressed={sfxMuted}
+            title={sfxMuted ? "Sound effects muted" : "Sound effects enabled"}
+          >
+            {sfxMuted ? (
+              <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5 text-primary" />
+            )}
+          </Button>
+        )}
 
         <Button
           type="button"

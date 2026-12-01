@@ -1229,4 +1229,60 @@ describe("PlayWorkspace", () => {
       wrapper.remove();
     }
   });
+
+  it("toggles MatchHeader sound mute in localStorage and emits live VFX for new EXECUTING events", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "VFX001",
+      seatToken: "tok-vfx-0",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+
+    const initial = makeRoom({
+      roomId: "VFX001",
+      phase: "EXECUTING",
+      activeSeatIndex: 0,
+    });
+    const harness = createHarness(initial);
+
+    render(
+      <PlayWorkspace
+        roomId="VFX001"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+
+    // Toggle SFX mute persists to hexscript.sfxMuted.v1
+    const sfxBtn = screen.getByRole("button", { name: /toggle sound effects/i });
+    expect(window.localStorage.getItem("hexscript.sfxMuted.v1")).toBeNull();
+    await user.click(sfxBtn);
+    expect(window.localStorage.getItem("hexscript.sfxMuted.v1")).toBe("true");
+
+    // Emit live event update with a visible SHOOT event
+    act(() => {
+      harness.emitState({
+        ...initial,
+        recentEvents: [
+          ...initial.recentEvents,
+          {
+            turn: 3,
+            seatIndex: 0,
+            type: "SHOOT",
+            message: "Shot (0, 0) for 50 damage",
+            row: 0,
+            col: 0,
+            redacted: false,
+          },
+        ],
+      });
+    });
+
+    const vfxLayer = screen.getByTestId("hex-vfx-layer");
+    expect(vfxLayer).toHaveTextContent("-50");
+  });
 });
