@@ -1,5 +1,6 @@
 package com.hexscript.room;
 
+import com.hexscript.api.dto.ApiErrorResponse;
 import com.hexscript.api.dto.EmoteEvent;
 import com.hexscript.api.dto.RoomDeltaMessage;
 import com.hexscript.api.dto.RoomViewResponse;
@@ -9,6 +10,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -22,6 +24,7 @@ public class RoomBroadcaster {
 
     public static final String USER_STATE_QUEUE = "/queue/state";
     public static final String USER_EMOTE_QUEUE = "/queue/emotes";
+    public static final String USER_ERROR_QUEUE = "/queue/errors";
 
     private final SimpMessagingTemplate messagingTemplate;
     private final ConcurrentHashMap<String, RoomViewResponse> lastSnapshotsByPrincipal = new ConcurrentHashMap<>();
@@ -95,6 +98,22 @@ public class RoomBroadcaster {
         }
         lastSnapshotsByPrincipal.entrySet().removeIf(entry -> roomId.equals(entry.getValue().roomId()));
         roomLocks.remove(roomId);
+    }
+
+    public void broadcastServerRestarting(Collection<GameSession> sessions) {
+        if (sessions == null || sessions.isEmpty()) {
+            return;
+        }
+        ApiErrorResponse payload = ApiErrorResponse.of(
+                503,
+                "SERVER_RESTARTING",
+                "Server instance is restarting or scaling down; active in-memory match ended."
+        );
+        for (GameSession session : sessions) {
+            for (SeatPrincipal principal : session.allViewerPrincipals()) {
+                messagingTemplate.convertAndSendToUser(principal.seatToken(), USER_ERROR_QUEUE, payload);
+            }
+        }
     }
 
     public void retainActiveRooms(Set<String> activeRoomIds) {

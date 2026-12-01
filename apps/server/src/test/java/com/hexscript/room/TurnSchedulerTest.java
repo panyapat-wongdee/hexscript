@@ -241,4 +241,53 @@ class TurnSchedulerTest {
         org.mockito.Mockito.verify(spyBroadcaster).retainActiveRooms(org.mockito.ArgumentMatchers.argThat(
                 ids -> !ids.contains(oldRoom.roomId())));
     }
+
+    @Test
+    void schedulerStartsOnlyWhenRoomCreatedAndStopsWhenEmpty() {
+        org.springframework.scheduling.TaskScheduler taskScheduler = mock(org.springframework.scheduling.TaskScheduler.class);
+        @SuppressWarnings("unchecked")
+        java.util.concurrent.ScheduledFuture<Object> future = mock(java.util.concurrent.ScheduledFuture.class);
+        org.mockito.Mockito.when(taskScheduler.scheduleWithFixedDelay(any(Runnable.class), any(java.time.Duration.class)))
+                .thenAnswer(inv -> future);
+
+        TurnScheduler onDemand = new TurnScheduler(roomManager, broadcaster, clock, 600_000L, 60_000L, 5_000L, 1_000L, 100L, taskScheduler);
+        onDemand.registerLifecycleHooks();
+        assertFalse(onDemand.isRunning());
+
+        CreateRoomResponse room = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.NORMAL, GameConfig.defaults(true), true));
+        assertTrue(onDemand.isRunning());
+        verify(taskScheduler, times(1)).scheduleWithFixedDelay(any(Runnable.class), eq(java.time.Duration.ofMillis(100L)));
+
+        roomManager.closeRoom(room.roomId(), room.seatToken());
+        onDemand.tick(clock.millis() + 5_000L);
+        assertFalse(onDemand.isRunning());
+        verify(future, times(1)).cancel(false);
+    }
+
+    @Test
+    void tickProcessesPresenceForfeitsAndSpectatorExpiry() {
+        TurnScheduler presenceScheduler = new TurnScheduler(roomManager, broadcaster, clock, 600_000L, 60_000L, 5_000L, 1_000L, 100L, null);
+
+        CreateRoomResponse created = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(true), true, true));
+        var joined = roomManager.joinRoom(created.roomId(), "Bob");
+        var spec = roomManager.spectateRoom(created.roomId(), "Watcher");
+        GameSession session = roomManager.findSession(created.roomId()).orElseThrow();
+        session.submitPlan(0, "done", clock.millis());
+        session.submitPlan(1, "done", clock.millis());
+
+        roomManager.onPrincipalDisconnected(new SeatPrincipal(created.roomId(), SeatPrincipal.SPECTATOR_SEAT, spec.spectatorToken()), clock.millis());
+        roomManager.onPrincipalDisconnected(new SeatPrincipal(created.roomId(), 1, joined.seatToken()), clock.millis());
+
+        // At +10s: spectator purged
+        presenceScheduler.tick(clock.millis() + 10_000L);
+        assertEquals(0, session.summaryView().spectatorCount());
+        assertEquals(TurnPhase.REVISION, session.phase());
+
+        // At +60s: Seat 1 forfeited
+        presenceScheduler.tick(clock.millis() + 60_000L);
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+        assertEquals(0, session.winnerSeat().orElseThrow());
+    }
 }

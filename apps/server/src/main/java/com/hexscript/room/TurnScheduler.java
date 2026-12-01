@@ -1,19 +1,24 @@
 package com.hexscript.room;
 
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ScheduledFuture;
 
 /**
- * Fixed-delay scheduler driving turn deadlines, playback ticks, and idle/completed room eviction.
+ * On-demand fixed-delay scheduler driving turn deadlines, playback ticks, presence checks, and room eviction.
  */
 @Component
 public class TurnScheduler {
@@ -21,6 +26,8 @@ public class TurnScheduler {
     public static final long DEFAULT_IDLE_TTL_MS = 600_000L;
     public static final long DEFAULT_FINISHED_TTL_MS = 60_000L;
     public static final long DEFAULT_EVICTION_INTERVAL_MS = 5_000L;
+    public static final long DEFAULT_PRESENCE_INTERVAL_MS = 1_000L;
+    public static final long DEFAULT_TICK_MS = 100L;
 
     private static final Logger log = LoggerFactory.getLogger(TurnScheduler.class);
 
@@ -30,16 +37,27 @@ public class TurnScheduler {
     private final long idleTtlMs;
     private final long finishedTtlMs;
     private final long evictionIntervalMs;
+    private final long presenceIntervalMs;
+    private final long tickMs;
+    private final TaskScheduler taskScheduler;
+    private final boolean ownsTaskScheduler;
+    private final Object lifecycleLock = new Object();
+
+    private ScheduledFuture<?> scheduledFuture;
     private long lastEvictionEpochMs = Long.MIN_VALUE;
+    private long lastPresenceEpochMs = Long.MIN_VALUE;
 
     @Autowired
     public TurnScheduler(
             RoomManager roomManager,
             RoomBroadcaster broadcaster,
             @Value("${hexscript.scheduler.idle-ttl-ms:" + DEFAULT_IDLE_TTL_MS + "}") long idleTtlMs,
-            @Value("${hexscript.scheduler.finished-ttl-ms:" + DEFAULT_FINISHED_TTL_MS + "}") long finishedTtlMs
+            @Value("${hexscript.scheduler.finished-ttl-ms:" + DEFAULT_FINISHED_TTL_MS + "}") long finishedTtlMs,
+            @Value("${hexscript.scheduler.presence-interval-ms:" + DEFAULT_PRESENCE_INTERVAL_MS + "}") long presenceIntervalMs,
+            @Value("${hexscript.scheduler.tick-ms:" + DEFAULT_TICK_MS + "}") long tickMs
     ) {
-        this(roomManager, broadcaster, Clock.systemUTC(), idleTtlMs, finishedTtlMs, DEFAULT_EVICTION_INTERVAL_MS);
+        this(roomManager, broadcaster, Clock.systemUTC(), idleTtlMs, finishedTtlMs,
+                DEFAULT_EVICTION_INTERVAL_MS, presenceIntervalMs, tickMs, createDefaultTaskScheduler(), true);
     }
 
     public TurnScheduler(RoomManager roomManager, RoomBroadcaster broadcaster) {
@@ -67,15 +85,100 @@ public class TurnScheduler {
             long finishedTtlMs,
             long evictionIntervalMs
     ) {
+        this(roomManager, broadcaster, clock, idleTtlMs, finishedTtlMs, evictionIntervalMs,
+                DEFAULT_PRESENCE_INTERVAL_MS, DEFAULT_TICK_MS, null, false);
+    }
+
+    public TurnScheduler(
+            RoomManager roomManager,
+            RoomBroadcaster broadcaster,
+            Clock clock,
+            long idleTtlMs,
+            long finishedTtlMs,
+            long evictionIntervalMs,
+            long presenceIntervalMs,
+            long tickMs,
+            TaskScheduler taskScheduler
+    ) {
+        this(roomManager, broadcaster, clock, idleTtlMs, finishedTtlMs, evictionIntervalMs,
+                presenceIntervalMs, tickMs, taskScheduler, false);
+    }
+
+    private TurnScheduler(
+            RoomManager roomManager,
+            RoomBroadcaster broadcaster,
+            Clock clock,
+            long idleTtlMs,
+            long finishedTtlMs,
+            long evictionIntervalMs,
+            long presenceIntervalMs,
+            long tickMs,
+            TaskScheduler taskScheduler,
+            boolean ownsTaskScheduler
+    ) {
         this.roomManager = Objects.requireNonNull(roomManager, "roomManager must not be null");
         this.broadcaster = Objects.requireNonNull(broadcaster, "broadcaster must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.idleTtlMs = idleTtlMs;
         this.finishedTtlMs = finishedTtlMs;
         this.evictionIntervalMs = Math.max(0L, evictionIntervalMs);
+        this.presenceIntervalMs = Math.max(0L, presenceIntervalMs);
+        this.tickMs = Math.max(10L, tickMs);
+        this.taskScheduler = taskScheduler;
+        this.ownsTaskScheduler = ownsTaskScheduler;
     }
 
-    @Scheduled(fixedDelayString = "${hexscript.scheduler.tick-ms:100}")
+    private static TaskScheduler createDefaultTaskScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("hexscript-turn-");
+        scheduler.setDaemon(true);
+        scheduler.initialize();
+        return scheduler;
+    }
+
+    @PostConstruct
+    public void registerLifecycleHooks() {
+        roomManager.setOnRoomCreatedListener(this::ensureRunning);
+        if (!roomManager.isEmpty()) {
+            ensureRunning();
+        }
+    }
+
+    @PreDestroy
+    public void destroy() {
+        stop();
+        if (ownsTaskScheduler && taskScheduler instanceof ThreadPoolTaskScheduler pool) {
+            pool.shutdown();
+        }
+    }
+
+    public void ensureRunning() {
+        if (taskScheduler == null) {
+            return;
+        }
+        synchronized (lifecycleLock) {
+            if (scheduledFuture == null || scheduledFuture.isDone() || scheduledFuture.isCancelled()) {
+                scheduledFuture = taskScheduler.scheduleWithFixedDelay(this::scheduledTick, Duration.ofMillis(tickMs));
+            }
+        }
+    }
+
+    public void stop() {
+        synchronized (lifecycleLock) {
+            if (scheduledFuture != null) {
+                scheduledFuture.cancel(false);
+                scheduledFuture = null;
+            }
+        }
+    }
+
+    public boolean isRunning() {
+        synchronized (lifecycleLock) {
+            return scheduledFuture != null && !scheduledFuture.isCancelled() && !scheduledFuture.isDone();
+        }
+    }
+
     public void scheduledTick() {
         tick(clock.millis());
     }
@@ -86,7 +189,24 @@ public class TurnScheduler {
                 lastEvictionEpochMs = nowMs;
                 broadcaster.retainActiveRooms(Set.of());
             }
+            stop();
             return;
+        }
+
+        if (lastPresenceEpochMs == Long.MIN_VALUE || nowMs - lastPresenceEpochMs >= presenceIntervalMs) {
+            lastPresenceEpochMs = nowMs;
+            for (GameSession session : roomManager.activeSessions()) {
+                if (roomManager.findSession(session.roomId()).isEmpty()) {
+                    continue;
+                }
+                try {
+                    if (roomManager.processRoomPresence(session, nowMs)) {
+                        broadcaster.broadcastRoomState(session);
+                    }
+                } catch (RuntimeException ex) {
+                    log.error("Unexpected error while processing presence for room {}", session.roomId(), ex);
+                }
+            }
         }
 
         if (lastEvictionEpochMs == Long.MIN_VALUE || nowMs - lastEvictionEpochMs >= evictionIntervalMs) {
@@ -96,6 +216,7 @@ public class TurnScheduler {
                     .map(GameSession::roomId)
                     .collect(java.util.stream.Collectors.toSet()));
             if (roomManager.isEmpty()) {
+                stop();
                 return;
             }
         }
