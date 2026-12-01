@@ -1088,7 +1088,12 @@ export function PlayWorkspace({
       onToggleFollowAction={setFollowAction}
       onSyncRoom={syncRoom}
       onReconnect={!fatalSessionError ? reconnectRoom : undefined}
-      onCloseRoom={room.viewerSeat === 0 ? () => void handleCloseRoom() : undefined}
+      onCloseRoom={
+        room.viewerSeat === 0 ||
+        (room.mode === "ONE_PLAYER_BOT" && room.viewerSeat >= 0)
+          ? () => void handleCloseRoom()
+          : undefined
+      }
       onLeaveSpectate={
         room.viewerSeat < 0 ? () => void handleLeaveSpectate() : undefined
       }

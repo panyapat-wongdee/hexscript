@@ -41,7 +41,7 @@ export function canControlPlayback(
     return false;
   }
   if (mode === "ONE_PLAYER_BOT") {
-    return viewerSeat === 0;
+    return viewerSeat >= 0;
   }
   if (phase === "LOBBY" || phase === "INIT_PLANNING") {
     return viewerSeat === 0;

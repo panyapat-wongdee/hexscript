@@ -212,7 +212,7 @@ describe("createStompTransport", () => {
     const client = mockClients[0];
     expect(client.brokerURL).toBe("ws://localhost:8080/ws");
     expect(client.connectHeaders).toEqual({ "X-Seat-Token": "seat-secret" });
-    expect(client.reconnectDelay).toBe(2000);
+    expect(client.reconnectDelay).toBe(0);
     expect(client.heartbeatIncoming).toBe(10000);
     expect(client.heartbeatOutgoing).toBe(10000);
 
@@ -990,6 +990,32 @@ describe("gameStore", () => {
     expect(store.getState().connectionStatus).toBe("error");
     expect(store.getState().fatalSessionError).toBe(true);
     expect(store.getState().errorBanner?.code).toBe("SERVER_RESTARTING");
+  });
+
+  it("deactivates active STOMP immediately on STOMP_ERROR", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot({ roomId: "STM1" })),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("STM1", "tok-0");
+    created[0].simulateConnect();
+    created[0].emitErrorPayload({
+      status: 403,
+      error: "STOMP_ERROR",
+      message: "Invalid or expired token",
+      diagnostics: [],
+    });
+
+    expect(created[0].deactivate).toHaveBeenCalledTimes(1);
+    expect(store.getState().connectionStatus).toBe("error");
+    expect(store.getState().fatalSessionError).toBe(true);
   });
 
   it("applyRoomDelta preserves and updates eviction and continue-vs-bot flags", async () => {

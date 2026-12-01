@@ -1056,4 +1056,84 @@ class GameSessionTest {
         assertNull(resumedView.revealedPlans());
         assertNull(resumedView.winnerSeat());
     }
+
+    @Test
+    void seat1ContinueVsBotAllowsPlaybackUpdatesOwnerActivityAndEnablesSpectators() {
+        GameSession session = GameSession.withSpawns(
+                "S1BOT",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(6, 6))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        session.submitPlan(0, "invest 20\ndone", 1_100L);
+        session.submitPlan(1, "invest 30\ndone", 1_150L);
+
+        // Seat 0 forfeits -> Seat 1 wins & continues vs Bot
+        session.markSeatDisconnected(0, "tok-0", 2_000L, 60_000L, 10_000L, 60_000L);
+        session.processPresenceAndTimeouts(62_000L, 60_000L);
+        assertEquals(1, session.winnerSeat().orElseThrow());
+
+        session.continueVsBot(1, BotDifficulty.NORMAL, 65_000L);
+        assertTrue(session.summaryView().allowSpectators());
+
+        // Seat 1 can control playback during bot EXECUTING and refreshes ownerLastActivityEpochMs
+        session.setPlayback(1, true, PlaybackSpeed.X2, 75_000L);
+        assertEquals(75_000L, session.ownerLastActivityEpochMs());
+    }
+
+    @Test
+    void continueVsBotFromSubmittedInitPlanningStartsTurnAndMidExecutingPreservesCursorAndClearsAbandoned() {
+        // Case A: INIT_PLANNING where Seat 0 already submitted before Seat 1 forfeited
+        GameSession initSession = GameSession.withSpawns(
+                "INI01",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(6, 6))
+        );
+        initSession.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        initSession.submitPlan(0, "invest 20\ndone", 1_100L);
+
+        initSession.markSeatDisconnected(1, "tok-1", 2_000L, 60_000L, 10_000L, 60_000L);
+        initSession.markSeatDisconnected(0, "tok-0", 2_500L, 60_000L, 10_000L, 60_000L);
+        initSession.processPresenceAndTimeouts(62_000L, 60_000L);
+        assertEquals(TurnPhase.GAME_OVER, initSession.phase());
+
+        initSession.continueVsBot(0, BotDifficulty.EASY, 63_000L);
+        assertEquals(TurnPhase.REVISION, initSession.phase());
+        assertNull(initSession.evictionDeadlineEpochMs(600_000L, 60_000L));
+
+        // Case B: Mid-EXECUTING keeps EXECUTING phase instead of reverting to REVISION
+        GameSession execSession = GameSession.withSpawns(
+                "EXE01",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(6, 6))
+        );
+        execSession.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        execSession.submitPlan(0, "invest 20\ninvest 20\ndone", 1_100L);
+        execSession.submitPlan(1, "done", 1_150L);
+        execSession.executeTurn(0, 1_200L);
+        execSession.stepExecution(1_800L); // still EXECUTING on Seat 0
+
+        execSession.markSeatDisconnected(1, "tok-1", 2_000L, 60_000L, 10_000L, 60_000L);
+        execSession.processPresenceAndTimeouts(62_000L, 60_000L);
+        assertEquals(TurnPhase.GAME_OVER, execSession.phase());
+
+        execSession.continueVsBot(0, BotDifficulty.EASY, 63_000L);
+        assertEquals(TurnPhase.EXECUTING, execSession.phase());
+        assertEquals(0, execSession.activeSeatIndex());
+    }
 }

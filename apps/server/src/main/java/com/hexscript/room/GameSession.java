@@ -664,7 +664,7 @@ public final class GameSession {
             }
             lastEmoteEpochMs[seatIndex] = nowMs;
             lastActivityEpochMs = nowMs;
-            if (seatIndex == 0) {
+            if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 ownerLastActivityEpochMs = nowMs;
             }
             return new EmoteEvent(seatIndex, seat.displayName(), emote, nowMs);
@@ -682,7 +682,7 @@ public final class GameSession {
             if (phase == TurnPhase.INIT_PLANNING) {
                 seat.setPlan(script, compiled);
                 lastActivityEpochMs = nowMs;
-                if (seatIndex == 0) {
+                if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                     ownerLastActivityEpochMs = nowMs;
                 }
                 if (allSeatsSubmittedInitialPlan()) {
@@ -711,7 +711,7 @@ public final class GameSession {
                     ));
                 }
                 lastActivityEpochMs = nowMs;
-                if (seatIndex == 0) {
+                if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                     ownerLastActivityEpochMs = nowMs;
                 }
                 stateSeq++;
@@ -734,7 +734,7 @@ public final class GameSession {
             if (engine.activeSeatIndex() != seatIndex) {
                 throw new IllegalRoomStateException("Only active seat " + engine.activeSeatIndex() + " can execute turn");
             }
-            if (seatIndex == 0) {
+            if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 ownerLastActivityEpochMs = nowMs;
             }
             startExecutingActiveSeatLocked(nowMs);
@@ -753,7 +753,7 @@ public final class GameSession {
             }
             seat.setAutoPlay(enabled);
             lastActivityEpochMs = nowMs;
-            if (seatIndex == 0) {
+            if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 ownerLastActivityEpochMs = nowMs;
             }
             if (enabled && phase == TurnPhase.REVISION && engine.activeSeatIndex() == seatIndex) {
@@ -773,8 +773,8 @@ public final class GameSession {
                 throw new IllegalRoomStateException("Cannot alter playback after game over");
             }
             if (mode == GameMode.ONE_PLAYER_BOT) {
-                if (seatIndex != 0 || seat.isBot()) {
-                    throw new IllegalRoomStateException("Only Seat 0 can alter playback in 1-player bot mode");
+                if (seat.isBot() || !seat.isJoined()) {
+                    throw new IllegalRoomStateException("Only the human player can alter playback in 1-player bot mode");
                 }
             } else if (phase == TurnPhase.LOBBY || phase == TurnPhase.INIT_PLANNING) {
                 if (seatIndex != 0) {
@@ -792,7 +792,7 @@ public final class GameSession {
                 this.speed = speed;
             }
             this.lastActivityEpochMs = nowMs;
-            if (seatIndex == 0) {
+            if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 this.ownerLastActivityEpochMs = nowMs;
             }
             this.stateSeq++;
@@ -1041,6 +1041,7 @@ public final class GameSession {
             int botSeatIndex = forfeitedSeat;
             seats[botSeatIndex] = PlayerSeat.bot(botSeatIndex, resolved);
             mode = GameMode.ONE_PLAYER_BOT;
+            allowSpectators = true;
 
             TurnPhase resumePhase = preForfeitPhase;
             forfeitedByDisconnect = false;
@@ -1048,20 +1049,42 @@ public final class GameSession {
             forfeitedSeat = null;
             preForfeitPhase = null;
             finishedEpochMs = null;
+            abandonedDeadlineEpochMs = null;
             paused = false;
             lastActivityEpochMs = nowMs;
             ownerLastActivityEpochMs = nowMs;
             lastTickEpochMs = nowMs;
 
             if (resumePhase == TurnPhase.INIT_PLANNING) {
-                phase = TurnPhase.INIT_PLANNING;
-                phaseDeadlineEpochMs = config.unlimitedTimers()
-                        ? null
-                        : nowMs + config.initPlanSeconds() * 1000L;
+                if (allSeatsSubmittedInitialPlan()) {
+                    beginFirstTurnLocked(nowMs);
+                } else {
+                    phase = TurnPhase.INIT_PLANNING;
+                    phaseDeadlineEpochMs = config.unlimitedTimers()
+                            ? null
+                            : nowMs + config.initPlanSeconds() * 1000L;
+                }
+            } else if (resumePhase == TurnPhase.EXECUTING
+                    && engine.activeSeatIndex() != botSeatIndex
+                    && seats[engine.activeSeatIndex()].activeExecutor() != null) {
+                phase = TurnPhase.EXECUTING;
+                phaseDeadlineEpochMs = null;
             } else {
                 enterActiveSeatPhaseLocked(nowMs);
             }
             stateSeq++;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean isHumanParticipant(int seatIndex) {
+        lock.lock();
+        try {
+            return seatIndex >= 0
+                    && seatIndex < seats.length
+                    && seats[seatIndex].isJoined()
+                    && !seats[seatIndex].isBot();
         } finally {
             lock.unlock();
         }

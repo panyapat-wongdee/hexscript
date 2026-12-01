@@ -48,20 +48,17 @@ public class WebSocketPresenceListener {
             return;
         }
         principalByWsSessionId.put(wsSessionId, principal);
-        boolean[] transitionedToConnected = new boolean[1];
+        boolean[] stateChanged = new boolean[1];
         activeSessionsByToken.compute(principal.seatToken(), (token, existing) -> {
             Set<String> set = existing != null ? existing : ConcurrentHashMap.newKeySet();
             if (set.isEmpty()) {
-                transitionedToConnected[0] = true;
+                stateChanged[0] = roomManager.onPrincipalConnected(principal, clock.millis());
             }
             set.add(wsSessionId);
             return set;
         });
-        if (transitionedToConnected[0]) {
-            boolean stateChanged = roomManager.onPrincipalConnected(principal, clock.millis());
-            if (stateChanged) {
-                roomManager.findSession(principal.roomId()).ifPresent(broadcaster::broadcastRoomState);
-            }
+        if (stateChanged[0]) {
+            roomManager.findSession(principal.roomId()).ifPresent(broadcaster::broadcastRoomState);
         }
     }
 
@@ -72,27 +69,24 @@ public class WebSocketPresenceListener {
         if (wsSessionId == null) {
             return;
         }
-        SeatPrincipal principal = principalByWsSessionId.remove(wsSessionId);
-        if (principal == null) {
-            principal = extractPrincipal(event.getUser(), accessor.getUser());
-        }
+        SeatPrincipal removedPrincipal = principalByWsSessionId.remove(wsSessionId);
+        SeatPrincipal principal = removedPrincipal != null
+                ? removedPrincipal
+                : extractPrincipal(event.getUser(), accessor.getUser());
         if (principal == null) {
             return;
         }
-        boolean[] transitionedToDisconnected = new boolean[1];
+        boolean[] stateChanged = new boolean[1];
         activeSessionsByToken.computeIfPresent(principal.seatToken(), (token, set) -> {
             set.remove(wsSessionId);
             if (set.isEmpty()) {
-                transitionedToDisconnected[0] = true;
+                stateChanged[0] = roomManager.onPrincipalDisconnected(principal, clock.millis());
                 return null;
             }
             return set;
         });
-        if (transitionedToDisconnected[0]) {
-            boolean stateChanged = roomManager.onPrincipalDisconnected(principal, clock.millis());
-            if (stateChanged) {
-                roomManager.findSession(principal.roomId()).ifPresent(broadcaster::broadcastRoomState);
-            }
+        if (stateChanged[0]) {
+            roomManager.findSession(principal.roomId()).ifPresent(broadcaster::broadcastRoomState);
         }
     }
 
