@@ -280,10 +280,14 @@ export function LobbyClient() {
     }
 
     const startedAtMs = Date.now();
+    const controller = new AbortController();
+    let disposed = false;
+
     const intervalId = setInterval(() => {
       if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "hidden"
+        disposed ||
+        (typeof document !== "undefined" &&
+          document.visibilityState === "hidden")
       ) {
         return;
       }
@@ -291,18 +295,28 @@ export function LobbyClient() {
         clearInterval(intervalId);
         return;
       }
-      void fetchRooms()
+      void fetchRooms(controller.signal)
         .then((data) => {
+          if (disposed || controller.signal.aborted) {
+            return;
+          }
           setBrowser(data);
           setBrowserError(null);
         })
         .catch(() => {
-          // Avoid surface noise or waking sleeping servers from passive refresh ticks.
+          if (disposed || controller.signal.aborted) {
+            return;
+          }
+          // Pause passive polling if backend sleeps/disconnects so idle tabs never auto-wake Render.
+          clearInterval(intervalId);
+          setHasServerResponded(false);
         });
     }, 12_000);
 
     return () => {
+      disposed = true;
       clearInterval(intervalId);
+      controller.abort();
     };
   }, [playerName, hasServerResponded, isPageVisible, hasActiveRooms]);
 

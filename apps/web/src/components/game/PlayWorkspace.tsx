@@ -55,6 +55,9 @@ import type {
 } from "@/types/hexscript";
 
 function sameEvent(a: TurnEventView, b: TurnEventView): boolean {
+  if (a.seq !== undefined && b.seq !== undefined) {
+    return a.seq === b.seq;
+  }
   return (
     a.turn === b.turn &&
     a.seatIndex === b.seatIndex &&
@@ -639,7 +642,9 @@ export function PlayWorkspace({
           playSfxCue("error", sfxMutedRef.current);
         } else if (ev.type === "VICTORY") {
           playSfxCue(
-            ev.seatIndex === nextRoom.viewerSeat ? "victory" : "defeat",
+            nextRoom.viewerSeat < 0 || ev.seatIndex === nextRoom.viewerSeat
+              ? "victory"
+              : "defeat",
             sfxMutedRef.current
           );
         }

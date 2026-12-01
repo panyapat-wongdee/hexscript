@@ -724,6 +724,8 @@ export function HexBoard({
                 BOARD_PADDING
               );
               const isViewer = player.seatIndex === viewerSeat;
+              const isPrimaryCrew =
+                isViewer || (viewerSeat < 0 && player.seatIndex === 0);
               const isActive = player.seatIndex === activeSeatIndex;
               const crewLabel = isViewer
                 ? "You"
@@ -758,8 +760,8 @@ export function HexBoard({
                     cx={0}
                     cy={0}
                     r={10.5}
-                    fill={isViewer ? "#0f766e" : "#be123c"}
-                    stroke={isViewer ? "#99f6e4" : "#fecdd3"}
+                    fill={isPrimaryCrew ? "#0f766e" : "#be123c"}
+                    stroke={isPrimaryCrew ? "#99f6e4" : "#fecdd3"}
                     strokeWidth={2}
                   />
                   <text

@@ -865,4 +865,54 @@ describe("gameStore", () => {
     store.getState().sendEmote("GG");
     expect(created[0].publish).not.toHaveBeenCalled();
   });
+
+  it("ignores stale REST or STOMP snapshots with lower stateSeq and preserves hydration when initial DELTA is dropped", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const deferredGetRoom = createDeferred<RoomViewResponse>();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockReturnValue(deferredGetRoom.promise),
+        validatePlan: vi.fn(),
+      },
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    const connectPromise = store.getState().connectRoom("SEQ8", "tok-0");
+    created[0].simulateConnect();
+
+    // Stray DELTA before any snapshot arrives is dropped & requests /sync without blocking getRoom hydration
+    created[0].emitDelta({
+      kind: "DELTA",
+      roomId: "SEQ8",
+      stateSeq: 4,
+      baseSeq: 3,
+      phase: "EXECUTING",
+      realTurn: 1,
+      totalTurn: 1,
+      activeSeatIndex: 0,
+      winnerSeat: null,
+      paused: false,
+      speed: "X1",
+      phaseDeadlineEpochMs: null,
+      players: [],
+      changedTiles: [],
+      appendedEvents: [],
+      myVariables: {},
+      currentExecutingLine: null,
+    });
+    expect(created[0].publish).toHaveBeenCalledWith("/app/rooms/SEQ8/sync", {});
+
+    deferredGetRoom.resolve(makeRoomSnapshot({ roomId: "SEQ8", stateSeq: 10, realTurn: 5 }));
+    await connectPromise;
+    expect(store.getState().room?.stateSeq).toBe(10);
+    expect(store.getState().room?.realTurn).toBe(5);
+
+    // Out-of-order older SNAPSHOT (stateSeq: 9 < 10) must be ignored cleanly
+    store.getState().applySnapshot(
+      makeRoomSnapshot({ roomId: "SEQ8", stateSeq: 9, realTurn: 4 })
+    );
+    expect(store.getState().room?.stateSeq).toBe(10);
+    expect(store.getState().room?.realTurn).toBe(5);
+  });
 });

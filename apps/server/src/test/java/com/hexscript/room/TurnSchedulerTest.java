@@ -217,4 +217,28 @@ class TurnSchedulerTest {
         defaultScheduler.tick(610_000L);
         assertTrue(roomManager.findSession(idleRoom.roomId()).isEmpty());
     }
+
+    @Test
+    void tickPrunesBroadcasterBaselinesEvenWhenRoomWasEvictedDuringCreateRoom() {
+        RoomBroadcaster spyBroadcaster = org.mockito.Mockito.spy(new RoomBroadcaster(messagingTemplate));
+        TurnScheduler schedulerWithSpy = new TurnScheduler(roomManager, spyBroadcaster, clock, 600_000L, 60_000L, 5_000L);
+
+        CreateRoomResponse oldRoom = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "OldHost", BotDifficulty.NORMAL, GameConfig.defaults(true), true));
+        GameSession oldSession = roomManager.findSession(oldRoom.roomId()).orElseThrow();
+        spyBroadcaster.broadcastRoomState(oldSession);
+
+        schedulerWithSpy.tick(10_000L);
+
+        // Advance past idle TTL and evict via createRoom directly between scheduler ticks
+        clock.setMillis(620_000L);
+        roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "NewHost", BotDifficulty.NORMAL, GameConfig.defaults(true), true));
+        assertTrue(roomManager.findSession(oldRoom.roomId()).isEmpty());
+
+        org.mockito.Mockito.reset(spyBroadcaster);
+        schedulerWithSpy.tick(620_000L);
+        org.mockito.Mockito.verify(spyBroadcaster).retainActiveRooms(org.mockito.ArgumentMatchers.argThat(
+                ids -> !ids.contains(oldRoom.roomId())));
+    }
 }
