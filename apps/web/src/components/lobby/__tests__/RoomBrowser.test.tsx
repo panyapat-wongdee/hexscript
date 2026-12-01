@@ -236,4 +236,69 @@ describe("RoomBrowser", () => {
     await user.click(pubSpectateBtn);
     expect(onSpectateRoom).toHaveBeenCalledWith("PUB2P", "Observer");
   });
+
+  it("renders eviction countdown badges for ABANDONED and GAME_OVER rooms", () => {
+    const now = Date.now();
+    const browserWithCountdowns: RoomBrowserResponse = {
+      activeCount: 2,
+      maxRooms: 3,
+      rooms: [
+        {
+          roomId: "ABND01",
+          mode: "ONE_PLAYER_BOT",
+          phase: "REVISION",
+          hostName: "Alice",
+          guestName: "HexBot (Normal)",
+          botDifficulty: "NORMAL",
+          joinedPlayers: 2,
+          maxPlayers: 2,
+          rows: 10,
+          cols: 10,
+          realTurn: 2,
+          lastActivityEpochMs: now - 10_000,
+          finishedEpochMs: null,
+          allowSpectators: true,
+          spectatorCount: 0,
+          evictionDeadlineEpochMs: now + 45_000,
+          evictionReason: "ABANDONED",
+        },
+        {
+          roomId: "OVER02",
+          mode: "TWO_PLAYER_ONLINE",
+          phase: "GAME_OVER",
+          hostName: "P1",
+          guestName: "P2",
+          botDifficulty: null,
+          joinedPlayers: 2,
+          maxPlayers: 2,
+          rows: 10,
+          cols: 10,
+          realTurn: 9,
+          lastActivityEpochMs: now - 20_000,
+          finishedEpochMs: now - 20_000,
+          allowSpectators: false,
+          spectatorCount: 0,
+          evictionDeadlineEpochMs: now + 40_000,
+          evictionReason: "GAME_OVER",
+        },
+      ],
+    };
+
+    render(
+      <RoomBrowser
+        browser={browserWithCountdowns}
+        loading={false}
+        waking={false}
+        error={null}
+        savedSessions={{}}
+        busyRoomId={null}
+        defaultPlayerName="Challenger"
+        onRefresh={vi.fn()}
+        onJoinRoom={vi.fn()}
+        onCloseRoom={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText(/closes in/i).length).toBeGreaterThanOrEqual(2);
+  });
 });

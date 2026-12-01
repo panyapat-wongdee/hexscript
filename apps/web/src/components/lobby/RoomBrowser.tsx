@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import {
   Card,
   CardContent,
@@ -183,6 +184,10 @@ export function RoomBrowser({
   const maxRooms = browser?.maxRooms ?? 3;
   const rooms = browser?.rooms ?? [];
   const isFull = browser !== null && activeCount >= maxRooms;
+  const hasEvictionCountdown = rooms.some(
+    (r) => r.evictionDeadlineEpochMs != null
+  );
+  const nowMs = useTickNow(hasEvictionCountdown);
 
   return (
     <Card className="border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">
@@ -323,6 +328,18 @@ export function RoomBrowser({
                         >
                           <Eye className="h-3 w-3" />
                           {room.spectatorCount} watching
+                        </Badge>
+                      )}
+                      {room.evictionDeadlineEpochMs != null && (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono text-[11px] text-amber-200"
+                        >
+                          <Clock className="h-3 w-3" />
+                          Closes in{" "}
+                          {formatRemainingMs(
+                            room.evictionDeadlineEpochMs - nowMs
+                          )}
                         </Badge>
                       )}
                     </div>

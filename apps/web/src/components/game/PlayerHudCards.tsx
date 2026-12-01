@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import { cn } from "@/lib/utils";
 import type { PlayerSummaryView, TurnPhase } from "@/types/hexscript";
 
@@ -30,6 +31,16 @@ export function PlayerHudCards({
   phase,
 }: PlayerHudCardsProps) {
   const orderedPlayers = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
+  const hasDisconnectCountdown =
+    phase !== "GAME_OVER" &&
+    orderedPlayers.some(
+      (p) =>
+        p.joined &&
+        !p.bot &&
+        p.connected === false &&
+        p.disconnectDeadlineEpochMs != null
+    );
+  const nowMs = useTickNow(hasDisconnectCountdown);
 
   return (
     <section
@@ -112,6 +123,17 @@ export function PlayerHudCards({
                     <Badge variant="destructive">
                       <ShieldAlert className="mr-1 h-3 w-3" />
                       Defeated
+                    </Badge>
+                  )}
+                  {player.joined && !player.bot && player.connected === false && (
+                    <Badge
+                      variant="outline"
+                      className="border-amber-500/60 bg-amber-500/15 text-amber-200"
+                    >
+                      {phase !== "GAME_OVER" &&
+                      player.disconnectDeadlineEpochMs != null
+                        ? `Disconnected · Forfeit in ${formatRemainingMs(player.disconnectDeadlineEpochMs - nowMs)}`
+                        : "Disconnected"}
                     </Badge>
                   )}
                 </div>

@@ -368,11 +368,23 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             () => api.getRoom(normalizedRoomId, trimmedToken),
             {
               signal: wakeAbort.signal,
-              onWakingChange: (wakingUp, wakeElapsedMs) => {
+              onWakeStart: () => {
                 if (epoch !== connectionEpoch) {
                   return;
                 }
-                set({ wakingUp, wakeElapsedMs });
+                set({ wakingUp: true, wakeElapsedMs: 0 });
+              },
+              onWakeProgress: (wakeElapsedMs) => {
+                if (epoch !== connectionEpoch) {
+                  return;
+                }
+                set({ wakingUp: true, wakeElapsedMs });
+              },
+              onWakeFinish: () => {
+                if (epoch !== connectionEpoch) {
+                  return;
+                }
+                set({ wakingUp: false, wakeElapsedMs: 0 });
               },
             }
           );

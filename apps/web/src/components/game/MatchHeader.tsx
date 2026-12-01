@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import type { StompConnectionStatus } from "@/lib/stompClient";
 import { cn } from "@/lib/utils";
 import type {
@@ -51,8 +52,11 @@ export interface MatchHeaderProps {
   totalTurn: number;
   unlimitedTimers: boolean;
   phaseDeadlineEpochMs: number | null;
+  evictionDeadlineEpochMs?: number | null;
+  evictionReason?: string | null;
   connectionStatus: StompConnectionStatus;
   onSyncRoom: () => void;
+  onReconnect?: () => void;
   onCloseRoom?: () => void;
   closingRoom?: boolean;
   onLeaveSpectate?: () => void;
@@ -183,8 +187,11 @@ export function MatchHeader({
   totalTurn,
   unlimitedTimers,
   phaseDeadlineEpochMs,
+  evictionDeadlineEpochMs = null,
+  evictionReason = null,
   connectionStatus,
   onSyncRoom,
+  onReconnect,
   onCloseRoom,
   closingRoom = false,
   onLeaveSpectate,
@@ -206,6 +213,14 @@ export function MatchHeader({
     !unlimitedTimers &&
     phaseDeadlineEpochMs !== null &&
     phase !== "GAME_OVER";
+  const nowMs = useTickNow(evictionDeadlineEpochMs != null);
+  const evictionRemainingMs =
+    evictionDeadlineEpochMs != null ? evictionDeadlineEpochMs - nowMs : null;
+  const showClosingBadge =
+    evictionRemainingMs !== null &&
+    (evictionReason === "ABANDONED" ||
+      evictionReason === "GAME_OVER" ||
+      evictionRemainingMs < 120_000);
 
   useEffect(() => {
     return () => {
@@ -382,6 +397,29 @@ export function MatchHeader({
           )}
           {connMeta.label}
         </Badge>
+
+        {showClosingBadge && evictionRemainingMs !== null && (
+          <Badge
+            variant="outline"
+            className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono text-[11px] text-amber-200"
+          >
+            <Clock className="h-3 w-3" />
+            Closes in {formatRemainingMs(evictionRemainingMs)}
+          </Badge>
+        )}
+
+        {connectionStatus === "error" && onReconnect && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-xs"
+            onClick={onReconnect}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Reconnect
+          </Button>
+        )}
 
         {onToggleSfx && (
           <Button

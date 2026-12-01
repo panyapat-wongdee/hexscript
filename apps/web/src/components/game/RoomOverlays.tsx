@@ -37,6 +37,7 @@ import {
   spectateRoom,
 } from "@/lib/api";
 import { saveSeatSession, type SeatSession } from "@/lib/storage";
+import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import { cn } from "@/lib/utils";
 import { executeWithServerWakeup } from "@/lib/wakeup";
 import { ServerWakeupOverlay } from "@/components/lobby/ServerWakeupOverlay";
@@ -454,6 +455,11 @@ export interface GameOverOverlayProps {
   revealedPlans?: Record<string, string> | null;
   onRematch?: () => void;
   rematching?: boolean;
+  forfeitedByDisconnect?: boolean;
+  canContinueVsBot?: boolean;
+  continuingVsBot?: boolean;
+  onContinueVsBot?: (difficulty: BotDifficulty) => void;
+  evictionDeadlineEpochMs?: number | null;
 }
 
 export function GameOverOverlay({
@@ -469,10 +475,17 @@ export function GameOverOverlay({
   revealedPlans = null,
   onRematch,
   rematching = false,
+  forfeitedByDisconnect = false,
+  canContinueVsBot = false,
+  continuingVsBot = false,
+  onContinueVsBot,
+  evictionDeadlineEpochMs = null,
 }: GameOverOverlayProps) {
   const [showScripts, setShowScripts] = useState(false);
+  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("NORMAL");
   const [copiedSeat, setCopiedSeat] = useState<number | null>(null);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const nowMs = useTickNow(evictionDeadlineEpochMs != null);
 
   useEffect(() => {
     return () => {
@@ -494,7 +507,13 @@ export function GameOverOverlay({
   let headline = "Match Ended";
   if (winnerSeat !== null) {
     if (isSpectator) {
-      headline = winnerName ? `${winnerName} Wins!` : "Match Ended";
+      headline = forfeitedByDisconnect
+        ? `${winnerName ?? "Winner"} Wins by Forfeit`
+        : winnerName
+          ? `${winnerName} Wins!`
+          : "Match Ended";
+    } else if (forfeitedByDisconnect && winnerSeat === viewerSeat) {
+      headline = "Victory by Forfeit — Opponent Disconnected";
     } else {
       headline = winnerSeat === viewerSeat ? "Victory!" : "Defeat";
     }
@@ -531,7 +550,7 @@ export function GameOverOverlay({
           <Button type="button" size="sm" variant="outline" onClick={onRestore}>
             Show Summary
           </Button>
-          {!isSpectator && onRematch && (
+          {!isSpectator && !forfeitedByDisconnect && onRematch && (
             <Button
               type="button"
               size="sm"
@@ -613,7 +632,9 @@ export function GameOverOverlay({
                 </Badge>
               )}
               <Badge variant="outline" className="text-[11px] text-muted-foreground">
-                Auto-closes in 1m
+                {evictionDeadlineEpochMs != null
+                  ? `Closes in ${formatRemainingMs(evictionDeadlineEpochMs - nowMs)}`
+                  : "Auto-closes in 1m"}
               </Badge>
             </div>
 
@@ -673,7 +694,38 @@ export function GameOverOverlay({
                 Close Room
               </Button>
             )}
-            {!isSpectator && onRematch && (
+            {!isSpectator && canContinueVsBot && onContinueVsBot && (
+              <div className="flex items-center gap-1.5">
+                <select
+                  aria-label="Bot difficulty for continuation"
+                  value={botDifficulty}
+                  onChange={(e) =>
+                    setBotDifficulty(e.target.value as BotDifficulty)
+                  }
+                  disabled={continuingVsBot || closingRoom}
+                  className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                >
+                  <option value="EASY">Easy</option>
+                  <option value="NORMAL">Normal</option>
+                  <option value="HARD">Hard</option>
+                  <option value="EXPERT">Expert</option>
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={continuingVsBot || closingRoom}
+                  onClick={() => onContinueVsBot(botDifficulty)}
+                >
+                  {continuingVsBot ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Bot className="h-3.5 w-3.5" />
+                  )}
+                  Continue vs Bot
+                </Button>
+              </div>
+            )}
+            {!isSpectator && !forfeitedByDisconnect && onRematch && (
               <Button
                 type="button"
                 size="sm"
