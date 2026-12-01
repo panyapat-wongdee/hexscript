@@ -577,6 +577,7 @@ public final class GameSession {
 
         Optional<PlanAction> nextOpt = executor.nextAction();
         if (nextOpt.isEmpty()) {
+            activeSeat.setLastExecutedLine(null);
             executor.runtimeError().ifPresent(err -> recordEventLocked(TurnEvent.publicEvent(
                     engine.realTurn(),
                     activeIdx,
@@ -592,6 +593,9 @@ public final class GameSession {
             finishTurnAndAdvanceLocked(nowMs);
             return;
         }
+
+        int executedLine = executor.currentLine();
+        activeSeat.setLastExecutedLine(executedLine > 0 ? executedLine : null);
 
         PlanAction action = nextOpt.get();
         GameEngine.ActionOutcome outcome = engine.executeAction(action);
@@ -614,6 +618,7 @@ public final class GameSession {
                     "Seat " + winner + " won the match"
             ));
             activeSeat.setActiveExecutor(null);
+            activeSeat.setLastExecutedLine(null);
             markGameOverLocked(nowMs);
             return;
         }
@@ -630,7 +635,9 @@ public final class GameSession {
     }
 
     private void finishTurnAndAdvanceLocked(long nowMs) {
-        seats[engine.activeSeatIndex()].setActiveExecutor(null);
+        PlayerSeat previousSeat = seats[engine.activeSeatIndex()];
+        previousSeat.setActiveExecutor(null);
+        previousSeat.setLastExecutedLine(null);
         if (engine.isGameOver()) {
             markGameOverLocked(nowMs);
             return;
@@ -643,6 +650,9 @@ public final class GameSession {
     private void markGameOverLocked(long nowMs) {
         phase = TurnPhase.GAME_OVER;
         phaseDeadlineEpochMs = null;
+        for (PlayerSeat seat : seats) {
+            seat.setLastExecutedLine(null);
+        }
         if (finishedEpochMs == null) {
             finishedEpochMs = nowMs;
         }
@@ -663,6 +673,7 @@ public final class GameSession {
     private void startExecutingActiveSeatLocked(long nowMs) {
         int activeIdx = engine.activeSeatIndex();
         PlayerSeat activeSeat = seats[activeIdx];
+        activeSeat.setLastExecutedLine(null);
         activeSeat.setActiveExecutor(activeSeat.compiledPlan().newExecutor(
                 activeSeat.mutableVariables(),
                 engine.contextForSeat(activeIdx),

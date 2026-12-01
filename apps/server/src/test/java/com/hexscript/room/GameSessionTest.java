@@ -765,4 +765,45 @@ class GameSessionTest {
         assertFalse(lobbySession.isEvictable(65_999L, 600_000L, 60_000L));
         assertTrue(lobbySession.isEvictable(66_000L, 600_000L, 60_000L));
     }
+
+    @Test
+    void viewProjectsPrivateVariablesAndExecutingLineOnlyForActiveViewer() {
+        GameSession session = GameSession.withSpawns(
+                "DBG202",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, """
+                alpha = 7
+                beta = 3
+                invest 10
+                done
+                """, 1_200L);
+        session.submitPlan(1, "secret = 99\ndone", 1_300L);
+
+        assertNull(session.viewForSeat(0).currentExecutingLine());
+        assertEquals(java.util.Map.of(), session.viewForSeat(0).myVariables());
+
+        session.executeTurn(0, 1_400L);
+        assertTrue(session.stepExecution(2_000L)); // executes alpha=7, beta=3, invest 10 (line 3)
+
+        RoomViewResponse activeView = session.viewForSeat(0);
+        RoomViewResponse opponentView = session.viewForSeat(1);
+
+        assertEquals(3, activeView.currentExecutingLine());
+        assertEquals(java.util.Map.of("alpha", 7, "beta", 3), activeView.myVariables());
+        assertNull(opponentView.currentExecutingLine());
+        assertEquals(java.util.Map.of(), opponentView.myVariables());
+
+        assertTrue(session.stepExecution(2_600L)); // executes done -> advances to Seat 1 REVISION
+        assertEquals(TurnPhase.REVISION, session.phase());
+        assertNull(session.viewForSeat(0).currentExecutingLine());
+        assertNull(session.viewForSeat(1).currentExecutingLine());
+    }
 }

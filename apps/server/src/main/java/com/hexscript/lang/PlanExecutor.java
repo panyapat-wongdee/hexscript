@@ -51,6 +51,7 @@ public final class PlanExecutor {
     private boolean finished;
     private boolean stepLimitReached;
     private String runtimeError;
+    private int currentLine = 0;
 
     public PlanExecutor(PlanProgram program, Map<String, Integer> variables, GameContext ctx, int maxStepsPerTurn) {
         Objects.requireNonNull(program, "program must not be null");
@@ -73,6 +74,7 @@ public final class PlanExecutor {
      */
     public Optional<PlanAction> nextAction() {
         if (finished) {
+            this.currentLine = 0;
             return Optional.empty();
         }
         int stepsEvaluatedThisTurn = 0;
@@ -99,6 +101,7 @@ public final class PlanExecutor {
                         return finishAtStepLimit();
                     }
                     stepsEvaluatedThisTurn++;
+                    this.currentLine = stmt.line();
                     if (stmt instanceof AssignStmt assign) {
                         assign.execute(variables, ctx);
                     } else if (stmt instanceof ActionStmt action) {
@@ -122,6 +125,7 @@ public final class PlanExecutor {
                         return finishAtStepLimit();
                     }
                     stepsEvaluatedThisTurn++;
+                    this.currentLine = wf.stmt.line();
                     if (wf.stmt.condition().eval(variables, ctx) > 0) {
                         wf.iterations++;
                         pushStatement(wf.stmt.body());
@@ -131,6 +135,7 @@ public final class PlanExecutor {
                 }
             }
             finished = true;
+            currentLine = 0;
             return Optional.empty();
         } catch (ArithmeticException | EvalError ex) {
             String message = ex.getMessage();
@@ -138,6 +143,7 @@ public final class PlanExecutor {
                     ? ex.getClass().getSimpleName()
                     : message;
             this.finished = true;
+            this.currentLine = 0;
             this.stack.clear();
             return Optional.empty();
         }
@@ -146,6 +152,7 @@ public final class PlanExecutor {
     private Optional<PlanAction> finishAtStepLimit() {
         this.stepLimitReached = true;
         this.finished = true;
+        this.currentLine = 0;
         this.stack.clear();
         return Optional.of(PlanAction.done());
     }
@@ -170,5 +177,9 @@ public final class PlanExecutor {
 
     public Optional<String> runtimeError() {
         return Optional.ofNullable(runtimeError);
+    }
+
+    public int currentLine() {
+        return currentLine;
     }
 }

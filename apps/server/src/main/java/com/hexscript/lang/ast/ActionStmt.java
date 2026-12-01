@@ -7,7 +7,11 @@ import com.hexscript.lang.PlanAction;
 import java.util.Map;
 import java.util.Objects;
 
-public record ActionStmt(PlanAction.Type type, Direction direction, Expr valueExpr) implements Statement {
+public record ActionStmt(PlanAction.Type type, Direction direction, Expr valueExpr, int line) implements Statement {
+    public ActionStmt(PlanAction.Type type, Direction direction, Expr valueExpr) {
+        this(type, direction, valueExpr, 0);
+    }
+
     public ActionStmt {
         Objects.requireNonNull(type, "type must not be null");
         if ((type == PlanAction.Type.MOVE || type == PlanAction.Type.SHOOT) && direction == null) {

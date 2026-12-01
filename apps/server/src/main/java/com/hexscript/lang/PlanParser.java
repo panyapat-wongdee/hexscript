@@ -94,7 +94,7 @@ public final class PlanParser {
     }
 
     private static IfStmt parseIf(PlanTokenizer tkz, int depth) throws SyntaxError {
-        expect(tkz, TokenType.IF, "Expected 'if'");
+        Token ifTok = expect(tkz, TokenType.IF, "Expected 'if'");
         expect(tkz, TokenType.LPAREN, "Expected '(' after 'if'");
         Expr condition = parseExpr(tkz, depth + 1);
         expect(tkz, TokenType.RPAREN, "Expected ')' after 'if' condition");
@@ -102,37 +102,38 @@ public final class PlanParser {
         Statement thenBranch = parseStatement(tkz, depth + 1);
         expect(tkz, TokenType.ELSE, "Expected 'else' after 'then' branch");
         Statement elseBranch = parseStatement(tkz, depth + 1);
-        return new IfStmt(condition, thenBranch, elseBranch);
+        return new IfStmt(condition, thenBranch, elseBranch, ifTok.line());
     }
 
     private static WhileStmt parseWhile(PlanTokenizer tkz, int depth) throws SyntaxError {
-        expect(tkz, TokenType.WHILE, "Expected 'while'");
+        Token whileTok = expect(tkz, TokenType.WHILE, "Expected 'while'");
         expect(tkz, TokenType.LPAREN, "Expected '(' after 'while'");
         Expr condition = parseExpr(tkz, depth + 1);
         expect(tkz, TokenType.RPAREN, "Expected ')' after 'while' condition");
         Statement body = parseStatement(tkz, depth + 1);
-        return new WhileStmt(condition, body);
+        return new WhileStmt(condition, body, whileTok.line());
     }
 
     private static AssignStmt parseAssign(PlanTokenizer tkz, int depth) throws SyntaxError {
         Token ident = expect(tkz, TokenType.IDENTIFIER, "Expected variable identifier");
         expect(tkz, TokenType.ASSIGN, "Expected '=' after identifier '" + ident.lexeme() + "'");
         Expr value = parseExpr(tkz, depth + 1);
-        return new AssignStmt(ident.lexeme(), value);
+        return new AssignStmt(ident.lexeme(), value, ident.line());
     }
 
     private static ActionStmt parseAction(PlanTokenizer tkz, int depth) throws SyntaxError {
         Token action = tkz.consume();
+        int line = action.line();
         return switch (action.type()) {
-            case DONE -> new ActionStmt(PlanAction.Type.DONE, null, null);
-            case RELOCATE -> new ActionStmt(PlanAction.Type.RELOCATE, null, null);
-            case MOVE -> new ActionStmt(PlanAction.Type.MOVE, parseDirection(tkz), null);
-            case INVEST -> new ActionStmt(PlanAction.Type.INVEST, null, parseExpr(tkz, depth + 1));
-            case COLLECT -> new ActionStmt(PlanAction.Type.COLLECT, null, parseExpr(tkz, depth + 1));
+            case DONE -> new ActionStmt(PlanAction.Type.DONE, null, null, line);
+            case RELOCATE -> new ActionStmt(PlanAction.Type.RELOCATE, null, null, line);
+            case MOVE -> new ActionStmt(PlanAction.Type.MOVE, parseDirection(tkz), null, line);
+            case INVEST -> new ActionStmt(PlanAction.Type.INVEST, null, parseExpr(tkz, depth + 1), line);
+            case COLLECT -> new ActionStmt(PlanAction.Type.COLLECT, null, parseExpr(tkz, depth + 1), line);
             case SHOOT -> {
                 Direction dir = parseDirection(tkz);
                 Expr amount = parseExpr(tkz, depth + 1);
-                yield new ActionStmt(PlanAction.Type.SHOOT, dir, amount);
+                yield new ActionStmt(PlanAction.Type.SHOOT, dir, amount, line);
             }
             default -> throw new SyntaxError(action.line(), action.column(),
                     "Unexpected action '" + formatToken(action) + "'");
