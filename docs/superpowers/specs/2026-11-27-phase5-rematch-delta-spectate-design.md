@@ -1,7 +1,7 @@
 # Phase 5 Design: Rematch, Opponent Script Reveal, Delta WebSocket Sync, Spectator Mode & Social Polish
 
 **Date:** 2026-11-27  
-**Status:** Builder-Checked; Pending User Approval  
+**Status:** Approved  
 **Sequence:** Approach 1 — Phase B of 2 (Must follow Phase 4 completion)  
 **Prerequisites:** Phase 4 merged on `main` (`BotDifficulty` 4 tiers, `RoomViewResponse` v2 with `myVariables`/`currentExecutingLine`, `POST /api/rooms/{roomId}/bot-fill`, IDE Debugger, Board VFX). The Phase 5 implementation plan builds directly on top of Phase 4's merged interfaces.
 
