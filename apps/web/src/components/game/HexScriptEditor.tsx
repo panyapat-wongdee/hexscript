@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import Editor, {
   loader,
   type Monaco,
@@ -108,6 +108,48 @@ function getSubmissionLockNote(
   return null;
 }
 
+function applyExecutingLineDecorations(
+  editor: MonacoTypes.editor.IStandaloneCodeEditor | null,
+  decorationsRef: MutableRefObject<MonacoTypes.editor.IEditorDecorationsCollection | null>,
+  line: number | null
+): void {
+  if (!editor || typeof editor.createDecorationsCollection !== "function") {
+    return;
+  }
+  if (!line || line <= 0) {
+    decorationsRef.current?.clear();
+    return;
+  }
+  const model = editor.getModel?.();
+  const maxLines = model?.getLineCount?.() ?? line;
+  const clampedLine = Math.min(Math.max(1, line), maxLines);
+  const nextDecorations: MonacoTypes.editor.IModelDeltaDecoration[] = [
+    {
+      range: {
+        startLineNumber: clampedLine,
+        startColumn: 1,
+        endLineNumber: clampedLine,
+        endColumn: 1,
+      },
+      options: {
+        isWholeLine: true,
+        className: "hexscript-executing-line",
+        glyphMarginClassName: "hexscript-executing-glyph",
+      },
+    },
+  ];
+  if (
+    decorationsRef.current &&
+    typeof decorationsRef.current.set === "function"
+  ) {
+    decorationsRef.current.set(nextDecorations);
+  } else {
+    decorationsRef.current?.clear();
+    decorationsRef.current = editor.createDecorationsCollection(nextDecorations);
+  }
+  editor.revealLineInCenter?.(clampedLine);
+}
+
 export function HexScriptEditor({
   value,
   onChange,
@@ -160,6 +202,11 @@ export function HexScriptEditor({
   useEffect(() => {
     actionRef.current = { submitDisabled, onSubmitPlan, onValidate };
   }, [submitDisabled, onSubmitPlan, onValidate]);
+
+  const currentExecutingLineRef = useRef<number | null>(currentExecutingLine);
+  useEffect(() => {
+    currentExecutingLineRef.current = currentExecutingLine;
+  }, [currentExecutingLine]);
 
   const builtInMatch = HEXSCRIPT_PRESETS.find((preset) => preset.script === value);
   const savedMatch = savedScripts.find((item) => item.script === value);
@@ -225,35 +272,11 @@ export function HexScriptEditor({
   }, [diagnostics]);
 
   useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || typeof editor.createDecorationsCollection !== "function") {
-      return;
-    }
-
-    decorationsRef.current?.clear();
-    if (!currentExecutingLine || currentExecutingLine <= 0) {
-      return;
-    }
-
-    const model = editor.getModel?.();
-    const maxLines = model?.getLineCount?.() ?? currentExecutingLine;
-    const clampedLine = Math.min(Math.max(1, currentExecutingLine), maxLines);
-    decorationsRef.current = editor.createDecorationsCollection([
-      {
-        range: {
-          startLineNumber: clampedLine,
-          startColumn: 1,
-          endLineNumber: clampedLine,
-          endColumn: 1,
-        },
-        options: {
-          isWholeLine: true,
-          className: "hexscript-executing-line",
-          glyphMarginClassName: "hexscript-executing-glyph",
-        },
-      },
-    ]);
-    editor.revealLineInCenter?.(clampedLine);
+    applyExecutingLineDecorations(
+      editorRef.current,
+      decorationsRef,
+      currentExecutingLine
+    );
   }, [currentExecutingLine]);
 
   useEffect(() => {
@@ -302,6 +325,12 @@ export function HexScriptEditor({
         }
       });
     }
+
+    applyExecutingLineDecorations(
+      editorRef.current,
+      decorationsRef,
+      currentExecutingLineRef.current
+    );
   };
 
   const handlePresetChange = (presetId: string) => {
