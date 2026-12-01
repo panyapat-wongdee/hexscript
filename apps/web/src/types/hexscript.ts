@@ -1,6 +1,6 @@
 export type GameMode = "ONE_PLAYER_BOT" | "TWO_PLAYER_ONLINE";
 
-export type BotDifficulty = "BALANCED" | "AGGRESSIVE" | "DEFENSIVE";
+export type BotDifficulty = "EASY" | "NORMAL" | "HARD" | "EXPERT";
 
 export type TurnPhase =
   | "LOBBY"
@@ -194,6 +194,12 @@ export interface RoomViewResponse {
   players: PlayerSummaryView[];
   tiles: TileView[];
   recentEvents: TurnEventView[];
+  myVariables: Record<string, number>;
+  currentExecutingLine: number | null;
+}
+
+export interface BotFillRequest {
+  botDifficulty?: BotDifficulty | null;
 }
 
 export interface PlanSubmitRequest {

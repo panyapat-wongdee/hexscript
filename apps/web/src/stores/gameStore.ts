@@ -57,6 +57,7 @@ export interface GameStoreState {
 export interface GameStoreActions {
   connectRoom: (roomId: string, seatToken: string) => Promise<void>;
   disconnectRoom: () => void;
+  applySnapshot: (snapshot: RoomViewResponse) => void;
   setDraftPlan: (script: string) => void;
   validateDraftPlan: () => Promise<void>;
   submitPlan: () => void;
@@ -332,6 +333,10 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         hasReceivedStompSnapshot = false;
         deactivateActiveTransport();
         set({ ...INITIAL_STATE });
+      },
+
+      applySnapshot(snapshot: RoomViewResponse) {
+        applyRoomSnapshot(snapshot);
       },
 
       setDraftPlan(script: string) {

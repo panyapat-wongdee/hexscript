@@ -111,6 +111,8 @@ function makeRoomSnapshot(
     players: [],
     tiles: [],
     recentEvents: [],
+    myVariables: {},
+    currentExecutingLine: null,
     ...overrides,
   };
 }
@@ -647,5 +649,29 @@ describe("gameStore", () => {
     store.getState().highlightTile(null);
     expect(store.getState().selectedTile).toBeNull();
     expect(store.getState().highlightedTile).toBeNull();
+  });
+
+  it("applies direct REST snapshots via applySnapshot without dropping dirty draft", () => {
+    const store = createGameStore();
+    store.getState().applySnapshot(
+      makeRoomSnapshot({ mode: "TWO_PLAYER_ONLINE", phase: "LOBBY", myPlan: "" })
+    );
+    expect(store.getState().room?.phase).toBe("LOBBY");
+
+    store.getState().setDraftPlan("invest 25\ndone");
+    store.getState().applySnapshot(
+      makeRoomSnapshot({
+        mode: "ONE_PLAYER_BOT",
+        phase: "INIT_PLANNING",
+        myPlan: "",
+        myVariables: { steps: 3 },
+        currentExecutingLine: 4,
+      })
+    );
+
+    expect(store.getState().room?.mode).toBe("ONE_PLAYER_BOT");
+    expect(store.getState().room?.myVariables).toEqual({ steps: 3 });
+    expect(store.getState().room?.currentExecutingLine).toBe(4);
+    expect(store.getState().draftPlan).toBe("invest 25\ndone");
   });
 });

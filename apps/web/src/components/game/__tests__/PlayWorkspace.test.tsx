@@ -154,7 +154,7 @@ function makeRoom(overrides: Partial<RoomViewResponse> = {}): RoomViewResponse {
         seatIndex: 1,
         displayName: "HexBot",
         bot: true,
-        botDifficulty: "BALANCED",
+        botDifficulty: "NORMAL",
         joined: true,
         submittedInitialPlan: true,
         autoPlay: false,
@@ -222,6 +222,8 @@ function makeRoom(overrides: Partial<RoomViewResponse> = {}): RoomViewResponse {
         redacted: false,
       },
     ],
+    myVariables: {},
+    currentExecutingLine: null,
     ...overrides,
   };
 }
@@ -434,7 +436,7 @@ describe("PlayWorkspace", () => {
     expect(seat0Card).toHaveTextContent("(2, 3)");
 
     const seat1Card = screen.getByTestId("player-hud-seat-1");
-    expect(seat1Card).toHaveTextContent("Bot · BALANCED");
+    expect(seat1Card).toHaveTextContent("Bot · NORMAL");
 
     // Re-sync button
     await user.click(

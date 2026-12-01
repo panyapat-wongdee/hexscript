@@ -32,9 +32,10 @@ const BOT_DIFFICULTIES: readonly {
   label: string;
   hint: string;
 }[] = [
-  { value: "BALANCED", label: "Balanced", hint: "Steady expansion & defense" },
-  { value: "AGGRESSIVE", label: "Aggressive", hint: "Fast hunts & early shots" },
-  { value: "DEFENSIVE", label: "Defensive", hint: "Fortified center & perimeter" },
+  { value: "EASY", label: "Easy", hint: "Passive · Slow economy & border defense" },
+  { value: "NORMAL", label: "Normal", hint: "Balanced · Steady expansion & counter-strikes" },
+  { value: "HARD", label: "Hard", hint: "Raider · Fast sweeps & aggressive shots" },
+  { value: "EXPERT", label: "Expert", hint: "Tactical Hunter · Efficient economy & lethal finishers" },
 ];
 
 interface FormNumericConfig {
@@ -199,7 +200,7 @@ export function CreateRoomForm({
   const router = useRouter();
   const [localPlayerName, setLocalPlayerName] = useState("Commander 1");
   const [mode, setMode] = useState<GameMode>("ONE_PLAYER_BOT");
-  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("BALANCED");
+  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("NORMAL");
   const [unlimitedTimers, setUnlimitedTimers] = useState(
     DEFAULT_GAME_CONFIG.unlimitedTimers
   );
