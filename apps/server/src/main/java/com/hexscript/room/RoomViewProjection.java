@@ -52,7 +52,12 @@ public final class RoomViewProjection {
             MatchStatsSummary postMatchStats,
             boolean allowSpectators,
             int spectatorCount,
-            int viewerSeat
+            int viewerSeat,
+            Integer forfeitWinnerSeat,
+            boolean forfeitedByDisconnect,
+            boolean canContinueVsBot,
+            Long evictionDeadlineEpochMs,
+            String evictionReason
     ) {
         boolean spectator = (viewerSeat == SeatPrincipal.SPECTATOR_SEAT);
         if (!spectator && (viewerSeat < 0 || viewerSeat >= seats.length)) {
@@ -102,7 +107,7 @@ public final class RoomViewProjection {
                 engine.realTurn(),
                 engine.totalTurn(),
                 engine.activeSeatIndex(),
-                engine.winnerSeat().orElse(null),
+                forfeitWinnerSeat != null ? forfeitWinnerSeat : engine.winnerSeat().orElse(null),
                 paused,
                 speed,
                 config.unlimitedTimers(),
@@ -121,7 +126,11 @@ public final class RoomViewProjection {
                 finalStats,
                 revealedPlans,
                 allowSpectators,
-                spectatorCount
+                spectatorCount,
+                forfeitedByDisconnect,
+                canContinueVsBot,
+                evictionDeadlineEpochMs,
+                evictionReason
         );
     }
 
@@ -225,6 +234,8 @@ public final class RoomViewProjection {
                         null,
                         null,
                         null,
+                        null,
+                        false,
                         null
                 ));
                 continue;
@@ -252,7 +263,9 @@ public final class RoomViewProjection {
                     showCenter ? ps.centerRow() : null,
                     showCenter ? ps.centerCol() : null,
                     showCrew ? ps.crew().row() : null,
-                    showCrew ? ps.crew().col() : null
+                    showCrew ? ps.crew().col() : null,
+                    seat.isConnected(),
+                    seat.disconnectDeadlineEpochMs()
             ));
         }
         return List.copyOf(summaries);

@@ -19,6 +19,43 @@ public record PlayerSummaryView(
         Integer cityCenterRow,
         Integer cityCenterCol,
         Integer crewRow,
-        Integer crewCol
+        Integer crewCol,
+        boolean connected,
+        Long disconnectDeadlineEpochMs
 ) {
+    public PlayerSummaryView(
+            int seatIndex,
+            String displayName,
+            boolean bot,
+            BotDifficulty botDifficulty,
+            boolean joined,
+            boolean submittedInitialPlan,
+            boolean autoPlay,
+            boolean defeated,
+            Integer budget,
+            int ownedRegionCount,
+            Integer cityCenterRow,
+            Integer cityCenterCol,
+            Integer crewRow,
+            Integer crewCol
+    ) {
+        this(
+                seatIndex,
+                displayName,
+                bot,
+                botDifficulty,
+                joined,
+                submittedInitialPlan,
+                autoPlay,
+                defeated,
+                budget,
+                ownedRegionCount,
+                cityCenterRow,
+                cityCenterCol,
+                crewRow,
+                crewCol,
+                true,
+                null
+        );
+    }
 }

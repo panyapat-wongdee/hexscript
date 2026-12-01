@@ -85,6 +85,21 @@ public final class GameSession {
     record SequencedEvent(long seq, TurnEvent event) {
     }
 
+    public record PresenceOutcome(boolean stateChanged, List<String> revokedTokens) {
+    }
+
+    private static final class SpectatorEntry {
+        final String displayName;
+        boolean connected;
+        Long disconnectDeadlineEpochMs;
+
+        SpectatorEntry(String displayName) {
+            this.displayName = displayName;
+            this.connected = true;
+            this.disconnectDeadlineEpochMs = null;
+        }
+    }
+
     private final ReentrantLock lock = new ReentrantLock();
     private final String roomId;
     private GameMode mode;
@@ -93,7 +108,7 @@ public final class GameSession {
     private final PlayerSeat[] seats;
     private final List<SequencedEvent> eventLog = new ArrayList<>();
     private final MatchStatsAccumulator[] matchStats = { new MatchStatsAccumulator(), new MatchStatsAccumulator() };
-    private final java.util.Map<String, String> spectatorTokens = new java.util.LinkedHashMap<>();
+    private final java.util.Map<String, SpectatorEntry> spectatorTokens = new java.util.LinkedHashMap<>();
     private final long[] lastEmoteEpochMs = { Long.MIN_VALUE / 2, Long.MIN_VALUE / 2 };
 
     private boolean allowSpectators;
@@ -107,6 +122,11 @@ public final class GameSession {
     private Long phaseDeadlineEpochMs;
     private Long finishedEpochMs;
     private long lastTickEpochMs;
+    private boolean forfeitedByDisconnect;
+    private Integer forfeitWinnerSeat;
+    private Integer forfeitedSeat;
+    private TurnPhase preForfeitPhase;
+    private Long abandonedDeadlineEpochMs;
 
     public GameSession(
             String roomId,
@@ -296,6 +316,10 @@ public final class GameSession {
     }
 
     public RoomSummaryItem summaryView() {
+        return summaryView(600_000L, 60_000L);
+    }
+
+    public RoomSummaryItem summaryView(long idleTtlMs, long finishedTtlMs) {
         lock.lock();
         try {
             int joinedPlayers = 0;
@@ -319,7 +343,9 @@ public final class GameSession {
                     lastActivityEpochMs,
                     finishedEpochMs,
                     allowSpectators,
-                    spectatorTokens.size()
+                    spectatorTokens.size(),
+                    evictionDeadlineLocked(idleTtlMs, finishedTtlMs),
+                    evictionReasonLocked(idleTtlMs, finishedTtlMs)
             );
         } finally {
             lock.unlock();
@@ -329,6 +355,9 @@ public final class GameSession {
     public boolean isEvictable(long nowMs, long idleTtlMs, long finishedTtlMs) {
         lock.lock();
         try {
+            if (abandonedDeadlineEpochMs != null && nowMs >= abandonedDeadlineEpochMs) {
+                return true;
+            }
             if (phase == TurnPhase.GAME_OVER
                     && finishedTtlMs > 0
                     && finishedEpochMs != null
@@ -339,6 +368,44 @@ public final class GameSession {
         } finally {
             lock.unlock();
         }
+    }
+
+    public Long evictionDeadlineEpochMs(long idleTtlMs, long finishedTtlMs) {
+        lock.lock();
+        try {
+            return evictionDeadlineLocked(idleTtlMs, finishedTtlMs);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public String evictionReason(long idleTtlMs, long finishedTtlMs) {
+        lock.lock();
+        try {
+            return evictionReasonLocked(idleTtlMs, finishedTtlMs);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Long evictionDeadlineLocked(long idleTtlMs, long finishedTtlMs) {
+        if (abandonedDeadlineEpochMs != null) {
+            return abandonedDeadlineEpochMs;
+        }
+        if (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null) {
+            return finishedEpochMs + finishedTtlMs;
+        }
+        return null;
+    }
+
+    private String evictionReasonLocked(long idleTtlMs, long finishedTtlMs) {
+        if (abandonedDeadlineEpochMs != null) {
+            return "ABANDONED";
+        }
+        if (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null) {
+            return "GAME_OVER";
+        }
+        return null;
     }
 
     public long lastTickEpochMs() {
@@ -380,7 +447,7 @@ public final class GameSession {
     public Optional<Integer> winnerSeat() {
         lock.lock();
         try {
-            return engine.winnerSeat();
+            return Optional.ofNullable(forfeitWinnerSeat).or(engine::winnerSeat);
         } finally {
             lock.unlock();
         }
@@ -515,6 +582,10 @@ public final class GameSession {
                 throw new IllegalRoomStateException(
                         "Room " + roomId + " can only rematch after GAME_OVER");
             }
+            if (forfeitedByDisconnect) {
+                throw new IllegalRoomStateException(
+                        "Room " + roomId + " ended by forfeit; use Continue vs Bot instead of rematch");
+            }
             this.engine = new GameEngine(config, seats.length, new Random());
             this.eventLog.clear();
             this.paused = false;
@@ -558,7 +629,7 @@ public final class GameSession {
                         "Spectator limit reached (" + MAX_SPECTATORS_PER_ROOM + "/" + MAX_SPECTATORS_PER_ROOM + ")");
             }
             String resolvedName = (viewerName == null || viewerName.isBlank()) ? "Spectator" : viewerName.trim();
-            spectatorTokens.put(spectatorToken, resolvedName);
+            spectatorTokens.put(spectatorToken, new SpectatorEntry(resolvedName));
             return new SpectateRoomResponse(roomId, spectatorToken, SeatPrincipal.SPECTATOR_SEAT, mode, phase);
         } finally {
             lock.unlock();
@@ -786,8 +857,17 @@ public final class GameSession {
     }
 
     public RoomViewResponse viewForSeat(int viewerSeat) {
+        return viewForSeat(viewerSeat, 600_000L, 60_000L);
+    }
+
+    public RoomViewResponse viewForSeat(int viewerSeat, long idleTtlMs, long finishedTtlMs) {
         lock.lock();
         try {
+            boolean canContinueVsBot = phase == TurnPhase.GAME_OVER
+                    && forfeitedByDisconnect
+                    && forfeitWinnerSeat != null
+                    && viewerSeat == forfeitWinnerSeat
+                    && forfeitedSeat != null;
             return RoomViewProjection.projectLocked(
                     roomId,
                     mode,
@@ -802,11 +882,202 @@ public final class GameSession {
                     matchStatsSummaryLocked(),
                     allowSpectators,
                     spectatorTokens.size(),
-                    viewerSeat
+                    viewerSeat,
+                    forfeitWinnerSeat,
+                    forfeitedByDisconnect,
+                    canContinueVsBot,
+                    evictionDeadlineLocked(idleTtlMs, finishedTtlMs),
+                    evictionReasonLocked(idleTtlMs, finishedTtlMs)
             );
         } finally {
             lock.unlock();
         }
+    }
+
+    public boolean markSeatConnected(int seatIndex, String seatToken, long nowMs) {
+        lock.lock();
+        try {
+            if (seatIndex == SeatPrincipal.SPECTATOR_SEAT) {
+                SpectatorEntry entry = spectatorTokens.get(seatToken);
+                if (entry != null) {
+                    entry.connected = true;
+                    entry.disconnectDeadlineEpochMs = null;
+                }
+                return false;
+            }
+            if (seatIndex < 0 || seatIndex >= seats.length) {
+                return false;
+            }
+            PlayerSeat seat = seats[seatIndex];
+            if (seat.isBot() || !seat.isJoined() || !Objects.equals(seatToken, seat.seatToken())) {
+                return false;
+            }
+            boolean changed = !seat.isConnected() || seat.disconnectDeadlineEpochMs() != null || abandonedDeadlineEpochMs != null;
+            seat.markConnected();
+            abandonedDeadlineEpochMs = null;
+            if (changed) {
+                stateSeq++;
+            }
+            return changed;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean markSeatDisconnected(
+            int seatIndex,
+            String seatToken,
+            long nowMs,
+            long playerGraceMs,
+            long spectatorGraceMs,
+            long abandonedGraceMs
+    ) {
+        lock.lock();
+        try {
+            if (seatIndex == SeatPrincipal.SPECTATOR_SEAT) {
+                SpectatorEntry entry = spectatorTokens.get(seatToken);
+                if (entry != null) {
+                    entry.connected = false;
+                    entry.disconnectDeadlineEpochMs = nowMs + spectatorGraceMs;
+                }
+                return false;
+            }
+            if (seatIndex < 0 || seatIndex >= seats.length) {
+                return false;
+            }
+            PlayerSeat seat = seats[seatIndex];
+            if (seat.isBot() || !seat.isJoined() || !Objects.equals(seatToken, seat.seatToken())) {
+                return false;
+            }
+            seat.markDisconnected(nowMs + playerGraceMs);
+            if (allHumanSeatsDisconnectedLocked()) {
+                abandonedDeadlineEpochMs = nowMs + abandonedGraceMs;
+            }
+            stateSeq++;
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public PresenceOutcome processPresenceAndTimeouts(long nowMs, long finishedTtlMs) {
+        lock.lock();
+        try {
+            boolean stateChanged = false;
+            List<String> revokedTokens = new ArrayList<>();
+
+            var specIt = spectatorTokens.entrySet().iterator();
+            while (specIt.hasNext()) {
+                var entry = specIt.next();
+                SpectatorEntry spec = entry.getValue();
+                if (!spec.connected && spec.disconnectDeadlineEpochMs != null && nowMs >= spec.disconnectDeadlineEpochMs) {
+                    revokedTokens.add(entry.getKey());
+                    specIt.remove();
+                    stateChanged = true;
+                }
+            }
+
+            if (mode == GameMode.TWO_PLAYER_ONLINE
+                    && phase != TurnPhase.LOBBY
+                    && phase != TurnPhase.GAME_OVER) {
+                PlayerSeat expiredSeat = null;
+                for (PlayerSeat seat : seats) {
+                    if (!seat.isBot()
+                            && seat.isJoined()
+                            && !seat.isConnected()
+                            && seat.disconnectDeadlineEpochMs() != null
+                            && nowMs >= seat.disconnectDeadlineEpochMs()) {
+                        if (expiredSeat == null
+                                || seat.disconnectDeadlineEpochMs() < expiredSeat.disconnectDeadlineEpochMs()) {
+                            expiredSeat = seat;
+                        }
+                    }
+                }
+                if (expiredSeat != null) {
+                    int loser = expiredSeat.seatIndex();
+                    int winner = 1 - loser;
+                    preForfeitPhase = phase;
+                    forfeitedByDisconnect = true;
+                    forfeitWinnerSeat = winner;
+                    forfeitedSeat = loser;
+                    String oldToken = expiredSeat.seatToken();
+                    if (oldToken != null) {
+                        revokedTokens.add(oldToken);
+                        expiredSeat.clearSeatToken();
+                    }
+                    recordEventLocked(TurnEvent.publicEvent(
+                            engine.realTurn(),
+                            winner,
+                            TurnEvent.EventType.VICTORY,
+                            expiredSeat.displayName() + " disconnected — forfeit victory for " + seats[winner].displayName()
+                    ));
+                    markGameOverLocked(nowMs);
+                    stateChanged = true;
+                }
+            }
+
+            if (stateChanged) {
+                stateSeq++;
+            }
+            return new PresenceOutcome(stateChanged, List.copyOf(revokedTokens));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void continueVsBot(int callerSeat, BotDifficulty difficulty, long nowMs) {
+        lock.lock();
+        try {
+            requireHumanJoinedSeat(callerSeat);
+            if (phase != TurnPhase.GAME_OVER
+                    || !forfeitedByDisconnect
+                    || forfeitWinnerSeat == null
+                    || callerSeat != forfeitWinnerSeat
+                    || forfeitedSeat == null) {
+                throw new IllegalRoomStateException(
+                        "Room " + roomId + " can only continue vs Bot after a disconnect forfeit victory");
+            }
+            BotDifficulty resolved = difficulty != null ? difficulty : BotDifficulty.NORMAL;
+            int botSeatIndex = forfeitedSeat;
+            seats[botSeatIndex] = PlayerSeat.bot(botSeatIndex, resolved);
+            mode = GameMode.ONE_PLAYER_BOT;
+
+            TurnPhase resumePhase = preForfeitPhase;
+            forfeitedByDisconnect = false;
+            forfeitWinnerSeat = null;
+            forfeitedSeat = null;
+            preForfeitPhase = null;
+            finishedEpochMs = null;
+            paused = false;
+            lastActivityEpochMs = nowMs;
+            ownerLastActivityEpochMs = nowMs;
+            lastTickEpochMs = nowMs;
+
+            if (resumePhase == TurnPhase.INIT_PLANNING) {
+                phase = TurnPhase.INIT_PLANNING;
+                phaseDeadlineEpochMs = config.unlimitedTimers()
+                        ? null
+                        : nowMs + config.initPlanSeconds() * 1000L;
+            } else {
+                enterActiveSeatPhaseLocked(nowMs);
+            }
+            stateSeq++;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private boolean allHumanSeatsDisconnectedLocked() {
+        boolean hasJoinedHuman = false;
+        for (PlayerSeat seat : seats) {
+            if (!seat.isBot() && seat.isJoined()) {
+                hasJoinedHuman = true;
+                if (seat.isConnected()) {
+                    return false;
+                }
+            }
+        }
+        return hasJoinedHuman;
     }
 
     private boolean stepExecutionLocked(long nowMs) {

@@ -113,6 +113,8 @@ public class RoomBroadcaster {
                 && prev.viewerSeat() == next.viewerSeat()
                 && prev.phase() == TurnPhase.EXECUTING
                 && next.phase() == TurnPhase.EXECUTING
+                && prev.forfeitedByDisconnect() == next.forfeitedByDisconnect()
+                && Objects.equals(prev.evictionReason(), next.evictionReason())
                 && next.stateSeq() > prev.stateSeq()
                 && prev.tiles().size() == next.tiles().size();
     }
@@ -157,7 +159,11 @@ public class RoomBroadcaster {
                 next.myVariables(),
                 next.currentExecutingLine(),
                 next.postMatchStats(),
-                next.revealedPlans()
+                next.revealedPlans(),
+                next.forfeitedByDisconnect(),
+                next.canContinueVsBot(),
+                next.evictionDeadlineEpochMs(),
+                next.evictionReason()
         );
     }
 }

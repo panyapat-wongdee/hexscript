@@ -31,8 +31,60 @@ public record RoomDeltaMessage(
         Map<String, Integer> myVariables,
         Integer currentExecutingLine,
         MatchStatsSummary postMatchStats,
-        Map<Integer, String> revealedPlans
+        Map<Integer, String> revealedPlans,
+        boolean forfeitedByDisconnect,
+        boolean canContinueVsBot,
+        Long evictionDeadlineEpochMs,
+        String evictionReason
 ) {
+    public RoomDeltaMessage(
+            String kind,
+            String roomId,
+            long stateSeq,
+            long baseSeq,
+            TurnPhase phase,
+            int realTurn,
+            int totalTurn,
+            int activeSeatIndex,
+            Integer winnerSeat,
+            boolean paused,
+            PlaybackSpeed speed,
+            Long phaseDeadlineEpochMs,
+            List<PlayerSummaryView> players,
+            List<TileView> changedTiles,
+            List<TurnEventView> appendedEvents,
+            Map<String, Integer> myVariables,
+            Integer currentExecutingLine,
+            MatchStatsSummary postMatchStats,
+            Map<Integer, String> revealedPlans
+    ) {
+        this(
+                kind,
+                roomId,
+                stateSeq,
+                baseSeq,
+                phase,
+                realTurn,
+                totalTurn,
+                activeSeatIndex,
+                winnerSeat,
+                paused,
+                speed,
+                phaseDeadlineEpochMs,
+                players,
+                changedTiles,
+                appendedEvents,
+                myVariables,
+                currentExecutingLine,
+                postMatchStats,
+                revealedPlans,
+                false,
+                false,
+                null,
+                null
+        );
+    }
+
     public RoomDeltaMessage {
         kind = (kind == null || kind.isBlank()) ? "DELTA" : kind;
         Objects.requireNonNull(roomId, "roomId must not be null");

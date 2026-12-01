@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -452,5 +453,66 @@ class RoomManagerTest {
         for (String tok : specTokens) {
             assertTrue(manager.resolveSeat(tok).isEmpty());
         }
+    }
+
+    @Test
+    void spectatorDisconnectGraceIs10SecondsAndExplicitLeaveIsImmediate() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse room = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Host", null, GameConfig.defaults(), true, true));
+        var spec = manager.spectateRoom(room.roomId(), "Watcher");
+        SeatPrincipal specPrincipal = new SeatPrincipal(room.roomId(), SeatPrincipal.SPECTATOR_SEAT, spec.spectatorToken());
+
+        manager.onPrincipalConnected(specPrincipal, clock.millis());
+        clock.advanceMillis(1_000L);
+        manager.onPrincipalDisconnected(specPrincipal, clock.millis());
+
+        GameSession session = manager.findSession(room.roomId()).orElseThrow();
+        clock.advanceMillis(9_999L);
+        assertFalse(manager.processRoomPresence(session, clock.millis()));
+        assertEquals(1, session.summaryView().spectatorCount());
+        assertTrue(manager.resolveSeat(spec.spectatorToken()).isPresent());
+
+        clock.advanceMillis(1L);
+        assertTrue(manager.processRoomPresence(session, clock.millis()));
+        assertEquals(0, session.summaryView().spectatorCount());
+        assertTrue(manager.resolveSeat(spec.spectatorToken()).isEmpty());
+
+        // Explicit leave removes immediately (0s)
+        var spec2 = manager.spectateRoom(room.roomId(), "Watcher2");
+        manager.leaveSpectate(room.roomId(), spec2.spectatorToken());
+        assertEquals(0, session.summaryView().spectatorCount());
+        assertTrue(manager.resolveSeat(spec2.spectatorToken()).isEmpty());
+    }
+
+    @Test
+    void abandonedRoomEvictsAfter60SecondsWhenAllHumansDisconnectAndPreservesRestOnlyIdleTtl() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse room = manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.NORMAL, GameConfig.defaults(), true));
+        GameSession session = manager.findSession(room.roomId()).orElseThrow();
+
+        // Freshly created REST room starts connected == true -> 10m idle TTL still holds
+        assertTrue(session.seat(0).isConnected());
+        assertNull(session.evictionDeadlineEpochMs(600_000L, 60_000L));
+
+        SeatPrincipal hostPrincipal = new SeatPrincipal(room.roomId(), 0, room.seatToken());
+        manager.onPrincipalConnected(hostPrincipal, clock.millis());
+        clock.advanceMillis(1_000L);
+        manager.onPrincipalDisconnected(hostPrincipal, clock.millis());
+
+        assertEquals(clock.millis() + 60_000L, session.evictionDeadlineEpochMs(600_000L, 60_000L));
+        assertEquals("ABANDONED", session.evictionReason(600_000L, 60_000L));
+
+        clock.advanceMillis(59_999L);
+        assertEquals(0, manager.evictExpiredRooms(clock.millis()));
+
+        clock.advanceMillis(1L);
+        assertEquals(1, manager.evictExpiredRooms(clock.millis()));
+        assertTrue(manager.findSession(room.roomId()).isEmpty());
     }
 }

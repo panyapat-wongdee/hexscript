@@ -41,6 +41,10 @@ public class RoomManager {
     public record AuthorizedSession(GameSession session, SeatPrincipal principal) {
     }
 
+    public static final long DEFAULT_PLAYER_DISCONNECT_GRACE_MS = 60_000L;
+    public static final long DEFAULT_SPECTATOR_GRACE_MS = 10_000L;
+    public static final long DEFAULT_ABANDONED_ROOM_GRACE_MS = 60_000L;
+
     private final Object roomCreationLock = new Object();
     private final ConcurrentHashMap<String, GameSession> sessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, SeatPrincipal> seatTokens = new ConcurrentHashMap<>();
@@ -49,14 +53,22 @@ public class RoomManager {
     private final int maxActiveRooms;
     private final long idleTtlMs;
     private final long finishedTtlMs;
+    private final long playerDisconnectGraceMs;
+    private final long spectatorGraceMs;
+    private final long abandonedRoomGraceMs;
+    private volatile Runnable onRoomCreatedListener;
 
     @Autowired
     public RoomManager(
             @Value("${hexscript.rooms.max-active:" + DEFAULT_MAX_ACTIVE_ROOMS + "}") int maxActiveRooms,
             @Value("${hexscript.scheduler.idle-ttl-ms:" + TurnScheduler.DEFAULT_IDLE_TTL_MS + "}") long idleTtlMs,
-            @Value("${hexscript.scheduler.finished-ttl-ms:" + TurnScheduler.DEFAULT_FINISHED_TTL_MS + "}") long finishedTtlMs
+            @Value("${hexscript.scheduler.finished-ttl-ms:" + TurnScheduler.DEFAULT_FINISHED_TTL_MS + "}") long finishedTtlMs,
+            @Value("${hexscript.scheduler.player-disconnect-grace-ms:" + DEFAULT_PLAYER_DISCONNECT_GRACE_MS + "}") long playerDisconnectGraceMs,
+            @Value("${hexscript.scheduler.spectator-grace-ms:" + DEFAULT_SPECTATOR_GRACE_MS + "}") long spectatorGraceMs,
+            @Value("${hexscript.scheduler.abandoned-room-grace-ms:" + DEFAULT_ABANDONED_ROOM_GRACE_MS + "}") long abandonedRoomGraceMs
     ) {
-        this(Clock.systemUTC(), maxActiveRooms, idleTtlMs, finishedTtlMs);
+        this(Clock.systemUTC(), maxActiveRooms, idleTtlMs, finishedTtlMs,
+                playerDisconnectGraceMs, spectatorGraceMs, abandonedRoomGraceMs);
     }
 
     public RoomManager() {
@@ -72,6 +84,19 @@ public class RoomManager {
     }
 
     public RoomManager(Clock clock, int maxActiveRooms, long idleTtlMs, long finishedTtlMs) {
+        this(clock, maxActiveRooms, idleTtlMs, finishedTtlMs,
+                DEFAULT_PLAYER_DISCONNECT_GRACE_MS, DEFAULT_SPECTATOR_GRACE_MS, DEFAULT_ABANDONED_ROOM_GRACE_MS);
+    }
+
+    public RoomManager(
+            Clock clock,
+            int maxActiveRooms,
+            long idleTtlMs,
+            long finishedTtlMs,
+            long playerDisconnectGraceMs,
+            long spectatorGraceMs,
+            long abandonedRoomGraceMs
+    ) {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         if (maxActiveRooms <= 0) {
             throw new IllegalArgumentException("maxActiveRooms must be positive");
@@ -79,6 +104,21 @@ public class RoomManager {
         this.maxActiveRooms = maxActiveRooms;
         this.idleTtlMs = idleTtlMs;
         this.finishedTtlMs = finishedTtlMs;
+        this.playerDisconnectGraceMs = playerDisconnectGraceMs;
+        this.spectatorGraceMs = spectatorGraceMs;
+        this.abandonedRoomGraceMs = abandonedRoomGraceMs;
+    }
+
+    public void setOnRoomCreatedListener(Runnable listener) {
+        this.onRoomCreatedListener = listener;
+    }
+
+    public long idleTtlMs() {
+        return idleTtlMs;
+    }
+
+    public long finishedTtlMs() {
+        return finishedTtlMs;
     }
 
     public int maxActiveRooms() {
@@ -132,7 +172,12 @@ public class RoomManager {
                 }
             }
 
-            return new CreateRoomResponse(roomId, seatToken, 0, created.mode(), created.phase());
+            CreateRoomResponse response = new CreateRoomResponse(roomId, seatToken, 0, created.mode(), created.phase());
+            Runnable listener = onRoomCreatedListener;
+            if (listener != null) {
+                listener.run();
+            }
+            return response;
         }
     }
 
@@ -164,6 +209,52 @@ public class RoomManager {
         AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
         auth.session().convertToBot(auth.principal().seatIndex(), difficulty, clock.millis());
         return auth.session();
+    }
+
+    public GameSession continueVsBot(String roomId, String seatToken, BotDifficulty difficulty) {
+        AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
+        auth.session().continueVsBot(auth.principal().seatIndex(), difficulty, clock.millis());
+        return auth.session();
+    }
+
+    public boolean onPrincipalConnected(SeatPrincipal principal, long nowMs) {
+        if (principal == null) {
+            return false;
+        }
+        GameSession session = sessions.get(principal.roomId());
+        if (session == null) {
+            return false;
+        }
+        return session.markSeatConnected(principal.seatIndex(), principal.seatToken(), nowMs);
+    }
+
+    public boolean onPrincipalDisconnected(SeatPrincipal principal, long nowMs) {
+        if (principal == null) {
+            return false;
+        }
+        GameSession session = sessions.get(principal.roomId());
+        if (session == null) {
+            return false;
+        }
+        return session.markSeatDisconnected(
+                principal.seatIndex(),
+                principal.seatToken(),
+                nowMs,
+                playerDisconnectGraceMs,
+                spectatorGraceMs,
+                abandonedRoomGraceMs
+        );
+    }
+
+    public boolean processRoomPresence(GameSession session, long nowMs) {
+        if (session == null) {
+            return false;
+        }
+        GameSession.PresenceOutcome outcome = session.processPresenceAndTimeouts(nowMs, finishedTtlMs);
+        for (String revokedToken : outcome.revokedTokens()) {
+            seatTokens.remove(revokedToken);
+        }
+        return outcome.stateChanged();
     }
 
     public AuthorizedSession rematchRoom(String roomId, String seatToken) {
@@ -246,7 +337,7 @@ public class RoomManager {
 
     public RoomBrowserResponse listRoomSummaries() {
         List<RoomSummaryItem> rooms = sessions.values().stream()
-                .map(GameSession::summaryView)
+                .map(s -> s.summaryView(idleTtlMs, finishedTtlMs))
                 .sorted(Comparator
                         .comparingInt((RoomSummaryItem item) -> phaseSortOrder(item.phase()))
                         .thenComparing(Comparator.comparingLong(RoomSummaryItem::lastActivityEpochMs).reversed())
