@@ -65,12 +65,12 @@ public final class PlayerSeat {
     }
 
     public static PlayerSeat bot(int seatIndex, BotDifficulty difficulty) {
-        BotDifficulty resolved = difficulty != null ? difficulty : BotDifficulty.BALANCED;
+        BotDifficulty resolved = difficulty != null ? difficulty : BotDifficulty.NORMAL;
         return new PlayerSeat(
                 seatIndex,
                 true,
                 resolved,
-                "HexBot (" + resolved.name() + ")",
+                "HexBot (" + resolved.displayLabel() + ")",
                 null,
                 true,
                 true,

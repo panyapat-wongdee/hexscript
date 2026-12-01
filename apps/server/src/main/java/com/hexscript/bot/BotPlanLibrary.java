@@ -38,65 +38,8 @@ public final class BotPlanLibrary {
     private static final Map<BotDifficulty, PlanProgram> PROGRAMS = new EnumMap<>(BotDifficulty.class);
 
     static {
-        SOURCES.put(BotDifficulty.BALANCED, """
-                # Balanced bot: sustains center economy, expands steadily, and strikes adjacent enemies
-                t = t + 1
-                steps = 0
-                while (4 - steps) {
-                  steps = steps + 1
-                  if (budget - 20) then {
-                    if (deposit - 300) then collect (deposit / 4) else {
-                      if (200 - deposit) then {
-                        if (budget - 80) then invest 40 else {}
-                      } else {}
-                    }
-                    opp = opponent
-                    if (opp / 10 - 1) then {
-                %s
-                    } else if (opp) then {
-                %s
-                    } else {
-                %s
-                    }
-                  } else done
-                }
-                done
-                """.formatted(
-                indent(MOVE_TOWARD_OPP_BLOCK, 6),
-                indent(shootAdjacentBlock("done"), 6),
-                indent(RANDOM_MOVE_BLOCK, 6)
-        ));
-
-        SOURCES.put(BotDifficulty.AGGRESSIVE, """
-                # Aggressive bot: harvests surplus deposits and pursues opponent territories relentlessly
-                t = t + 1
-                steps = 0
-                while (6 - steps) {
-                  steps = steps + 1
-                  if (budget - 15) then {
-                    if (deposit - 140) then collect (deposit / 3) else {}
-                    opp = opponent
-                    if (opp / 10 - 1) then {
-                %s
-                    } else if (opp) then {
-                %s
-                    } else {
-                      if (budget - 200) then {
-                        if (100 - deposit) then invest 20 else {}
-                      } else {}
-                %s
-                    }
-                  } else done
-                }
-                done
-                """.formatted(
-                indent(MOVE_TOWARD_OPP_BLOCK, 6),
-                indent(shootAdjacentBlock("if (budget - 40) then shoot %s (budget / 2) else done"), 6),
-                indent(RANDOM_MOVE_BLOCK, 6)
-        ));
-
-        SOURCES.put(BotDifficulty.DEFENSIVE, """
-                # Defensive bot: fortifies city deposits and repels nearby threats
+        SOURCES.put(BotDifficulty.EASY, """
+                # Easy bot: fortifies city deposits and repels nearby threats
                 t = t + 1
                 steps = 0
                 while (2 - steps) {
@@ -127,6 +70,93 @@ public final class BotPlanLibrary {
                 indent(RANDOM_MOVE_BLOCK, 10),
                 indent(shootAdjacentBlock("done"), 8),
                 indent(RANDOM_MOVE_BLOCK, 8)
+        ));
+
+        SOURCES.put(BotDifficulty.NORMAL, """
+                # Normal bot: sustains center economy, expands steadily, and strikes adjacent enemies
+                t = t + 1
+                steps = 0
+                while (4 - steps) {
+                  steps = steps + 1
+                  if (budget - 20) then {
+                    if (deposit - 300) then collect (deposit / 4) else {
+                      if (200 - deposit) then {
+                        if (budget - 80) then invest 40 else {}
+                      } else {}
+                    }
+                    opp = opponent
+                    if (opp / 10 - 1) then {
+                %s
+                    } else if (opp) then {
+                %s
+                    } else {
+                %s
+                    }
+                  } else done
+                }
+                done
+                """.formatted(
+                indent(MOVE_TOWARD_OPP_BLOCK, 6),
+                indent(shootAdjacentBlock("done"), 6),
+                indent(RANDOM_MOVE_BLOCK, 6)
+        ));
+
+        SOURCES.put(BotDifficulty.HARD, """
+                # Hard bot: harvests surplus deposits and pursues opponent territories relentlessly
+                t = t + 1
+                steps = 0
+                while (6 - steps) {
+                  steps = steps + 1
+                  if (budget - 15) then {
+                    if (deposit - 140) then collect (deposit / 3) else {}
+                    opp = opponent
+                    if (opp / 10 - 1) then {
+                %s
+                    } else if (opp) then {
+                %s
+                    } else {
+                      if (budget - 200) then {
+                        if (100 - deposit) then invest 20 else {}
+                      } else {}
+                %s
+                    }
+                  } else done
+                }
+                done
+                """.formatted(
+                indent(MOVE_TOWARD_OPP_BLOCK, 6),
+                indent(shootAdjacentBlock("if (budget - 40) then shoot %s (budget / 2) else done"), 6),
+                indent(RANDOM_MOVE_BLOCK, 6)
+        ));
+
+        SOURCES.put(BotDifficulty.EXPERT, """
+                # Expert bot: efficient economy, early territory investment, and lethal tactical pursuit
+                t = t + 1
+                steps = 0
+                while (8 - steps) {
+                  steps = steps + 1
+                  if (budget - 20) then {
+                    if (300 - budget) then {
+                      if (deposit - 90) then collect (deposit / 3) else {}
+                    } else if (deposit - 260) then collect (deposit / 4) else {}
+                    opp = opponent
+                    if (opp / 10 - 1) then {
+                %s
+                    } else if (opp) then {
+                %s
+                    } else {
+                      if (budget - 160) then {
+                        if (160 - deposit) then invest 60 else {}
+                      } else {}
+                %s
+                    }
+                  } else done
+                }
+                done
+                """.formatted(
+                indent(MOVE_TOWARD_OPP_BLOCK, 6),
+                indent(shootAdjacentBlock("if (budget - 80) then shoot %s (budget / 2) else done"), 6),
+                indent(RANDOM_MOVE_BLOCK, 6)
         ));
 
         for (BotDifficulty difficulty : BotDifficulty.values()) {

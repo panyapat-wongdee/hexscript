@@ -147,7 +147,7 @@ class RoomRestControllerTest {
                 mockMvc.perform(post("/api/rooms")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(new CreateRoomRequest(
-                                        GameMode.ONE_PLAYER_BOT, "Solo", BotDifficulty.AGGRESSIVE, null, true))))
+                                        GameMode.ONE_PLAYER_BOT, "Solo", BotDifficulty.HARD, null, true))))
                         .andExpect(status().isCreated())
                         .andExpect(jsonPath("$.phase", is("INIT_PLANNING")))
                         .andReturn()
@@ -232,7 +232,7 @@ class RoomRestControllerTest {
                 mockMvc.perform(post("/api/rooms")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(new CreateRoomRequest(
-                                        GameMode.ONE_PLAYER_BOT, "Validator", BotDifficulty.DEFENSIVE, null, true))))
+                                        GameMode.ONE_PLAYER_BOT, "Validator", BotDifficulty.EASY, null, true))))
                         .andExpect(status().isCreated())
                         .andReturn()
                         .getResponse()
@@ -296,7 +296,7 @@ class RoomRestControllerTest {
                 mockMvc.perform(post("/api/rooms")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(new CreateRoomRequest(
-                                        GameMode.ONE_PLAYER_BOT, "SoloOne", BotDifficulty.BALANCED, null, true))))
+                                        GameMode.ONE_PLAYER_BOT, "SoloOne", BotDifficulty.NORMAL, null, true))))
                         .andExpect(status().isCreated())
                         .andReturn().getResponse().getContentAsString(),
                 CreateRoomResponse.class);

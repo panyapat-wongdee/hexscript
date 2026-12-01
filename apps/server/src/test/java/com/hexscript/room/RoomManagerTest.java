@@ -77,7 +77,7 @@ class RoomManagerTest {
             CreateRoomResponse created = manager.createRoom(new CreateRoomRequest(
                     mode,
                     "Player-" + i,
-                    BotDifficulty.BALANCED,
+                    BotDifficulty.NORMAL,
                     GameConfig.defaults(),
                     true
             ));
@@ -112,7 +112,7 @@ class RoomManagerTest {
         CreateRoomResponse botRoom = manager.createRoom(new CreateRoomRequest(
                 GameMode.ONE_PLAYER_BOT,
                 "Solo",
-                BotDifficulty.AGGRESSIVE,
+                BotDifficulty.HARD,
                 GameConfig.defaults(),
                 true
         ));
@@ -144,7 +144,7 @@ class RoomManagerTest {
                 GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(), true));
         JoinRoomResponse roomASeat1 = manager.joinRoom(roomA.roomId(), "Bob");
         CreateRoomResponse roomB = manager.createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Eve", BotDifficulty.DEFENSIVE, GameConfig.defaults(), true));
+                GameMode.ONE_PLAYER_BOT, "Eve", BotDifficulty.EASY, GameConfig.defaults(), true));
 
         Optional<SeatPrincipal> p0 = manager.resolveSeat(roomA.seatToken());
         assertTrue(p0.isPresent());
@@ -193,7 +193,7 @@ class RoomManagerTest {
 
         clock.advanceMillis(5_000L); // t = 6000
         CreateRoomResponse fresh = manager.createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Fresh0", BotDifficulty.BALANCED, GameConfig.defaults(), true));
+                GameMode.ONE_PLAYER_BOT, "Fresh0", BotDifficulty.NORMAL, GameConfig.defaults(), true));
 
         int evicted = manager.evictIdleRooms(3_000L);
         assertEquals(1, evicted);
@@ -326,7 +326,7 @@ class RoomManagerTest {
         assertEquals(RoomManager.DEFAULT_MAX_ACTIVE_ROOMS, manager.maxActiveRooms());
 
         CreateRoomResponse r1 = manager.createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "BotHost", BotDifficulty.BALANCED, GameConfig.defaults(), true));
+                GameMode.ONE_PLAYER_BOT, "BotHost", BotDifficulty.NORMAL, GameConfig.defaults(), true));
         clock.advanceMillis(100L);
         CreateRoomResponse r2 = manager.createRoom(new CreateRoomRequest(
                 GameMode.TWO_PLAYER_ONLINE, "WaitHost", null, GameConfig.defaults(), true));
@@ -336,7 +336,7 @@ class RoomManagerTest {
         manager.joinRoom(r3.roomId(), "ActiveGuest");
 
         assertThrows(RoomCapacityException.class, () -> manager.createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Overflow", BotDifficulty.DEFENSIVE, GameConfig.defaults(), true)));
+                GameMode.ONE_PLAYER_BOT, "Overflow", BotDifficulty.EASY, GameConfig.defaults(), true)));
 
         // listRoomSummaries sorts waiting LOBBY first, then active matches, then GAME_OVER
         RoomBrowserResponse browser = manager.listRoomSummaries();
@@ -352,7 +352,7 @@ class RoomManagerTest {
         assertTrue(manager.resolveSeat(r1.seatToken()).isEmpty());
 
         CreateRoomResponse r4 = manager.createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Replacement", BotDifficulty.AGGRESSIVE, GameConfig.defaults(), true));
+                GameMode.ONE_PLAYER_BOT, "Replacement", BotDifficulty.HARD, GameConfig.defaults(), true));
         assertEquals(3, manager.activeSessions().size());
 
         // Advancing clock past 10m idle lets createRoom auto-evict expired slots immediately even between scheduler ticks

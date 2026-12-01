@@ -27,7 +27,7 @@ public record CreateRoomRequest(
     }
 
     public BotDifficulty resolvedBotDifficulty() {
-        return botDifficulty != null ? botDifficulty : BotDifficulty.BALANCED;
+        return botDifficulty != null ? botDifficulty : BotDifficulty.NORMAL;
     }
 
     public GameConfig resolvedConfig() {

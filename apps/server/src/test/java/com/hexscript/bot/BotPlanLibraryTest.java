@@ -89,8 +89,20 @@ class BotPlanLibraryTest {
     }
 
     @Test
-    void balancedAndAggressiveBotsEngageAndDefeatNearbyOpponent() {
-        for (BotDifficulty difficulty : List.of(BotDifficulty.BALANCED, BotDifficulty.AGGRESSIVE)) {
+    void botDifficultyExposesInternationalTiersAndDisplayLabels() {
+        assertEquals(
+                List.of(BotDifficulty.EASY, BotDifficulty.NORMAL, BotDifficulty.HARD, BotDifficulty.EXPERT),
+                List.of(BotDifficulty.values())
+        );
+        assertEquals("Easy", BotDifficulty.EASY.displayLabel());
+        assertEquals("Normal", BotDifficulty.NORMAL.displayLabel());
+        assertEquals("Hard", BotDifficulty.HARD.displayLabel());
+        assertEquals("Expert", BotDifficulty.EXPERT.displayLabel());
+    }
+
+    @Test
+    void normalHardAndExpertBotsEngageAndDefeatNearbyOpponent() {
+        for (BotDifficulty difficulty : List.of(BotDifficulty.NORMAL, BotDifficulty.HARD, BotDifficulty.EXPERT)) {
             GameEngine engine = GameEngine.withSpawns(
                     GameConfig.defaults(),
                     List.of(new HexGrid.Coord(4, 4), new HexGrid.Coord(2, 4))

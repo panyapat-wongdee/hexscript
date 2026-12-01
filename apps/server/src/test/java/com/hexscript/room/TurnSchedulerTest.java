@@ -111,7 +111,7 @@ class TurnSchedulerTest {
     @Test
     void tickStepsExecutionRespectingSpeedIntervalsPauseAndInstantMode() {
         CreateRoomResponse created = roomManager.createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.DEFENSIVE, GameConfig.defaults(true), true));
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.EASY, GameConfig.defaults(true), true));
         GameSession session = roomManager.findSession(created.roomId()).orElseThrow();
         session.submitPlan(0, """
                 invest 10
@@ -152,10 +152,10 @@ class TurnSchedulerTest {
     @Test
     void tickEvictsIdleRoomsPastTtlWhilePreservingActiveRooms() {
         CreateRoomResponse stale = roomManager.createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Stale", BotDifficulty.BALANCED, GameConfig.defaults(true), true));
+                GameMode.ONE_PLAYER_BOT, "Stale", BotDifficulty.NORMAL, GameConfig.defaults(true), true));
         clock.setMillis(5_000_000L);
         CreateRoomResponse fresh = roomManager.createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Fresh", BotDifficulty.BALANCED, GameConfig.defaults(true), true));
+                GameMode.ONE_PLAYER_BOT, "Fresh", BotDifficulty.NORMAL, GameConfig.defaults(true), true));
 
         // 10_000 + 7_200_000 = 7_210_000 -> stale is evicted at 7_210_001, fresh (5_000_000) stays active
         clock.setMillis(7_210_001L);
@@ -175,7 +175,7 @@ class TurnSchedulerTest {
         assertEquals(5_000L, TurnScheduler.DEFAULT_EVICTION_INTERVAL_MS);
 
         CreateRoomResponse idleRoom = roomManager.createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "IdleHost", BotDifficulty.BALANCED, GameConfig.defaults(true), true));
+                GameMode.ONE_PLAYER_BOT, "IdleHost", BotDifficulty.NORMAL, GameConfig.defaults(true), true));
 
         GameSession finishedSession = GameSession.withSpawns(
                 "FIN101",

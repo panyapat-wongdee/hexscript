@@ -109,7 +109,7 @@ class StompMultiRoomIntegrationTest {
     void onePlayerVsBotLifecycleProgressesTurnsAndHidesBotPlan() throws Exception {
         GameConfig config = new GameConfig(15, 15, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
         CreateRoomResponse created = createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.BALANCED, config, true));
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.NORMAL, config, true));
         assertEquals(0, created.seatIndex());
         assertEquals(TurnPhase.INIT_PLANNING, created.phase());
 
@@ -146,12 +146,12 @@ class StompMultiRoomIntegrationTest {
         assertTrue(turn2Revision.players().get(0).budget() < 10_000);
         assertNotNull(turn2Revision.players().get(1).budget());
 
-        String botScript = BotPlanLibrary.planSource(BotDifficulty.BALANCED);
+        String botScript = BotPlanLibrary.planSource(BotDifficulty.NORMAL);
         for (RoomViewResponse snapshot : seat0.receivedStates()) {
             assertTrue(snapshot.players().get(1).bot());
             String json = objectMapper.writeValueAsString(snapshot);
             assertFalse(json.contains(botScript), "Bot script leaked in STOMP snapshot");
-            assertFalse(json.contains("Balanced bot"), "Bot script comment leaked in STOMP snapshot");
+            assertFalse(json.contains("Normal bot"), "Bot script comment leaked in STOMP snapshot");
             assertFalse(json.contains("steps = steps + 1"), "Bot script body leaked in STOMP snapshot");
         }
     }
@@ -225,7 +225,7 @@ class StompMultiRoomIntegrationTest {
         CreateRoomResponse roomA = createRoom(new CreateRoomRequest(
                 GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(true), true));
         CreateRoomResponse roomB = createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Eve", BotDifficulty.DEFENSIVE, GameConfig.defaults(true), true));
+                GameMode.ONE_PLAYER_BOT, "Eve", BotDifficulty.EASY, GameConfig.defaults(true), true));
 
         // REST rejects missing, invalid, and cross-room X-Seat-Token
         restClient().get()
@@ -282,7 +282,7 @@ class StompMultiRoomIntegrationTest {
         assertTrue(restValidation.diagnostics().get(0).message().contains("direction"));
 
         CreateRoomResponse created = createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.DEFENSIVE, GameConfig.defaults(true), true));
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.EASY, GameConfig.defaults(true), true));
         SeatStompConnection seat0 = connectAndSubscribe(created.roomId(), created.seatToken(), true);
         seat0.awaitState(v -> v.phase() == TurnPhase.INIT_PLANNING, Duration.ofSeconds(5));
 
@@ -386,7 +386,7 @@ class StompMultiRoomIntegrationTest {
     void thirtyByThirtyRoomDeliversFullSnapshotAndLargePlanOverStomp() throws Exception {
         GameConfig largeConfig = new GameConfig(30, 30, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
         CreateRoomResponse created = createRoom(new CreateRoomRequest(
-                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.DEFENSIVE, largeConfig, true));
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.EASY, largeConfig, true));
 
         SeatStompConnection seat0 = connectAndSubscribe(created.roomId(), created.seatToken(), true);
         RoomViewResponse initial = seat0.awaitState(v -> v.phase() == TurnPhase.INIT_PLANNING, Duration.ofSeconds(5));
