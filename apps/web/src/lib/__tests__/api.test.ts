@@ -9,7 +9,10 @@ import {
   getRoom,
   isWakeableColdStartError,
   joinRoom,
+  leaveSpectate,
   normalizeRoomId,
+  rematchRoom,
+  spectateRoom,
   validatePlan,
 } from "@/lib/api";
 import {
@@ -379,6 +382,85 @@ describe("api client", () => {
       "X-Seat-Token": "tok-0",
     });
     expect(JSON.parse(String(init.body))).toEqual({ botDifficulty: "EXPERT" });
+  });
+
+  it("calls rematch, spectate, and leaveSpectate endpoints with expected headers and URLs", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            roomId: "RM55",
+            mode: "TWO_PLAYER_ONLINE",
+            phase: "INIT_PLANNING",
+            viewerSeat: 0,
+            realTurn: 0,
+            totalTurn: 0,
+            activeSeatIndex: 0,
+            winnerSeat: null,
+            paused: false,
+            speed: "X1",
+            unlimitedTimers: true,
+            phaseDeadlineEpochMs: null,
+            rows: 10,
+            cols: 10,
+            config: DEFAULT_GAME_CONFIG,
+            myPlan: "done",
+            players: [],
+            tiles: [],
+            recentEvents: [],
+            myVariables: {},
+            currentExecutingLine: null,
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            roomId: "RM55",
+            spectatorToken: "spec-1",
+            seatIndex: -1,
+            mode: "TWO_PLAYER_ONLINE",
+            phase: "EXECUTING",
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const rematchView = await rematchRoom(" rm55 ", " tok-0 ");
+    expect(rematchView.phase).toBe("INIT_PLANNING");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://localhost:8080/api/rooms/RM55/rematch",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "X-Seat-Token": "tok-0" },
+      })
+    );
+
+    const specRes = await spectateRoom(" rm55 ", { viewerName: "Alice" });
+    expect(specRes.seatIndex).toBe(-1);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://localhost:8080/api/rooms/RM55/spectate",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ viewerName: "Alice" }),
+      })
+    );
+
+    await leaveSpectate(" rm55 ", " spec-1 ");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "http://localhost:8080/api/rooms/RM55/spectate",
+      expect.objectContaining({
+        method: "DELETE",
+        headers: { "X-Seat-Token": "spec-1" },
+      })
+    );
   });
 });
 

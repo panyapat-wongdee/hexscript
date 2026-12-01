@@ -1,6 +1,10 @@
 import { Client, type IFrame, type IMessage, type StompSubscription } from "@stomp/stompjs";
 import { normalizeRoomId } from "@/lib/api";
-import type { RoomViewResponse } from "@/types/hexscript";
+import type {
+  EmoteEvent,
+  RoomDeltaMessage,
+  RoomViewResponse,
+} from "@/types/hexscript";
 
 export type StompConnectionStatus =
   | "idle"
@@ -16,6 +20,8 @@ export interface StompConnectionOptions {
   seatToken: string;
   onConnect?: () => void;
   onState: (room: RoomViewResponse) => void;
+  onDelta?: (delta: RoomDeltaMessage) => void;
+  onEmote?: (emote: EmoteEvent) => void;
   onErrorPayload: (payload: unknown) => void;
   onStatusChange: (status: StompConnectionStatus, message?: string) => void;
   onDisconnect?: () => void;
@@ -41,10 +47,41 @@ function isRoomViewPayload(value: unknown): value is RoomViewResponse {
   }
   const candidate = value as Record<string, unknown>;
   return (
+    candidate.kind !== "DELTA" &&
     typeof candidate.roomId === "string" &&
     typeof candidate.phase === "string" &&
     Array.isArray(candidate.players) &&
     Array.isArray(candidate.tiles)
+  );
+}
+
+function isRoomDeltaPayload(value: unknown): value is RoomDeltaMessage {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.kind === "DELTA" &&
+    typeof candidate.roomId === "string" &&
+    typeof candidate.stateSeq === "number" &&
+    typeof candidate.baseSeq === "number" &&
+    typeof candidate.phase === "string" &&
+    Array.isArray(candidate.players) &&
+    Array.isArray(candidate.changedTiles) &&
+    Array.isArray(candidate.appendedEvents)
+  );
+}
+
+function isEmotePayload(value: unknown): value is EmoteEvent {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.seatIndex === "number" &&
+    typeof candidate.senderName === "string" &&
+    typeof candidate.emote === "string" &&
+    typeof candidate.sentEpochMs === "number"
   );
 }
 
@@ -96,7 +133,7 @@ export function createStompTransport(
           return;
         }
         const parsed = safeParseJson(message.body);
-        if (!parsed.ok || !isRoomViewPayload(parsed.value)) {
+        if (!parsed.ok) {
           options.onErrorPayload({
             status: 500,
             error: "INVALID_STATE_PAYLOAD",
@@ -105,7 +142,29 @@ export function createStompTransport(
           });
           return;
         }
-        options.onState(parsed.value);
+        if (isRoomDeltaPayload(parsed.value)) {
+          options.onDelta?.(parsed.value);
+          return;
+        }
+        if (isRoomViewPayload(parsed.value)) {
+          options.onState(parsed.value);
+          return;
+        }
+        options.onErrorPayload({
+          status: 500,
+          error: "INVALID_STATE_PAYLOAD",
+          message: "Received malformed room state from server",
+          diagnostics: [],
+        });
+      }),
+      client.subscribe("/user/queue/emotes", (message: IMessage) => {
+        if (disposed) {
+          return;
+        }
+        const parsed = safeParseJson(message.body);
+        if (parsed.ok && isEmotePayload(parsed.value)) {
+          options.onEmote?.(parsed.value);
+        }
       }),
       client.subscribe("/user/queue/errors", (message: IMessage) => {
         if (disposed) {

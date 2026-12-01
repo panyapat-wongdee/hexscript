@@ -8,6 +8,8 @@ import {
   type JoinRoomResponse,
   type RoomBrowserResponse,
   type RoomViewResponse,
+  type SpectateRoomRequest,
+  type SpectateRoomResponse,
   type SyntaxCheckResponse,
   type SyntaxDiagnostic,
   isApiErrorResponse,
@@ -239,6 +241,72 @@ export async function closeRoom(
   }
   const response = await fetch(
     `${getApiBaseUrl()}/api/rooms/${encodeURIComponent(normalizedId)}`,
+    {
+      method: "DELETE",
+      headers: {
+        "X-Seat-Token": trimmedToken,
+      },
+      signal,
+    }
+  );
+  if (!response.ok) {
+    throw await parseErrorFromResponse(response);
+  }
+}
+
+export async function rematchRoom(
+  roomId: string,
+  seatToken: string,
+  signal?: AbortSignal
+): Promise<RoomViewResponse> {
+  const normalizedId = requireRoomId(roomId);
+  const trimmedToken = seatToken.trim();
+  if (!trimmedToken) {
+    throw new HexScriptApiError("Seat token is required", 403, "ACCESS_DENIED");
+  }
+  return requestJson<RoomViewResponse>(
+    `/api/rooms/${encodeURIComponent(normalizedId)}/rematch`,
+    {
+      method: "POST",
+      headers: {
+        "X-Seat-Token": trimmedToken,
+      },
+      signal,
+    }
+  );
+}
+
+export async function spectateRoom(
+  roomId: string,
+  request: SpectateRoomRequest = {},
+  signal?: AbortSignal
+): Promise<SpectateRoomResponse> {
+  const normalizedId = requireRoomId(roomId);
+  return requestJson<SpectateRoomResponse>(
+    `/api/rooms/${encodeURIComponent(normalizedId)}/spectate`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(request),
+      signal,
+    }
+  );
+}
+
+export async function leaveSpectate(
+  roomId: string,
+  seatToken: string,
+  signal?: AbortSignal
+): Promise<void> {
+  const normalizedId = requireRoomId(roomId);
+  const trimmedToken = seatToken.trim();
+  if (!trimmedToken) {
+    throw new HexScriptApiError("Seat token is required", 403, "ACCESS_DENIED");
+  }
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/rooms/${encodeURIComponent(normalizedId)}/spectate`,
     {
       method: "DELETE",
       headers: {
