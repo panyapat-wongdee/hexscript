@@ -88,6 +88,29 @@ The Spring Boot backend reads `CORS_ALLOWED_ORIGINS` (mapped to `hexscript.cors.
 
 ---
 
+## 5. Option D: Google Cloud Run (Single-Instance Serverless Container)
+
+Because HexScript keeps authoritative match state in JVM memory (`RoomManager` + `RoomBroadcaster`), Cloud Run deployments **must** pin `maxScale: "1"` (`--max-instances=1`) so all REST and STOMP WebSocket traffic lands on the same container instance.
+
+A ready-to-apply Knative template is provided at [cloudrun-service.yaml](file:///d:/my%20resume%20profile/Game/deploy/cloudrun-service.yaml):
+
+1. Build and push the server image from `apps/server/Dockerfile` to Artifact Registry (`IMAGE_URL`).
+2. Update `image` and `CORS_ALLOWED_ORIGINS` in `deploy/cloudrun-service.yaml` (replace `PROJECT_ID` / `REGION` and `https://your-app.vercel.app`).
+3. Deploy:
+   ```bash
+   gcloud run services replace deploy/cloudrun-service.yaml --region=asia-southeast1
+   ```
+4. Key single-instance resilience settings:
+   - `autoscaling.knative.dev/maxScale: "1"` and `minScale: "0"` (scales to zero when idle; on-demand `TurnScheduler` stops its tick loop when `0` rooms exist).
+   - `timeoutSeconds: 3600` (keeps STOMP WebSockets alive up to 60 minutes per request).
+   - **Presence & Eviction Environment Variables:**
+     - `HEXSCRIPT_PLAYER_DISCONNECT_GRACE_MS` (default `60000`): 60s countdown before a disconnected player forfeits (`GAME_OVER`, allowing the remaining player to **Continue vs Bot**).
+     - `HEXSCRIPT_SPECTATOR_GRACE_MS` (default `10000`): 10s silent grace on unexpected spectator WebSocket drop (explicit `DELETE /api/rooms/{roomId}/spectate` removes immediately).
+     - `HEXSCRIPT_ABANDONED_ROOM_GRACE_MS` (default `60000`): 60s countdown before an abandoned room (all human seats disconnected) is evicted.
+     - `HEXSCRIPT_RATE_LIMIT_ENABLED` (default `true`): enables per-IP token-bucket protection (`RateLimitFilter`) on room creation, join, spectate, and script validation endpoints.
+
+---
+
 ## 4. Optional: Full-Stack Docker Compose (Local / VPS)
 
 To run both containers together on any machine with Docker Engine and Docker Compose v2:
