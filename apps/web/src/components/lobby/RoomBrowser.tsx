@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   Bot,
@@ -20,6 +21,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { SeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { RoomBrowserResponse, RoomSummaryItem } from "@/types/hexscript";
@@ -138,6 +141,8 @@ export function RoomBrowser({
   onJoinRoom,
   onCloseRoom,
 }: RoomBrowserProps) {
+  const [customCallsign, setCustomCallsign] = useState<string | null>(null);
+  const joinCallsign = customCallsign ?? (defaultPlayerName || "Commander 2");
   const activeCount = browser?.activeCount ?? 0;
   const maxRooms = browser?.maxRooms ?? 3;
   const rooms = browser?.rooms ?? [];
@@ -184,6 +189,23 @@ export function RoomBrowser({
       </CardHeader>
 
       <CardContent className="space-y-4">
+        <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <Label
+            htmlFor="room-browser-callsign"
+            className="text-xs font-medium text-muted-foreground"
+          >
+            Join Callsign
+          </Label>
+          <Input
+            id="room-browser-callsign"
+            value={joinCallsign}
+            onChange={(e) => setCustomCallsign(e.target.value)}
+            placeholder="Commander 2"
+            maxLength={32}
+            className="h-8 text-xs sm:max-w-[220px]"
+          />
+        </div>
+
         <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-background/50 px-3 py-2 text-xs text-muted-foreground">
           <Clock className="h-3.5 w-3.5 shrink-0 text-primary" />
           <span>
@@ -282,7 +304,7 @@ export function RoomBrowser({
                       room,
                       savedSession,
                       busyRoomId,
-                      defaultPlayerName,
+                      joinCallsign.trim() || defaultPlayerName || "Commander 2",
                       onJoinRoom,
                       onCloseRoom
                     )}

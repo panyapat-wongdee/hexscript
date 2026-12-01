@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Bot,
   Check,
   Copy,
   Crown,
@@ -31,7 +32,7 @@ import { saveSeatSession, type SeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import { executeWithServerWakeup } from "@/lib/wakeup";
 import { ServerWakeupOverlay } from "@/components/lobby/ServerWakeupOverlay";
-import type { PlayerSummaryView } from "@/types/hexscript";
+import type { BotDifficulty, PlayerSummaryView } from "@/types/hexscript";
 
 export interface JoinRoomGateProps {
   roomId: string;
@@ -198,10 +199,20 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
 
 export interface WaitingOpponentBannerProps {
   roomId: string;
+  canConvertToBot?: boolean;
+  convertingToBot?: boolean;
+  onConvertToBot?: (difficulty: BotDifficulty) => void;
 }
 
-export function WaitingOpponentBanner({ roomId }: WaitingOpponentBannerProps) {
+export function WaitingOpponentBanner({
+  roomId,
+  canConvertToBot = false,
+  convertingToBot = false,
+  onConvertToBot,
+}: WaitingOpponentBannerProps) {
   const [copied, setCopied] = useState(false);
+  const [selectedBotDifficulty, setSelectedBotDifficulty] =
+    useState<BotDifficulty>("NORMAL");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -263,25 +274,58 @@ export function WaitingOpponentBanner({ roomId }: WaitingOpponentBannerProps) {
           </div>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => void handleCopy()}
-          className="self-start md:self-center"
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
-              Invite Link Copied
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              Copy Invite Link
-            </>
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
+          {canConvertToBot && onConvertToBot && (
+            <div className="flex items-center gap-1.5">
+              <select
+                aria-label="Bot difficulty for instant match"
+                value={selectedBotDifficulty}
+                disabled={convertingToBot}
+                onChange={(e) =>
+                  setSelectedBotDifficulty(e.target.value as BotDifficulty)
+                }
+                className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="EASY">Easy</option>
+                <option value="NORMAL">Normal</option>
+                <option value="HARD">Hard</option>
+                <option value="EXPERT">Expert</option>
+              </select>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={convertingToBot}
+                onClick={() => onConvertToBot(selectedBotDifficulty)}
+              >
+                {convertingToBot ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Bot className="h-3.5 w-3.5" />
+                )}
+                Play vs Bot Instead
+              </Button>
+            </div>
           )}
-        </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void handleCopy()}
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                Invite Link Copied
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Copy Invite Link
+              </>
+            )}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

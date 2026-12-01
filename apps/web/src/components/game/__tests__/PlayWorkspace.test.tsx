@@ -10,6 +10,7 @@ import { DEFAULT_GAME_CONFIG } from "@/types/hexscript";
 
 const mockJoinRoom = vi.fn();
 const mockCloseRoom = vi.fn();
+const mockFillLobbyWithBot = vi.fn();
 const mockPush = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -24,6 +25,7 @@ vi.mock("@/lib/api", async () => {
     ...actual,
     joinRoom: (...args: unknown[]) => mockJoinRoom(...args),
     closeRoom: (...args: unknown[]) => mockCloseRoom(...args),
+    fillLobbyWithBot: (...args: unknown[]) => mockFillLobbyWithBot(...args),
   };
 });
 
@@ -1088,5 +1090,91 @@ describe("PlayWorkspace", () => {
       await screen.findByTestId("workspace-error-banner")
     ).toHaveTextContent(/unauthorized seat token/i);
     expect(window.localStorage.getItem("hexscript.seat.ERRC01")).not.toBeNull();
+  });
+
+  it("allows Seat 0 in 2P LOBBY to switch to Play vs Bot Instead via bot-fill endpoint", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "FILL01",
+      seatToken: "host-tok-0",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Alice",
+    });
+
+    const convertedRoom = makeRoom({
+      roomId: "FILL01",
+      mode: "ONE_PLAYER_BOT",
+      phase: "INIT_PLANNING",
+      players: [
+        {
+          seatIndex: 0,
+          displayName: "Alice",
+          bot: false,
+          botDifficulty: null,
+          joined: true,
+          submittedInitialPlan: false,
+          autoPlay: false,
+          defeated: false,
+          budget: 10000,
+          ownedRegionCount: 1,
+          cityCenterRow: 2,
+          cityCenterCol: 3,
+          crewRow: 2,
+          crewCol: 3,
+        },
+        {
+          seatIndex: 1,
+          displayName: "HexBot (Expert)",
+          bot: true,
+          botDifficulty: "EXPERT",
+          joined: true,
+          submittedInitialPlan: true,
+          autoPlay: true,
+          defeated: false,
+          budget: 10000,
+          ownedRegionCount: 1,
+          cityCenterRow: 0,
+          cityCenterCol: 0,
+          crewRow: 0,
+          crewCol: 0,
+        },
+      ],
+    });
+    mockFillLobbyWithBot.mockResolvedValueOnce(convertedRoom);
+
+    const lobbyRoom = makeRoom({
+      roomId: "FILL01",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "LOBBY",
+      myPlan: "",
+    });
+    const harness = createHarness(lobbyRoom);
+
+    render(
+      <PlayWorkspace
+        roomId="FILL01"
+        store={harness.store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const banner = await screen.findByTestId("waiting-opponent-banner");
+    expect(banner).toBeInTheDocument();
+
+    const diffSelect = screen.getByLabelText(/bot difficulty for instant match/i);
+    await user.selectOptions(diffSelect, "EXPERT");
+    await user.click(
+      screen.getByRole("button", { name: /play vs bot instead/i })
+    );
+
+    await waitFor(() => {
+      expect(mockFillLobbyWithBot).toHaveBeenCalledWith("FILL01", "host-tok-0", {
+        botDifficulty: "EXPERT",
+      });
+    });
+    expect(
+      screen.queryByTestId("waiting-opponent-banner")
+    ).not.toBeInTheDocument();
   });
 });
