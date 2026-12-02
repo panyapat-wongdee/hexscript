@@ -1,6 +1,6 @@
 "use client";
 
-import { Compass, Coins, Eye, MapPin, Shield, Users } from "lucide-react";
+import { Compass, Coins, Eye, Map as MapIcon, MapPin, Shield, Users } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { HexCoord } from "@/lib/hexGeometry";
@@ -24,6 +24,12 @@ const TILE_TYPE_LABELS: Record<TileType, string> = {
   NEUTRAL: "Neutral",
   HIDDEN: "Hidden",
 };
+
+const TERRAIN_LABELS = {
+  NORMAL: "Normal",
+  GOLD_VEIN: "Gold Vein (2× Interest)",
+  OBSTACLE: "Obstacle (Impassable)",
+} as const;
 
 function visibilityBadgeVariant(
   visibility: TileVisibility
@@ -142,6 +148,16 @@ export function TileInspector({
           </span>
           <span className="font-medium text-foreground">
             {TILE_TYPE_LABELS[tile.type]}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+            <MapIcon className="h-3.5 w-3.5" />
+            Terrain
+          </span>
+          <span className="font-medium text-foreground">
+            {TERRAIN_LABELS[tile.terrain ?? "NORMAL"]}
           </span>
         </div>
 

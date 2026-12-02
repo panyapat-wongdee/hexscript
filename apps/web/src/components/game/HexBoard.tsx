@@ -81,15 +81,34 @@ function classifyTile(tile: TileView, viewerSeat: number) {
         tile.ownerSeat !== viewerSeat));
   const isScouted = !isFog && tile.visibility === "SCOUTED";
   const isCityCenter = !isFog && tile.type === "CITY_CENTER";
+  const terrain = tile.terrain ?? "NORMAL";
+  const isObstacle = terrain === "OBSTACLE";
+  const isGoldVein = terrain === "GOLD_VEIN";
 
-  return { isFog, isOwned, isEnemy, isScouted, isCityCenter };
+  return {
+    isFog,
+    isOwned,
+    isEnemy,
+    isScouted,
+    isCityCenter,
+    terrain,
+    isObstacle,
+    isGoldVein,
+  };
 }
 
 function getTilePalette(tile: TileView, viewerSeat: number): TilePalette {
-  const { isFog, isOwned, isEnemy, isScouted, isCityCenter } = classifyTile(
-    tile,
-    viewerSeat
-  );
+  const { isFog, isOwned, isEnemy, isScouted, isCityCenter, isObstacle } =
+    classifyTile(tile, viewerSeat);
+
+  if (isObstacle) {
+    return {
+      fill: "#111318",
+      stroke: "#334155",
+      strokeWidth: 1.5,
+      textColor: "#64748b",
+    };
+  }
 
   if (isFog) {
     return {
@@ -161,13 +180,23 @@ function buildTileAriaLabel(
   tile: TileView,
   viewerSeat: number
 ): string {
-  const { isFog, isOwned, isEnemy, isScouted, isCityCenter } = classifyTile(
-    tile,
-    viewerSeat
-  );
+  const {
+    isFog,
+    isOwned,
+    isEnemy,
+    isScouted,
+    isCityCenter,
+    isObstacle,
+    isGoldVein,
+  } = classifyTile(tile, viewerSeat);
+  const terrainSuffix = isObstacle
+    ? ", Obstacle (Impassable)"
+    : isGoldVein
+      ? ", Gold Vein (2x Interest)"
+      : "";
 
   if (isFog) {
-    return `Hex row ${tile.row}, col ${tile.col}, Fog of war, Hidden`;
+    return `Hex row ${tile.row}, col ${tile.col}, Fog of war, Hidden${terrainSuffix}`;
   }
 
   const ownerLabel = isOwned
@@ -183,7 +212,7 @@ function buildTileAriaLabel(
   const depositLabel =
     tile.deposit !== null ? `, deposit ${tile.deposit}` : "";
 
-  return `Hex row ${tile.row}, col ${tile.col}, ${ownerLabel}, ${typeLabel}${depositLabel}`;
+  return `Hex row ${tile.row}, col ${tile.col}, ${ownerLabel}, ${typeLabel}${depositLabel}${terrainSuffix}`;
 }
 
 export function HexBoard({
@@ -559,6 +588,18 @@ export function HexBoard({
           <span className="h-3 w-3 rounded-xs border border-dashed border-[#263248] bg-[#0a101b]" />
           Fog
         </span>
+        {tiles.some((t) => t.terrain && t.terrain !== "NORMAL") && (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border border-[#f59e0b] bg-[#2a1f0a]" />
+              Gold Vein (2× Interest)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border border-[#334155] bg-[#111318]" />
+              Obstacle
+            </span>
+          </>
+        )}
       </div>
 
       <div
@@ -605,8 +646,16 @@ export function HexBoard({
                 );
                 const points = hexPolygonPoints(cx, cy, BASE_HEX_SIZE - 0.8);
                 const palette = getTilePalette(tile, viewerSeat);
-                const { isFog, isOwned, isEnemy, isScouted, isCityCenter } =
-                  classifyTile(tile, viewerSeat);
+                const {
+                  isFog,
+                  isOwned,
+                  isEnemy,
+                  isScouted,
+                  isCityCenter,
+                  terrain,
+                  isObstacle,
+                  isGoldVein,
+                } = classifyTile(tile, viewerSeat);
                 const isSelected =
                   selectedTile !== null &&
                   selectedTile.row === row &&
@@ -630,6 +679,7 @@ export function HexBoard({
                     data-col={col}
                     data-visibility={tile.visibility}
                     data-tile-type={tile.type}
+                    data-terrain={terrain}
                     data-selected={isSelected ? "true" : undefined}
                     data-highlighted={isHighlighted ? "true" : undefined}
                     onMouseEnter={() => setHoveredCoord({ row, col })}
@@ -679,7 +729,38 @@ export function HexBoard({
                       />
                     )}
 
-                    {isFog && (
+                    {isGoldVein && (
+                      <g pointerEvents="none" data-testid={`gold-vein-glyph-${row}-${col}`}>
+                        <polygon
+                          points={hexPolygonPoints(
+                            cx,
+                            cy,
+                            BASE_HEX_SIZE * 0.82
+                          )}
+                          fill="none"
+                          stroke="#f59e0b"
+                          strokeOpacity={0.75}
+                          strokeWidth={1.15}
+                        />
+                        <polygon
+                          points={`${cx - BASE_HEX_SIZE * 0.42},${cy - BASE_HEX_SIZE * 0.32} ${cx - BASE_HEX_SIZE * 0.34},${cy - BASE_HEX_SIZE * 0.44} ${cx - BASE_HEX_SIZE * 0.26},${cy - BASE_HEX_SIZE * 0.32} ${cx - BASE_HEX_SIZE * 0.34},${cy - BASE_HEX_SIZE * 0.2}`}
+                          fill="#fbbf24"
+                        />
+                      </g>
+                    )}
+
+                    {isObstacle && (
+                      <path
+                        d={`M ${cx - 8} ${cy + 6} L ${cx - 3} ${cy - 4} L ${cx + 1} ${cy + 2} L ${cx + 4} ${cy - 6} L ${cx + 8} ${cy + 6} Z`}
+                        fill="#475569"
+                        stroke="#64748b"
+                        strokeWidth={0.9}
+                        pointerEvents="none"
+                        data-testid={`obstacle-glyph-${row}-${col}`}
+                      />
+                    )}
+
+                    {isFog && !isObstacle && (
                       <text
                         x={cx}
                         y={cy + 4}
@@ -1078,10 +1159,16 @@ export function HexBoard({
           >
             {(() => {
               const info = classifyTile(hoveredTile, viewerSeat);
+              const terrainTag = info.isObstacle
+                ? " · Obstacle"
+                : info.isGoldVein
+                  ? " · Gold Vein (2×)"
+                  : "";
               if (info.isFog) {
                 return (
                   <span className="font-mono text-muted-foreground">
                     ({hoveredTile.row}, {hoveredTile.col}) · Hidden in Fog
+                    {terrainTag}
                   </span>
                 );
               }
@@ -1099,6 +1186,7 @@ export function HexBoard({
                 <span className="font-mono">
                   ({hoveredTile.row}, {hoveredTile.col}) · {ownerText} ·{" "}
                   {typeText} · Deposit {hoveredTile.deposit ?? 0}
+                  {terrainTag}
                 </span>
               );
             })()}
