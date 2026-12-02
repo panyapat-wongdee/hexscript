@@ -184,7 +184,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       const isInitial = !hasReceivedSnapshot;
       hasReceivedSnapshot = true;
 
-      if (isInitial) {
+      if (isInitial && snapshot.viewerSeat >= 0) {
         const savedDraft = loadRoomDraft(snapshot.roomId);
         if (savedDraft !== null && savedDraft.length > 0 && savedDraft !== incomingPlan) {
           set({
@@ -217,6 +217,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           draftPlan: incomingPlan,
           isDirty: false,
           serverDiagnostics: [],
+          liveDiagnostics: [],
         });
       } else {
         set({

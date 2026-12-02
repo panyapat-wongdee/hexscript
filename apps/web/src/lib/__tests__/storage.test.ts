@@ -245,5 +245,16 @@ describe("storage helpers", () => {
     expect(loadRoomDraft("RM01")).toBe("invest 10\ndone");
     clearRoomDraft("RM01");
     expect(loadRoomDraft("RM01")).toBeNull();
+
+    saveSeatSession({
+      roomId: "RM02",
+      seatToken: "tok",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+    saveRoomDraft("RM02", "move up\ndone");
+    clearSeatSession("RM02");
+    expect(loadRoomDraft("RM02")).toBeNull();
   });
 });

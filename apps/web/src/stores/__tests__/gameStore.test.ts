@@ -1138,4 +1138,31 @@ describe("gameStore", () => {
       });
     }
   });
+
+  it("does not prefill starter draft for spectators and clears liveDiagnostics when snapshot syncs plan", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const specStore = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(
+          makeRoomSnapshot({ roomId: "SPC9", viewerSeat: -1, phase: "INIT_PLANNING", myPlan: "" })
+        ),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+    await specStore.getState().connectRoom("SPC9", "spec-tok");
+    created[0].simulateConnect();
+    expect(specStore.getState().draftPlan).toBe("");
+    expect(specStore.getState().isDirty).toBe(false);
+
+    specStore.setState({
+      liveDiagnostics: [{ line: 1, column: 1, message: "stale" }],
+    });
+    specStore.getState().applySnapshot(
+      makeRoomSnapshot({ roomId: "SPC9", stateSeq: 2, viewerSeat: 0, myPlan: "done" })
+    );
+    expect(specStore.getState().liveDiagnostics).toEqual([]);
+  });
 });

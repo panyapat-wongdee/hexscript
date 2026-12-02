@@ -71,10 +71,20 @@ describe("hexscriptValidator", () => {
     ]);
   });
 
-  it("rejects excessive nesting depth > 256", () => {
+  it("matches server PlanParser nesting depth (allows 100 nested parens, rejects > 256)", () => {
+    const ok = "x = " + "(".repeat(100) + "1" + ")".repeat(100);
+    expect(validateHexScript(ok)).toEqual([]);
+
     const deep = "x = " + "(".repeat(260) + "1" + ")".repeat(260);
     const diags = validateHexScript(deep);
     expect(diags.length).toBeGreaterThan(0);
     expect(diags[0].message.toLowerCase()).toContain("nesting depth");
+  });
+
+  it("matches server PlanTokenizer identifier rules (rejects leading _, splits 10x)", () => {
+    expect(validateHexScript("_tmp = 1")).toEqual([
+      { line: 1, column: 1, message: "Unexpected character: '_'" },
+    ]);
+    expect(validateHexScript("invest 10x = 5")).toEqual([]);
   });
 });
