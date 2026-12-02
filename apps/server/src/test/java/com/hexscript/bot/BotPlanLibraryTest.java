@@ -145,4 +145,38 @@ class BotPlanLibraryTest {
         assertEquals(Optional.of(PlanAction.done()), action);
         assertTrue(engine.executeAction(action.get()).turnEnded());
     }
+
+    @Test
+    void easyAndNormalBotsFireAffordableFallbackShotWhenNearbyEstimateExceedsBudget() {
+        for (BotDifficulty difficulty : List.of(BotDifficulty.EASY, BotDifficulty.NORMAL)) {
+            GameConfig lowBudget = new GameConfig(
+                    8, 8, 300, 1800, 150, 200, 100, 1_000_000, 0, true, 10_000);
+            GameEngine engine = GameEngine.withSpawns(
+                    lowBudget,
+                    List.of(new HexGrid.Coord(4, 4), new HexGrid.Coord(3, 4))
+            );
+            engine.startTurn();
+            PlanExecutor executor = BotPlanLibrary.planProgram(difficulty).newExecutor(
+                    new HashMap<>(),
+                    engine.contextForSeat(0),
+                    engine.config().maxStatementsPerTurn()
+            );
+
+            boolean shotFired = false;
+            for (int step = 0; step < 12; step++) {
+                Optional<PlanAction> next = executor.nextAction();
+                if (next.isEmpty()) {
+                    break;
+                }
+                if (next.get().type() == PlanAction.Type.SHOOT) {
+                    shotFired = true;
+                    break;
+                }
+                if (engine.executeAction(next.get()).turnEnded()) {
+                    break;
+                }
+            }
+            assertTrue(shotFired, () -> difficulty + " should fire affordable fallback shot instead of done");
+        }
+    }
 }

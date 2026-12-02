@@ -768,22 +768,7 @@ public final class GameSession {
     public void setPlayback(int seatIndex, Boolean paused, PlaybackSpeed speed, long nowMs) {
         lock.lock();
         try {
-            PlayerSeat seat = requireHumanJoinedSeat(seatIndex);
-            if (phase == TurnPhase.GAME_OVER) {
-                throw new IllegalRoomStateException("Cannot alter playback after game over");
-            }
-            if (mode == GameMode.ONE_PLAYER_BOT) {
-                if (seat.isBot() || !seat.isJoined()) {
-                    throw new IllegalRoomStateException("Only the human player can alter playback in 1-player bot mode");
-                }
-            } else if (phase == TurnPhase.LOBBY || phase == TurnPhase.INIT_PLANNING) {
-                if (seatIndex != 0) {
-                    throw new IllegalRoomStateException("Only host (Seat 0) can alter playback during " + phase);
-                }
-            } else if (engine.activeSeatIndex() != seatIndex) {
-                throw new IllegalRoomStateException(
-                        "Only active seat " + engine.activeSeatIndex() + " can alter playback during " + phase);
-            }
+            authorizePlaybackControlLocked(seatIndex);
 
             if (paused != null) {
                 this.paused = paused;
@@ -798,6 +783,44 @@ public final class GameSession {
             this.stateSeq++;
         } finally {
             lock.unlock();
+        }
+    }
+
+    public void stepSinglePlayback(int seatIndex, long nowMs) {
+        lock.lock();
+        try {
+            authorizePlaybackControlLocked(seatIndex);
+            if (phase != TurnPhase.EXECUTING || !paused) {
+                throw new IllegalRoomStateException("Playback must be paused during EXECUTING to step");
+            }
+            stepSingleActionLocked(nowMs);
+            this.lastTickEpochMs = nowMs;
+            this.lastActivityEpochMs = nowMs;
+            if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
+                this.ownerLastActivityEpochMs = nowMs;
+            }
+            this.stateSeq++;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void authorizePlaybackControlLocked(int seatIndex) {
+        PlayerSeat seat = requireHumanJoinedSeat(seatIndex);
+        if (phase == TurnPhase.GAME_OVER) {
+            throw new IllegalRoomStateException("Cannot alter playback after game over");
+        }
+        if (mode == GameMode.ONE_PLAYER_BOT) {
+            if (seat.isBot() || !seat.isJoined()) {
+                throw new IllegalRoomStateException("Only the human player can alter playback in 1-player bot mode");
+            }
+        } else if (phase == TurnPhase.LOBBY || phase == TurnPhase.INIT_PLANNING) {
+            if (seatIndex != 0) {
+                throw new IllegalRoomStateException("Only host (Seat 0) can alter playback during " + phase);
+            }
+        } else if (engine.activeSeatIndex() != seatIndex) {
+            throw new IllegalRoomStateException(
+                    "Only active seat " + engine.activeSeatIndex() + " can alter playback during " + phase);
         }
     }
 
