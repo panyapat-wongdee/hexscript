@@ -570,4 +570,35 @@ describe("HexScriptEditor", () => {
     await user.click(screen.getByRole("button", { name: /clear preview/i }));
     expect(onClearSimulation).toHaveBeenCalledTimes(1);
   });
+
+  it("includes Phase 2 Safe Expand snippet and validates all Cheat Sheet snippets cleanly", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <HexScriptEditor
+        value="done"
+        onChange={onChange}
+        diagnostics={[]}
+        phase="INIT_PLANNING"
+        revCost={100}
+        isDirty={false}
+        canSubmit={true}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /reference/i }));
+    const drawer = screen.getByTestId("hexscript-cheat-sheet");
+    expect(drawer).toHaveTextContent(/canmove/i);
+    expect(drawer).toHaveTextContent(/min\(a, b\)/i);
+
+    await user.click(screen.getByRole("button", { name: /safe expand/i }));
+    const inserted = onChange.mock.calls.at(-1)?.[0] as string;
+    expect(inserted).toContain("canmove");
+    const { validateHexScript } = await import("@/lib/hexscriptValidator");
+    expect(validateHexScript(inserted)).toEqual([]);
+  });
 });

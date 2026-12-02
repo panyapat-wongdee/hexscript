@@ -9,7 +9,7 @@ HexScript players control their **City Crew** indirectly by writing a **Construc
 - **Comments:** `#` starts a single-line comment until the end of the line.
 - **Identifiers:** Start with a letter (`a-z`, `A-Z`), followed by letters, digits, or `_`. Variables hold integer values and default to `0` before assignment.
 - **Numbers:** Non-negative integer literals (`0`, `25`, `100`).
-- **Single-character Symbols:** `+`, `-`, `*`, `/`, `%`, `^`, `(`, `)`, `{`, `}`, `=`.
+- **Single-character & Multi-character Symbols:** `+`, `-`, `*`, `/`, `%`, `^`, `!`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `(`, `)`, `{`, `}`, `,`, `=`.
 
 ---
 
@@ -60,19 +60,28 @@ Hexagonal movement and targeting support 6 directions:
 | `int` | Current region interest percentage factor |
 | `maxdeposit` | Configured maximum deposit per tile |
 | `random` | Non-negative pseudo-random integer |
+| `turn` | Current 1-based match round (`0` before first turn) |
+| `centerrow`, `centercol` | Current 0-based coordinates of your City Center |
 
-### Info Expressions
+### Info Expressions & Math Helpers
 - `opponent`: Encodes distance/direction to the closest visible opponent-owned region (returns `0` if none visible).
 - `nearby <dir>`: Inspects the nearest **opponent-owned** region along ray `<dir>` (returns `0` if none exists along that ray).
+- `canmove <dir>`: Returns `1` if stepping 1 hex in `<dir>` is in-bounds and not owned by an opponent; otherwise `0`.
+- `min(a, b)`, `max(a, b)`, `abs(a)`: 32-bit integer math helpers (`abs(Integer.MIN_VALUE)` throws `EvalError`).
 
 ---
 
-## 5. Arithmetic Operators (Precedence High → Low)
+## 5. Operators (Precedence High → Low)
 
-1. `( Expr )` — Grouping
+1. `( Expr )`, `min(a, b)`, `max(a, b)`, `abs(a)` — Grouping & math functions
 2. `^` — Exponentiation (right-associative)
-3. `*`, `/`, `%` — Multiplication, integer division, modulo (left-associative)
-4. `+`, `-` — Addition, subtraction (left-associative)
+3. `!` — Logical NOT (`1` if `<= 0`, else `0`)
+4. `*`, `/`, `%` — Multiplication, integer division, modulo (left-associative)
+5. `+`, `-` — Addition, subtraction (left-associative)
+6. `<`, `<=`, `>`, `>=` — Relational comparisons (`1` or `0`)
+7. `==`, `!=` — Equality comparisons (`1` or `0`)
+8. `&&` — Short-circuit logical AND (`left <= 0 ? 0 : right > 0 ? 1 : 0`)
+9. `||` — Short-circuit logical OR (`left > 0 ? 1 : right > 0 ? 1 : 0`)
 
 ---
 

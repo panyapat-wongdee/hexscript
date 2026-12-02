@@ -123,17 +123,25 @@ const BUILTIN_VARS = [
   { name: "int", desc: "Interest rate (%) earned by your tiles each turn." },
   { name: "maxdeposit", desc: "Max deposit cap allowed on any hex." },
   { name: "random", desc: "Random non-negative integer." },
+  { name: "turn", desc: "Current match round number (starts at 1; 0 before match start)." },
+  { name: "centerrow", desc: "0-based row of your City Center." },
+  { name: "centercol", desc: "0-based column of your City Center." },
 ] as const;
 
 const OPERATOR_PRECEDENCE = [
-  { level: "1 (Highest)", ops: "( Expr )", notes: "Parentheses" },
+  { level: "1 (Highest)", ops: "( Expr ) · min(a, b) · max(a, b) · abs(a)", notes: "Parentheses and math helpers" },
   { level: "2", ops: "^", notes: "Power / exponent (right-to-left)" },
+  { level: "3", ops: "!", notes: "Logical NOT (1 if <= 0, else 0)" },
   {
-    level: "3",
+    level: "4",
     ops: "*  /  %",
     notes: "Multiply, integer divide, remainder (left-to-right)",
   },
-  { level: "4 (Lowest)", ops: "+  -", notes: "Add, subtract (left-to-right)" },
+  { level: "5", ops: "+  -", notes: "Add, subtract (left-to-right)" },
+  { level: "6", ops: "<  <=  >  >=", notes: "Relational comparisons (1 or 0)" },
+  { level: "7", ops: "==  !=", notes: "Equality comparisons (1 or 0)" },
+  { level: "8", ops: "&&", notes: "Short-circuit logical AND" },
+  { level: "9 (Lowest)", ops: "||", notes: "Short-circuit logical OR" },
 ] as const;
 
 const SCREENSHOTS = [
@@ -594,6 +602,29 @@ Assignment     := Identifier "=" Expr`}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4 text-xs">
+                    <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
+                      <code className="font-mono font-semibold text-primary">
+                        canmove &lt;dir&gt;
+                      </code>
+                      <p className="leading-relaxed text-muted-foreground">
+                        Returns <code>1</code> if the adjacent hex in{" "}
+                        <code>&lt;dir&gt;</code> is in-bounds and not owned by an
+                        opponent, or <code>0</code> otherwise.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/20 p-3">
+                      <strong className="font-semibold text-cyan-300">
+                        Dry-Run Simulator
+                      </strong>
+                      <p className="leading-relaxed text-muted-foreground">
+                        Click <strong>Simulate</strong> in the Construction Plan
+                        IDE to preview your next turn&apos;s trajectory, action
+                        steps, and budget delta locally on the board without
+                        leaking Fog-of-War tiles.
+                      </p>
+                    </div>
+
                     <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
                       <code className="font-mono font-semibold text-primary">
                         opponent
