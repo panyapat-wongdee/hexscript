@@ -83,7 +83,11 @@ export interface GameStoreState {
 }
 
 export interface GameStoreActions {
-  connectRoom: (roomId: string, seatToken: string) => Promise<void>;
+  connectRoom: (
+    roomId: string,
+    seatToken: string,
+    options?: { preserveState?: boolean }
+  ) => Promise<void>;
   reconnectRoom: () => void;
   cancelWakeup: () => void;
   disconnectRoom: () => void;
@@ -182,12 +186,27 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
       const incomingPlan = snapshot.myPlan ?? "";
       const isInitial = !hasReceivedSnapshot;
+      const isNewMatchReset =
+        Boolean(state.room) &&
+        state.room?.roomId === snapshot.roomId &&
+        ((state.room?.phase === "GAME_OVER" && snapshot.phase !== "GAME_OVER") ||
+          snapshot.realTurn < (state.room?.realTurn ?? 0));
       hasReceivedSnapshot = true;
+
+      const newMatchResetPatch = isNewMatchReset
+        ? {
+            selectedTile: null,
+            highlightedTile: null,
+            activeEmote: null,
+            errorBanner: null,
+          }
+        : {};
 
       if (isInitial && snapshot.viewerSeat >= 0) {
         const savedDraft = loadRoomDraft(snapshot.roomId);
         if (savedDraft !== null && savedDraft.length > 0 && savedDraft !== incomingPlan) {
           set({
+            ...newMatchResetPatch,
             room: snapshot,
             draftPlan: savedDraft,
             isDirty: true,
@@ -198,6 +217,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         }
         if (snapshot.phase === "INIT_PLANNING" && incomingPlan === "") {
           set({
+            ...newMatchResetPatch,
             room: snapshot,
             draftPlan: DEFAULT_STARTER_SCRIPT,
             isDirty: true,
@@ -213,6 +233,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           clearRoomDraft(snapshot.roomId);
         }
         set({
+          ...newMatchResetPatch,
           room: snapshot,
           draftPlan: incomingPlan,
           isDirty: false,
@@ -221,6 +242,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         });
       } else {
         set({
+          ...newMatchResetPatch,
           room: snapshot,
         });
       }
@@ -228,6 +250,9 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
     function applyRoomDelta(delta: RoomDeltaMessage): boolean {
       const prev = get().room;
+      if (prev && prev.roomId === delta.roomId && delta.stateSeq === (prev.stateSeq ?? 0)) {
+        return false;
+      }
       if (
         !prev ||
         prev.roomId !== delta.roomId ||
@@ -291,6 +316,14 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             delta.evictionReason !== undefined
               ? delta.evictionReason
               : prev.evictionReason,
+          spectatorCount:
+            delta.spectatorCount !== undefined
+              ? delta.spectatorCount
+              : prev.spectatorCount,
+          allowSpectators:
+            delta.allowSpectators !== undefined
+              ? delta.allowSpectators
+              : prev.allowSpectators,
         },
       });
       return true;
@@ -373,12 +406,24 @@ export function createGameStore(deps: GameStoreDeps = {}) {
     return {
       ...INITIAL_STATE,
 
-      async connectRoom(rawRoomId: string, rawSeatToken: string) {
+      async connectRoom(
+        rawRoomId: string,
+        rawSeatToken: string,
+        options?: { preserveState?: boolean }
+      ) {
         const normalizedRoomId = normalizeRoomId(rawRoomId);
         const trimmedToken = rawSeatToken.trim();
         const epoch = ++connectionEpoch;
         validationEpoch += 1;
-        hasReceivedSnapshot = false;
+        const curState = get();
+        const preserveView =
+          Boolean(options?.preserveState) &&
+          curState.roomId === normalizedRoomId &&
+          curState.seatToken === trimmedToken &&
+          curState.room !== null;
+        if (!preserveView) {
+          hasReceivedSnapshot = false;
+        }
         hasReceivedStompSnapshot = false;
 
         activeWakeAbort?.abort();
@@ -401,12 +446,21 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         const wakeAbort = new AbortController();
         activeWakeAbort = wakeAbort;
 
-        set({
-          ...INITIAL_STATE,
-          roomId: normalizedRoomId,
-          seatToken: trimmedToken,
-          connectionStatus: "connecting",
-        });
+        if (preserveView) {
+          set({
+            connectionStatus: "connecting",
+            wakingUp: false,
+            wakeElapsedMs: 0,
+            errorBanner: null,
+          });
+        } else {
+          set({
+            ...INITIAL_STATE,
+            roomId: normalizedRoomId,
+            seatToken: trimmedToken,
+            connectionStatus: "connecting",
+          });
+        }
 
         try {
           const snapshot = await wakeup(
@@ -552,7 +606,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         if (!roomId || !seatToken || fatalSessionError) {
           return;
         }
-        void get().connectRoom(roomId, seatToken);
+        void get().connectRoom(roomId, seatToken, { preserveState: true });
       },
 
       cancelWakeup() {

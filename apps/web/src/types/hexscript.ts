@@ -98,6 +98,7 @@ export const GAME_CONFIG_LIMITS = {
   minRevCost: 0,
   minInterestPct: 0,
   minStatementsPerTurn: 100,
+  maxStatementsPerTurn: 50_000,
   defaultMaxStatementsPerTurn: 10_000,
   minSpawnDistance: 1,
   minMaxTurns: 0,
@@ -142,6 +143,8 @@ export interface RoomSummaryItem {
   spectatorCount?: number;
   evictionDeadlineEpochMs?: number | null;
   evictionReason?: string | null;
+  spectatorCount?: number;
+  allowSpectators?: boolean;
 }
 
 export interface RoomBrowserResponse {
@@ -269,6 +272,8 @@ export interface RoomViewResponse {
   canContinueVsBot?: boolean;
   evictionDeadlineEpochMs?: number | null;
   evictionReason?: string | null;
+  spectatorCount?: number;
+  allowSpectators?: boolean;
 }
 
 export interface RoomDeltaMessage {
@@ -295,6 +300,8 @@ export interface RoomDeltaMessage {
   canContinueVsBot?: boolean;
   evictionDeadlineEpochMs?: number | null;
   evictionReason?: string | null;
+  spectatorCount?: number;
+  allowSpectators?: boolean;
 }
 
 export type RoomStateWireMessage = RoomViewResponse | RoomDeltaMessage;
