@@ -1,4 +1,5 @@
-import type { HexDirection, SyntaxDiagnostic } from "@/types/hexscript";
+import type { HexDirection } from "@/lib/hexGeometry";
+import type { SyntaxDiagnostic } from "@/types/hexscript";
 
 export type HexTokenType =
   | "IDENTIFIER"
