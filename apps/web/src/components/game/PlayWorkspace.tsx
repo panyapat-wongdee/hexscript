@@ -32,6 +32,10 @@ import {
 } from "@/lib/api";
 import { playSfxCue, resumeSfxContext } from "@/lib/sound";
 import {
+  simulateTurnPreview,
+  type TurnSimulationResult,
+} from "@/lib/turnSimulator";
+import {
   clearSeatSession,
   loadSeatSession,
   loadSfxMuted,
@@ -227,8 +231,31 @@ function RoomContent({
   const [gameOverDismissedSeq, setGameOverDismissedSeq] = useState<number | null>(
     null
   );
+  const [simulationState, setSimulationState] = useState<{
+    draft: string;
+    result: TurnSimulationResult;
+  } | null>(null);
+  const [simRandomSeed, setSimRandomSeed] = useState(0);
   const currentSeq = room.stateSeq ?? 0;
   const gameOverDismissed = gameOverDismissedSeq === currentSeq;
+
+  const activeSimulationPreview =
+    simulationState &&
+    room.phase !== "EXECUTING" &&
+    room.phase !== "GAME_OVER" &&
+    simulationState.draft === draftPlan
+      ? simulationState.result
+      : null;
+
+  const handleSimulate = () => {
+    const result = simulateTurnPreview({
+      room,
+      script: draftPlan,
+      isDirtyDraft: isDirty,
+      randomSeedValue: simRandomSeed,
+    });
+    setSimulationState({ draft: draftPlan, result });
+  };
 
   const isSpectator = room.viewerSeat < 0;
   const viewerPlayer = isSpectator
@@ -408,6 +435,7 @@ function RoomContent({
               highlightedTile={highlightedTile}
               onSelectTile={onSelectTile}
               vfxEffects={vfxEffects}
+              simulationPreview={activeSimulationPreview}
               followAction={followAction}
               onToggleFollowAction={onToggleFollowAction}
             />
@@ -485,6 +513,12 @@ function RoomContent({
                   currentExecutingLine={room.currentExecutingLine}
                   autoPlay={viewerPlayer?.autoPlay ?? false}
                   onPauseAutoPlay={() => onSetAutoPlay(false)}
+                  onSimulate={handleSimulate}
+                  simulationPreview={activeSimulationPreview}
+                  onClearSimulation={() => setSimulationState(null)}
+                  onSelectSimStep={(step) => onFocusTile(step.to)}
+                  randomSeedValue={simRandomSeed}
+                  onChangeRandomSeed={setSimRandomSeed}
                   viewerTelemetry={
                     viewerPlayer
                       ? {
