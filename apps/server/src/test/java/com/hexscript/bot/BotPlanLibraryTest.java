@@ -179,4 +179,65 @@ class BotPlanLibraryTest {
             assertTrue(shotFired, () -> difficulty + " should fire affordable fallback shot instead of done");
         }
     }
+
+    @Test
+    void botsNavigateAroundInterveningObstacleWithoutSlammingMountain() {
+        GameConfig config = new GameConfig(8, 8, 300, 1800, 5_000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(4, 4),
+                new HexGrid.Coord(1, 4)
+        ));
+        engine.territory().regionAt(3, 4).setTerrain(com.hexscript.engine.Terrain.OBSTACLE);
+        engine.startTurn();
+
+        PlanExecutor executor = BotPlanLibrary.planProgram(BotDifficulty.NORMAL).newExecutor(
+                new HashMap<>(),
+                engine.contextForSeat(0),
+                engine.config().maxStatementsPerTurn()
+        );
+        for (int step = 0; step < 30; step++) {
+            Optional<PlanAction> next = executor.nextAction();
+            if (next.isEmpty()) {
+                break;
+            }
+            GameEngine.ActionOutcome outcome = engine.executeAction(next.get());
+            assertFalse(outcome.event().message().contains("blocked by obstacle"),
+                    () -> "Bot slammed into obstacle: " + outcome.event().message());
+            if (outcome.turnEnded()) {
+                break;
+            }
+        }
+        assertTrue(executor.runtimeError().isEmpty());
+        assertFalse(executor.isStepLimitReached());
+        assertTrue(engine.player(0).crew().row() != 4 || engine.player(0).crew().col() != 4,
+                "Bot should route around obstacle instead of staying stationary");
+    }
+
+    @Test
+    void botsTerminateCleanlyWhenCompletelyBoxedInByObstacles() {
+        for (BotDifficulty difficulty : BotDifficulty.values()) {
+            GameConfig config = new GameConfig(6, 6, 300, 1800, 5_000, 100, 100, 1_000_000, 5, true, 10_000);
+            GameEngine engine = GameEngine.withSpawns(config, List.of(
+                    new HexGrid.Coord(2, 2),
+                    new HexGrid.Coord(5, 5)
+            ));
+            for (HexGrid.Coord neighbor : HexGrid.neighbors(6, 6, 2, 2)) {
+                engine.territory().regionAt(neighbor.row(), neighbor.col()).setTerrain(com.hexscript.engine.Terrain.OBSTACLE);
+            }
+            engine.startTurn();
+            PlanExecutor executor = BotPlanLibrary.planProgram(difficulty).newExecutor(
+                    new HashMap<>(),
+                    engine.contextForSeat(0),
+                    engine.config().maxStatementsPerTurn()
+            );
+            for (int step = 0; step < 30; step++) {
+                Optional<PlanAction> next = executor.nextAction();
+                if (next.isEmpty() || engine.executeAction(next.get()).turnEnded()) {
+                    break;
+                }
+            }
+            assertTrue(executor.runtimeError().isEmpty(), () -> "Runtime error for " + difficulty);
+            assertFalse(executor.isStepLimitReached(), () -> "Step limit reached for " + difficulty);
+        }
+    }
 }
