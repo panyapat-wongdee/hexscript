@@ -264,4 +264,32 @@ class PlanParserTest {
         SyntaxError powerErr = assertThrows(SyntaxError.class, () -> PlanParser.parseExpression(deepPower));
         assertEquals("Maximum nesting depth exceeded", powerErr.getMessage());
     }
+
+    @Test
+    void tokenizesNewComparisonLogicalCommaAndMathTokensAndRejectsLoneAmpOrPipe() {
+        List<Token> tokens = PlanTokenizer.tokenize(
+                "a == 1 != 2 < 3 <= 4 > 5 >= 6 && !0 || min(a, max(b, abs(0 - 3))) + canmove up"
+        );
+        List<TokenType> types = tokens.stream().map(Token::type).toList();
+        assertEquals(List.of(
+                TokenType.IDENTIFIER, TokenType.EQ, TokenType.NUMBER,
+                TokenType.NEQ, TokenType.NUMBER,
+                TokenType.LT, TokenType.NUMBER,
+                TokenType.LTE, TokenType.NUMBER,
+                TokenType.GT, TokenType.NUMBER,
+                TokenType.GTE, TokenType.NUMBER,
+                TokenType.AND, TokenType.BANG, TokenType.NUMBER, TokenType.OR,
+                TokenType.MIN, TokenType.LPAREN, TokenType.IDENTIFIER, TokenType.COMMA,
+                TokenType.MAX, TokenType.LPAREN, TokenType.IDENTIFIER, TokenType.COMMA,
+                TokenType.ABS, TokenType.LPAREN, TokenType.NUMBER, TokenType.MINUS, TokenType.NUMBER, TokenType.RPAREN,
+                TokenType.RPAREN, TokenType.RPAREN,
+                TokenType.PLUS, TokenType.CANMOVE, TokenType.UP
+        ), types);
+
+        LexicalError ampErr = assertThrows(LexicalError.class, () -> PlanTokenizer.tokenize("a & b"));
+        assertTrue(ampErr.getMessage().contains("'&'"));
+
+        LexicalError pipeErr = assertThrows(LexicalError.class, () -> PlanTokenizer.tokenize("a | b"));
+        assertTrue(pipeErr.getMessage().contains("'|'"));
+    }
 }
