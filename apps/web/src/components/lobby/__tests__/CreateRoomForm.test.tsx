@@ -1,0 +1,89 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CreateRoomForm } from "@/components/lobby/CreateRoomForm";
+
+const pushMock = vi.fn();
+const createRoomMock = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
+
+vi.mock("@/lib/api", () => ({
+  createRoom: (...args: unknown[]) => createRoomMock(...args),
+  HexScriptApiError: class HexScriptApiError extends Error {
+    code?: string;
+    constructor(message: string, code?: string) {
+      super(message);
+      this.code = code;
+    }
+  },
+}));
+
+vi.mock("@/lib/storage", () => ({
+  saveSeatSession: vi.fn(),
+}));
+
+describe("CreateRoomForm Phase 3 toggles", () => {
+  beforeEach(() => {
+    pushMock.mockReset();
+    createRoomMock.mockReset();
+    createRoomMock.mockResolvedValue({
+      roomId: "ABC123",
+      seatToken: "tok-0",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("exposes 1P Fog of War and Map Terrain switches and submits them in config", async () => {
+    render(<CreateRoomForm playerName="Commander" />);
+
+    const fogSwitch = screen.getByRole("switch", {
+      name: /fog of war \(practice\)/i,
+    });
+    const terrainSwitch = screen.getByRole("switch", {
+      name: /map terrain \(gold veins & obstacles\)/i,
+    });
+
+    expect(fogSwitch).toHaveAttribute("aria-checked", "false");
+    expect(terrainSwitch).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(fogSwitch);
+    fireEvent.click(terrainSwitch);
+
+    expect(fogSwitch).toHaveAttribute("aria-checked", "true");
+    expect(terrainSwitch).toHaveAttribute("aria-checked", "true");
+
+    // Switching to 2P Online hides 1P Fog practice toggle, then back to 1P restores it
+    fireEvent.click(screen.getByRole("button", { name: /2p online/i }));
+    expect(
+      screen.queryByRole("switch", { name: /fog of war \(practice\)/i })
+    ).toBeNull();
+    expect(
+      screen.getByRole("switch", {
+        name: /map terrain \(gold veins & obstacles\)/i,
+      })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /1p vs bot/i }));
+    fireEvent.click(screen.getByRole("button", { name: /launch match/i }));
+
+    await waitFor(() => {
+      expect(createRoomMock).toHaveBeenCalledTimes(1);
+    });
+    expect(createRoomMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "ONE_PLAYER_BOT",
+        config: expect.objectContaining({
+          enableTerrain: true,
+          fogOfWar: true,
+        }),
+      })
+    );
+  });
+});

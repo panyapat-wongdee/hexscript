@@ -13,6 +13,8 @@ import {
 import type {
   RoomViewResponse,
   SyntaxDiagnostic,
+  TileTerrain,
+  TileView,
   TileVisibility,
 } from "@/types/hexscript";
 
@@ -72,6 +74,13 @@ interface SimTile {
   ownerSeat: number | null;
   isCityCenter: boolean;
   deposit: number;
+  terrain: TileTerrain;
+}
+
+export function resolveTileTerrain(
+  tile?: Pick<TileView, "terrain"> | null
+): TileTerrain {
+  return tile?.terrain ?? "NORMAL";
 }
 
 class SimEvalError extends Error {
@@ -138,10 +147,11 @@ function intPow(base: number, exp: number): number {
   return result;
 }
 
-function computeInterestRate(
+export function computeInterestRate(
   deposit: number,
   interestPct: number,
-  turn: number
+  turn: number,
+  terrain: TileTerrain = "NORMAL"
 ): number {
   if (deposit < 1 || turn < 1) {
     return 0;
@@ -150,7 +160,7 @@ function computeInterestRate(
   if (!Number.isFinite(rate) || rate <= 0) {
     return 0;
   }
-  return rate;
+  return terrain === "GOLD_VEIN" ? rate * 2 : rate;
 }
 
 function isVisibleEnemy(tile: SimTile | undefined, viewerSeat: number): boolean {
@@ -284,6 +294,7 @@ export function simulateTurnPreview(
   const tileKey = (r: number, c: number) => `${r},${c}`;
   for (const t of room.tiles) {
     const isFog = t.visibility === "FOG";
+    const terrain = resolveTileTerrain(t);
     let deposit = isFog ? 0 : (t.deposit ?? 0);
     if (
       estimateMode === "NEXT_TURN_ESTIMATE" &&
@@ -295,7 +306,8 @@ export function simulateTurnPreview(
       const rate = computeInterestRate(
         deposit,
         room.config.interestPct,
-        simulatedTurn
+        simulatedTurn,
+        terrain
       );
       const profit = (deposit * rate) / 100;
       if (Number.isFinite(profit) && profit > 0) {
@@ -309,6 +321,7 @@ export function simulateTurnPreview(
       ownerSeat: isFog ? null : t.ownerSeat,
       isCityCenter: !isFog && t.type === "CITY_CENTER",
       deposit,
+      terrain,
     });
   }
 
@@ -376,6 +389,9 @@ export function simulateTurnPreview(
     const next = stepHexCoord(room.rows, room.cols, crewCoord.row, crewCoord.col, dir);
     if (!next) return 0;
     const tile = tileMap.get(tileKey(next.row, next.col));
+    if (tile?.terrain === "OBSTACLE") {
+      return 0;
+    }
     if (!tile || tile.visibility === "FOG") {
       return 1;
     }
@@ -408,7 +424,8 @@ export function simulateTurnPreview(
               computeInterestRate(
                 tile?.deposit ?? 0,
                 room.config.interestPct,
-                simulatedTurn
+                simulatedTurn,
+                tile?.terrain ?? "NORMAL"
               )
             );
           }
@@ -692,6 +709,16 @@ export function simulateTurnPreview(
             return;
           }
           const destTile = tileMap.get(tileKey(next.row, next.col));
+          if (destTile?.terrain === "OBSTACLE") {
+            pushStep({
+              action: "MOVE",
+              direction: stmt.direction,
+              to: from,
+              outcome: "BLOCKED",
+              note: `Move ${stmt.direction} blocked by obstacle at (${next.row}, ${next.col})`,
+            });
+            return;
+          }
           if (isVisibleEnemy(destTile, room.viewerSeat)) {
             pushStep({
               action: "MOVE",
@@ -910,6 +937,17 @@ export function simulateTurnPreview(
             return;
           }
           const targetTile = tileMap.get(tileKey(target.row, target.col));
+          if (targetTile?.terrain === "OBSTACLE") {
+            pushStep({
+              action: "SHOOT",
+              direction: stmt.direction,
+              amount,
+              to: target,
+              outcome: "EXECUTED",
+              note: `Shot obstacle at (${target.row}, ${target.col})`,
+            });
+            return;
+          }
           if (targetTile && targetTile.ownerSeat !== null) {
             const defeatedSeat = targetTile.ownerSeat;
             const wasCityCenter = targetTile.isCityCenter;

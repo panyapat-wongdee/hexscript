@@ -274,6 +274,8 @@ export function CreateRoomForm({
   const [mode, setMode] = useState<GameMode>("ONE_PLAYER_BOT");
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("NORMAL");
   const [allowSpectators, setAllowSpectators] = useState(false);
+  const [enableTerrain, setEnableTerrain] = useState(false);
+  const [fogOfWar, setFogOfWar] = useState(false);
   const [unlimitedTimers, setUnlimitedTimers] = useState(
     DEFAULT_GAME_CONFIG.unlimitedTimers
   );
@@ -349,7 +351,11 @@ export function CreateRoomForm({
         botDifficulty: mode === "ONE_PLAYER_BOT" ? botDifficulty : null,
         unlimitedTimers,
         ...(mode === "TWO_PLAYER_ONLINE" ? { allowSpectators } : {}),
-        config: validation.config,
+        config: {
+          ...validation.config,
+          enableTerrain,
+          fogOfWar: mode === "ONE_PLAYER_BOT" ? fogOfWar : false,
+        },
       };
       const created = runWithWakeup
         ? await runWithWakeup((signal) => createRoom(requestPayload, signal))
@@ -502,6 +508,23 @@ export function CreateRoomForm({
         </div>
       )}
 
+      {mode === "ONE_PLAYER_BOT" && (
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 p-3.5">
+          <div className="space-y-0.5">
+            <Label htmlFor="fog-of-war-switch">Fog of War (Practice)</Label>
+            <p className="text-xs text-muted-foreground">
+              Mask unseen opponent tiles &amp; stats to practice 2P scouting solo.
+            </p>
+          </div>
+          <Switch
+            id="fog-of-war-switch"
+            aria-label="Fog of War (Practice)"
+            checked={fogOfWar}
+            onCheckedChange={setFogOfWar}
+          />
+        </div>
+      )}
+
       {mode === "TWO_PLAYER_ONLINE" && (
         <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 p-3.5">
           <div className="space-y-0.5">
@@ -518,6 +541,23 @@ export function CreateRoomForm({
           />
         </div>
       )}
+
+      <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 p-3.5">
+        <div className="space-y-0.5">
+          <Label htmlFor="enable-terrain-switch">
+            Map Terrain (Gold Veins &amp; Obstacles)
+          </Label>
+          <p className="text-xs text-muted-foreground">
+            Adds symmetric 2x-interest Gold Veins and impassable Mountain Obstacles.
+          </p>
+        </div>
+        <Switch
+          id="enable-terrain-switch"
+          aria-label="Map Terrain (Gold Veins & Obstacles)"
+          checked={enableTerrain}
+          onCheckedChange={setEnableTerrain}
+        />
+      </div>
 
       <div className="rounded-lg border border-border bg-background/40 p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-4">

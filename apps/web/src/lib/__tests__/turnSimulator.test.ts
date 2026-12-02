@@ -341,4 +341,64 @@ describe("turnSimulator", () => {
     });
     expect(shootKill.steps.map((s) => s.action)).toEqual(["SHOOT"]);
   });
+
+  it("treats OBSTACLE as impassable for canmove, move, and shoot", () => {
+    const room = makeRoom();
+    // From (2, 2) even col, upright steps to (2, 3)
+    const obstacleIdx = room.tiles.findIndex((t) => t.row === 2 && t.col === 3);
+    room.tiles[obstacleIdx] = {
+      ...room.tiles[obstacleIdx],
+      visibility: "FOG",
+      type: "HIDDEN",
+      terrain: "OBSTACLE",
+    };
+
+    const res = simulateTurnPreview({
+      room,
+      script: "canGo = canmove upright\nmove upright\nshoot upright 25\ndone",
+      isDirtyDraft: true,
+    });
+    expect(res.finalVariables?.canGo).toBe(0);
+    expect(res.finalCoord).toEqual({ row: 2, col: 2 });
+    expect(res.steps[0].outcome).toBe("BLOCKED");
+    expect(res.steps[0].note).toMatch(/obstacle/i);
+    expect(res.steps[1].outcome).toBe("EXECUTED");
+    expect(res.steps[1].note).toMatch(/Shot obstacle at \(2, 3\)/i);
+    expect(res.endBudget).toBe(1000 - 1 - 1 - 25);
+  });
+
+  it("doubles interest rate on GOLD_VEIN tiles in NEXT_TURN_ESTIMATE", () => {
+    const normalRoom = makeRoom({
+      phase: "EXECUTING",
+      realTurn: 4,
+      activeSeatIndex: 1,
+    });
+    const goldRoom = makeRoom({
+      phase: "EXECUTING",
+      realTurn: 4,
+      activeSeatIndex: 1,
+    });
+    const goldIdx = goldRoom.tiles.findIndex((t) => t.row === 2 && t.col === 2);
+    goldRoom.tiles[goldIdx] = {
+      ...goldRoom.tiles[goldIdx],
+      terrain: "GOLD_VEIN",
+    };
+
+    const normalRes = simulateTurnPreview({
+      room: normalRoom,
+      script: "rate = int\ncollect deposit\ndone",
+      isDirtyDraft: true,
+    });
+    const goldRes = simulateTurnPreview({
+      room: goldRoom,
+      script: "rate = int\ncollect deposit\ndone",
+      isDirtyDraft: true,
+    });
+    expect(goldRes.finalVariables?.rate).toBeGreaterThan(
+      normalRes.finalVariables?.rate ?? 0
+    );
+    expect((goldRes.steps[0].amount ?? 0) - 100).toBeGreaterThan(
+      (normalRes.steps[0].amount ?? 0) - 100
+    );
+  });
 });

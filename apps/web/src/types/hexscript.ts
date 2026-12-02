@@ -66,6 +66,8 @@ export interface GameConfig {
   maxStatementsPerTurn: number;
   minSpawnDistance?: number;
   maxTurns?: number;
+  enableTerrain?: boolean;
+  fogOfWar?: boolean;
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
@@ -82,6 +84,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   maxStatementsPerTurn: 10_000,
   minSpawnDistance: 9,
   maxTurns: 100,
+  enableTerrain: false,
+  fogOfWar: false,
 };
 
 export const GAME_CONFIG_LIMITS = {
@@ -210,6 +214,8 @@ export type TileVisibility =
 
 export type TileType = "CITY_CENTER" | "TERRITORY" | "NEUTRAL" | "HIDDEN";
 
+export type TileTerrain = "NORMAL" | "GOLD_VEIN" | "OBSTACLE";
+
 export interface TileView {
   row: number;
   col: number;
@@ -217,6 +223,7 @@ export interface TileView {
   ownerSeat: number | null;
   type: TileType;
   deposit: number | null;
+  terrain?: TileTerrain;
 }
 
 export interface TurnEventView {
