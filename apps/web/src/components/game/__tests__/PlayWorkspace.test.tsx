@@ -2049,5 +2049,32 @@ describe("PlayWorkspace", () => {
         screen.queryByTestId("hex-sim-preview-layer")
       ).not.toBeInTheDocument();
     });
+
+    // Important #1: transitioning from EXECUTING -> REVISION must NOT resurrect the stale pre-execution preview
+    act(() => {
+      emitState(
+        makeRoom({
+          roomId: "SIM01",
+          stateSeq: 11,
+          phase: "REVISION",
+          realTurn: 2,
+          myPlan: "move upright\ninvest 50\ndone",
+        })
+      );
+    });
+    expect(
+      screen.queryByTestId("hex-sim-preview-layer")
+    ).not.toBeInTheDocument();
+
+    // Simulate again in REVISION, then change Rand seed -> stale preview clears
+    await user.click(screen.getByRole("button", { name: /^simulate$/i }));
+    expect(screen.getByTestId("hex-sim-preview-layer")).toBeInTheDocument();
+
+    const randInput = screen.getByLabelText(/simulation random seed/i);
+    await user.clear(randInput);
+    await user.type(randInput, "7");
+    expect(
+      screen.queryByTestId("hex-sim-preview-layer")
+    ).not.toBeInTheDocument();
   });
 });
