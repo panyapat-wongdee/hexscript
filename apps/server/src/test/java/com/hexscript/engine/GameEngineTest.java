@@ -620,4 +620,40 @@ class GameEngineTest {
         assertEquals(Optional.empty(), exactTie.winnerSeat());
         assertEquals(TurnEvent.EventType.DONE, drawEvent.type());
     }
+
+    @Test
+    void skippedAndFailedActionsReportDetailedNumericReasons() {
+        GameConfig config = new GameConfig(6, 6, 300, 1800, 50, 100, 100, 100, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        engine.startTurn();
+
+        // Invest on center already at maxDeposit (100)
+        GameEngine.ActionOutcome atMax = engine.executeAction(PlanAction.invest(10));
+        assertTrue(atMax.event().message().contains("skipped"));
+        assertTrue(atMax.event().message().contains("maxDeposit"));
+
+        // Invest > budget
+        GameEngine.ActionOutcome tooExpensive = engine.executeAction(PlanAction.invest(999));
+        assertTrue(tooExpensive.event().message().contains("skipped"));
+        assertTrue(tooExpensive.event().message().contains("insufficient budget"));
+
+        // Collect > deposit
+        GameEngine.ActionOutcome overCollect = engine.executeAction(PlanAction.collect(500));
+        assertTrue(overCollect.event().message().contains("skipped"));
+        assertTrue(overCollect.event().message().contains("deposit"));
+
+        // Shoot > budget
+        GameEngine.ActionOutcome overShoot = engine.executeAction(PlanAction.shoot(Direction.UP, 999));
+        assertTrue(overShoot.event().message().contains("skipped"));
+        assertTrue(overShoot.event().message().contains("have"));
+
+        // Relocate on neutral tile fails with not owned
+        engine.executeAction(PlanAction.move(Direction.UP));
+        GameEngine.ActionOutcome badRelocate = engine.executeAction(PlanAction.relocate());
+        assertTrue(badRelocate.turnEnded());
+        assertTrue(badRelocate.event().message().contains("not owned"));
+    }
 }

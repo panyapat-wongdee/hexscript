@@ -389,18 +389,36 @@ public final class GameEngine {
         }
         CityCrew crew = active.crew();
         Region region = territory.regionAt(crew.row(), crew.col());
-        if (amount <= 0 || region.isOwnedByOpponent(active.seatIndex()) || active.budget() < amount) {
+        if (amount <= 0) {
             return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
-                    "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col() + ")",
+                    "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col() + ") (amount <= 0)",
+                    crew.row(), crew.col(), true));
+        }
+        if (region.isOwnedByOpponent(active.seatIndex())) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
+                    "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col() + ") (tile owned by opponent)",
+                    crew.row(), crew.col(), true));
+        }
+        if (active.budget() < amount) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
+                    "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col()
+                            + ") (insufficient budget: need " + amount + ", have " + active.budget() + ")",
                     crew.row(), crew.col(), true));
         }
         double gap = Math.max(0.0, config.maxDeposit() - region.deposit());
         double actual = Math.min(amount, gap);
-        if (actual > 0.0) {
-            active.spend(actual);
-            region.claimOrAddDeposit(active.seatIndex(), actual);
+        if (actual <= 0.0) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
+                    "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col()
+                            + ") (tile already at maxDeposit " + config.maxDeposit() + ")",
+                    crew.row(), crew.col(), true));
         }
+        active.spend(actual);
+        region.claimOrAddDeposit(active.seatIndex(), actual);
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
                 "Invested " + (int) actual + " at (" + crew.row() + ", " + crew.col() + ")",
@@ -415,9 +433,14 @@ public final class GameEngine {
         CityCrew crew = active.crew();
         Region region = territory.regionAt(crew.row(), crew.col());
         if (amount <= 0 || !region.isOwnedBy(active.seatIndex()) || region.deposit() < amount) {
+            String reason = amount <= 0
+                    ? "amount <= 0"
+                    : !region.isOwnedBy(active.seatIndex())
+                    ? "tile not owned"
+                    : "deposit " + region.depositInt() + " < " + amount;
             return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.COLLECT,
-                    "Collect " + amount + " skipped at (" + crew.row() + ", " + crew.col() + ")",
+                    "Collect " + amount + " skipped at (" + crew.row() + ", " + crew.col() + ") (" + reason + ")",
                     crew.row(), crew.col(), true));
         }
         boolean wasCityCenter = region.isCityCenter();
@@ -443,9 +466,12 @@ public final class GameEngine {
         }
         CityCrew crew = active.crew();
         if (amount <= 0 || active.budget() < amount) {
+            String reason = amount <= 0
+                    ? "amount <= 0"
+                    : "need " + amount + ", have " + active.budget();
             return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
-                    "Shoot " + dir.keyword() + " " + amount + " skipped",
+                    "Shoot " + dir.keyword() + " " + amount + " skipped (" + reason + ")",
                     crew.row(), crew.col(), true));
         }
         active.spend(amount);
@@ -493,9 +519,13 @@ public final class GameEngine {
         int cost = 5 * distance + 10;
 
         if (!crewRegion.isOwnedBy(active.seatIndex()) || active.budget() < cost) {
+            String reason = !crewRegion.isOwnedBy(active.seatIndex())
+                    ? "tile not owned"
+                    : "need " + cost + ", have " + active.budget();
             return new ActionOutcome(true, winnerSeat(), TurnEvent.locatedEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.DONE,
-                    "Relocate failed; Seat " + active.seatIndex() + " ended turn",
+                    "Relocate failed at (" + crew.row() + ", " + crew.col() + ") (" + reason
+                            + "); Seat " + active.seatIndex() + " ended turn",
                     crew.row(), crew.col(), true));
         }
         active.spend(cost);
