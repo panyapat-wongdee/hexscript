@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent,
 } from "react";
 import { motion } from "motion/react";
 import {
@@ -276,37 +278,59 @@ export function HexBoard({
     setZoom(1);
   }
 
-  function handleCenterCrew() {
+  const centerOnCoord = useCallback(
+    (row: number, col: number) => {
+      const container = scrollContainerRef.current;
+      if (!container) {
+        return;
+      }
+      const { cx, cy } = hexCenter(row, col, BASE_HEX_SIZE, BOARD_PADDING);
+      const scaleX = (container.scrollWidth || metrics.width) / metrics.width;
+      const scaleY =
+        (container.scrollHeight || metrics.height) / metrics.height;
+      const targetLeft = Math.max(0, cx * scaleX - container.clientWidth / 2);
+      const targetTop = Math.max(0, cy * scaleY - container.clientHeight / 2);
+      if (typeof container.scrollTo === "function") {
+        container.scrollTo({
+          left: targetLeft,
+          top: targetTop,
+          behavior: "smooth",
+        });
+      } else {
+        container.scrollLeft = targetLeft;
+        container.scrollTop = targetTop;
+      }
+    },
+    [metrics.height, metrics.width]
+  );
+
+  useEffect(() => {
+    if (!followAction || !highlightedTile || dragStateRef.current.active) {
+      return;
+    }
     const container = scrollContainerRef.current;
-    const viewer = players.find((p) => p.seatIndex === viewerSeat);
+    if (!container) {
+      return;
+    }
     if (
-      !container ||
-      !viewer ||
-      viewer.crewRow === null ||
-      viewer.crewCol === null
+      container.scrollWidth <= container.clientWidth &&
+      container.scrollHeight <= container.clientHeight
     ) {
       return;
     }
-    const { cx, cy } = hexCenter(
-      viewer.crewRow,
-      viewer.crewCol,
-      BASE_HEX_SIZE,
-      BOARD_PADDING
-    );
-    const scaleX = (container.scrollWidth || metrics.width) / metrics.width;
-    const scaleY = (container.scrollHeight || metrics.height) / metrics.height;
-    const targetLeft = Math.max(0, cx * scaleX - container.clientWidth / 2);
-    const targetTop = Math.max(0, cy * scaleY - container.clientHeight / 2);
-    if (typeof container.scrollTo === "function") {
-      container.scrollTo({ left: targetLeft, top: targetTop, behavior: "smooth" });
-    } else {
-      container.scrollLeft = targetLeft;
-      container.scrollTop = targetTop;
+    centerOnCoord(highlightedTile.row, highlightedTile.col);
+  }, [centerOnCoord, followAction, highlightedTile]);
+
+  function handleCenterCrew() {
+    const viewer = players.find((p) => p.seatIndex === viewerSeat);
+    if (!viewer || viewer.crewRow === null || viewer.crewCol === null) {
+      return;
     }
+    centerOnCoord(viewer.crewRow, viewer.crewCol);
   }
 
-  function handleMouseDown(event: MouseEvent<HTMLDivElement>) {
-    if (event.button !== 0) {
+  function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "mouse" && event.button !== 0) {
       return;
     }
     const container = scrollContainerRef.current;
@@ -323,7 +347,7 @@ export function HexBoard({
     };
   }
 
-  function handleMouseMove(event: MouseEvent<HTMLDivElement>) {
+  function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     const container = scrollContainerRef.current;
     const drag = dragStateRef.current;
     if (!container || !drag.active) {
@@ -338,7 +362,7 @@ export function HexBoard({
     }
   }
 
-  function handleMouseUpOrLeave() {
+  function handlePointerUpOrCancel() {
     dragStateRef.current.active = false;
   }
 
@@ -516,15 +540,16 @@ export function HexBoard({
 
       <div
         ref={scrollContainerRef}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUpOrLeave}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUpOrCancel}
+        onPointerCancel={handlePointerUpOrCancel}
         onClickCapture={handleClickCapture}
-        onMouseLeave={() => {
-          handleMouseUpOrLeave();
+        onPointerLeave={() => {
+          handlePointerUpOrCancel();
           setHoveredCoord(null);
         }}
-        className="relative max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
+        className="relative max-h-[68vh] touch-none overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
         data-testid="hex-board-scroll-container"
       >
         <svg

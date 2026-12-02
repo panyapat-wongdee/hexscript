@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { playSfxCue, resumeSfxContext } from "@/lib/sound";
+import {
+  playSfxCue,
+  resetSfxThrottleForTest,
+  resumeSfxContext,
+} from "@/lib/sound";
 
 describe("sound synthesizer", () => {
   afterEach(() => {
+    resetSfxThrottleForTest();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -53,5 +59,41 @@ describe("sound synthesizer", () => {
     expect(createGain).toHaveBeenCalled();
     expect(start).toHaveBeenCalled();
     expect(stop).toHaveBeenCalled();
+  });
+
+  it("throttles identical SFX cues within 65ms and plays again after cooldown", () => {
+    vi.useFakeTimers();
+    const start = vi.fn();
+    const stop = vi.fn();
+    const createOscillator = vi.fn(() => ({
+      type: "sine",
+      frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      connect: vi.fn(),
+      start,
+      stop,
+    }));
+    const createGain = vi.fn(() => ({
+      gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      connect: vi.fn(),
+    }));
+    const MockAudioContext = vi.fn(function () {
+      return {
+        state: "running",
+        currentTime: 0,
+        destination: {},
+        resume: vi.fn(),
+        createOscillator,
+        createGain,
+      };
+    });
+    vi.stubGlobal("window", { AudioContext: MockAudioContext });
+
+    playSfxCue("move", false);
+    playSfxCue("move", false);
+    expect(createOscillator).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(70);
+    playSfxCue("move", false);
+    expect(createOscillator).toHaveBeenCalledTimes(2);
   });
 });

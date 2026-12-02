@@ -381,13 +381,24 @@ describe("HexBoard", () => {
       /hidden in fog/i
     );
 
-    // Drag pan >= 10px suppresses the subsequent click on a hex tile
-    const container = screen.getByTestId("hex-board-scroll-container");
-    fireEvent.mouseDown(container, { button: 0, clientX: 120, clientY: 120 });
-    fireEvent.mouseMove(container, { clientX: 95, clientY: 100 });
-    fireEvent.mouseUp(container, { clientX: 95, clientY: 100 });
-    fireEvent.click(ownedTile);
-    expect(onSelectTile).not.toHaveBeenCalled();
+    // Drag pan >= 10px via pointer events suppresses the subsequent click on a hex tile
+    const prevPointerEvent = globalThis.PointerEvent;
+    if (!globalThis.PointerEvent) {
+      globalThis.PointerEvent = MouseEvent as unknown as typeof PointerEvent;
+    }
+    try {
+      const container = screen.getByTestId("hex-board-scroll-container");
+      fireEvent.pointerDown(container, { button: 0, clientX: 120, clientY: 120 });
+      fireEvent.pointerMove(container, { clientX: 95, clientY: 100 });
+      fireEvent.pointerUp(container, { clientX: 95, clientY: 100 });
+      fireEvent.click(ownedTile);
+      expect(onSelectTile).not.toHaveBeenCalled();
+    } finally {
+      if (!prevPointerEvent) {
+        // @ts-expect-error restore missing PointerEvent in jsdom
+        delete globalThis.PointerEvent;
+      }
+    }
 
     // Normal click (< 5px) still selects tile
     await user.click(ownedTile);
@@ -399,6 +410,63 @@ describe("HexBoard", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /follow action/i }));
     expect(onToggleFollow).toHaveBeenCalledWith(false);
+  });
+
+  it("scrolls overflowing viewport when followAction is enabled and highlightedTile changes", () => {
+    const tiles = buildSample4x4Tiles();
+    const players = buildPlayers();
+    const { rerender } = render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={tiles}
+        players={players}
+        viewerSeat={0}
+        selectedTile={null}
+        highlightedTile={null}
+        followAction={true}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    const container = screen.getByTestId("hex-board-scroll-container");
+    const scrollToSpy = vi.fn();
+    Object.defineProperty(container, "scrollWidth", { value: 900, configurable: true });
+    Object.defineProperty(container, "clientWidth", { value: 300, configurable: true });
+    Object.defineProperty(container, "scrollHeight", { value: 900, configurable: true });
+    Object.defineProperty(container, "clientHeight", { value: 300, configurable: true });
+    container.scrollTo = scrollToSpy;
+
+    rerender(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={tiles}
+        players={players}
+        viewerSeat={0}
+        selectedTile={null}
+        highlightedTile={{ row: 3, col: 3 }}
+        followAction={true}
+        onSelectTile={vi.fn()}
+      />
+    );
+    expect(scrollToSpy).toHaveBeenCalledTimes(1);
+
+    scrollToSpy.mockClear();
+    rerender(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={tiles}
+        players={players}
+        viewerSeat={0}
+        selectedTile={null}
+        highlightedTile={{ row: 2, col: 2 }}
+        followAction={false}
+        onSelectTile={vi.fn()}
+      />
+    );
+    expect(scrollToSpy).not.toHaveBeenCalled();
   });
 });
 
