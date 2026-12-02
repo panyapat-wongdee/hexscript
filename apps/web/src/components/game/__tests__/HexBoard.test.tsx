@@ -536,4 +536,94 @@ describe("TileInspector", () => {
     expect(screen.getByText("75")).toBeInTheDocument();
     expect(screen.getByText("None")).toBeInTheDocument();
   });
+
+  it("renders hex-sim-preview-layer with trajectory, action rings, and UNCONFIRMED_FOG badge when simulationPreview is provided", () => {
+    const mockPreview = {
+      valid: true,
+      diagnostics: [],
+      runtimeError: null,
+      estimateMode: "INITIAL_TURN_1" as const,
+      simulatedTurn: 1,
+      revCostDeducted: 0,
+      revCostInsufficient: false,
+      startCoord: { row: 1, col: 0 },
+      finalCoord: { row: 1, col: 1 },
+      startBudget: 1000,
+      endBudget: 890,
+      stepLimitReached: false,
+      steps: [
+        {
+          index: 1,
+          line: 1,
+          action: "MOVE" as const,
+          direction: "downright" as const,
+          from: { row: 1, col: 0 },
+          to: { row: 1, col: 1 },
+          budgetAfter: 999,
+          outcome: "UNCONFIRMED_FOG" as const,
+          note: "Move downright (unconfirmed: FOG)",
+        },
+        {
+          index: 2,
+          line: 2,
+          action: "INVEST" as const,
+          amount: 50,
+          from: { row: 1, col: 1 },
+          to: { row: 1, col: 1 },
+          budgetAfter: 948,
+          outcome: "EXECUTED" as const,
+          note: "Invest 50",
+        },
+        {
+          index: 3,
+          line: 3,
+          action: "SHOOT" as const,
+          direction: "down" as const,
+          amount: 57,
+          from: { row: 1, col: 1 },
+          to: { row: 2, col: 1 },
+          budgetAfter: 890,
+          outcome: "EXECUTED" as const,
+          note: "Shoot down 57",
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+        simulationPreview={mockPreview}
+      />
+    );
+
+    const layer = screen.getByTestId("hex-sim-preview-layer");
+    expect(layer).toHaveClass("pointer-events-none");
+    expect(screen.getByTestId("sim-step-badge-1")).toHaveTextContent("1?");
+    expect(screen.getByTestId("sim-step-badge-2")).toHaveTextContent("2");
+    expect(screen.getByTestId("sim-shoot-beam-3")).toBeInTheDocument();
+
+    rerender(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+        simulationPreview={null}
+      />
+    );
+    expect(screen.queryByTestId("hex-sim-preview-layer")).not.toBeInTheDocument();
+  });
 });
