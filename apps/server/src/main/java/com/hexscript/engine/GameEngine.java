@@ -78,15 +78,22 @@ public final class GameEngine {
         this.territory = new Territory(config);
 
         Set<HexGrid.Coord> seen = new HashSet<>();
-        List<PlayerState> createdPlayers = new ArrayList<>(spawns.size());
-        for (int seat = 0; seat < spawns.size(); seat++) {
-            HexGrid.Coord spawn = Objects.requireNonNull(spawns.get(seat), "spawn coordinate must not be null");
+        for (HexGrid.Coord spawn : spawns) {
+            Objects.requireNonNull(spawn, "spawn coordinate must not be null");
             if (!territory.isInBounds(spawn.row(), spawn.col())) {
                 throw new IllegalArgumentException("Spawn coordinate out of bounds: " + spawn);
             }
             if (!seen.add(spawn)) {
                 throw new IllegalArgumentException("Duplicate spawn coordinate: " + spawn);
             }
+        }
+        if (Boolean.TRUE.equals(config.enableTerrain())) {
+            this.territory.generateSymmetricTerrain(spawns, this.random);
+        }
+
+        List<PlayerState> createdPlayers = new ArrayList<>(spawns.size());
+        for (int seat = 0; seat < spawns.size(); seat++) {
+            HexGrid.Coord spawn = spawns.get(seat);
             PlayerState player = new PlayerState(seat, spawn.row(), spawn.col(), config.initBudget());
             territory.regionAt(spawn.row(), spawn.col()).initCityCenter(seat, config.initCenterDeposit());
             createdPlayers.add(player);
@@ -370,6 +377,12 @@ public final class GameEngine {
         }
         HexGrid.Coord dest = next.get();
         Region destRegion = territory.regionAt(dest.row(), dest.col());
+        if (destRegion.terrain() == Terrain.OBSTACLE) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.MOVE,
+                    "Move " + dir.keyword() + " blocked by obstacle at (" + dest.row() + ", " + dest.col() + ")",
+                    crew.row(), crew.col(), true));
+        }
         if (destRegion.isOwnedByOpponent(active.seatIndex())) {
             return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.MOVE,
@@ -485,6 +498,13 @@ public final class GameEngine {
         }
         HexGrid.Coord targetCoord = maybeTarget.get();
         Region target = territory.regionAt(targetCoord.row(), targetCoord.col());
+        if (target.terrain() == Terrain.OBSTACLE) {
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+                    realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
+                    "Shot obstacle at (" + targetCoord.row() + ", " + targetCoord.col() + ")",
+                    targetCoord.row(), targetCoord.col(), true),
+                    new ActionMetrics(1, 0L, 0L, 0L));
+        }
         int oldOwner = target.ownerSeat();
         if (oldOwner == Region.UNOWNED) {
             return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
@@ -633,7 +653,7 @@ public final class GameEngine {
             return 0;
         }
         Region target = territory.regionAt(next.get().row(), next.get().col());
-        return target.isOwnedByOpponent(seatIndex) ? 0 : 1;
+        return (target.terrain() == Terrain.OBSTACLE || target.isOwnedByOpponent(seatIndex)) ? 0 : 1;
     }
 
     private final class SeatContext implements GameContext {
