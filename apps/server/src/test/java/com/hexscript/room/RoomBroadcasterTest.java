@@ -116,6 +116,39 @@ class RoomBroadcasterTest {
         assertInstanceOf(RoomViewResponse.class, resetCaptor.getValue());
     }
 
+    @Test
+    void deltaCarriesLiveSpectatorCountAndAllowSpectatorsFields() {
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+
+        GameSession session = GameSession.withSpawns(
+                "SPC777",
+                GameMode.ONE_PLAYER_BOT,
+                config6x6(),
+                com.hexscript.bot.BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5)),
+                true
+        );
+        session.addSpectator("spec-1", "Watcher");
+        session.submitPlan(0, "invest 10\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+
+        broadcaster.broadcastRoomState(session);
+        reset(messagingTemplate);
+
+        assertTrue(session.stepExecution(1_800L));
+        broadcaster.broadcastRoomTick(session);
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSendToUser(eq("tok-0"), eq("/queue/state"), captor.capture());
+        RoomDeltaMessage delta = assertInstanceOf(RoomDeltaMessage.class, captor.getValue());
+        assertEquals(1, delta.spectatorCount());
+        assertTrue(delta.allowSpectators());
+    }
+
     private static void assertFalseAllTilesReplaced(List<TileView> changedTiles, int totalTiles) {
         assertTrue(!changedTiles.isEmpty() && changedTiles.size() < totalTiles,
                 "Expected partial changedTiles (< " + totalTiles + "), got " + changedTiles.size());

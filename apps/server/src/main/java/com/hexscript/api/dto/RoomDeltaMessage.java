@@ -35,8 +35,64 @@ public record RoomDeltaMessage(
         boolean forfeitedByDisconnect,
         boolean canContinueVsBot,
         Long evictionDeadlineEpochMs,
-        String evictionReason
+        String evictionReason,
+        int spectatorCount,
+        boolean allowSpectators
 ) {
+    public RoomDeltaMessage(
+            String kind,
+            String roomId,
+            long stateSeq,
+            long baseSeq,
+            TurnPhase phase,
+            int realTurn,
+            int totalTurn,
+            int activeSeatIndex,
+            Integer winnerSeat,
+            boolean paused,
+            PlaybackSpeed speed,
+            Long phaseDeadlineEpochMs,
+            List<PlayerSummaryView> players,
+            List<TileView> changedTiles,
+            List<TurnEventView> appendedEvents,
+            Map<String, Integer> myVariables,
+            Integer currentExecutingLine,
+            MatchStatsSummary postMatchStats,
+            Map<Integer, String> revealedPlans,
+            boolean forfeitedByDisconnect,
+            boolean canContinueVsBot,
+            Long evictionDeadlineEpochMs,
+            String evictionReason
+    ) {
+        this(
+                kind,
+                roomId,
+                stateSeq,
+                baseSeq,
+                phase,
+                realTurn,
+                totalTurn,
+                activeSeatIndex,
+                winnerSeat,
+                paused,
+                speed,
+                phaseDeadlineEpochMs,
+                players,
+                changedTiles,
+                appendedEvents,
+                myVariables,
+                currentExecutingLine,
+                postMatchStats,
+                revealedPlans,
+                forfeitedByDisconnect,
+                canContinueVsBot,
+                evictionDeadlineEpochMs,
+                evictionReason,
+                0,
+                false
+        );
+    }
+
     public RoomDeltaMessage(
             String kind,
             String roomId,
@@ -81,7 +137,9 @@ public record RoomDeltaMessage(
                 false,
                 false,
                 null,
-                null
+                null,
+                0,
+                false
         );
     }
 

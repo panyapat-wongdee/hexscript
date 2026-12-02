@@ -96,8 +96,10 @@ public class RoomBroadcaster {
         if (roomId == null || roomId.isBlank()) {
             return;
         }
-        lastSnapshotsByPrincipal.entrySet().removeIf(entry -> roomId.equals(entry.getValue().roomId()));
-        roomLocks.remove(roomId);
+        Object roomLock = roomLocks.computeIfAbsent(roomId, ignored -> new Object());
+        synchronized (roomLock) {
+            lastSnapshotsByPrincipal.entrySet().removeIf(entry -> roomId.equals(entry.getValue().roomId()));
+        }
     }
 
     public void broadcastServerRestarting(Collection<GameSession> sessions) {
@@ -182,7 +184,9 @@ public class RoomBroadcaster {
                 next.forfeitedByDisconnect(),
                 next.canContinueVsBot(),
                 next.evictionDeadlineEpochMs(),
-                next.evictionReason()
+                next.evictionReason(),
+                next.spectatorCount(),
+                next.allowSpectators()
         );
     }
 }

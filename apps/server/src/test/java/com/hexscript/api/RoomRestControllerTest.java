@@ -546,6 +546,12 @@ class RoomRestControllerTest {
                         .header("X-Seat-Token", specToken))
                 .andExpect(status().isNoContent());
 
+        // Host view reflects spectatorCount == 0 after spectator leaves
+        mockMvc.perform(get("/api/rooms/" + openBot.roomId())
+                        .header("X-Seat-Token", openBot.seatToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.spectatorCount", is(0)));
+
         mockMvc.perform(get("/api/rooms/" + openBot.roomId())
                         .header("X-Seat-Token", specToken))
                 .andExpect(status().isForbidden());
