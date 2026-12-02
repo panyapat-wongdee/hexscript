@@ -92,7 +92,7 @@ function isAsciiDigit(ch: string): boolean {
 }
 
 function isIdentStart(ch: string): boolean {
-  return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_";
+  return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z");
 }
 
 function isIdentPart(ch: string): boolean {
@@ -192,13 +192,6 @@ export function tokenizeHexScript(source: string): HexToken[] {
           while (index < source.length && isAsciiDigit(source[index])) {
             index++;
             column++;
-          }
-          if (index < source.length && isIdentStart(source[index])) {
-            throw new HexSyntaxError(
-              `Invalid numeric literal followed by '${source[index]}'`,
-              tokenLine,
-              tokenCol
-            );
           }
           tokens.push({
             type: "NUMBER",
@@ -361,87 +354,77 @@ class HexParser {
   }
 
   private parseExpression(): void {
-    this.enterDepth();
-    try {
+    this.parseTerm();
+    while (this.peek().type === "PLUS" || this.peek().type === "MINUS") {
+      this.advance();
       this.parseTerm();
-      while (this.peek().type === "PLUS" || this.peek().type === "MINUS") {
-        this.advance();
-        this.parseTerm();
-      }
-    } finally {
-      this.exitDepth();
     }
   }
 
   private parseTerm(): void {
-    this.enterDepth();
-    try {
+    this.parseFactor();
+    while (
+      this.peek().type === "STAR" ||
+      this.peek().type === "SLASH" ||
+      this.peek().type === "PERCENT"
+    ) {
+      this.advance();
       this.parseFactor();
-      while (
-        this.peek().type === "STAR" ||
-        this.peek().type === "SLASH" ||
-        this.peek().type === "PERCENT"
-      ) {
-        this.advance();
-        this.parseFactor();
-      }
-    } finally {
-      this.exitDepth();
     }
   }
 
   private parseFactor(): void {
-    this.enterDepth();
-    try {
-      this.parsePower();
-      if (this.peek().type === "CARET") {
-        this.advance();
+    this.parsePower();
+    if (this.peek().type === "CARET") {
+      this.advance();
+      this.enterDepth();
+      try {
         this.parseFactor();
+      } finally {
+        this.exitDepth();
       }
-    } finally {
-      this.exitDepth();
     }
   }
 
   private parsePower(): void {
-    this.enterDepth();
-    try {
-      const token = this.peek();
-      switch (token.type) {
-        case "NUMBER": {
-          this.advance();
-          const parsed = Number(token.lexeme);
-          if (!Number.isSafeInteger(parsed) || parsed > MAX_INT_32) {
-            throw new HexSyntaxError(
-              `Integer literal overflow: ${token.lexeme}`,
-              token.line,
-              token.column
-            );
-          }
-          return;
-        }
-        case "IDENTIFIER":
-        case "OPPONENT":
-          this.advance();
-          return;
-        case "NEARBY":
-          this.advance();
-          this.parseDirection();
-          return;
-        case "LPAREN":
-          this.advance();
-          this.parseExpression();
-          this.consume("RPAREN", "Expected ')' after expression");
-          return;
-        default:
+    const token = this.peek();
+    switch (token.type) {
+      case "NUMBER": {
+        this.advance();
+        const parsed = Number(token.lexeme);
+        if (!Number.isSafeInteger(parsed) || parsed > MAX_INT_32) {
           throw new HexSyntaxError(
-            `Unexpected token in expression: '${token.lexeme}'`,
+            `Integer literal overflow: ${token.lexeme}`,
             token.line,
             token.column
           );
+        }
+        return;
       }
-    } finally {
-      this.exitDepth();
+      case "IDENTIFIER":
+      case "OPPONENT":
+        this.advance();
+        return;
+      case "NEARBY":
+        this.advance();
+        this.parseDirection();
+        return;
+      case "LPAREN":
+        this.advance();
+        this.enterDepth();
+        try {
+          this.parseExpression();
+          this.consume("RPAREN", "Expected ')' after expression");
+        } finally {
+          this.exitDepth();
+        }
+        return;
+      default:
+        throw new HexSyntaxError(
+          `Unexpected token in expression: '${token.lexeme}'`,
+          token.line,
+          token.column
+        );
     }
   }
 

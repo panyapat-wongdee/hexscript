@@ -148,6 +148,7 @@ export function clearSeatSession(roomId: string): void {
 
   try {
     storage.removeItem(seatStorageKey(normalizedId));
+    storage.removeItem(`${ROOM_DRAFT_PREFIX}${normalizedId}`);
     const lastRoom = storage.getItem(LAST_ROOM_ID_KEY);
     if (lastRoom && normalizeRoomId(lastRoom) === normalizedId) {
       storage.removeItem(LAST_ROOM_ID_KEY);
