@@ -233,17 +233,40 @@ function RoomContent({
   );
   const [simulationState, setSimulationState] = useState<{
     draft: string;
+    phase: string;
+    realTurn: number;
+    totalTurn: number;
+    activeSeatIndex: number;
+    myPlan: string;
+    viewerBudget: number | null;
+    centerRow: number | null;
+    centerCol: number | null;
+    seed: number;
     result: TurnSimulationResult;
   } | null>(null);
   const [simRandomSeed, setSimRandomSeed] = useState(0);
   const currentSeq = room.stateSeq ?? 0;
   const gameOverDismissed = gameOverDismissedSeq === currentSeq;
 
+  const isSpectator = room.viewerSeat < 0;
+  const viewerPlayer = isSpectator
+    ? undefined
+    : room.players.find((player) => player.seatIndex === room.viewerSeat);
+
   const activeSimulationPreview =
     simulationState &&
     room.phase !== "EXECUTING" &&
     room.phase !== "GAME_OVER" &&
-    simulationState.draft === draftPlan
+    simulationState.draft === draftPlan &&
+    simulationState.phase === room.phase &&
+    simulationState.realTurn === room.realTurn &&
+    simulationState.totalTurn === room.totalTurn &&
+    simulationState.activeSeatIndex === room.activeSeatIndex &&
+    simulationState.myPlan === room.myPlan &&
+    simulationState.viewerBudget === (viewerPlayer?.budget ?? null) &&
+    simulationState.centerRow === (viewerPlayer?.cityCenterRow ?? null) &&
+    simulationState.centerCol === (viewerPlayer?.cityCenterCol ?? null) &&
+    simulationState.seed === simRandomSeed
       ? simulationState.result
       : null;
 
@@ -254,13 +277,20 @@ function RoomContent({
       isDirtyDraft: isDirty,
       randomSeedValue: simRandomSeed,
     });
-    setSimulationState({ draft: draftPlan, result });
+    setSimulationState({
+      draft: draftPlan,
+      phase: room.phase,
+      realTurn: room.realTurn,
+      totalTurn: room.totalTurn,
+      activeSeatIndex: room.activeSeatIndex,
+      myPlan: room.myPlan,
+      viewerBudget: viewerPlayer?.budget ?? null,
+      centerRow: viewerPlayer?.cityCenterRow ?? null,
+      centerCol: viewerPlayer?.cityCenterCol ?? null,
+      seed: simRandomSeed,
+      result,
+    });
   };
-
-  const isSpectator = room.viewerSeat < 0;
-  const viewerPlayer = isSpectator
-    ? undefined
-    : room.players.find((player) => player.seatIndex === room.viewerSeat);
 
   const crewTile =
     viewerPlayer &&

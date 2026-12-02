@@ -246,4 +246,60 @@ describe("turnSimulator", () => {
     });
     expect(res.steps[0].amount).toBe(43);
   });
+
+  it("resets crew to cityCenter in NEXT_TURN_ESTIMATE, truncates budget after fractional invest, and continues past 10000 while iterations", () => {
+    // Important #2: NEXT_TURN_ESTIMATE starts at cityCenter (2, 2), not stale crew (0, 0)
+    const movedRoom = makeRoom({
+      phase: "EXECUTING",
+      realTurn: 3,
+      activeSeatIndex: 0,
+      viewerSeat: 0,
+      players: [
+        {
+          ...makeRoom().players[0],
+          cityCenterRow: 2,
+          cityCenterCol: 2,
+          crewRow: 0,
+          crewCol: 0,
+        },
+        makeRoom().players[1],
+      ],
+    });
+    const resetRes = simulateTurnPreview({
+      room: movedRoom,
+      script: "invest 1\ndone",
+      isDirtyDraft: false,
+    });
+    expect(resetRes.startCoord).toEqual({ row: 2, col: 2 });
+    expect(resetRes.finalCoord).toEqual({ row: 2, col: 2 });
+
+    // Important #3: fractional deposit after turn-start interest + maxDeposit cap must not make budget fractional
+    const capRoom = makeRoom({
+      phase: "EXECUTING",
+      realTurn: 3,
+      activeSeatIndex: 0,
+      viewerSeat: 0,
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxDeposit: 120, interestPct: 5 },
+    });
+    const capRes = simulateTurnPreview({
+      room: capRoom,
+      script: "invest 50\nx = budget + 1\ninvest x - budget\ndone",
+      isDirtyDraft: false,
+    });
+    expect(capRes.runtimeError).toBeNull();
+    expect(Number.isInteger(capRes.endBudget)).toBe(true);
+    expect(Number.isInteger(capRes.steps[0].amount ?? 0)).toBe(true);
+
+    // Important #4: 10,000 while iterations exits only the loop and runs subsequent statement
+    const loopRoom = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 20_000 },
+    });
+    const loopRes = simulateTurnPreview({
+      room: loopRoom,
+      script: "while (1) {}\ninvest 5\ndone",
+      isDirtyDraft: true,
+    });
+    expect(loopRes.stepLimitReached).toBe(false);
+    expect(loopRes.steps.map((s) => s.action)).toEqual(["INVEST", "DONE"]);
+  });
 });

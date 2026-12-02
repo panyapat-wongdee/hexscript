@@ -152,28 +152,42 @@ export function simulateTurnPreview(
 ): TurnSimulationResult {
   const { room, script } = options;
   const viewer = room.players.find((p) => p.seatIndex === room.viewerSeat);
-  const startCoord: HexCoord = {
-    row: viewer?.crewRow ?? viewer?.cityCenterRow ?? 0,
-    col: viewer?.crewCol ?? viewer?.cityCenterCol ?? 0,
-  };
-  let centerCoord: HexCoord = {
-    row: viewer?.cityCenterRow ?? startCoord.row,
-    col: viewer?.cityCenterCol ?? startCoord.col,
-  };
-  const initialBudget = viewer?.budget ?? 0;
-
-  // Determine phase mode, simulatedTurn, and revCost
   let estimateMode: SimEstimateMode = "INITIAL_TURN_1";
   let simulatedTurn = 1;
-  let revCostDeducted = 0;
-  let budget = initialBudget;
-
   if (room.phase === "INIT_PLANNING") {
     estimateMode = "INITIAL_TURN_1";
     simulatedTurn = 1;
   } else if (room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat) {
     estimateMode = "CURRENT_REVISION_TURN";
     simulatedTurn = Math.max(1, room.realTurn);
+  } else {
+    estimateMode = "NEXT_TURN_ESTIMATE";
+    simulatedTurn = Math.max(
+      1,
+      room.viewerSeat <= room.activeSeatIndex ? room.realTurn + 1 : room.realTurn
+    );
+  }
+
+  const startCoord: HexCoord =
+    estimateMode === "CURRENT_REVISION_TURN"
+      ? {
+          row: viewer?.crewRow ?? viewer?.cityCenterRow ?? 0,
+          col: viewer?.crewCol ?? viewer?.cityCenterCol ?? 0,
+        }
+      : {
+          row: viewer?.cityCenterRow ?? viewer?.crewRow ?? 0,
+          col: viewer?.cityCenterCol ?? viewer?.crewCol ?? 0,
+        };
+  let centerCoord: HexCoord = {
+    row: viewer?.cityCenterRow ?? startCoord.row,
+    col: viewer?.cityCenterCol ?? startCoord.col,
+  };
+  const initialBudget = viewer?.budget ?? 0;
+
+  let revCostDeducted = 0;
+  let budget = initialBudget;
+
+  if (estimateMode === "CURRENT_REVISION_TURN") {
     const isDirty = options.isDirtyDraft ?? script !== room.myPlan;
     if (isDirty && room.config.revCost > 0) {
       if (budget < room.config.revCost) {
@@ -196,12 +210,6 @@ export function simulateTurnPreview(
       budget -= room.config.revCost;
       revCostDeducted = room.config.revCost;
     }
-  } else {
-    estimateMode = "NEXT_TURN_ESTIMATE";
-    simulatedTurn = Math.max(
-      1,
-      room.viewerSeat <= room.activeSeatIndex ? room.realTurn + 1 : room.realTurn
-    );
   }
 
   const startBudgetAfterRev = budget;
@@ -370,7 +378,7 @@ export function simulateTurnPreview(
           case "curcol":
             return crewCoord.col;
           case "budget":
-            return budget;
+            return Math.trunc(budget);
           case "deposit": {
             const tile = tileMap.get(tileKey(crewCoord.row, crewCoord.col));
             return tile ? Math.trunc(tile.deposit) : 0;
@@ -481,7 +489,7 @@ export function simulateTurnPreview(
   };
 
   const chargeFee = (): boolean => {
-    if (budget < 1) {
+    if (Math.trunc(budget) < 1) {
       return false;
     }
     budget -= 1;
@@ -539,8 +547,6 @@ export function simulateTurnPreview(
             return;
           }
           if (iterations >= MAX_WHILE_ITERATIONS) {
-            stepLimitReached = true;
-            turnEnded = true;
             return;
           }
           executedStatements++;
@@ -571,7 +577,7 @@ export function simulateTurnPreview(
             index: steps.length + 1,
             line: stmt.line,
             from,
-            budgetAfter: budget,
+            budgetAfter: Math.trunc(budget),
             ...patch,
           });
         };
@@ -609,14 +615,14 @@ export function simulateTurnPreview(
             });
             return;
           }
-          if (budget < cost) {
+          if (Math.trunc(budget) < cost) {
             turnEnded = true;
             pushStep({
               action: "RELOCATE",
               amount: cost,
               to: from,
               outcome: "INSUFFICIENT_BUDGET",
-              note: `Relocate skipped (need ${cost}, have ${budget})`,
+              note: `Relocate skipped (need ${cost}, have ${Math.trunc(budget)})`,
             });
             return;
           }
@@ -730,13 +736,13 @@ export function simulateTurnPreview(
             });
             return;
           }
-          if (budget < amount) {
+          if (Math.trunc(budget) < amount) {
             pushStep({
               action: "INVEST",
               amount,
               to: from,
               outcome: "INSUFFICIENT_BUDGET",
-              note: `Invest ${amount} skipped (need ${amount}, have ${budget})`,
+              note: `Invest ${amount} skipped (need ${amount}, have ${Math.trunc(budget)})`,
             });
             return;
           }
@@ -761,12 +767,13 @@ export function simulateTurnPreview(
             }
             tile.deposit = Math.min(room.config.maxDeposit, tile.deposit + actual);
           }
+          const displayInvest = Math.trunc(actual);
           pushStep({
             action: "INVEST",
-            amount: actual,
+            amount: displayInvest,
             to: from,
             outcome: "EXECUTED",
-            note: `Invest ${actual} at (${from.row}, ${from.col})`,
+            note: `Invest ${displayInvest} at (${from.row}, ${from.col})`,
           });
           return;
         }
@@ -850,7 +857,7 @@ export function simulateTurnPreview(
             });
             return;
           }
-          if (amount <= 0 || budget < amount) {
+          if (amount <= 0 || Math.trunc(budget) < amount) {
             pushStep({
               action: "SHOOT",
               direction: stmt.direction,
@@ -922,7 +929,7 @@ export function simulateTurnPreview(
     startCoord,
     finalCoord: crewCoord,
     startBudget: startBudgetAfterRev,
-    endBudget: budget,
+    endBudget: Math.trunc(budget),
     stepLimitReached,
     steps,
   };
