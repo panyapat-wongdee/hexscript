@@ -124,6 +124,7 @@ import { MatchHeader } from "@/components/game/MatchHeader";
 import { PlaybackControls } from "@/components/game/PlaybackControls";
 import { PlayWorkspace } from "@/components/game/PlayWorkspace";
 import { GameOverOverlay } from "@/components/game/RoomOverlays";
+import { resetSfxThrottleForTest } from "@/lib/sound";
 
 function makeRoom(overrides: Partial<RoomViewResponse> = {}): RoomViewResponse {
   return {
@@ -1917,5 +1918,80 @@ describe("PlayWorkspace", () => {
       "/app/rooms/STP101/playback/step",
       {}
     );
+  });
+
+  it("plays only the single highest-priority SFX cue when multiple events arrive in one batch", async () => {
+    resetSfxThrottleForTest();
+    const start = vi.fn();
+    const createOscillator = vi.fn(() => ({
+      type: "sine",
+      frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      connect: vi.fn(),
+      start,
+      stop: vi.fn(),
+    }));
+    const createGain = vi.fn(() => ({
+      gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      connect: vi.fn(),
+    }));
+    vi.stubGlobal("AudioContext", vi.fn(function () {
+      return {
+        state: "running",
+        currentTime: 0,
+        destination: {},
+        resume: vi.fn(),
+        createOscillator,
+        createGain,
+      };
+    }));
+
+    try {
+      saveSeatSession({
+        roomId: "SFX01",
+        seatToken: "tok-sfx",
+        seatIndex: 0,
+        mode: "ONE_PLAYER_BOT",
+        playerName: "Alice",
+      });
+
+      const { store, emitState } = createHarness(
+        makeRoom({
+          roomId: "SFX01",
+          phase: "EXECUTING",
+          speed: "INSTANT",
+          recentEvents: [],
+        })
+      );
+
+      render(
+        <PlayWorkspace
+          roomId="SFX01"
+          store={store}
+          skipLocalMonacoBootstrap={true}
+        />
+      );
+
+      await screen.findByTestId("play-workspace");
+
+      emitState(
+        makeRoom({
+          roomId: "SFX01",
+          stateSeq: 5,
+          phase: "EXECUTING",
+          speed: "INSTANT",
+          recentEvents: [
+            { seq: 1, turn: 1, seatIndex: 0, type: "MOVE", message: "Moved up to (1, 1)", row: 1, col: 1, redacted: false },
+            { seq: 2, turn: 1, seatIndex: 0, type: "INVEST", message: "Invested 50 at (1, 1)", row: 1, col: 1, redacted: false },
+            { seq: 3, turn: 1, seatIndex: 0, type: "SHOOT", message: "Shot (0, 1) for 80", row: 0, col: 1, redacted: false },
+          ],
+        })
+      );
+
+      await waitFor(() => {
+        expect(createOscillator).toHaveBeenCalledTimes(1);
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

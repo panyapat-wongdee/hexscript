@@ -8,7 +8,15 @@ export type SfxCue =
   | "victory"
   | "defeat";
 
+const SFX_COOLDOWN_MS = 65;
+
 let sharedAudioContext: AudioContext | null = null;
+const lastPlayedByCue = new Map<SfxCue, number>();
+
+export function resetSfxThrottleForTest(): void {
+  lastPlayedByCue.clear();
+  sharedAudioContext = null;
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") {
@@ -87,6 +95,15 @@ export function playSfxCue(cue: SfxCue, muted: boolean): void {
   if (!ctx) {
     return;
   }
+  const now =
+    typeof performance !== "undefined" && typeof performance.now === "function"
+      ? performance.now()
+      : Date.now();
+  const prev = lastPlayedByCue.get(cue);
+  if (prev !== undefined && now - prev < SFX_COOLDOWN_MS) {
+    return;
+  }
+  lastPlayedByCue.set(cue, now);
   try {
     if (ctx.state === "suspended" && typeof ctx.resume === "function") {
       void ctx.resume().catch(() => {

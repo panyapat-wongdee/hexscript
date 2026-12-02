@@ -668,6 +668,18 @@ export function PlayWorkspace({
       prevEventsRef.current = nextRoom.recentEvents;
 
       const addedEffects: BoardVfxEffect[] = [];
+      let batchCue: Parameters<typeof playSfxCue>[0] | null = null;
+      let batchCuePriority = -1;
+      const pickCue = (
+        cue: Parameters<typeof playSfxCue>[0],
+        priority: number
+      ) => {
+        if (priority > batchCuePriority) {
+          batchCue = cue;
+          batchCuePriority = priority;
+        }
+      };
+
       for (const ev of appended) {
         if (ev.redacted) {
           continue;
@@ -675,28 +687,28 @@ export function PlayWorkspace({
         const skippedAction = isSkippedOrNonDamagingAction(ev);
         if (ev.type === "SHOOT") {
           if (!skippedAction) {
-            playSfxCue("shoot", sfxMutedRef.current);
+            pickCue("shoot", 5);
           }
         } else if (ev.type === "INVEST") {
           if (!skippedAction) {
-            playSfxCue("invest", sfxMutedRef.current);
+            pickCue("invest", 2);
           }
         } else if (ev.type === "COLLECT") {
           if (!skippedAction) {
-            playSfxCue("collect", sfxMutedRef.current);
+            pickCue("collect", 3);
           }
         } else if (ev.type === "RELOCATE") {
-          playSfxCue("relocate", sfxMutedRef.current);
+          pickCue("relocate", 4);
         } else if (ev.type === "MOVE") {
-          playSfxCue("move", sfxMutedRef.current);
+          pickCue("move", 1);
         } else if (ev.type === "SCRIPT_ERROR") {
-          playSfxCue("error", sfxMutedRef.current);
+          pickCue("error", 6);
         } else if (ev.type === "VICTORY") {
-          playSfxCue(
+          pickCue(
             nextRoom.viewerSeat < 0 || ev.seatIndex === nextRoom.viewerSeat
               ? "victory"
               : "defeat",
-            sfxMutedRef.current
+            7
           );
         }
 
@@ -736,6 +748,10 @@ export function PlayWorkspace({
             });
           }
         }
+      }
+
+      if (batchCue !== null) {
+        playSfxCue(batchCue, sfxMutedRef.current);
       }
 
       if (addedEffects.length > 0) {
