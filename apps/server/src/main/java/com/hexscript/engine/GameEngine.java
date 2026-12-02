@@ -46,6 +46,8 @@ public final class GameEngine {
     private int totalTurn = 0;
     private int realTurn = 0;
     private int activeSeatIndex = 0;
+    private boolean endedByTurnLimit = false;
+    private Optional<Integer> resolvedWinnerSeat = Optional.empty();
 
     public GameEngine(GameConfig config, int playerCount) {
         this(config, playerCount, new Random());
@@ -192,7 +194,14 @@ public final class GameEngine {
         return activeSeatIndex;
     }
 
+    public boolean isEndedByTurnLimit() {
+        return endedByTurnLimit;
+    }
+
     public Optional<Integer> winnerSeat() {
+        if (endedByTurnLimit) {
+            return resolvedWinnerSeat;
+        }
         PlayerState survivor = null;
         int aliveCount = 0;
         for (PlayerState player : players) {
@@ -205,7 +214,7 @@ public final class GameEngine {
     }
 
     public boolean isGameOver() {
-        return winnerSeat().isPresent();
+        return endedByTurnLimit || winnerSeat().isPresent();
     }
 
     /**
@@ -223,6 +232,25 @@ public final class GameEngine {
             int previousSeat = activeSeatIndex;
             int nextSeat = nextAliveSeatFrom((previousSeat + 1) % players.size());
             if (nextSeat <= previousSeat) {
+                if (config.maxTurns() > 0 && realTurn >= config.maxTurns()) {
+                    endedByTurnLimit = true;
+                    resolvedWinnerSeat = resolveTurnLimitWinner();
+                    if (resolvedWinnerSeat.isPresent()) {
+                        int winner = resolvedWinnerSeat.get();
+                        return TurnEvent.publicEvent(
+                                realTurn,
+                                winner,
+                                TurnEvent.EventType.VICTORY,
+                                "Turn limit (" + config.maxTurns() + ") reached — Seat " + winner + " won by tie-breaker"
+                        );
+                    }
+                    return TurnEvent.publicEvent(
+                            realTurn,
+                            activeSeatIndex,
+                            TurnEvent.EventType.DONE,
+                            "Turn limit (" + config.maxTurns() + ") reached — match ended in a draw"
+                    );
+                }
                 realTurn++;
             }
             activeSeatIndex = nextSeat;
@@ -238,6 +266,48 @@ public final class GameEngine {
                 TurnEvent.EventType.TURN_START,
                 "Turn " + realTurn + " started for Seat " + activeSeatIndex
         );
+    }
+
+    private Optional<Integer> resolveTurnLimitWinner() {
+        record TieScore(int seatIndex, int regionCount, long totalAssets, int centerDeposit) {}
+        List<TieScore> scores = new ArrayList<>();
+        for (PlayerState player : players) {
+            if (player.isDefeated()) {
+                continue;
+            }
+            List<HexGrid.Coord> owned = territory.ownedCoords(player.seatIndex());
+            long totalAssets = player.budget();
+            for (HexGrid.Coord coord : owned) {
+                totalAssets += territory.regionAt(coord.row(), coord.col()).depositInt();
+            }
+            int centerDeposit = territory.regionAt(player.centerRow(), player.centerCol()).depositInt();
+            scores.add(new TieScore(player.seatIndex(), owned.size(), totalAssets, centerDeposit));
+        }
+        if (scores.isEmpty()) {
+            return Optional.empty();
+        }
+        scores.sort((a, b) -> {
+            int cmp = Integer.compare(b.regionCount(), a.regionCount());
+            if (cmp != 0) {
+                return cmp;
+            }
+            cmp = Long.compare(b.totalAssets(), a.totalAssets());
+            if (cmp != 0) {
+                return cmp;
+            }
+            return Integer.compare(b.centerDeposit(), a.centerDeposit());
+        });
+        if (scores.size() == 1) {
+            return Optional.of(scores.get(0).seatIndex());
+        }
+        TieScore first = scores.get(0);
+        TieScore second = scores.get(1);
+        if (first.regionCount() == second.regionCount()
+                && first.totalAssets() == second.totalAssets()
+                && first.centerDeposit() == second.centerDeposit()) {
+            return Optional.empty();
+        }
+        return Optional.of(first.seatIndex());
     }
 
     private int nextAliveSeatFrom(int startSeat) {

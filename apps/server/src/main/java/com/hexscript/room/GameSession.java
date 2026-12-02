@@ -1193,6 +1193,10 @@ public final class GameSession {
         TurnEvent startEvent = engine.startTurn();
         observePeakStatsLocked();
         recordEventLocked(startEvent);
+        if (engine.isGameOver()) {
+            markGameOverLocked(nowMs);
+            return;
+        }
         enterActiveSeatPhaseLocked(nowMs);
     }
 
@@ -1207,6 +1211,10 @@ public final class GameSession {
         TurnEvent startEvent = engine.startTurn();
         observePeakStatsLocked();
         recordEventLocked(startEvent);
+        if (engine.isGameOver()) {
+            markGameOverLocked(nowMs);
+            return;
+        }
         enterActiveSeatPhaseLocked(nowMs);
     }
 
