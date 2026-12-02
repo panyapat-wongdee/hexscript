@@ -98,7 +98,7 @@ public final class GameEngine {
         if (playerCount < 2 || playerCount > rows * cols) {
             throw new IllegalArgumentException("Invalid playerCount: " + playerCount);
         }
-        int minPreferredDist = Math.max(2, Math.min(rows, cols) / 3);
+        int minPreferredDist = config.minSpawnDistance();
         List<HexGrid.Coord> spawns = new ArrayList<>(playerCount);
 
         for (int seat = 0; seat < playerCount; seat++) {

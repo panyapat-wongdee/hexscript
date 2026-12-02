@@ -62,7 +62,9 @@ public record CreateRoomRequest(
                         config.maxDeposit(),
                         config.interestPct(),
                         unlimitedTimers,
-                        config.maxStatementsPerTurn()
+                        config.maxStatementsPerTurn(),
+                        config.minSpawnDistance(),
+                        config.maxTurns()
                 );
             }
             return config;
