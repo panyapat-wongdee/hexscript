@@ -1,0 +1,929 @@
+import {
+  stepHexCoord,
+  hexShortestDistance,
+  type HexCoord,
+  type HexDirection,
+} from "@/lib/hexGeometry";
+import {
+  HexSyntaxError,
+  parseHexScript,
+  type HexExpr,
+  type HexStatement,
+} from "@/lib/hexscriptValidator";
+import type {
+  RoomViewResponse,
+  SyntaxDiagnostic,
+  TileVisibility,
+} from "@/types/hexscript";
+
+export type SimStepOutcome =
+  | "EXECUTED"
+  | "SKIPPED"
+  | "BLOCKED"
+  | "INSUFFICIENT_BUDGET"
+  | "UNCONFIRMED_FOG";
+
+export type SimEstimateMode =
+  | "INITIAL_TURN_1"
+  | "CURRENT_REVISION_TURN"
+  | "NEXT_TURN_ESTIMATE";
+
+export interface SimStep {
+  index: number;
+  line: number;
+  action: "MOVE" | "INVEST" | "COLLECT" | "SHOOT" | "RELOCATE" | "DONE";
+  direction?: HexDirection;
+  amount?: number;
+  from: HexCoord;
+  to: HexCoord;
+  budgetAfter: number;
+  outcome: SimStepOutcome;
+  note: string;
+}
+
+export interface TurnSimulationResult {
+  valid: boolean;
+  diagnostics: SyntaxDiagnostic[];
+  runtimeError: string | null;
+  estimateMode: SimEstimateMode;
+  simulatedTurn: number;
+  revCostDeducted: number;
+  revCostInsufficient: boolean;
+  startCoord: HexCoord;
+  finalCoord: HexCoord;
+  startBudget: number;
+  endBudget: number;
+  stepLimitReached: boolean;
+  steps: SimStep[];
+}
+
+export interface SimulateTurnOptions {
+  room: RoomViewResponse;
+  script: string;
+  isDirtyDraft?: boolean;
+  randomSeedValue?: number;
+}
+
+interface SimTile {
+  row: number;
+  col: number;
+  visibility: TileVisibility;
+  ownerSeat: number | null;
+  isCityCenter: boolean;
+  deposit: number;
+}
+
+class SimEvalError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SimEvalError";
+  }
+}
+
+const INT32_MIN = -2_147_483_648;
+const INT32_MAX = 2_147_483_647;
+const MAX_WHILE_ITERATIONS = 10_000;
+
+const DIRECTIONS_ORDERED: readonly { dir: HexDirection; code: number }[] = [
+  { dir: "up", code: 1 },
+  { dir: "upright", code: 2 },
+  { dir: "downright", code: 3 },
+  { dir: "down", code: 4 },
+  { dir: "downleft", code: 5 },
+  { dir: "upleft", code: 6 },
+];
+
+function checkInt32(value: number): number {
+  if (!Number.isSafeInteger(value) || value < INT32_MIN || value > INT32_MAX) {
+    throw new SimEvalError("Integer overflow in expression");
+  }
+  return value;
+}
+
+function intPow(base: number, exp: number): number {
+  if (exp < 0) {
+    throw new SimEvalError("Negative exponent is not supported");
+  }
+  if (exp === 0) {
+    return 1;
+  }
+  let result = 1;
+  let b = base;
+  let e = exp;
+  while (e > 0) {
+    if ((e & 1) === 1) {
+      result = checkInt32(result * b);
+    }
+    e >>= 1;
+    if (e > 0) {
+      b = checkInt32(b * b);
+    }
+  }
+  return result;
+}
+
+function computeInterestRate(
+  deposit: number,
+  interestPct: number,
+  turn: number
+): number {
+  if (deposit < 1 || turn < 1) {
+    return 0;
+  }
+  const rate = interestPct * Math.log10(deposit) * Math.log(turn);
+  if (!Number.isFinite(rate) || rate <= 0) {
+    return 0;
+  }
+  return rate;
+}
+
+function isVisibleEnemy(tile: SimTile | undefined, viewerSeat: number): boolean {
+  if (!tile || tile.visibility === "FOG") {
+    return false;
+  }
+  if (tile.visibility === "ENEMY") {
+    return true;
+  }
+  return tile.ownerSeat !== null && tile.ownerSeat !== viewerSeat;
+}
+
+export function simulateTurnPreview(
+  options: SimulateTurnOptions
+): TurnSimulationResult {
+  const { room, script } = options;
+  const viewer = room.players.find((p) => p.seatIndex === room.viewerSeat);
+  const startCoord: HexCoord = {
+    row: viewer?.crewRow ?? viewer?.cityCenterRow ?? 0,
+    col: viewer?.crewCol ?? viewer?.cityCenterCol ?? 0,
+  };
+  let centerCoord: HexCoord = {
+    row: viewer?.cityCenterRow ?? startCoord.row,
+    col: viewer?.cityCenterCol ?? startCoord.col,
+  };
+  const initialBudget = viewer?.budget ?? 0;
+
+  // Determine phase mode, simulatedTurn, and revCost
+  let estimateMode: SimEstimateMode = "INITIAL_TURN_1";
+  let simulatedTurn = 1;
+  let revCostDeducted = 0;
+  let budget = initialBudget;
+
+  if (room.phase === "INIT_PLANNING") {
+    estimateMode = "INITIAL_TURN_1";
+    simulatedTurn = 1;
+  } else if (room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat) {
+    estimateMode = "CURRENT_REVISION_TURN";
+    simulatedTurn = Math.max(1, room.realTurn);
+    const isDirty = options.isDirtyDraft ?? script !== room.myPlan;
+    if (isDirty && room.config.revCost > 0) {
+      if (budget < room.config.revCost) {
+        return {
+          valid: true,
+          diagnostics: [],
+          runtimeError: null,
+          estimateMode,
+          simulatedTurn,
+          revCostDeducted: 0,
+          revCostInsufficient: true,
+          startCoord,
+          finalCoord: startCoord,
+          startBudget: initialBudget,
+          endBudget: initialBudget,
+          stepLimitReached: false,
+          steps: [],
+        };
+      }
+      budget -= room.config.revCost;
+      revCostDeducted = room.config.revCost;
+    }
+  } else {
+    estimateMode = "NEXT_TURN_ESTIMATE";
+    simulatedTurn = Math.max(
+      1,
+      room.viewerSeat <= room.activeSeatIndex ? room.realTurn + 1 : room.realTurn
+    );
+  }
+
+  const startBudgetAfterRev = budget;
+
+  let program;
+  try {
+    program = parseHexScript(script);
+  } catch (err) {
+    const diagnostics: SyntaxDiagnostic[] =
+      err instanceof HexSyntaxError
+        ? [{ line: err.line, column: err.column, message: err.message }]
+        : [
+            {
+              line: 1,
+              column: 1,
+              message: err instanceof Error ? err.message : "Syntax error",
+            },
+          ];
+    return {
+      valid: false,
+      diagnostics,
+      runtimeError: null,
+      estimateMode,
+      simulatedTurn,
+      revCostDeducted,
+      revCostInsufficient: false,
+      startCoord,
+      finalCoord: startCoord,
+      startBudget: startBudgetAfterRev,
+      endBudget: startBudgetAfterRev,
+      stepLimitReached: false,
+      steps: [],
+    };
+  }
+
+  if (!viewer || viewer.defeated || viewer.crewRow === null || viewer.crewCol === null) {
+    return {
+      valid: false,
+      diagnostics: [],
+      runtimeError: "No active seat available for simulation",
+      estimateMode,
+      simulatedTurn,
+      revCostDeducted,
+      revCostInsufficient: false,
+      startCoord,
+      finalCoord: startCoord,
+      startBudget: startBudgetAfterRev,
+      endBudget: startBudgetAfterRev,
+      stepLimitReached: false,
+      steps: [],
+    };
+  }
+
+  // Clone visible tile state (never reading hidden FOG internals)
+  const tileMap = new Map<string, SimTile>();
+  const tileKey = (r: number, c: number) => `${r},${c}`;
+  for (const t of room.tiles) {
+    const isFog = t.visibility === "FOG";
+    let deposit = isFog ? 0 : (t.deposit ?? 0);
+    if (
+      estimateMode === "NEXT_TURN_ESTIMATE" &&
+      !isFog &&
+      t.ownerSeat === room.viewerSeat &&
+      deposit >= 1 &&
+      deposit < room.config.maxDeposit
+    ) {
+      const rate = computeInterestRate(
+        deposit,
+        room.config.interestPct,
+        simulatedTurn
+      );
+      const profit = (deposit * rate) / 100;
+      if (Number.isFinite(profit) && profit > 0) {
+        deposit = Math.min(room.config.maxDeposit, deposit + profit);
+      }
+    }
+    tileMap.set(tileKey(t.row, t.col), {
+      row: t.row,
+      col: t.col,
+      visibility: t.visibility,
+      ownerSeat: isFog ? null : t.ownerSeat,
+      isCityCenter: !isFog && t.type === "CITY_CENTER",
+      deposit,
+    });
+  }
+
+  const variables = new Map<string, number>(
+    Object.entries(room.myVariables ?? {})
+  );
+  let crewCoord: HexCoord = { ...startCoord };
+  const randomSeed = Math.trunc(options.randomSeedValue ?? 0);
+  const maxStatements = Math.max(1, room.config.maxStatementsPerTurn || 10_000);
+  let executedStatements = 0;
+  let stepLimitReached = false;
+  let turnEnded = false;
+  let runtimeError: string | null = null;
+  const steps: SimStep[] = [];
+
+  const computeOpponent = (): number => {
+    const rays: (HexCoord | null)[] = DIRECTIONS_ORDERED.map(() => ({ ...crewCoord }));
+    for (let distance = 1; ; distance++) {
+      let anyActive = false;
+      for (let i = 0; i < DIRECTIONS_ORDERED.length; i++) {
+        const cur = rays[i];
+        if (!cur) continue;
+        const next = stepHexCoord(
+          room.rows,
+          room.cols,
+          cur.row,
+          cur.col,
+          DIRECTIONS_ORDERED[i].dir
+        );
+        if (!next) {
+          rays[i] = null;
+          continue;
+        }
+        anyActive = true;
+        rays[i] = next;
+        const tile = tileMap.get(tileKey(next.row, next.col));
+        if (isVisibleEnemy(tile, room.viewerSeat)) {
+          return distance * 10 + DIRECTIONS_ORDERED[i].code;
+        }
+      }
+      if (!anyActive) {
+        return 0;
+      }
+    }
+  };
+
+  const computeNearby = (dir: HexDirection): number => {
+    let cur: HexCoord = { ...crewCoord };
+    for (let step = 1; ; step++) {
+      const next = stepHexCoord(room.rows, room.cols, cur.row, cur.col, dir);
+      if (!next) return 0;
+      cur = next;
+      const tile = tileMap.get(tileKey(cur.row, cur.col));
+      if (isVisibleEnemy(tile, room.viewerSeat)) {
+        const digits = Math.floor(Math.log10(Math.max(1, tile?.deposit ?? 1)));
+        return 100 * step + digits;
+      }
+    }
+  };
+
+  const computeCanMove = (dir: HexDirection): number => {
+    const next = stepHexCoord(room.rows, room.cols, crewCoord.row, crewCoord.col, dir);
+    if (!next) return 0;
+    const tile = tileMap.get(tileKey(next.row, next.col));
+    if (!tile || tile.visibility === "FOG") {
+      return 1;
+    }
+    return isVisibleEnemy(tile, room.viewerSeat) ? 0 : 1;
+  };
+
+  const evalExpr = (expr: HexExpr): number => {
+    switch (expr.type) {
+      case "number":
+        return expr.value;
+      case "identifier": {
+        switch (expr.name) {
+          case "rows":
+            return room.rows;
+          case "cols":
+            return room.cols;
+          case "currow":
+            return crewCoord.row;
+          case "curcol":
+            return crewCoord.col;
+          case "budget":
+            return budget;
+          case "deposit": {
+            const tile = tileMap.get(tileKey(crewCoord.row, crewCoord.col));
+            return tile ? Math.trunc(tile.deposit) : 0;
+          }
+          case "int": {
+            const tile = tileMap.get(tileKey(crewCoord.row, crewCoord.col));
+            return Math.trunc(
+              computeInterestRate(
+                tile?.deposit ?? 0,
+                room.config.interestPct,
+                simulatedTurn
+              )
+            );
+          }
+          case "maxdeposit":
+            return room.config.maxDeposit;
+          case "random":
+            return randomSeed;
+          case "turn":
+            return simulatedTurn;
+          case "centerrow":
+            return centerCoord.row;
+          case "centercol":
+            return centerCoord.col;
+          default:
+            return variables.get(expr.name) ?? 0;
+        }
+      }
+      case "info":
+        if (expr.kind === "OPPONENT") return computeOpponent();
+        if (expr.kind === "NEARBY" && expr.direction) return computeNearby(expr.direction);
+        if (expr.kind === "CANMOVE" && expr.direction) return computeCanMove(expr.direction);
+        return 0;
+      case "unaryNot":
+        return evalExpr(expr.operand) <= 0 ? 1 : 0;
+      case "mathFunc": {
+        const a = evalExpr(expr.first);
+        if (expr.func === "MIN") {
+          return Math.min(a, evalExpr(expr.second!));
+        }
+        if (expr.func === "MAX") {
+          return Math.max(a, evalExpr(expr.second!));
+        }
+        if (a === INT32_MIN) {
+          throw new SimEvalError("Integer overflow in abs()");
+        }
+        return Math.abs(a);
+      }
+      case "logical": {
+        const lv = evalExpr(expr.left);
+        if (expr.op === "AND") {
+          if (lv <= 0) return 0;
+          return evalExpr(expr.right) > 0 ? 1 : 0;
+        }
+        if (lv > 0) return 1;
+        return evalExpr(expr.right) > 0 ? 1 : 0;
+      }
+      case "compare": {
+        const lv = evalExpr(expr.left);
+        const rv = evalExpr(expr.right);
+        let ok = false;
+        switch (expr.op) {
+          case "EQ":
+            ok = lv === rv;
+            break;
+          case "NEQ":
+            ok = lv !== rv;
+            break;
+          case "LT":
+            ok = lv < rv;
+            break;
+          case "LTE":
+            ok = lv <= rv;
+            break;
+          case "GT":
+            ok = lv > rv;
+            break;
+          case "GTE":
+            ok = lv >= rv;
+            break;
+        }
+        return ok ? 1 : 0;
+      }
+      case "binary": {
+        const lv = evalExpr(expr.left);
+        const rv = evalExpr(expr.right);
+        switch (expr.op) {
+          case "ADD":
+            return checkInt32(lv + rv);
+          case "SUB":
+            return checkInt32(lv - rv);
+          case "MUL":
+            return checkInt32(lv * rv);
+          case "DIV":
+            if (rv === 0) throw new SimEvalError("Division by zero");
+            if (lv === INT32_MIN && rv === -1) {
+              throw new SimEvalError("Integer overflow in division");
+            }
+            return Math.trunc(lv / rv) | 0;
+          case "MOD":
+            if (rv === 0) throw new SimEvalError("Modulo by zero");
+            return (lv % rv) | 0;
+          case "POW":
+            return intPow(lv, rv);
+        }
+      }
+    }
+  };
+
+  const chargeFee = (): boolean => {
+    if (budget < 1) {
+      return false;
+    }
+    budget -= 1;
+    return true;
+  };
+
+  const executeStatement = (stmt: HexStatement): void => {
+    if (turnEnded || runtimeError !== null) {
+      return;
+    }
+    if (executedStatements >= maxStatements) {
+      stepLimitReached = true;
+      turnEnded = true;
+      return;
+    }
+
+    switch (stmt.type) {
+      case "block":
+        for (const inner of stmt.statements) {
+          executeStatement(inner);
+          if (turnEnded || runtimeError !== null) break;
+        }
+        return;
+
+      case "assign": {
+        executedStatements++;
+        try {
+          const val = evalExpr(stmt.value);
+          variables.set(stmt.name, val);
+        } catch (err) {
+          runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
+          turnEnded = true;
+        }
+        return;
+      }
+
+      case "if": {
+        executedStatements++;
+        try {
+          const cond = evalExpr(stmt.condition);
+          executeStatement(cond > 0 ? stmt.thenBranch : stmt.elseBranch);
+        } catch (err) {
+          runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
+          turnEnded = true;
+        }
+        return;
+      }
+
+      case "while": {
+        let iterations = 0;
+        while (!turnEnded && runtimeError === null) {
+          if (executedStatements >= maxStatements) {
+            stepLimitReached = true;
+            turnEnded = true;
+            return;
+          }
+          if (iterations >= MAX_WHILE_ITERATIONS) {
+            stepLimitReached = true;
+            turnEnded = true;
+            return;
+          }
+          executedStatements++;
+          let cond: number;
+          try {
+            cond = evalExpr(stmt.condition);
+          } catch (err) {
+            runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
+            turnEnded = true;
+            return;
+          }
+          if (cond <= 0) {
+            return;
+          }
+          iterations++;
+          executeStatement(stmt.body);
+        }
+        return;
+      }
+
+      case "action": {
+        executedStatements++;
+        const from: HexCoord = { ...crewCoord };
+        const pushStep = (
+          patch: Omit<SimStep, "index" | "line" | "from" | "budgetAfter">
+        ) => {
+          steps.push({
+            index: steps.length + 1,
+            line: stmt.line,
+            from,
+            budgetAfter: budget,
+            ...patch,
+          });
+        };
+
+        if (stmt.action === "DONE") {
+          turnEnded = true;
+          pushStep({
+            action: "DONE",
+            to: from,
+            outcome: "EXECUTED",
+            note: "Ended turn",
+          });
+          return;
+        }
+
+        if (stmt.action === "RELOCATE") {
+          const tile = tileMap.get(tileKey(from.row, from.col));
+          const dist = hexShortestDistance(
+            room.rows,
+            room.cols,
+            centerCoord.row,
+            centerCoord.col,
+            from.row,
+            from.col
+          );
+          const cost = 5 * dist + 10;
+          if (!tile || tile.ownerSeat !== room.viewerSeat) {
+            turnEnded = true;
+            pushStep({
+              action: "RELOCATE",
+              amount: cost,
+              to: from,
+              outcome: "BLOCKED",
+              note: "Relocate blocked (tile not owned)",
+            });
+            return;
+          }
+          if (budget < cost) {
+            turnEnded = true;
+            pushStep({
+              action: "RELOCATE",
+              amount: cost,
+              to: from,
+              outcome: "INSUFFICIENT_BUDGET",
+              note: `Relocate skipped (need ${cost}, have ${budget})`,
+            });
+            return;
+          }
+          budget -= cost;
+          const oldCenter = tileMap.get(tileKey(centerCoord.row, centerCoord.col));
+          if (oldCenter) oldCenter.isCityCenter = false;
+          tile.isCityCenter = true;
+          centerCoord = { ...from };
+          pushStep({
+            action: "RELOCATE",
+            amount: cost,
+            to: from,
+            outcome: "EXECUTED",
+            note: `Relocated City Center to (${from.row}, ${from.col}) for ${cost}`,
+          });
+          return;
+        }
+
+        if (stmt.action === "MOVE" && stmt.direction) {
+          if (!chargeFee()) {
+            turnEnded = true;
+            pushStep({
+              action: "MOVE",
+              direction: stmt.direction,
+              to: from,
+              outcome: "INSUFFICIENT_BUDGET",
+              note: "Ended turn (budget < 1 for move)",
+            });
+            return;
+          }
+          const next = stepHexCoord(
+            room.rows,
+            room.cols,
+            from.row,
+            from.col,
+            stmt.direction
+          );
+          if (!next) {
+            pushStep({
+              action: "MOVE",
+              direction: stmt.direction,
+              to: from,
+              outcome: "BLOCKED",
+              note: `Move ${stmt.direction} blocked by grid boundary`,
+            });
+            return;
+          }
+          const destTile = tileMap.get(tileKey(next.row, next.col));
+          if (isVisibleEnemy(destTile, room.viewerSeat)) {
+            pushStep({
+              action: "MOVE",
+              direction: stmt.direction,
+              to: from,
+              outcome: "BLOCKED",
+              note: `Move ${stmt.direction} blocked by opponent region`,
+            });
+            return;
+          }
+          crewCoord = next;
+          const isFog = !destTile || destTile.visibility === "FOG";
+          pushStep({
+            action: "MOVE",
+            direction: stmt.direction,
+            to: next,
+            outcome: isFog ? "UNCONFIRMED_FOG" : "EXECUTED",
+            note: isFog
+              ? `Move ${stmt.direction} to (${next.row}, ${next.col}) (unconfirmed: FOG)`
+              : `Move ${stmt.direction} to (${next.row}, ${next.col})`,
+          });
+          return;
+        }
+
+        if (stmt.action === "INVEST" && stmt.expr) {
+          let amount: number;
+          try {
+            amount = evalExpr(stmt.expr);
+          } catch (err) {
+            runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
+            turnEnded = true;
+            return;
+          }
+          if (!chargeFee()) {
+            turnEnded = true;
+            pushStep({
+              action: "INVEST",
+              amount,
+              to: from,
+              outcome: "INSUFFICIENT_BUDGET",
+              note: "Ended turn (budget < 1 for invest)",
+            });
+            return;
+          }
+          const tile = tileMap.get(tileKey(from.row, from.col));
+          if (amount <= 0) {
+            pushStep({
+              action: "INVEST",
+              amount,
+              to: from,
+              outcome: "SKIPPED",
+              note: `Invest ${amount} skipped (amount <= 0)`,
+            });
+            return;
+          }
+          if (isVisibleEnemy(tile, room.viewerSeat)) {
+            pushStep({
+              action: "INVEST",
+              amount,
+              to: from,
+              outcome: "SKIPPED",
+              note: `Invest ${amount} skipped (tile owned by opponent)`,
+            });
+            return;
+          }
+          if (budget < amount) {
+            pushStep({
+              action: "INVEST",
+              amount,
+              to: from,
+              outcome: "INSUFFICIENT_BUDGET",
+              note: `Invest ${amount} skipped (need ${amount}, have ${budget})`,
+            });
+            return;
+          }
+          const currentDeposit = tile?.deposit ?? 0;
+          const gap = Math.max(0, room.config.maxDeposit - currentDeposit);
+          const actual = Math.min(amount, gap);
+          if (actual <= 0) {
+            pushStep({
+              action: "INVEST",
+              amount: 0,
+              to: from,
+              outcome: "SKIPPED",
+              note: `Invest ${amount} skipped (tile at maxDeposit)`,
+            });
+            return;
+          }
+          budget -= actual;
+          if (tile) {
+            if (tile.ownerSeat === null) {
+              tile.ownerSeat = room.viewerSeat;
+              tile.visibility = "OWNED";
+            }
+            tile.deposit = Math.min(room.config.maxDeposit, tile.deposit + actual);
+          }
+          pushStep({
+            action: "INVEST",
+            amount: actual,
+            to: from,
+            outcome: "EXECUTED",
+            note: `Invest ${actual} at (${from.row}, ${from.col})`,
+          });
+          return;
+        }
+
+        if (stmt.action === "COLLECT" && stmt.expr) {
+          let amount: number;
+          try {
+            amount = evalExpr(stmt.expr);
+          } catch (err) {
+            runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
+            turnEnded = true;
+            return;
+          }
+          if (!chargeFee()) {
+            turnEnded = true;
+            pushStep({
+              action: "COLLECT",
+              amount,
+              to: from,
+              outcome: "INSUFFICIENT_BUDGET",
+              note: "Ended turn (budget < 1 for collect)",
+            });
+            return;
+          }
+          const tile = tileMap.get(tileKey(from.row, from.col));
+          if (
+            amount <= 0 ||
+            !tile ||
+            tile.ownerSeat !== room.viewerSeat ||
+            tile.deposit < amount
+          ) {
+            pushStep({
+              action: "COLLECT",
+              amount,
+              to: from,
+              outcome: "SKIPPED",
+              note: `Collect ${amount} skipped at (${from.row}, ${from.col})`,
+            });
+            return;
+          }
+          tile.deposit = Math.max(0, tile.deposit - amount);
+          budget += amount;
+          const lostTile = tile.deposit < 1;
+          const wasCenter = tile.isCityCenter;
+          if (lostTile) {
+            tile.ownerSeat = null;
+            tile.deposit = 0;
+            tile.isCityCenter = false;
+            if (wasCenter) {
+              turnEnded = true;
+            }
+          }
+          pushStep({
+            action: "COLLECT",
+            amount,
+            to: from,
+            outcome: "EXECUTED",
+            note: `Collect ${amount} at (${from.row}, ${from.col})`,
+          });
+          return;
+        }
+
+        if (stmt.action === "SHOOT" && stmt.direction && stmt.expr) {
+          let amount: number;
+          try {
+            amount = evalExpr(stmt.expr);
+          } catch (err) {
+            runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
+            turnEnded = true;
+            return;
+          }
+          if (!chargeFee()) {
+            turnEnded = true;
+            pushStep({
+              action: "SHOOT",
+              direction: stmt.direction,
+              amount,
+              to: from,
+              outcome: "INSUFFICIENT_BUDGET",
+              note: "Ended turn (budget < 1 for shoot)",
+            });
+            return;
+          }
+          if (amount <= 0 || budget < amount) {
+            pushStep({
+              action: "SHOOT",
+              direction: stmt.direction,
+              amount,
+              to: from,
+              outcome:
+                amount <= 0 ? "SKIPPED" : "INSUFFICIENT_BUDGET",
+              note: `Shoot ${stmt.direction} ${amount} skipped`,
+            });
+            return;
+          }
+          budget -= amount;
+          const target = stepHexCoord(
+            room.rows,
+            room.cols,
+            from.row,
+            from.col,
+            stmt.direction
+          );
+          if (!target) {
+            pushStep({
+              action: "SHOOT",
+              direction: stmt.direction,
+              amount,
+              to: from,
+              outcome: "EXECUTED",
+              note: `Shot ${stmt.direction} missed off-grid`,
+            });
+            return;
+          }
+          const targetTile = tileMap.get(tileKey(target.row, target.col));
+          if (targetTile && targetTile.ownerSeat !== null) {
+            targetTile.deposit = Math.max(0, targetTile.deposit - amount);
+            if (targetTile.deposit < 1) {
+              targetTile.ownerSeat = null;
+              targetTile.deposit = 0;
+              targetTile.isCityCenter = false;
+              targetTile.visibility = "NEUTRAL";
+            }
+          }
+          pushStep({
+            action: "SHOOT",
+            direction: stmt.direction,
+            amount,
+            to: target,
+            outcome: "EXECUTED",
+            note: `Shoot ${stmt.direction} ${amount} at (${target.row}, ${target.col})`,
+          });
+        }
+      }
+    }
+  };
+
+  for (const stmt of program.statements) {
+    executeStatement(stmt);
+    if (turnEnded || runtimeError !== null) {
+      break;
+    }
+  }
+
+  return {
+    valid: true,
+    diagnostics: [],
+    runtimeError,
+    estimateMode,
+    simulatedTurn,
+    revCostDeducted,
+    revCostInsufficient: false,
+    startCoord,
+    finalCoord: crewCoord,
+    startBudget: startBudgetAfterRev,
+    endBudget: budget,
+    stepLimitReached,
+    steps,
+  };
+}
