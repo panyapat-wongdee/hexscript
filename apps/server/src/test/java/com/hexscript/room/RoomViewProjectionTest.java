@@ -124,4 +124,41 @@ class RoomViewProjectionTest {
         assertTrue(spectatorView.tiles().stream().noneMatch(t -> "FOG".equals(t.visibility())));
         assertNotNull(spectatorView.players().get(1).budget());
     }
+
+    @Test
+    void defeatedPlayerSeesUnmaskedFinalBoardAndUnredactedDefeatEventAtGameOver() {
+        GameConfig config = new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameSession session = GameSession.withSpawns(
+                "DEF202",
+                GameMode.TWO_PLAYER_ONLINE,
+                config,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2)),
+                false
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, "shoot up 100\ndone", 1_200L);
+        session.submitPlan(1, "done", 1_300L);
+        session.executeTurn(0, 1_400L);
+
+        // Before execution resolves, Seat 1 still sees FOG on distant tiles
+        RoomViewResponse liveSeat1 = session.viewForSeat(1);
+        assertTrue(liveSeat1.tiles().stream().anyMatch(t -> "FOG".equals(t.visibility())));
+
+        // Seat 0 shoots Seat 1 City Center -> GAME_OVER
+        assertTrue(session.stepExecution(2_000L));
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+
+        RoomViewResponse finalSeat1 = session.viewForSeat(1);
+        assertTrue(finalSeat1.tiles().stream().noneMatch(t -> "FOG".equals(t.visibility())));
+        var defeatEvent = finalSeat1.recentEvents().stream()
+                .filter(e -> "DEFEAT".equals(e.type()))
+                .findFirst().orElseThrow();
+        assertEquals(false, defeatEvent.redacted());
+        assertNotNull(defeatEvent.row());
+        assertNotNull(defeatEvent.col());
+    }
 }

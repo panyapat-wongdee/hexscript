@@ -863,6 +863,7 @@ class GameSessionTest {
         assertThrows(IllegalRoomStateException.class, () -> session.rematch(0, 1_350L));
 
         session.executeTurn(0, 1_400L);
+        session.setPlayback(0, false, PlaybackSpeed.X4, 1_450L);
         assertTrue(session.stepExecution(2_000L)); // invest 40
         assertNull(session.viewForSeat(0).postMatchStats());
         assertNull(session.viewForSeat(0).revealedPlans());
@@ -889,9 +890,10 @@ class GameSessionTest {
         assertEquals(seat0Plan, finalView.revealedPlans().get(0));
         assertEquals(seat1Plan, finalView.revealedPlans().get(1));
 
-        // Near eviction window: rematch cancels eviction timer, preserves human drafts, resets stats & privacy
+        // Near eviction window: rematch cancels eviction timer, preserves human drafts, resets speed, stats & privacy
         session.rematch(1, 60_000L);
         assertEquals(TurnPhase.INIT_PLANNING, session.phase());
+        assertEquals(PlaybackSpeed.X1, session.speed());
         assertNull(session.finishedEpochMs());
         assertFalse(session.isEvictable(65_000L, 600_000L, 60_000L));
 
@@ -1080,6 +1082,7 @@ class GameSessionTest {
 
         session.continueVsBot(1, BotDifficulty.NORMAL, 65_000L);
         assertTrue(session.summaryView().allowSpectators());
+        assertEquals(BotDifficulty.NORMAL, session.summaryView().botDifficulty());
 
         // Seat 1 can control playback during bot EXECUTING and refreshes ownerLastActivityEpochMs
         session.setPlayback(1, true, PlaybackSpeed.X2, 75_000L);

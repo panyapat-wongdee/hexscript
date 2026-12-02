@@ -323,9 +323,13 @@ public final class GameSession {
         lock.lock();
         try {
             int joinedPlayers = 0;
+            BotDifficulty botDifficulty = null;
             for (PlayerSeat seat : seats) {
                 if (seat.isJoined()) {
                     joinedPlayers++;
+                }
+                if (botDifficulty == null && seat.isBot() && seat.botDifficulty() != null) {
+                    botDifficulty = seat.botDifficulty();
                 }
             }
             return new RoomSummaryItem(
@@ -334,7 +338,7 @@ public final class GameSession {
                     phase,
                     seats[0].displayName(),
                     seats[1].isJoined() ? seats[1].displayName() : null,
-                    seats[1].botDifficulty(),
+                    botDifficulty,
                     joinedPlayers,
                     seats.length,
                     config.rows(),
@@ -589,6 +593,7 @@ public final class GameSession {
             this.engine = new GameEngine(config, seats.length, new Random());
             this.eventLog.clear();
             this.paused = false;
+            this.speed = PlaybackSpeed.X1;
             this.finishedEpochMs = null;
             this.phase = TurnPhase.INIT_PLANNING;
             this.phaseDeadlineEpochMs = config.unlimitedTimers()
@@ -630,6 +635,7 @@ public final class GameSession {
             }
             String resolvedName = (viewerName == null || viewerName.isBlank()) ? "Spectator" : viewerName.trim();
             spectatorTokens.put(spectatorToken, new SpectatorEntry(resolvedName));
+            stateSeq++;
             return new SpectateRoomResponse(roomId, spectatorToken, SeatPrincipal.SPECTATOR_SEAT, mode, phase);
         } finally {
             lock.unlock();
@@ -642,7 +648,11 @@ public final class GameSession {
         }
         lock.lock();
         try {
-            return spectatorTokens.remove(spectatorToken) != null;
+            boolean removed = spectatorTokens.remove(spectatorToken) != null;
+            if (removed) {
+                stateSeq++;
+            }
+            return removed;
         } finally {
             lock.unlock();
         }

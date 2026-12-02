@@ -108,6 +108,7 @@ public class RoomRestController {
             @RequestBody(required = false) SpectateRoomRequest request
     ) {
         SpectateRoomResponse response = roomManager.spectateRoom(roomId, request);
+        roomManager.findSession(response.roomId()).ifPresent(broadcaster::broadcastRoomState);
         return ResponseEntity.ok(response);
     }
 
@@ -118,6 +119,7 @@ public class RoomRestController {
     ) {
         roomManager.leaveSpectate(roomId, seatToken);
         broadcaster.clearPrincipalBaseline(seatToken);
+        roomManager.findSession(roomId).ifPresent(broadcaster::broadcastRoomState);
         return ResponseEntity.noContent().build();
     }
 
