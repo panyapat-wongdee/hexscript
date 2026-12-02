@@ -189,4 +189,21 @@ class RoomWebSocketControllerTest {
         assertThrows(RoomAccessDeniedException.class, () -> controller.sendEmote(
                 botRoom.roomId(), new com.hexscript.api.dto.EmoteRequest(com.hexscript.room.EmoteType.GG), specPrincipal));
     }
+
+    @Test
+    void stepPlaybackEndpointAdvancesSingleActionAndRejectsUnauthorizedSeat() {
+        controller.submitPlan(roomA.roomId(), new PlanSubmitRequest("invest 10\ndone"), seat0Principal);
+        controller.submitPlan(roomA.roomId(), new PlanSubmitRequest("done"), seat1Principal);
+        controller.executeTurn(roomA.roomId(), seat0Principal);
+        controller.setPlayback(roomA.roomId(), new PlaybackRequest(true, PlaybackSpeed.INSTANT), seat0Principal);
+
+        GameSession session = roomManager.findSession(roomA.roomId()).orElseThrow();
+        assertThrows(IllegalRoomStateException.class, () -> controller.stepPlayback(roomA.roomId(), seat1Principal));
+
+        reset(messagingTemplate);
+        controller.stepPlayback(roomA.roomId(), seat0Principal);
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+        verify(messagingTemplate, times(1)).convertAndSendToUser(eq(roomA.seatToken()), eq("/queue/state"), any());
+        verify(messagingTemplate, times(1)).convertAndSendToUser(eq(roomASeat1.seatToken()), eq("/queue/state"), any());
+    }
 }

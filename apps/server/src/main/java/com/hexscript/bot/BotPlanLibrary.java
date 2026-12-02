@@ -68,7 +68,7 @@ public final class BotPlanLibrary {
                 done
                 """.formatted(
                 indent(RANDOM_MOVE_BLOCK, 10),
-                indent(shootAdjacentBlock("done"), 8),
+                indent(shootAdjacentBlock("if (budget - 20) then shoot %s (budget / 3) else done"), 8),
                 indent(RANDOM_MOVE_BLOCK, 8)
         ));
 
@@ -97,7 +97,7 @@ public final class BotPlanLibrary {
                 done
                 """.formatted(
                 indent(MOVE_TOWARD_OPP_BLOCK, 6),
-                indent(shootAdjacentBlock("done"), 6),
+                indent(shootAdjacentBlock("if (budget - 20) then shoot %s (budget / 2) else done"), 6),
                 indent(RANDOM_MOVE_BLOCK, 6)
         ));
 
@@ -125,7 +125,7 @@ public final class BotPlanLibrary {
                 done
                 """.formatted(
                 indent(MOVE_TOWARD_OPP_BLOCK, 6),
-                indent(shootAdjacentBlock("if (budget - 40) then shoot %s (budget / 2) else done"), 6),
+                indent(shootAdjacentBlock("if (budget - 20) then shoot %s (budget / 2) else done"), 6),
                 indent(RANDOM_MOVE_BLOCK, 6)
         ));
 
@@ -155,7 +155,7 @@ public final class BotPlanLibrary {
                 done
                 """.formatted(
                 indent(MOVE_TOWARD_OPP_BLOCK, 6),
-                indent(shootAdjacentBlock("if (budget - 80) then shoot %s (budget / 2) else done"), 6),
+                indent(shootAdjacentBlock("if (budget - 20) then shoot %s (budget / 2) else done"), 6),
                 indent(RANDOM_MOVE_BLOCK, 6)
         ));
 

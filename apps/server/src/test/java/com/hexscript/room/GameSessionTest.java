@@ -1170,4 +1170,45 @@ class GameSessionTest {
         assertNotNull(view.postMatchStats());
         assertNotNull(view.revealedPlans());
     }
+
+    @Test
+    void stepSinglePlaybackAdvancesOneActionWhenPausedEvenInInstantAndRejectsInvalidStates() {
+        GameSession session = GameSession.withSpawns(
+                "STP01",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        session.submitPlan(0, "invest 10\ninvest 10\ndone", 1_100L);
+        session.submitPlan(1, "done", 1_150L);
+
+        // Cannot step outside EXECUTING
+        assertThrows(IllegalRoomStateException.class, () -> session.stepSinglePlayback(0, 1_200L));
+
+        session.executeTurn(0, 1_200L);
+        // Cannot step when not paused
+        assertThrows(IllegalRoomStateException.class, () -> session.stepSinglePlayback(0, 1_250L));
+
+        // Pause and set speed to INSTANT; step must still execute only 1 action
+        session.setPlayback(0, true, PlaybackSpeed.INSTANT, 1_300L);
+        // Non-active seat rejected in 2P Online
+        assertThrows(IllegalRoomStateException.class, () -> session.stepSinglePlayback(1, 1_320L));
+
+        session.stepSinglePlayback(0, 1_350L);
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+        assertEquals(10_000 - 11, session.engine().player(0).budget());
+
+        session.stepSinglePlayback(0, 1_400L);
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+        assertEquals(10_000 - 22, session.engine().player(0).budget());
+
+        session.stepSinglePlayback(0, 1_450L);
+        assertEquals(TurnPhase.REVISION, session.phase());
+        assertEquals(1, session.activeSeatIndex());
+    }
 }

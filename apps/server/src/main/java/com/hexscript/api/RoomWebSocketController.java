@@ -97,6 +97,13 @@ public class RoomWebSocketController {
         broadcaster.broadcastRoomState(auth.session());
     }
 
+    @MessageMapping("/rooms/{roomId}/playback/step")
+    public void stepPlayback(@DestinationVariable String roomId, Principal principal) {
+        RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        auth.session().stepSinglePlayback(auth.principal().seatIndex(), clock.millis());
+        broadcaster.broadcastRoomTick(auth.session());
+    }
+
     @MessageMapping("/rooms/{roomId}/sync")
     public void syncRoom(@DestinationVariable String roomId, Principal principal) {
         RoomManager.AuthorizedSession auth = authorize(roomId, principal);
