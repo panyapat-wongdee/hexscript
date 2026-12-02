@@ -1060,4 +1060,82 @@ describe("gameStore", () => {
     expect(store.getState().room?.evictionDeadlineEpochMs).toBe(99_000);
     expect(store.getState().room?.evictionReason).toBe("ABANDONED");
   });
+
+  it("stepPlayback publishes /playback/step, prefills starter/saved draft in INIT_PLANNING, and debounces local validation", async () => {
+    const mem = new Map<string, string>();
+    const prevWindow = globalThis.window;
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        localStorage: {
+          getItem: (k: string) => mem.get(k) ?? null,
+          setItem: (k: string, v: string) => mem.set(k, String(v)),
+          removeItem: (k: string) => mem.delete(k),
+          clear: () => mem.clear(),
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+    vi.useFakeTimers();
+    try {
+      const validatePlanSpy = vi.fn();
+      const { factory, created } = createMockTransportFactory();
+      const store = createGameStore({
+        transportFactory: factory,
+        api: {
+          getRoom: vi.fn().mockResolvedValue(
+            makeRoomSnapshot({ roomId: "STR1", phase: "INIT_PLANNING", myPlan: "" })
+          ),
+          validatePlan: validatePlanSpy,
+        },
+        wakeup: async (op) => op(new AbortController().signal),
+        env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+      });
+
+      await store.getState().connectRoom("STR1", "tok-0");
+      created[0].simulateConnect();
+
+      // Starter script prefilled on empty INIT_PLANNING
+      expect(store.getState().draftPlan.length).toBeGreaterThan(0);
+      expect(store.getState().isDirty).toBe(true);
+
+      // stepPlayback publishes /app/rooms/STR1/playback/step
+      store.getState().stepPlayback();
+      expect(created[0].publish).toHaveBeenCalledWith(
+        "/app/rooms/STR1/playback/step",
+        {}
+      );
+
+      // Debounced local syntax lint without hitting api.validatePlan
+      store.getState().setDraftPlan("move north");
+      expect(store.getState().liveDiagnostics).toEqual([]);
+      vi.advanceTimersByTime(220);
+      expect(store.getState().liveDiagnostics.length).toBeGreaterThan(0);
+      expect(validatePlanSpy).not.toHaveBeenCalled();
+
+      // Saved draft restores on reconnect when myPlan is empty
+      const { factory: f2, created: c2 } = createMockTransportFactory();
+      const store2 = createGameStore({
+        transportFactory: f2,
+        api: {
+          getRoom: vi.fn().mockResolvedValue(
+            makeRoomSnapshot({ roomId: "STR1", phase: "INIT_PLANNING", myPlan: "" })
+          ),
+          validatePlan: vi.fn(),
+        },
+        wakeup: async (op) => op(new AbortController().signal),
+        env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+      });
+      await store2.getState().connectRoom("STR1", "tok-0");
+      c2[0].simulateConnect();
+      expect(store2.getState().draftPlan).toBe("move north");
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(globalThis, "window", {
+        value: prevWindow,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
 });

@@ -64,6 +64,8 @@ export interface HexScriptEditorProps {
   myVariables?: Record<string, number>;
   currentExecutingLine?: number | null;
   viewerTelemetry?: ViewerTelemetry;
+  autoPlay?: boolean;
+  onPauseAutoPlay?: () => void;
 }
 
 function getSubmitButtonLabel(
@@ -94,7 +96,7 @@ function getSubmissionLockNote(
   canSubmit: boolean
 ): string | null {
   if (phase === "EXECUTING") {
-    return "Plan editing and submission are locked while the current turn executes.";
+    return "Turn executing — you can keep drafting and checking syntax; Submit unlocks when execution finishes.";
   }
   if (phase === "GAME_OVER") {
     return "Match ended. Plan editing and submission are locked.";
@@ -168,6 +170,8 @@ export function HexScriptEditor({
   myVariables,
   currentExecutingLine = null,
   viewerTelemetry,
+  autoPlay = false,
+  onPauseAutoPlay,
 }: HexScriptEditorProps) {
   const [localMonacoReady, setLocalMonacoReady] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
@@ -185,7 +189,7 @@ export function HexScriptEditor({
     useRef<MonacoTypes.editor.IEditorDecorationsCollection | null>(null);
 
   const isMonacoReady = skipLocalMonacoBootstrap || localMonacoReady;
-  const isPhaseLocked = phase === "EXECUTING" || phase === "GAME_OVER";
+  const isPhaseLocked = phase === "GAME_OVER";
   const effectiveReadOnly = readOnly || isPhaseLocked;
   const submitDisabled =
     !canSubmit ||
@@ -549,6 +553,26 @@ export function HexScriptEditor({
             readOnly={effectiveReadOnly}
             onInsertSnippet={handleInsertSnippet}
           />
+        )}
+
+        {autoPlay && isDirty && onPauseAutoPlay && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200"
+            data-testid="autoplay-revise-banner"
+          >
+            <span>
+              Auto-Play is active — turns will auto-run without pausing to revise.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onPauseAutoPlay}
+              className="h-7 border-amber-500/40 bg-background/60 text-xs text-amber-100 hover:bg-amber-500/20"
+            >
+              Pause Auto-Play to Revise
+            </Button>
+          </div>
         )}
 
         {lockNote && (

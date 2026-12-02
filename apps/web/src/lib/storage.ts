@@ -385,3 +385,44 @@ export function saveSfxMuted(muted: boolean): void {
     // Ignore storage errors
   }
 }
+
+const ROOM_DRAFT_PREFIX = "hexscript.draft.";
+
+export function loadRoomDraft(roomId: string): string | null {
+  const storage = getSafeStorage();
+  const normalized = normalizeRoomId(roomId);
+  if (!storage || !normalized) {
+    return null;
+  }
+  try {
+    return storage.getItem(`${ROOM_DRAFT_PREFIX}${normalized}`);
+  } catch {
+    return null;
+  }
+}
+
+export function saveRoomDraft(roomId: string, script: string): void {
+  const storage = getSafeStorage();
+  const normalized = normalizeRoomId(roomId);
+  if (!storage || !normalized) {
+    return;
+  }
+  try {
+    storage.setItem(`${ROOM_DRAFT_PREFIX}${normalized}`, script);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearRoomDraft(roomId: string): void {
+  const storage = getSafeStorage();
+  const normalized = normalizeRoomId(roomId);
+  if (!storage || !normalized) {
+    return;
+  }
+  try {
+    storage.removeItem(`${ROOM_DRAFT_PREFIX}${normalized}`);
+  } catch {
+    // Ignore storage errors
+  }
+}

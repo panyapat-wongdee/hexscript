@@ -1882,4 +1882,40 @@ describe("PlayWorkspace", () => {
 
     expect(await screen.findByText(/waking up hexscript server/i)).toBeInTheDocument();
   });
+
+  it("enables Step button only when paused during EXECUTING and publishes /playback/step", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "STP101",
+      seatToken: "tok-stp",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+
+    const { store, publishSpy } = createHarness(
+      makeRoom({
+        roomId: "STP101",
+        phase: "EXECUTING",
+        paused: true,
+        speed: "INSTANT",
+      })
+    );
+
+    render(
+      <PlayWorkspace
+        roomId="STP101"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const stepBtn = await screen.findByRole("button", { name: /step/i });
+    expect(stepBtn).toBeEnabled();
+    await user.click(stepBtn);
+    expect(publishSpy).toHaveBeenCalledWith(
+      "/app/rooms/STP101/playback/step",
+      {}
+    );
+  });
 });

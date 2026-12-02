@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { HEXSCRIPT_PRESETS } from "@/lib/presets";
+import {
+  DEFAULT_STARTER_SCRIPT,
+  HEXSCRIPT_PRESETS,
+} from "@/lib/presets";
+import { validateHexScript } from "@/lib/hexscriptValidator";
 
 const DIRECTIONS = new Set([
   "up",
@@ -246,6 +250,18 @@ describe("HEXSCRIPT_PRESETS", () => {
     "obeys strict HexScript PlanParser grammar for preset '$name'",
     (preset) => {
       expect(() => assertValidHexScript(preset.script)).not.toThrow();
+      expect(validateHexScript(preset.script)).toEqual([]);
     }
   );
+
+  it("exports DEFAULT_STARTER_SCRIPT and upgraded Raider / Turtle combat & pursuit logic", () => {
+    expect(validateHexScript(DEFAULT_STARTER_SCRIPT)).toEqual([]);
+
+    const raider = HEXSCRIPT_PRESETS.find((p) => p.id === "aggressive-raider")!;
+    expect(raider.script).toContain("shoot upright (budget / 2)");
+
+    const turtle = HEXSCRIPT_PRESETS.find((p) => p.id === "turtle-economy")!;
+    expect(turtle.script).toContain("d = opp % 10");
+    expect(turtle.script).toContain("move upleft");
+  });
 });
