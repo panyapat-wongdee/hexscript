@@ -16,7 +16,9 @@ public record GameConfig(
         boolean unlimitedTimers,
         int maxStatementsPerTurn,
         Integer minSpawnDistance,
-        Integer maxTurns
+        Integer maxTurns,
+        Boolean enableTerrain,
+        Boolean fogOfWar
 ) {
     public static final int MIN_GRID_SIZE = 4;
     public static final int MAX_GRID_SIZE = 30;
@@ -50,7 +52,43 @@ public record GameConfig(
                 unlimitedTimers,
                 maxStatementsPerTurn,
                 null,
-                null
+                null,
+                false,
+                false
+        );
+    }
+
+    public GameConfig(
+            int rows,
+            int cols,
+            int initPlanSeconds,
+            int planRevSeconds,
+            int initBudget,
+            int initCenterDeposit,
+            int revCost,
+            int maxDeposit,
+            int interestPct,
+            boolean unlimitedTimers,
+            int maxStatementsPerTurn,
+            Integer minSpawnDistance,
+            Integer maxTurns
+    ) {
+        this(
+                rows,
+                cols,
+                initPlanSeconds,
+                planRevSeconds,
+                initBudget,
+                initCenterDeposit,
+                revCost,
+                maxDeposit,
+                interestPct,
+                unlimitedTimers,
+                maxStatementsPerTurn,
+                minSpawnDistance,
+                maxTurns,
+                false,
+                false
         );
     }
 
@@ -94,6 +132,8 @@ public record GameConfig(
         if (maxTurns < 0) {
             throw new IllegalArgumentException("maxTurns must be non-negative");
         }
+        enableTerrain = Boolean.TRUE.equals(enableTerrain);
+        fogOfWar = Boolean.TRUE.equals(fogOfWar);
     }
 
     public static int maxCornerDistance(int rows, int cols) {
@@ -145,7 +185,9 @@ public record GameConfig(
                 unlimitedTimers,
                 DEFAULT_MAX_STATEMENTS_PER_TURN,
                 null,
-                null
+                null,
+                false,
+                false
         );
     }
 }
