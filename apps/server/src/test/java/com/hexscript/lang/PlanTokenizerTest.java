@@ -103,9 +103,9 @@ class PlanTokenizerTest {
         assertEquals(2, tildeErr.line());
         assertEquals(5, tildeErr.column());
 
-        LexicalError bangErr = assertThrows(LexicalError.class, () -> PlanTokenizer.tokenize("10 + A - (5+!)"));
-        assertEquals(1, bangErr.line());
-        assertEquals(13, bangErr.column());
+        LexicalError atErr = assertThrows(LexicalError.class, () -> PlanTokenizer.tokenize("10 + A - (5+@)"));
+        assertEquals(1, atErr.line());
+        assertEquals(13, atErr.column());
 
         LexicalError underscoreLeadErr = assertThrows(LexicalError.class, () -> PlanTokenizer.tokenize("_bad = 1"));
         assertEquals(1, underscoreLeadErr.line());
