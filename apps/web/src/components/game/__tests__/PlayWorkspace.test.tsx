@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGameStore } from "@/stores/gameStore";
@@ -813,7 +813,8 @@ describe("PlayWorkspace", () => {
       />
     );
 
-    expect(screen.getByTestId("header-timer-unlimited")).toBeInTheDocument();
+    expect(screen.getByTestId("header-timer-status")).toHaveTextContent(/timed/i);
+    expect(screen.queryByTestId("header-timer-unlimited")).not.toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(60_000);
@@ -2076,5 +2077,88 @@ describe("PlayWorkspace", () => {
     expect(
       screen.queryByTestId("hex-sim-preview-layer")
     ).not.toBeInTheDocument();
+  });
+
+  it("passes distinct crewDeposit and centerDeposit telemetry and offers Clear Local Seat on fatal error with loaded room", async () => {
+    saveSeatSession({
+      roomId: "TEL01",
+      seatToken: "tok-tel",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+
+    const { store } = createHarness(
+      makeRoom({
+        roomId: "TEL01",
+        stateSeq: 3,
+        phase: "REVISION",
+        players: [
+          {
+            seatIndex: 0,
+            displayName: "Alice",
+            bot: false,
+            botDifficulty: null,
+            joined: true,
+            submittedInitialPlan: true,
+            autoPlay: false,
+            defeated: false,
+            budget: 9900,
+            ownedRegionCount: 2,
+            cityCenterRow: 0,
+            cityCenterCol: 0,
+            crewRow: 0,
+            crewCol: 1,
+          },
+          {
+            seatIndex: 1,
+            displayName: "HexBot (Normal)",
+            bot: true,
+            botDifficulty: "NORMAL",
+            joined: true,
+            submittedInitialPlan: true,
+            autoPlay: true,
+            defeated: false,
+            budget: 10000,
+            ownedRegionCount: 1,
+            cityCenterRow: 2,
+            cityCenterCol: 2,
+            crewRow: 2,
+            crewCol: 2,
+          },
+        ],
+        tiles: [
+          { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 350 },
+          { row: 0, col: 1, visibility: "OWNED", ownerSeat: 0, type: "TERRITORY", deposit: 75 },
+          { row: 2, col: 2, visibility: "ENEMY", ownerSeat: 1, type: "CITY_CENTER", deposit: 100 },
+        ],
+      })
+    );
+
+    render(
+      <PlayWorkspace
+        roomId="TEL01"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const watch = await screen.findByTestId("variable-watch-panel");
+    expect(watch).toHaveTextContent("deposit 75");
+    expect(watch).toHaveTextContent("center 350");
+
+    // Fatal error while room is loaded exposes Clear Local Seat & Rejoin inside error banner
+    act(() => {
+      store.setState({
+        fatalSessionError: true,
+        errorBanner: { code: "SERVER_RESTARTING", message: "Server restarted" },
+      });
+    });
+
+    const banner = await screen.findByTestId("workspace-error-banner");
+    expect(banner).toHaveTextContent("Server restarted");
+    expect(
+      within(banner).getByRole("button", { name: /clear local seat/i })
+    ).toBeInTheDocument();
   });
 });

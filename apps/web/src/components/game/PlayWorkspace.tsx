@@ -145,6 +145,7 @@ function useIsClient(): boolean {
 interface RoomContentProps {
   room: RoomViewResponse;
   connectionStatus: StompConnectionStatus;
+  fatalSessionError: boolean;
   errorBanner: ErrorBanner | null;
   draftPlan: string;
   isDirty: boolean;
@@ -173,6 +174,7 @@ interface RoomContentProps {
   onSendEmote?: (emote: EmoteType) => void;
   onConvertToBot?: (difficulty: BotDifficulty) => void;
   onClearError: () => void;
+  onResetInvalidSession?: () => void;
   onSelectTile: (coord: TileCoord | null) => void;
   onFocusTile: (coord: TileCoord) => void;
   onExecuteTurn: () => void;
@@ -190,6 +192,7 @@ interface RoomContentProps {
 function RoomContent({
   room,
   connectionStatus,
+  fatalSessionError,
   errorBanner,
   draftPlan,
   isDirty,
@@ -218,6 +221,7 @@ function RoomContent({
   onSendEmote,
   onConvertToBot,
   onClearError,
+  onResetInvalidSession,
   onSelectTile,
   onFocusTile,
   onExecuteTurn,
@@ -299,6 +303,17 @@ function RoomContent({
       ? room.tiles.find(
           (t) =>
             t.row === viewerPlayer.crewRow && t.col === viewerPlayer.crewCol
+        )
+      : undefined;
+
+  const centerTile =
+    viewerPlayer &&
+    viewerPlayer.cityCenterRow !== null &&
+    viewerPlayer.cityCenterCol !== null
+      ? room.tiles.find(
+          (t) =>
+            t.row === viewerPlayer.cityCenterRow &&
+            t.col === viewerPlayer.cityCenterCol
         )
       : undefined;
 
@@ -394,7 +409,7 @@ function RoomContent({
           <div
             role="alert"
             data-testid="workspace-error-banner"
-            className="flex items-start justify-between gap-3 rounded-lg border border-destructive/60 bg-destructive/15 px-4 py-3 text-sm text-destructive-foreground"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-destructive/60 bg-destructive/15 px-4 py-3 text-sm text-destructive-foreground"
           >
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
@@ -407,15 +422,27 @@ function RoomContent({
                 <span>{errorBanner.message}</span>
               </div>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onClearError}
-              aria-label="Dismiss error"
-            >
-              <X className="h-4 w-4" />
-            </Button>
+            <div className="flex items-center gap-2">
+              {fatalSessionError && onResetInvalidSession && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onResetInvalidSession}
+                >
+                  Clear Local Seat &amp; Rejoin
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={onClearError}
+                aria-label="Dismiss error"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         )}
 
@@ -555,7 +582,8 @@ function RoomContent({
                           budget: viewerPlayer.budget,
                           crewRow: viewerPlayer.crewRow,
                           crewCol: viewerPlayer.crewCol,
-                          centerDeposit: crewTile?.deposit ?? null,
+                          crewDeposit: crewTile?.deposit ?? null,
+                          centerDeposit: centerTile?.deposit ?? null,
                         }
                       : undefined
                   }
@@ -665,11 +693,15 @@ export function PlayWorkspace({
   }, [activeToken, connectRoom, disconnectRoom, normalizedRoomId]);
 
   useEffect(() => {
+    const isDeadSpectatorError =
+      errorBanner?.code === "ACCESS_DENIED" ||
+      errorBanner?.code === "ROOM_NOT_FOUND" ||
+      (!room && errorBanner?.code === "STOMP_ERROR");
     if (
       activeSession &&
       activeSession.seatIndex < 0 &&
       fatalSessionError &&
-      errorBanner?.code === "ACCESS_DENIED"
+      isDeadSpectatorError
     ) {
       const timer = setTimeout(() => {
         clearSeatSession(normalizedRoomId);
@@ -685,6 +717,7 @@ export function PlayWorkspace({
     errorBanner?.code,
     fatalSessionError,
     normalizedRoomId,
+    room,
   ]);
 
   useEffect(() => {
@@ -1153,6 +1186,7 @@ export function PlayWorkspace({
       key={normalizedRoomId}
       room={room}
       connectionStatus={connectionStatus}
+      fatalSessionError={fatalSessionError}
       errorBanner={visibleErrorBanner}
       draftPlan={draftPlan}
       isDirty={isDirty}
@@ -1200,6 +1234,7 @@ export function PlayWorkspace({
           : undefined
       }
       onClearError={handleClearErrorBanner}
+      onResetInvalidSession={handleResetInvalidSession}
       onSelectTile={selectTile}
       onFocusTile={handleFocusTile}
       onExecuteTurn={executeTurn}

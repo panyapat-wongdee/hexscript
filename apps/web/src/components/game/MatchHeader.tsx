@@ -374,7 +374,7 @@ export function MatchHeader({
             key={phaseDeadlineEpochMs}
             deadlineEpochMs={phaseDeadlineEpochMs}
           />
-        ) : (
+        ) : unlimitedTimers ? (
           <Badge
             variant="outline"
             data-testid="header-timer-unlimited"
@@ -382,6 +382,15 @@ export function MatchHeader({
           >
             <Clock className="h-3.5 w-3.5" />
             Unlimited
+          </Badge>
+        ) : (
+          <Badge
+            variant="outline"
+            data-testid="header-timer-status"
+            className="gap-1.5 border-border/80 bg-background/70 px-3 py-1 text-xs text-muted-foreground"
+          >
+            <Clock className="h-3.5 w-3.5" />
+            {phase === "GAME_OVER" ? "Match Ended" : "Timed · Standby"}
           </Badge>
         )}
 

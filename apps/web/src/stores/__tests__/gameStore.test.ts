@@ -1165,4 +1165,108 @@ describe("gameStore", () => {
     );
     expect(specStore.getState().liveDiagnostics).toEqual([]);
   });
+
+  it("resets tile selection/emote/errors on rematch, ignores stale deltas, and preserves room state on reconnect", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const getRoom = vi
+      .fn()
+      .mockResolvedValueOnce(
+        makeRoomSnapshot({
+          roomId: "RMT1",
+          stateSeq: 10,
+          phase: "GAME_OVER",
+          realTurn: 4,
+          myPlan: "invest 10\ndone",
+        })
+      )
+      .mockResolvedValueOnce(
+        makeRoomSnapshot({
+          roomId: "RMT1",
+          stateSeq: 12,
+          phase: "INIT_PLANNING",
+          realTurn: 0,
+          myPlan: "invest 10\ndone",
+        })
+      );
+
+    const store = createGameStore({
+      transportFactory: factory,
+      api: { getRoom, validatePlan: vi.fn() },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("RMT1", "tok-0");
+    created[0].simulateConnect();
+    store.getState().selectTile({ row: 1, col: 1 });
+    store.getState().highlightTile({ row: 1, col: 1 });
+    store.getState().setDraftPlan("move up\ndone");
+    store.setState({
+      activeEmote: { seatIndex: 1, senderName: "Bob", emote: "GG", sentEpochMs: 5000 },
+      errorBanner: { code: "REMATCH_FAILED", message: "stale error" },
+    });
+
+    // Duplicate/stale delta (stateSeq <= 10) must be ignored without publishing /sync
+    created[0].publish.mockClear();
+    created[0].emitDelta({
+      kind: "DELTA",
+      roomId: "RMT1",
+      stateSeq: 10,
+      baseSeq: 9,
+      phase: "GAME_OVER",
+      realTurn: 4,
+      totalTurn: 8,
+      activeSeatIndex: 0,
+      winnerSeat: 0,
+      paused: false,
+      speed: "X1",
+      phaseDeadlineEpochMs: null,
+      players: [],
+      changedTiles: [],
+      appendedEvents: [],
+      myVariables: {},
+      currentExecutingLine: null,
+    });
+    expect(created[0].publish).not.toHaveBeenCalled();
+
+    // Forward delta updates spectatorCount & allowSpectators
+    created[0].emitDelta({
+      kind: "DELTA",
+      roomId: "RMT1",
+      stateSeq: 11,
+      baseSeq: 10,
+      phase: "GAME_OVER",
+      realTurn: 4,
+      totalTurn: 8,
+      activeSeatIndex: 0,
+      winnerSeat: 0,
+      paused: false,
+      speed: "X1",
+      phaseDeadlineEpochMs: null,
+      players: [],
+      changedTiles: [],
+      appendedEvents: [],
+      myVariables: {},
+      currentExecutingLine: null,
+      spectatorCount: 2,
+      allowSpectators: true,
+    });
+    expect(store.getState().room?.spectatorCount).toBe(2);
+    expect(store.getState().room?.allowSpectators).toBe(true);
+
+    // Reconnect preserves existing room, draftPlan, and selectedTile while reconnecting
+    store.getState().reconnectRoom();
+    expect(store.getState().room?.roomId).toBe("RMT1");
+    expect(store.getState().draftPlan).toBe("move up\ndone");
+    expect(store.getState().selectedTile).toEqual({ row: 1, col: 1 });
+
+    // After getRoom resolves with GAME_OVER -> INIT_PLANNING rematch, selection/emote/errors clear
+    await vi.waitFor(() => {
+      expect(store.getState().room?.phase).toBe("INIT_PLANNING");
+    });
+    expect(store.getState().selectedTile).toBeNull();
+    expect(store.getState().highlightedTile).toBeNull();
+    expect(store.getState().activeEmote).toBeNull();
+    expect(store.getState().errorBanner).toBeNull();
+  });
 });

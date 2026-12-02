@@ -52,6 +52,7 @@ export interface ViewerTelemetry {
   budget: number | null;
   crewRow: number | null;
   crewCol: number | null;
+  crewDeposit?: number | null;
   centerDeposit?: number | null;
 }
 
@@ -717,9 +718,14 @@ export function HexScriptEditor({
                     viewerTelemetry.crewCol !== null
                       ? ` · crew (${viewerTelemetry.crewRow}, ${viewerTelemetry.crewCol})`
                       : ""}
-                    {viewerTelemetry.centerDeposit !== undefined &&
+                    {(viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit) !== undefined &&
+                    (viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit) !== null
+                      ? ` · deposit ${viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit}`
+                      : ""}
+                    {viewerTelemetry.crewDeposit !== undefined &&
+                    viewerTelemetry.centerDeposit !== undefined &&
                     viewerTelemetry.centerDeposit !== null
-                      ? ` · deposit ${viewerTelemetry.centerDeposit}`
+                      ? ` · center ${viewerTelemetry.centerDeposit}`
                       : ""}
                   </span>
                 )}
