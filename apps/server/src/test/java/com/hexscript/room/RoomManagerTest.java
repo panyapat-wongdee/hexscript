@@ -430,19 +430,19 @@ class RoomManagerTest {
         manager.joinRoom(public2p.roomId(), "Guest");
 
         java.util.List<String> specTokens = new java.util.ArrayList<>();
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 3; i++) {
             var spec = manager.spectateRoom(public2p.roomId(), "Watcher-" + i);
             assertEquals(SeatPrincipal.SPECTATOR_SEAT, spec.seatIndex());
             assertEquals(public2p.roomId(), spec.roomId());
             specTokens.add(spec.spectatorToken());
         }
         assertThrows(RoomJoinException.class, () -> manager.spectateRoom(public2p.roomId(), "Overflow"));
-        assertEquals(6, manager.findSession(public2p.roomId()).orElseThrow().summaryView().spectatorCount());
+        assertEquals(3, manager.findSession(public2p.roomId()).orElseThrow().summaryView().spectatorCount());
 
         // Spectator leaving decrements count and removes only its token
         manager.leaveSpectate(public2p.roomId(), specTokens.get(0));
         assertTrue(manager.resolveSeat(specTokens.get(0)).isEmpty());
-        assertEquals(5, manager.findSession(public2p.roomId()).orElseThrow().summaryView().spectatorCount());
+        assertEquals(2, manager.findSession(public2p.roomId()).orElseThrow().summaryView().spectatorCount());
 
         // Spectator cannot close or rematch or bot-fill
         assertThrows(RoomAccessDeniedException.class, () -> manager.closeRoom(public2p.roomId(), specTokens.get(1)));
