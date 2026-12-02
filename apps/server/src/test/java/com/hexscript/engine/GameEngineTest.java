@@ -64,6 +64,8 @@ class GameEngineTest {
                 () -> new GameConfig(10, 10, 300, 1800, 1000, 100, 100, 10000, -1, true, 1000));
         assertThrows(IllegalArgumentException.class,
                 () -> new GameConfig(10, 10, 300, 1800, 1000, 100, 100, 10000, 5, true, 99));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameConfig(10, 10, 300, 1800, 1000, 100, 100, 10000, 5, true, GameConfig.MAX_STATEMENTS_PER_TURN + 1));
     }
 
     @Test

@@ -536,4 +536,20 @@ class RoomManagerTest {
         manager.closeRoom(created.roomId(), joined.seatToken());
         assertTrue(manager.findSession(created.roomId()).isEmpty());
     }
+
+    @Test
+    void listRoomSummariesEvictsExpiredRoomsLazilyBeforeReturning() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse room = manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.EASY, GameConfig.defaults(), true));
+        assertEquals(1, manager.listRoomSummaries().activeCount());
+
+        clock.advanceMillis(600_000L);
+        var browser = manager.listRoomSummaries();
+        assertEquals(0, browser.activeCount());
+        assertTrue(browser.rooms().isEmpty());
+        assertTrue(manager.findSession(room.roomId()).isEmpty());
+    }
 }

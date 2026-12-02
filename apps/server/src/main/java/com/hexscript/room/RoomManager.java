@@ -336,6 +336,7 @@ public class RoomManager {
     }
 
     public RoomBrowserResponse listRoomSummaries() {
+        evictExpiredRooms(clock.millis());
         List<RoomSummaryItem> rooms = sessions.values().stream()
                 .map(s -> s.summaryView(idleTtlMs, finishedTtlMs))
                 .sorted(Comparator

@@ -23,6 +23,7 @@ public record GameConfig(
     public static final int MIN_GRID_SIZE = 4;
     public static final int MAX_GRID_SIZE = 30;
     public static final int MIN_STATEMENTS_PER_TURN = 100;
+    public static final int MAX_STATEMENTS_PER_TURN = 50_000;
     public static final int DEFAULT_MAX_STATEMENTS_PER_TURN = 10_000;
     public static final int DEFAULT_MAX_TURNS = 100;
 
@@ -120,8 +121,9 @@ public record GameConfig(
         if (interestPct < 0) {
             throw new IllegalArgumentException("interestPct must be non-negative");
         }
-        if (maxStatementsPerTurn < MIN_STATEMENTS_PER_TURN) {
-            throw new IllegalArgumentException("maxStatementsPerTurn must be at least " + MIN_STATEMENTS_PER_TURN);
+        if (maxStatementsPerTurn < MIN_STATEMENTS_PER_TURN || maxStatementsPerTurn > MAX_STATEMENTS_PER_TURN) {
+            throw new IllegalArgumentException(
+                    "maxStatementsPerTurn must be between " + MIN_STATEMENTS_PER_TURN + " and " + MAX_STATEMENTS_PER_TURN);
         }
         int maxCornerDist = maxCornerDistance(rows, cols);
         minSpawnDistance = minSpawnDistance != null ? minSpawnDistance : defaultMinSpawnDistance(rows, cols);
