@@ -673,4 +673,62 @@ describe("TileInspector", () => {
     expect(screen.getByTestId("hex-sim-preview-layer")).toBeInTheDocument();
     expect(screen.queryByTestId("sim-shoot-beam-1")).not.toBeInTheDocument();
   });
+
+  it("renders OBSTACLE (no ?) and GOLD_VEIN (even in Fog) with conditional legend items", () => {
+    const baseTiles = buildSample4x4Tiles();
+    const withTerrain = baseTiles.map((t) => {
+      if (t.row === 0 && t.col === 3) {
+        return { ...t, visibility: "FOG" as const, type: "HIDDEN" as const, terrain: "OBSTACLE" as const };
+      }
+      if (t.row === 3 && t.col === 0) {
+        return { ...t, visibility: "FOG" as const, type: "HIDDEN" as const, terrain: "GOLD_VEIN" as const };
+      }
+      if (t.row === 1 && t.col === 1) {
+        return { ...t, terrain: "GOLD_VEIN" as const };
+      }
+      return t;
+    });
+
+    const { rerender } = render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={baseTiles}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+    expect(screen.queryByText(/Gold Vein/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Obstacle/i)).not.toBeInTheDocument();
+
+    rerender(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={withTerrain}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("obstacle-glyph-0-3")).toBeInTheDocument();
+    const obstacleButton = screen.getByRole("button", {
+      name: /Hex row 0, col 3.*Obstacle \(Impassable\)/i,
+    });
+    expect(obstacleButton).toHaveAttribute("data-terrain", "OBSTACLE");
+    expect(obstacleButton.textContent).not.toContain("?");
+
+    expect(screen.getByTestId("gold-vein-glyph-3-0")).toBeInTheDocument();
+    expect(screen.getByTestId("gold-vein-glyph-1-1")).toBeInTheDocument();
+    expect(screen.getByText(/Gold Vein \(2× Interest\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Obstacle$/i)).toBeInTheDocument();
+  });
 });
