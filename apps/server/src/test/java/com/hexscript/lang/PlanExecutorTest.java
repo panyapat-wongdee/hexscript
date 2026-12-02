@@ -374,4 +374,24 @@ class PlanExecutorTest {
         assertTrue(absExec.runtimeError().isPresent());
         assertTrue(absExec.runtimeError().get().toLowerCase().contains("overflow"));
     }
+
+    @Test
+    void enforcesTotalPerTurnStatementCeilingAcrossRepeatedActionSegments() throws SyntaxError {
+        PlanProgram heavyLoop = PlanParser.parse("""
+                i = 0
+                while (i < 1000) {
+                  a = a + 1
+                  b = b + 1
+                  c = c + 1
+                  d = d + 1
+                  invest 1
+                  i = i + 1
+                }
+                """);
+        PlanExecutor exec = heavyLoop.newExecutor(new HashMap<>(), new StubGameContext(), 20);
+        List<PlanAction> actions = drain(exec);
+        assertTrue(exec.isStepLimitReached());
+        assertFalse(actions.isEmpty());
+        assertEquals(PlanAction.done(), actions.get(actions.size() - 1));
+    }
 }

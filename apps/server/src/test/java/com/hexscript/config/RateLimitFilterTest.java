@@ -164,4 +164,86 @@ class RateLimitFilterTest {
             }
         }
     }
+
+    @Test
+    void preventsLeftmostXForwardedForSpoofingRespectsProxyOptOutAndCapsBucketMap() throws Exception {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(100_000L), ZoneOffset.UTC);
+        RateLimitFilter filter = new RateLimitFilter(true, clock);
+        FilterChain chain = (req, res) -> {};
+
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms");
+            req.addHeader("X-Forwarded-For", "198.51.100." + (i + 1) + ", 203.0.113.77");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+
+        // Sixth call rotates leftmost spoofed header while true proxy-appended IP stays 203.0.113.77 -> 429
+        MockHttpServletRequest spoofedSixth = new MockHttpServletRequest("POST", "/api/rooms");
+        spoofedSixth.addHeader("X-Forwarded-For", "198.51.100.99, 203.0.113.77");
+        MockHttpServletResponse spoofedRes = new MockHttpServletResponse();
+        filter.doFilter(spoofedSixth, spoofedRes, chain);
+        assertEquals(429, spoofedRes.getStatus());
+
+        // When trustForwardedHeaders == false, X-Forwarded-For is ignored in favor of remoteAddr
+        RateLimitFilter directFilter = new RateLimitFilter(true, false, clock);
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms");
+            req.setRemoteAddr("192.0.2.88");
+            req.addHeader("X-Forwarded-For", "198.51.100." + (i + 10));
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            directFilter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest directOver = new MockHttpServletRequest("POST", "/api/rooms");
+        directOver.setRemoteAddr("192.0.2.88");
+        directOver.addHeader("X-Forwarded-For", "198.51.100.250");
+        MockHttpServletResponse directOverRes = new MockHttpServletResponse();
+        directFilter.doFilter(directOver, directOverRes, chain);
+        assertEquals(429, directOverRes.getStatus());
+
+        // Hard bucket cap bounds memory even under stationary clock with 2,500 distinct IPs
+        for (int i = 0; i < 2_500; i++) {
+            MockHttpServletRequest flood = new MockHttpServletRequest("POST", "/api/rooms");
+            flood.setRemoteAddr("198.51." + ((i >> 8) & 255) + "." + (i & 255));
+            directFilter.doFilter(flood, new MockHttpServletResponse(), chain);
+        }
+        assertTrue(directFilter.bucketCount() <= RateLimitFilter.MAX_BUCKETS);
+    }
+
+    @Test
+    void enforcesLimitsOnRematchBotFillContinueBotAndRoomGetEndpoints() throws Exception {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(100_000L), ZoneOffset.UTC);
+        RateLimitFilter filter = new RateLimitFilter(true, clock);
+        FilterChain chain = (req, res) -> {};
+
+        for (String suffix : new String[]{"rematch", "bot-fill", "continue-bot"}) {
+            for (int i = 0; i < 10; i++) {
+                MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms/ABC123/" + suffix);
+                req.setRemoteAddr("192.0.2.91");
+                MockHttpServletResponse res = new MockHttpServletResponse();
+                filter.doFilter(req, res, chain);
+                assertEquals(200, res.getStatus());
+            }
+            MockHttpServletRequest over = new MockHttpServletRequest("POST", "/api/rooms/ABC123/" + suffix);
+            over.setRemoteAddr("192.0.2.91");
+            MockHttpServletResponse overRes = new MockHttpServletResponse();
+            filter.doFilter(over, overRes, chain);
+            assertEquals(429, overRes.getStatus(), "Expected 429 on " + suffix);
+        }
+
+        for (int i = 0; i < 120; i++) {
+            MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/api/rooms/ABC123");
+            getReq.setRemoteAddr("192.0.2.91");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(getReq, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest getOver = new MockHttpServletRequest("GET", "/api/rooms/ABC123");
+        getOver.setRemoteAddr("192.0.2.91");
+        MockHttpServletResponse getOverRes = new MockHttpServletResponse();
+        filter.doFilter(getOver, getOverRes, chain);
+        assertEquals(429, getOverRes.getStatus());
+    }
 }

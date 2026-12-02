@@ -21,6 +21,7 @@ import java.util.Optional;
 public final class PlanExecutor {
 
     private static final int MAX_WHILE_ITERATIONS = 10_000;
+    private static final long MAX_TOTAL_TURN_STATEMENTS_CEILING = 250_000L;
 
     private sealed interface Frame permits BlockFrame, WhileFrame {
     }
@@ -46,8 +47,10 @@ public final class PlanExecutor {
     private final Map<String, Integer> variables;
     private final GameContext ctx;
     private final int maxStepsPerTurn;
+    private final long maxTurnStatements;
     private final Deque<Frame> stack = new ArrayDeque<>();
 
+    private long totalStatementsThisTurn;
     private boolean finished;
     private boolean stepLimitReached;
     private String runtimeError;
@@ -61,6 +64,10 @@ public final class PlanExecutor {
             throw new IllegalArgumentException("maxStepsPerTurn must be positive");
         }
         this.maxStepsPerTurn = maxStepsPerTurn;
+        this.maxTurnStatements = Math.max(
+                maxStepsPerTurn,
+                Math.min(MAX_TOTAL_TURN_STATEMENTS_CEILING, (long) maxStepsPerTurn * 5L)
+        );
         if (!program.statements().isEmpty()) {
             stack.push(new BlockFrame(program.statements()));
         } else {
@@ -97,10 +104,11 @@ public final class PlanExecutor {
                         stack.push(new WhileFrame(whileStmt));
                         continue;
                     }
-                    if (stepsEvaluatedThisTurn >= maxStepsPerTurn) {
+                    if (stepsEvaluatedThisTurn >= maxStepsPerTurn || totalStatementsThisTurn >= maxTurnStatements) {
                         return finishAtStepLimit();
                     }
                     stepsEvaluatedThisTurn++;
+                    totalStatementsThisTurn++;
                     this.currentLine = stmt.line();
                     if (stmt instanceof AssignStmt assign) {
                         assign.execute(variables, ctx);
@@ -121,10 +129,11 @@ public final class PlanExecutor {
                         stack.pop();
                         continue;
                     }
-                    if (stepsEvaluatedThisTurn >= maxStepsPerTurn) {
+                    if (stepsEvaluatedThisTurn >= maxStepsPerTurn || totalStatementsThisTurn >= maxTurnStatements) {
                         return finishAtStepLimit();
                     }
                     stepsEvaluatedThisTurn++;
+                    totalStatementsThisTurn++;
                     this.currentLine = wf.stmt.line();
                     if (wf.stmt.condition().eval(variables, ctx) > 0) {
                         wf.iterations++;

@@ -28,10 +28,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final long WINDOW_MS = 60_000L;
     private static final long STALE_EVICTION_MS = 300_000L;
-    private static final int MAX_BUCKETS = 2_000;
+    public static final int MAX_BUCKETS = 2_000;
 
     private static final Pattern JOIN_PATH = Pattern.compile("^/api/rooms/[^/]+/join$");
     private static final Pattern SPECTATE_PATH = Pattern.compile("^/api/rooms/[^/]+/spectate$");
+    private static final Pattern REMATCH_PATH = Pattern.compile("^/api/rooms/[^/]+/rematch$");
+    private static final Pattern BOT_FILL_PATH = Pattern.compile("^/api/rooms/[^/]+/bot-fill$");
+    private static final Pattern CONTINUE_BOT_PATH = Pattern.compile("^/api/rooms/[^/]+/continue-bot$");
+    private static final Pattern ROOM_DETAIL_PATH = Pattern.compile("^/api/rooms/[^/]+$");
 
     private record Rule(String key, int capacity) {
     }
@@ -59,23 +63,45 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return false;
         }
 
+        synchronized long lastRefillMs() {
+            return lastRefillMs;
+        }
+
         synchronized boolean isStale(long nowMs) {
             return nowMs - lastRefillMs >= STALE_EVICTION_MS;
         }
     }
 
     private final boolean enabled;
+    private final boolean trustForwardedHeaders;
     private final Clock clock;
+    private final Object bucketCapLock = new Object();
     private final ConcurrentHashMap<String, Bucket> buckets = new ConcurrentHashMap<>();
 
     @Autowired
-    public RateLimitFilter(@Value("${hexscript.rate-limit.enabled:true}") boolean enabled) {
-        this(enabled, Clock.systemUTC());
+    public RateLimitFilter(
+            @Value("${hexscript.rate-limit.enabled:true}") boolean enabled,
+            @Value("${hexscript.rate-limit.trust-forwarded-headers:true}") boolean trustForwardedHeaders
+    ) {
+        this(enabled, trustForwardedHeaders, Clock.systemUTC());
+    }
+
+    public RateLimitFilter(boolean enabled) {
+        this(enabled, true, Clock.systemUTC());
     }
 
     public RateLimitFilter(boolean enabled, Clock clock) {
+        this(enabled, true, clock);
+    }
+
+    public RateLimitFilter(boolean enabled, boolean trustForwardedHeaders, Clock clock) {
         this.enabled = enabled;
+        this.trustForwardedHeaders = trustForwardedHeaders;
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    }
+
+    int bucketCount() {
+        return buckets.size();
     }
 
     @Override
@@ -96,13 +122,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         long nowMs = clock.millis();
-        if (buckets.size() > MAX_BUCKETS) {
-            buckets.entrySet().removeIf(entry -> entry.getValue().isStale(nowMs));
-        }
-
-        String clientIp = resolveClientIp(request);
+        String clientIp = resolveClientIp(request, trustForwardedHeaders);
         String bucketKey = clientIp + ":" + rule.key();
-        Bucket bucket = buckets.computeIfAbsent(bucketKey, ignored -> new Bucket(rule.capacity(), nowMs));
+        Bucket bucket = buckets.get(bucketKey);
+        if (bucket == null) {
+            evictIfAtCapacity(nowMs);
+            bucket = buckets.computeIfAbsent(bucketKey, ignored -> new Bucket(rule.capacity(), nowMs));
+        }
         if (!bucket.tryConsume(rule.capacity(), nowMs)) {
             response.setStatus(429);
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
@@ -119,8 +145,36 @@ public class RateLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    private void evictIfAtCapacity(long nowMs) {
+        if (buckets.size() < MAX_BUCKETS) {
+            return;
+        }
+        synchronized (bucketCapLock) {
+            if (buckets.size() < MAX_BUCKETS) {
+                return;
+            }
+            buckets.entrySet().removeIf(entry -> entry.getValue().isStale(nowMs));
+            if (buckets.size() < MAX_BUCKETS) {
+                return;
+            }
+            int toEvict = Math.max(1, buckets.size() - MAX_BUCKETS + Math.max(1, MAX_BUCKETS / 10));
+            buckets.entrySet().stream()
+                    .sorted((a, b) -> Long.compare(a.getValue().lastRefillMs(), b.getValue().lastRefillMs()))
+                    .limit(toEvict)
+                    .map(java.util.Map.Entry::getKey)
+                    .toList()
+                    .forEach(buckets::remove);
+        }
+    }
+
     private static Rule matchRule(String method, String uri) {
-        if (!"POST".equalsIgnoreCase(method) || uri == null) {
+        if (method == null || uri == null) {
+            return null;
+        }
+        if ("GET".equalsIgnoreCase(method) && ROOM_DETAIL_PATH.matcher(uri).matches()) {
+            return new Rule("room_get", 120);
+        }
+        if (!"POST".equalsIgnoreCase(method)) {
             return null;
         }
         if ("/api/rooms".equals(uri)) {
@@ -132,22 +186,74 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (SPECTATE_PATH.matcher(uri).matches()) {
             return new Rule("spectate_room", 12);
         }
+        if (REMATCH_PATH.matcher(uri).matches()) {
+            return new Rule("rematch_room", 10);
+        }
+        if (BOT_FILL_PATH.matcher(uri).matches()) {
+            return new Rule("bot_fill", 10);
+        }
+        if (CONTINUE_BOT_PATH.matcher(uri).matches()) {
+            return new Rule("continue_bot", 10);
+        }
         if ("/api/plans/validate".equals(uri)) {
             return new Rule("validate_plan", 60);
         }
         return null;
     }
 
-    private static String resolveClientIp(HttpServletRequest request) {
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            int comma = xff.indexOf(',');
-            String first = (comma >= 0 ? xff.substring(0, comma) : xff).trim();
-            if (!first.isEmpty()) {
-                return first;
+    private static String resolveClientIp(HttpServletRequest request, boolean trustForwardedHeaders) {
+        if (trustForwardedHeaders) {
+            String xff = request.getHeader("X-Forwarded-For");
+            if (xff != null && !xff.isBlank()) {
+                String[] parts = xff.split(",");
+                String rightmostNonBlank = null;
+                for (int i = parts.length - 1; i >= 0; i--) {
+                    String candidate = parts[i].trim();
+                    if (candidate.isEmpty()) {
+                        continue;
+                    }
+                    if (rightmostNonBlank == null) {
+                        rightmostNonBlank = candidate;
+                    }
+                    if (!isInternalProxyAddress(candidate)) {
+                        return candidate;
+                    }
+                }
+                if (rightmostNonBlank != null) {
+                    return rightmostNonBlank;
+                }
             }
         }
         String remote = request.getRemoteAddr();
         return (remote == null || remote.isBlank()) ? "unknown" : remote.trim();
+    }
+
+    private static boolean isInternalProxyAddress(String candidate) {
+        String lower = candidate.toLowerCase(java.util.Locale.ROOT);
+        if ("unknown".equals(lower) || "::1".equals(lower) || "localhost".equals(lower)) {
+            return true;
+        }
+        if (lower.startsWith("10.")
+                || lower.startsWith("127.")
+                || lower.startsWith("192.168.")
+                || lower.startsWith("169.254.")
+                || lower.startsWith("fc")
+                || lower.startsWith("fd")
+                || lower.startsWith("fe80:")) {
+            return true;
+        }
+        if (lower.startsWith("172.")) {
+            int firstDot = 3;
+            int secondDot = lower.indexOf('.', firstDot + 1);
+            if (secondDot > firstDot + 1) {
+                try {
+                    int secondOctet = Integer.parseInt(lower.substring(firstDot + 1, secondDot));
+                    return secondOctet >= 16 && secondOctet <= 31;
+                } catch (NumberFormatException ignored) {
+                    return false;
+                }
+            }
+        }
+        return false;
     }
 }

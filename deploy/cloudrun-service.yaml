@@ -10,6 +10,9 @@ spec:
       annotations:
         autoscaling.knative.dev/minScale: "0"
         autoscaling.knative.dev/maxScale: "1"
+        # Scale-to-zero single-instance model: cpu-throttling reduces idle billing; expired rooms are lazily swept
+        # on Lobby/Create requests and TurnScheduler stops when 0 rooms remain. Switch to "false" if strict
+        # sub-second background forfeit timers are needed even when zero HTTP requests arrive.
         run.googleapis.com/cpu-throttling: "true"
         run.googleapis.com/sessionAffinity: "true"
     spec:
