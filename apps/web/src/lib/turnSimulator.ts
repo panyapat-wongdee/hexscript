@@ -240,7 +240,7 @@ export function simulateTurnPreview(
           row: viewer?.cityCenterRow ?? viewer?.crewRow ?? 0,
           col: viewer?.cityCenterCol ?? viewer?.crewCol ?? 0,
         };
-  let centerCoord: HexCoord = {
+  const centerCoord: HexCoord = {
     row: viewer?.cityCenterRow ?? startCoord.row,
     col: viewer?.cityCenterCol ?? startCoord.col,
   };
