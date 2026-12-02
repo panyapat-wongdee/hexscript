@@ -2,8 +2,13 @@ package com.hexscript.engine;
 
 import com.hexscript.lang.Direction;
 import com.hexscript.lang.PlanAction;
+import com.hexscript.lang.PlanExecutor;
+import com.hexscript.lang.PlanParser;
+import com.hexscript.lang.PlanProgram;
+import com.hexscript.lang.SyntaxError;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -655,5 +660,55 @@ class GameEngineTest {
         GameEngine.ActionOutcome badRelocate = engine.executeAction(PlanAction.relocate());
         assertTrue(badRelocate.turnEnded());
         assertTrue(badRelocate.event().message().contains("not owned"));
+    }
+
+    @Test
+    void canmoveAndBuiltInCenterAndTurnVarsMatchEngineState() throws SyntaxError {
+        GameConfig config = new GameConfig(6, 6, 300, 1800, 5000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(0, 0),
+                new HexGrid.Coord(1, 0)
+        ));
+
+        // Before startTurn(), realTurn is 0
+        GameContext preStartCtx = engine.contextForSeat(0);
+        assertEquals(0, preStartCtx.turn());
+        assertEquals(0, preStartCtx.centerRow());
+        assertEquals(0, preStartCtx.centerCol());
+        assertEquals(0, preStartCtx.canMove(Direction.UP)); // off-grid
+        assertEquals(0, preStartCtx.canMove(Direction.DOWN)); // owned by Seat 1 at (1, 0)
+        assertEquals(1, preStartCtx.canMove(Direction.UP_RIGHT)); // neutral (0, 1)
+
+        engine.startTurn(); // round 1, Seat 0
+        GameContext turn1Ctx = engine.contextForSeat(0);
+        assertEquals(1, turn1Ctx.turn());
+
+        PlanProgram program = PlanParser.parse("""
+                if (turn == 1 && !canmove up && !canmove down && canmove upright && centerrow == 0 && centercol == 0) then {
+                  move upright
+                  x = min(budget, max(10, abs(centerrow - currow) + 25))
+                  invest x
+                } else done
+                """);
+        PlanExecutor executor = program.newExecutor(new HashMap<>(), turn1Ctx);
+        assertEquals(Optional.of(PlanAction.move(Direction.UP_RIGHT)), executor.nextAction());
+        engine.executeAction(PlanAction.move(Direction.UP_RIGHT));
+        assertEquals(Optional.of(PlanAction.invest(25)), executor.nextAction());
+        engine.executeAction(PlanAction.invest(25));
+        assertEquals(Optional.empty(), executor.nextAction());
+        assertTrue(executor.runtimeError().isEmpty());
+
+        // Center remains (0, 0) after crew moved to (0, 1)
+        assertEquals(0, turn1Ctx.centerRow());
+        assertEquals(0, turn1Ctx.centerCol());
+        assertEquals(0, turn1Ctx.curRow());
+        assertEquals(1, turn1Ctx.curCol());
+        assertEquals(1, turn1Ctx.canMove(Direction.DOWN_LEFT)); // self-owned (0, 0)
+
+        engine.executeAction(PlanAction.done());
+        engine.startTurn(); // round 1, Seat 1
+        engine.executeAction(PlanAction.done());
+        engine.startTurn(); // round 2, Seat 0
+        assertEquals(2, engine.contextForSeat(0).turn());
     }
 }

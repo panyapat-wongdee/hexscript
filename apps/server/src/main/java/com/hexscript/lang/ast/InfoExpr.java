@@ -11,7 +11,8 @@ public record InfoExpr(Kind kind, Direction direction) implements Expr {
 
     public enum Kind {
         OPPONENT,
-        NEARBY
+        NEARBY,
+        CANMOVE
     }
 
     public InfoExpr {
@@ -26,6 +27,10 @@ public record InfoExpr(Kind kind, Direction direction) implements Expr {
         return new InfoExpr(Kind.NEARBY, Objects.requireNonNull(direction, "direction must not be null"));
     }
 
+    public static InfoExpr canMove(Direction direction) {
+        return new InfoExpr(Kind.CANMOVE, Objects.requireNonNull(direction, "direction must not be null"));
+    }
+
     @Override
     public int eval(Map<String, Integer> variables, GameContext ctx) {
         if (variables == null) {
@@ -37,6 +42,7 @@ public record InfoExpr(Kind kind, Direction direction) implements Expr {
         return switch (kind) {
             case OPPONENT -> ctx.opponent();
             case NEARBY -> ctx.nearby(direction);
+            case CANMOVE -> ctx.canMove(direction);
         };
     }
 }

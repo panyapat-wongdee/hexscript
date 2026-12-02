@@ -279,6 +279,10 @@ public final class PlanParser {
                 tkz.consume();
                 yield InfoExpr.nearby(parseDirection(tkz));
             }
+            case CANMOVE -> {
+                tkz.consume();
+                yield InfoExpr.canMove(parseDirection(tkz));
+            }
             case MIN, MAX -> {
                 Token fn = tkz.consume();
                 expect(tkz, TokenType.LPAREN, "Expected '(' after '" + fn.lexeme() + "'");

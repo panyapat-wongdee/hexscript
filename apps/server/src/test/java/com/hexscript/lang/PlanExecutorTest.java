@@ -29,6 +29,9 @@ class PlanExecutorTest {
         int maxDeposit = 1_000_000;
         int random = 4;
         int opponent = 0;
+        int turn = 1;
+        int centerRow = 3;
+        int centerCol = 4;
         final Map<Direction, Integer> nearbyByDir = new HashMap<>();
 
         @Override public int rows() { return rows; }
@@ -42,6 +45,10 @@ class PlanExecutorTest {
         @Override public int random() { return random; }
         @Override public int opponent() { return opponent; }
         @Override public int nearby(Direction direction) { return nearbyByDir.getOrDefault(direction, 0); }
+        @Override public int turn() { return turn; }
+        @Override public int centerRow() { return centerRow; }
+        @Override public int centerCol() { return centerCol; }
+        @Override public int canMove(Direction direction) { return nearbyByDir.containsKey(direction) ? 0 : 1; }
     }
 
     private static Path resolveRepoPath(String serverRelative) {
