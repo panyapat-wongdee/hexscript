@@ -401,4 +401,28 @@ describe("turnSimulator", () => {
       (normalRes.steps[0].amount ?? 0) - 100
     );
   });
+
+  it("emits a DONE step on stepLimitReached and bounds total statements across action segments", () => {
+    const infRoom = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 100 },
+    });
+    const infRes = simulateTurnPreview({
+      room: infRoom,
+      script: "x = 0\nwhile (1) {\n  x = x + 1\n}",
+      isDirtyDraft: true,
+    });
+    expect(infRes.stepLimitReached).toBe(true);
+    expect(infRes.steps.at(-1)?.action).toBe("DONE");
+
+    const heavyRoom = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 20 },
+    });
+    const heavyRes = simulateTurnPreview({
+      room: heavyRoom,
+      script: "i = 0\nwhile (i < 100) {\n  a = a + 1\n  b = b + 1\n  c = c + 1\n  invest 1\n  i = i + 1\n}",
+      isDirtyDraft: true,
+    });
+    expect(heavyRes.stepLimitReached).toBe(true);
+    expect(heavyRes.steps.at(-1)?.action).toBe("DONE");
+  });
 });

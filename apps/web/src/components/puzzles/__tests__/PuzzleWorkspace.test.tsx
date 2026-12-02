@@ -138,4 +138,63 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     expect(screen.getByTestId("puzzle-outcome-banner")).toHaveTextContent(/failed/i);
     expect(screen.getByRole("button", { name: /simulate/i })).toBeEnabled();
   });
+
+  it("supports Check Syntax feedback, recompiling dirty edits while paused, SFX mute toggle, Follow Action, and A11y attributes", () => {
+    render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
+
+    // Check Syntax gives feedback for valid & invalid scripts
+    fireEvent.click(screen.getByRole("button", { name: /check syntax/i }));
+    expect(screen.getByTestId("puzzle-validation-banner")).toHaveTextContent(
+      /syntax valid/i
+    );
+
+    const editor = screen.getByLabelText(/hexscript code editor/i);
+    fireEvent.change(editor, { target: { value: "if (" } });
+    fireEvent.click(screen.getByRole("button", { name: /check syntax/i }));
+    expect(screen.getByTestId("puzzle-validation-banner")).toHaveTextContent(
+      /syntax issue/i
+    );
+
+    // Pause-mid-execution & edit: Step recompiles revised script cleanly
+    fireEvent.change(editor, {
+      target: { value: "move down\ninvest 80\ndone" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /step \(\+1 action\)/i }));
+    expect(screen.getByTestId("action-feed")).toHaveTextContent(/move down/i);
+
+    fireEvent.change(editor, {
+      target: { value: "move upright\ninvest 40\ndone" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /step \(\+1 action\)/i }));
+    expect(screen.getByTestId("action-feed")).toHaveTextContent(/move upright/i);
+
+    // Mute toggle & Follow Action on HexBoard
+    const sfxBtn = screen.getByRole("button", { name: /mute sound effects|unmute sound effects/i });
+    expect(sfxBtn).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /follow action/i })
+    ).toBeInTheDocument();
+
+    // A11y checks
+    expect(
+      screen.getByRole("button", { name: /Mission 1 — First Expansion/i })
+    ).toHaveAttribute("aria-pressed", "true");
+    const hintBtn = screen.getByRole("button", { name: /show hint/i });
+    expect(hintBtn).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.getByRole("group", { name: /playback speed/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "X2" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    // Outcome banner has role="status"
+    fireEvent.change(editor, { target: { value: "done" } });
+    fireEvent.click(screen.getByRole("button", { name: /run instant/i }));
+    expect(screen.getByTestId("puzzle-outcome-banner")).toHaveAttribute(
+      "role",
+      "status"
+    );
+  });
 });
