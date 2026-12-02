@@ -24,6 +24,10 @@ public final class PlanTokenizer {
             Map.entry("shoot", TokenType.SHOOT),
             Map.entry("opponent", TokenType.OPPONENT),
             Map.entry("nearby", TokenType.NEARBY),
+            Map.entry("canmove", TokenType.CANMOVE),
+            Map.entry("min", TokenType.MIN),
+            Map.entry("max", TokenType.MAX),
+            Map.entry("abs", TokenType.ABS),
             Map.entry("up", TokenType.UP),
             Map.entry("upright", TokenType.UP_RIGHT),
             Map.entry("downright", TokenType.DOWN_RIGHT),
@@ -43,7 +47,7 @@ public final class PlanTokenizer {
             Map.entry(')', TokenType.RPAREN),
             Map.entry('{', TokenType.LBRACE),
             Map.entry('}', TokenType.RBRACE),
-            Map.entry('=', TokenType.ASSIGN)
+            Map.entry(',', TokenType.COMMA)
     );
 
     private final List<Token> tokens;
@@ -78,6 +82,73 @@ public final class PlanTokenizer {
                     col++;
                 }
                 continue;
+            }
+
+            if (c == '=') {
+                if (pos + 1 < len && source.charAt(pos + 1) == '=') {
+                    scanned.add(new Token(TokenType.EQ, "==", line, col));
+                    pos += 2;
+                    col += 2;
+                } else {
+                    scanned.add(new Token(TokenType.ASSIGN, "=", line, col));
+                    pos++;
+                    col++;
+                }
+                continue;
+            }
+            if (c == '!') {
+                if (pos + 1 < len && source.charAt(pos + 1) == '=') {
+                    scanned.add(new Token(TokenType.NEQ, "!=", line, col));
+                    pos += 2;
+                    col += 2;
+                } else {
+                    scanned.add(new Token(TokenType.BANG, "!", line, col));
+                    pos++;
+                    col++;
+                }
+                continue;
+            }
+            if (c == '<') {
+                if (pos + 1 < len && source.charAt(pos + 1) == '=') {
+                    scanned.add(new Token(TokenType.LTE, "<=", line, col));
+                    pos += 2;
+                    col += 2;
+                } else {
+                    scanned.add(new Token(TokenType.LT, "<", line, col));
+                    pos++;
+                    col++;
+                }
+                continue;
+            }
+            if (c == '>') {
+                if (pos + 1 < len && source.charAt(pos + 1) == '=') {
+                    scanned.add(new Token(TokenType.GTE, ">=", line, col));
+                    pos += 2;
+                    col += 2;
+                } else {
+                    scanned.add(new Token(TokenType.GT, ">", line, col));
+                    pos++;
+                    col++;
+                }
+                continue;
+            }
+            if (c == '&') {
+                if (pos + 1 < len && source.charAt(pos + 1) == '&') {
+                    scanned.add(new Token(TokenType.AND, "&&", line, col));
+                    pos += 2;
+                    col += 2;
+                    continue;
+                }
+                throw new LexicalError(line, col, "Unexpected character: '&'");
+            }
+            if (c == '|') {
+                if (pos + 1 < len && source.charAt(pos + 1) == '|') {
+                    scanned.add(new Token(TokenType.OR, "||", line, col));
+                    pos += 2;
+                    col += 2;
+                    continue;
+                }
+                throw new LexicalError(line, col, "Unexpected character: '|'");
             }
 
             TokenType symbolType = SINGLE_CHAR_TOKENS.get(c);
