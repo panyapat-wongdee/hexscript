@@ -226,6 +226,58 @@ describe("LobbyClient", () => {
     expect(mockPush).toHaveBeenCalledWith("/play/PVP101");
   });
 
+  it("submits minSpawnDistance & maxTurns and rejects minSpawnDistance exceeding max corner distance", async () => {
+    const user = userEvent.setup();
+    const createRoomSpy = vi.spyOn(api, "createRoom").mockResolvedValue({
+      roomId: "SPAWN1",
+      seatToken: "token-sp",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      phase: "INIT_PLANNING",
+    });
+
+    render(<LobbyClient />);
+
+    await user.click(screen.getByRole("button", { name: /match rules/i }));
+
+    const rowsInput = screen.getByLabelText(/rows \(4-30\)/i);
+    const colsInput = screen.getByLabelText(/columns \(4-30\)/i);
+    await user.clear(rowsInput);
+    await user.type(rowsInput, "4");
+    await user.clear(colsInput);
+    await user.type(colsInput, "4");
+
+    const minSpawnInput = screen.getByLabelText(/min spawn distance/i);
+    await user.clear(minSpawnInput);
+    await user.type(minSpawnInput, "6");
+    await user.click(screen.getByRole("button", { name: /launch match/i }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/min spawn distance/i);
+    expect(createRoomSpy).not.toHaveBeenCalled();
+
+    await user.clear(minSpawnInput);
+    await user.type(minSpawnInput, "3");
+    const maxTurnsInput = screen.getByLabelText(/max turns/i);
+    await user.clear(maxTurnsInput);
+    await user.type(maxTurnsInput, "50");
+
+    await user.click(screen.getByRole("button", { name: /launch match/i }));
+
+    await waitFor(() => {
+      expect(createRoomSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            rows: 4,
+            cols: 4,
+            minSpawnDistance: 3,
+            maxTurns: 50,
+          }),
+        }),
+        expect.any(AbortSignal)
+      );
+    });
+  });
+
   it("validates advanced Match Rules client-side and submits valid custom config", async () => {
     const user = userEvent.setup();
     const createRoomSpy = vi.spyOn(api, "createRoom").mockResolvedValue({

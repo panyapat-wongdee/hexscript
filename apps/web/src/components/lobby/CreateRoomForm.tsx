@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { createRoom, HexScriptApiError } from "@/lib/api";
+import { maxCornerHexDistance } from "@/lib/hexGeometry";
 import { saveSeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import {
@@ -58,6 +59,8 @@ const MATCH_ARCHETYPES: readonly {
       revCost: 50,
       interestPct: 6,
       unlimitedTimers: true,
+      minSpawnDistance: 5,
+      maxTurns: 60,
     },
   },
   {
@@ -78,6 +81,8 @@ const MATCH_ARCHETYPES: readonly {
       revCost: 150,
       interestPct: 8,
       unlimitedTimers: true,
+      minSpawnDistance: 14,
+      maxTurns: 150,
     },
   },
 ];
@@ -93,6 +98,8 @@ interface FormNumericConfig {
   maxDeposit: string;
   interestPct: string;
   maxStatementsPerTurn: string;
+  minSpawnDistance: string;
+  maxTurns: string;
 }
 
 function toInitialNumericConfig(): FormNumericConfig {
@@ -107,6 +114,8 @@ function toInitialNumericConfig(): FormNumericConfig {
     maxDeposit: String(DEFAULT_GAME_CONFIG.maxDeposit),
     interestPct: String(DEFAULT_GAME_CONFIG.interestPct),
     maxStatementsPerTurn: String(DEFAULT_GAME_CONFIG.maxStatementsPerTurn),
+    minSpawnDistance: String(DEFAULT_GAME_CONFIG.minSpawnDistance ?? 9),
+    maxTurns: String(DEFAULT_GAME_CONFIG.maxTurns ?? GAME_CONFIG_LIMITS.defaultMaxTurns),
   };
 }
 
@@ -133,6 +142,8 @@ function validateAndBuildConfig(
   const maxDeposit = parseIntField(numeric.maxDeposit);
   const interestPct = parseIntField(numeric.interestPct);
   const maxStatementsPerTurn = parseIntField(numeric.maxStatementsPerTurn);
+  const minSpawnDistance = parseIntField(numeric.minSpawnDistance);
+  const maxTurns = parseIntField(numeric.maxTurns);
 
   if (
     rows === null ||
@@ -204,6 +215,21 @@ function validateAndBuildConfig(
       error: `Max statements per turn must be at least ${GAME_CONFIG_LIMITS.minStatementsPerTurn}.`,
     };
   }
+  const maxCornerDist = maxCornerHexDistance(rows, cols);
+  if (
+    minSpawnDistance === null ||
+    minSpawnDistance < GAME_CONFIG_LIMITS.minSpawnDistance ||
+    minSpawnDistance > maxCornerDist
+  ) {
+    return {
+      error: `Min spawn distance must be between ${GAME_CONFIG_LIMITS.minSpawnDistance} and ${maxCornerDist} for a ${rows}×${cols} grid.`,
+    };
+  }
+  if (maxTurns === null || maxTurns < GAME_CONFIG_LIMITS.minMaxTurns) {
+    return {
+      error: `Max turns must be ${GAME_CONFIG_LIMITS.minMaxTurns} or greater (0 = unlimited).`,
+    };
+  }
 
   return {
     config: {
@@ -218,6 +244,8 @@ function validateAndBuildConfig(
       interestPct,
       unlimitedTimers,
       maxStatementsPerTurn,
+      minSpawnDistance,
+      maxTurns,
     },
   };
 }
@@ -284,6 +312,8 @@ export function CreateRoomForm({
       maxDeposit: String(merged.maxDeposit),
       interestPct: String(merged.interestPct),
       maxStatementsPerTurn: String(merged.maxStatementsPerTurn),
+      minSpawnDistance: String(merged.minSpawnDistance ?? 9),
+      maxTurns: String(merged.maxTurns ?? GAME_CONFIG_LIMITS.defaultMaxTurns),
     });
   }
 
@@ -643,6 +673,32 @@ export function CreateRoomForm({
                 onChange={(e) =>
                   updateField("maxStatementsPerTurn", e.target.value)
                 }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-min-spawn-distance">
+                Min Spawn Distance
+              </Label>
+              <Input
+                id="config-min-spawn-distance"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minSpawnDistance}
+                value={numericConfig.minSpawnDistance}
+                onChange={(e) =>
+                  updateField("minSpawnDistance", e.target.value)
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-max-turns">
+                Max Turns (0 = Unlimited)
+              </Label>
+              <Input
+                id="config-max-turns"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minMaxTurns}
+                value={numericConfig.maxTurns}
+                onChange={(e) => updateField("maxTurns", e.target.value)}
               />
             </div>
           </div>

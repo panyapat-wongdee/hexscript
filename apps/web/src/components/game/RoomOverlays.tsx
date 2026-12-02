@@ -517,6 +517,8 @@ export function GameOverOverlay({
     } else {
       headline = winnerSeat === viewerSeat ? "Victory!" : "Defeat";
     }
+  } else {
+    headline = "Draw — Turn Limit Reached";
   }
 
   async function handleCopyScript(seatIndex: number, script: string) {

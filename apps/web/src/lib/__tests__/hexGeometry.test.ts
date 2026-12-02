@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   HEX_DIRECTIONS,
   computeBoardMetrics,
+  defaultMinSpawnDistance,
   hexCenter,
   hexPolygonPoints,
+  hexShortestDistance,
+  maxCornerHexDistance,
   stepHexCoord,
 } from "@/lib/hexGeometry";
 
@@ -126,5 +129,14 @@ describe("hexGeometry", () => {
       metrics.height,
       5
     );
+  });
+
+  it("computes shortest hex distance, max corner distance, and defaultMinSpawnDistance matching backend", () => {
+    expect(hexShortestDistance(8, 8, 2, 2, 2, 2)).toBe(0);
+    expect(maxCornerHexDistance(4, 4)).toBe(5);
+    expect(defaultMinSpawnDistance(4, 4)).toBe(3);
+    expect(defaultMinSpawnDistance(8, 8)).toBe(5);
+    expect(defaultMinSpawnDistance(20, 15)).toBe(9);
+    expect(defaultMinSpawnDistance(28, 22)).toBe(14);
   });
 });
