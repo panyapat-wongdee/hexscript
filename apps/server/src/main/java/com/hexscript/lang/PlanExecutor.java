@@ -138,10 +138,12 @@ public final class PlanExecutor {
             currentLine = 0;
             return Optional.empty();
         } catch (ArithmeticException | EvalError ex) {
+            int errLine = this.currentLine;
             String message = ex.getMessage();
-            this.runtimeError = (message == null || message.isBlank())
+            String baseMessage = (message == null || message.isBlank())
                     ? ex.getClass().getSimpleName()
                     : message;
+            this.runtimeError = errLine > 0 ? "Line " + errLine + ": " + baseMessage : baseMessage;
             this.finished = true;
             this.currentLine = 0;
             this.stack.clear();

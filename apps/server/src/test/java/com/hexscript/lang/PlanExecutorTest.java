@@ -298,4 +298,36 @@ class PlanExecutorTest {
         assertEquals(Optional.empty(), executor.nextAction());
         assertEquals(0, executor.currentLine());
     }
+
+    @Test
+    void capturesOverflowAndNegativeExponentWithLineNumberInRuntimeError() throws SyntaxError {
+        PlanProgram powOverflow = PlanParser.parse("""
+                move up
+                x = 10 ^ 20
+                done
+                """);
+        PlanExecutor exec1 = powOverflow.newExecutor(new HashMap<>(), new StubGameContext());
+        assertEquals(Optional.of(PlanAction.move(Direction.UP)), exec1.nextAction());
+        assertEquals(Optional.empty(), exec1.nextAction());
+        assertTrue(exec1.runtimeError().isPresent());
+        assertTrue(exec1.runtimeError().get().contains("Line 2:"));
+
+        PlanProgram addOverflow = PlanParser.parse("""
+                x = 2000000000 + 2000000000
+                done
+                """);
+        PlanExecutor exec2 = addOverflow.newExecutor(new HashMap<>(), new StubGameContext());
+        assertEquals(Optional.empty(), exec2.nextAction());
+        assertTrue(exec2.runtimeError().isPresent());
+        assertTrue(exec2.runtimeError().get().contains("Line 1:"));
+
+        PlanProgram negPow = PlanParser.parse("""
+                x = 2 ^ (0 - 1)
+                done
+                """);
+        PlanExecutor exec3 = negPow.newExecutor(new HashMap<>(), new StubGameContext());
+        assertEquals(Optional.empty(), exec3.nextAction());
+        assertTrue(exec3.runtimeError().isPresent());
+        assertTrue(exec3.runtimeError().get().contains("Line 1:"));
+    }
 }

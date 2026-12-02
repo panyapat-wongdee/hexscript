@@ -1,6 +1,7 @@
 package com.hexscript.lang.ast;
 
 import com.hexscript.engine.GameContext;
+import com.hexscript.lang.EvalError;
 
 import java.util.Map;
 import java.util.Objects;
@@ -30,12 +31,39 @@ public record BinaryExpr(Expr left, Operator op, Expr right) implements Expr {
         int lv = left.eval(variables, ctx);
         int rv = right.eval(variables, ctx);
         return switch (op) {
-            case ADD -> lv + rv;
-            case SUB -> lv - rv;
-            case MUL -> lv * rv;
+            case ADD -> {
+                try {
+                    yield Math.addExact(lv, rv);
+                } catch (ArithmeticException ex) {
+                    throw new EvalError("Integer overflow in expression");
+                }
+            }
+            case SUB -> {
+                try {
+                    yield Math.subtractExact(lv, rv);
+                } catch (ArithmeticException ex) {
+                    throw new EvalError("Integer overflow in expression");
+                }
+            }
+            case MUL -> {
+                try {
+                    yield Math.multiplyExact(lv, rv);
+                } catch (ArithmeticException ex) {
+                    throw new EvalError("Integer overflow in expression");
+                }
+            }
             case DIV -> lv / rv;
             case MOD -> lv % rv;
-            case POW -> (int) Math.pow(lv, rv);
+            case POW -> {
+                if (rv < 0) {
+                    throw new EvalError("Negative exponent is not supported: " + rv);
+                }
+                double res = Math.pow(lv, rv);
+                if (!Double.isFinite(res) || res > Integer.MAX_VALUE || res < Integer.MIN_VALUE) {
+                    throw new EvalError("Integer overflow in exponentiation");
+                }
+                yield (int) res;
+            }
         };
     }
 }
