@@ -99,6 +99,7 @@ describe("HowToPlayPage", () => {
       expect(text).toContain(token);
     }
 
+    expect(text).toContain("Operators & Precedence (High → Low)");
     expect(text).toContain("0-based row of your City Crew (0 to rows - 1)");
     expect(text).toContain("0-based column of your City Crew (0 to cols - 1)");
     expect(text).toContain("next power-of-10 upper bound");

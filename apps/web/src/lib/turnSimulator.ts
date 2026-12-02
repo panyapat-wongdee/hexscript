@@ -55,6 +55,7 @@ export interface TurnSimulationResult {
   endBudget: number;
   stepLimitReached: boolean;
   steps: SimStep[];
+  finalVariables?: Record<string, number>;
 }
 
 export interface SimulateTurnOptions {
@@ -83,6 +84,21 @@ class SimEvalError extends Error {
 const INT32_MIN = -2_147_483_648;
 const INT32_MAX = 2_147_483_647;
 const MAX_WHILE_ITERATIONS = 10_000;
+
+const SPECIAL_READONLY_VARS = new Set([
+  "rows",
+  "cols",
+  "currow",
+  "curcol",
+  "budget",
+  "deposit",
+  "int",
+  "maxdeposit",
+  "random",
+  "turn",
+  "centerrow",
+  "centercol",
+]);
 
 const DIRECTIONS_ORDERED: readonly { dir: HexDirection; code: number }[] = [
   { dir: "up", code: 1 },
@@ -194,7 +210,7 @@ export function simulateTurnPreview(
         return {
           valid: true,
           diagnostics: [],
-          runtimeError: null,
+          runtimeError: "Insufficient budget to cover revision cost before simulating.",
           estimateMode,
           simulatedTurn,
           revCostDeducted: 0,
@@ -300,7 +316,10 @@ export function simulateTurnPreview(
     Object.entries(room.myVariables ?? {})
   );
   let crewCoord: HexCoord = { ...startCoord };
-  const randomSeed = Math.trunc(options.randomSeedValue ?? 0);
+  const rawSeed = Math.trunc(options.randomSeedValue ?? 0);
+  const randomSeed = Number.isFinite(rawSeed)
+    ? Math.max(0, Math.min(INT32_MAX, rawSeed))
+    : 0;
   const maxStatements = Math.max(1, room.config.maxStatementsPerTurn || 10_000);
   let executedStatements = 0;
   let stepLimitReached = false;
@@ -518,7 +537,9 @@ export function simulateTurnPreview(
         executedStatements++;
         try {
           const val = evalExpr(stmt.value);
-          variables.set(stmt.name, val);
+          if (!SPECIAL_READONLY_VARS.has(stmt.name)) {
+            variables.set(stmt.name, val);
+          }
         } catch (err) {
           runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
           turnEnded = true;
@@ -890,12 +911,25 @@ export function simulateTurnPreview(
           }
           const targetTile = tileMap.get(tileKey(target.row, target.col));
           if (targetTile && targetTile.ownerSeat !== null) {
+            const defeatedSeat = targetTile.ownerSeat;
+            const wasCityCenter = targetTile.isCityCenter;
             targetTile.deposit = Math.max(0, targetTile.deposit - amount);
             if (targetTile.deposit < 1) {
               targetTile.ownerSeat = null;
               targetTile.deposit = 0;
               targetTile.isCityCenter = false;
               targetTile.visibility = "NEUTRAL";
+              if (wasCityCenter) {
+                for (const tile of tileMap.values()) {
+                  if (tile.ownerSeat === defeatedSeat) {
+                    tile.ownerSeat = null;
+                    tile.deposit = 0;
+                    tile.isCityCenter = false;
+                    tile.visibility = "NEUTRAL";
+                  }
+                }
+                turnEnded = true;
+              }
             }
           }
           pushStep({
@@ -932,5 +966,6 @@ export function simulateTurnPreview(
     endBudget: Math.trunc(budget),
     stepLimitReached,
     steps,
+    finalVariables: Object.fromEntries(variables),
   };
 }

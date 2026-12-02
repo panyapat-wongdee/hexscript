@@ -302,4 +302,43 @@ describe("turnSimulator", () => {
     expect(loopRes.stepLimitReached).toBe(false);
     expect(loopRes.steps.map((s) => s.action)).toEqual(["INVEST", "DONE"]);
   });
+
+  it("ignores writes to built-in variables, clamps randomSeedValue, sets revCostInsufficient runtimeError, and ends turn on lethal City Center shoot", () => {
+    // Minor #1 & #4: built-in writes ignored; negative randomSeedValue clamped to 0
+    const res = simulateTurnPreview({
+      room: makeRoom(),
+      script: "turn = 99\nuserVar = 5\ninvest random + userVar\ndone",
+      isDirtyDraft: true,
+      randomSeedValue: -10,
+    });
+    expect(res.finalVariables?.turn).toBeUndefined();
+    expect(res.finalVariables?.userVar).toBe(5);
+    expect(res.steps[0].amount).toBe(5); // clamped random(0) + 5
+
+    // Minor #4: revCostInsufficient also populates runtimeError
+    const brokeRev = simulateTurnPreview({
+      room: makeRoom({
+        phase: "REVISION",
+        realTurn: 2,
+        activeSeatIndex: 0,
+        myPlan: "move up",
+        players: [
+          { ...makeRoom().players[0], budget: 50 },
+          makeRoom().players[1],
+        ],
+      }),
+      script: "invest 10\ndone",
+      isDirtyDraft: true,
+    });
+    expect(brokeRev.revCostInsufficient).toBe(true);
+    expect(brokeRev.runtimeError).toMatch(/revision cost/i);
+
+    // Minor #5: lethal shoot on enemy City Center (1, 2) ends turn and skips trailing invest
+    const shootKill = simulateTurnPreview({
+      room: makeRoom(),
+      script: "shoot up 100\ninvest 50\ndone",
+      isDirtyDraft: true,
+    });
+    expect(shootKill.steps.map((s) => s.action)).toEqual(["SHOOT"]);
+  });
 });

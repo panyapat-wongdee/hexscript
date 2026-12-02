@@ -980,19 +980,25 @@ export function HexBoard({
                 }
 
                 if (step.action === "SHOOT") {
+                  const isMuted =
+                    step.outcome === "SKIPPED" ||
+                    step.outcome === "INSUFFICIENT_BUDGET";
+                  const shootColor = isMuted ? "#64748b" : "#fb7185";
                   return (
                     <g key={`sim-step-${step.index}`}>
-                      <line
-                        x1={fromPt.cx}
-                        y1={fromPt.cy}
-                        x2={toPt.cx}
-                        y2={toPt.cy}
-                        stroke="#fb7185"
-                        strokeWidth={2.5}
-                        strokeDasharray="4 3"
-                        strokeLinecap="round"
-                        data-testid={`sim-shoot-beam-${step.index}`}
-                      />
+                      {!isMuted && (
+                        <line
+                          x1={fromPt.cx}
+                          y1={fromPt.cy}
+                          x2={toPt.cx}
+                          y2={toPt.cy}
+                          stroke={shootColor}
+                          strokeWidth={2.5}
+                          strokeDasharray="4 3"
+                          strokeLinecap="round"
+                          data-testid={`sim-shoot-beam-${step.index}`}
+                        />
+                      )}
                       <polygon
                         points={hexPolygonPoints(
                           toPt.cx,
@@ -1000,7 +1006,8 @@ export function HexBoard({
                           BASE_HEX_SIZE - 2
                         )}
                         fill="none"
-                        stroke="#fb7185"
+                        stroke={shootColor}
+                        strokeOpacity={isMuted ? 0.6 : 1}
                         strokeWidth={2}
                         strokeDasharray="4 3"
                       />
@@ -1010,7 +1017,7 @@ export function HexBoard({
                         textAnchor="middle"
                         fontSize={9}
                         fontWeight={700}
-                        fill="#fb7185"
+                        fill={shootColor}
                         data-testid={`sim-step-badge-${step.index}`}
                       >
                         {badgeText}
@@ -1019,8 +1026,12 @@ export function HexBoard({
                   );
                 }
 
-                const ringColor =
-                  step.action === "INVEST"
+                const isMuted =
+                  step.outcome === "SKIPPED" ||
+                  step.outcome === "INSUFFICIENT_BUDGET";
+                const ringColor = isMuted
+                  ? "#64748b"
+                  : step.action === "INVEST"
                     ? "#34d399"
                     : step.action === "COLLECT"
                       ? "#fbbf24"
@@ -1038,6 +1049,7 @@ export function HexBoard({
                       )}
                       fill="none"
                       stroke={ringColor}
+                      strokeOpacity={isMuted ? 0.6 : 1}
                       strokeWidth={2}
                       strokeDasharray="4 3"
                     />
