@@ -11,7 +11,10 @@ export const HEXSCRIPT_KEYWORDS = [
   "while",
   "opponent",
   "nearby",
+  "canmove",
 ] as const;
+
+export const HEXSCRIPT_FUNCTIONS = ["min", "max", "abs"] as const;
 
 export const HEXSCRIPT_ACTIONS = [
   "done",
@@ -41,6 +44,9 @@ export const HEXSCRIPT_BUILTIN_VARS = [
   "int",
   "maxdeposit",
   "random",
+  "turn",
+  "centerrow",
+  "centercol",
 ] as const;
 
 export const HEXSCRIPT_LANGUAGE_CONFIGURATION: Monaco.languages.LanguageConfiguration =
@@ -65,12 +71,30 @@ export const HEXSCRIPT_LANGUAGE_CONFIGURATION: Monaco.languages.LanguageConfigur
 export const HEXSCRIPT_MONARCH_TOKENS: Monaco.languages.IMonarchLanguage = {
   defaultToken: "",
   keywords: ["if", "then", "else", "while"],
-  radarQueries: ["opponent", "nearby"],
+  radarQueries: ["opponent", "nearby", "canmove"],
+  functions: [...HEXSCRIPT_FUNCTIONS],
   actions: [...HEXSCRIPT_ACTIONS],
   directions: [...HEXSCRIPT_DIRECTIONS],
   builtinVariables: [...HEXSCRIPT_BUILTIN_VARS],
-  operators: ["+", "-", "*", "/", "%", "^", "="],
-  symbols: /[+\-*/%^=]+/,
+  operators: [
+    "+",
+    "-",
+    "*",
+    "/",
+    "%",
+    "^",
+    "=",
+    "==",
+    "!=",
+    "<",
+    "<=",
+    ">",
+    ">=",
+    "&&",
+    "||",
+    "!",
+  ],
+  symbols: /[+\-*/%^=!<>&|]+/,
   tokenizer: {
     root: [
       [/#.*$/, "comment"],
@@ -81,6 +105,7 @@ export const HEXSCRIPT_MONARCH_TOKENS: Monaco.languages.IMonarchLanguage = {
             "@keywords": "keyword",
             "@actions": "keyword.action",
             "@radarQueries": "keyword.radar",
+            "@functions": "keyword",
             "@directions": "constant.direction",
             "@builtinVariables": "variable.predefined",
             "@default": "identifier",
@@ -89,6 +114,7 @@ export const HEXSCRIPT_MONARCH_TOKENS: Monaco.languages.IMonarchLanguage = {
       ],
       [/[ \t\r\n]+/, "white"],
       [/[{}()]/, "@brackets"],
+      [/,/, "delimiter"],
       [/\d+/, "number"],
       [
         /@symbols/,
@@ -191,6 +217,37 @@ export const HEXSCRIPT_COMPLETION_ITEMS: readonly HexScriptCompletionDescriptor[
       detail: "Radar: nearby <dir>",
       documentation:
         "Inspects the nearest opponent region along <dir>, returning 100 * distance + floor(log10(max(1, deposit))), or 0 if clear.",
+    },
+    {
+      label: "canmove",
+      kind: "Keyword",
+      insertText: "canmove ",
+      detail: "Sensor: canmove <dir>",
+      documentation:
+        "Returns 1 if the adjacent hex in <dir> is in-bounds and not owned by an opponent; otherwise 0.",
+    },
+
+    // Math functions
+    {
+      label: "min",
+      kind: "Function",
+      insertText: "min(",
+      detail: "Math: min(a, b)",
+      documentation: "Returns the smaller of two integer expressions.",
+    },
+    {
+      label: "max",
+      kind: "Function",
+      insertText: "max(",
+      detail: "Math: max(a, b)",
+      documentation: "Returns the larger of two integer expressions.",
+    },
+    {
+      label: "abs",
+      kind: "Function",
+      insertText: "abs(",
+      detail: "Math: abs(a)",
+      documentation: "Returns the absolute value of an integer expression.",
     },
 
     // Actions
@@ -351,6 +408,27 @@ export const HEXSCRIPT_COMPLETION_ITEMS: readonly HexScriptCompletionDescriptor[
       insertText: "random",
       detail: "Built-in read-only",
       documentation: "Non-negative pseudo-random integer evaluated per read.",
+    },
+    {
+      label: "turn",
+      kind: "Variable",
+      insertText: "turn",
+      detail: "Built-in read-only",
+      documentation: "Current 1-based match round number (0 before match start).",
+    },
+    {
+      label: "centerrow",
+      kind: "Variable",
+      insertText: "centerrow",
+      detail: "Built-in read-only (0-based)",
+      documentation: "0-based row coordinate of your City Center.",
+    },
+    {
+      label: "centercol",
+      kind: "Variable",
+      insertText: "centercol",
+      detail: "Built-in read-only (0-based)",
+      documentation: "0-based column coordinate of your City Center.",
     },
   ];
 

@@ -5,6 +5,7 @@ import {
   HEXSCRIPT_BUILTIN_VARS,
   HEXSCRIPT_COMPLETION_ITEMS,
   HEXSCRIPT_DIRECTIONS,
+  HEXSCRIPT_FUNCTIONS,
   HEXSCRIPT_KEYWORDS,
   HEXSCRIPT_LANGUAGE_ID,
   HEXSCRIPT_MONARCH_TOKENS,
@@ -62,7 +63,9 @@ describe("hexscriptLanguage", () => {
       "while",
       "opponent",
       "nearby",
+      "canmove",
     ]);
+    expect(HEXSCRIPT_FUNCTIONS).toEqual(["min", "max", "abs"]);
     expect(HEXSCRIPT_ACTIONS).toEqual([
       "done",
       "relocate",
@@ -89,6 +92,9 @@ describe("hexscriptLanguage", () => {
       "int",
       "maxdeposit",
       "random",
+      "turn",
+      "centerrow",
+      "centercol",
     ]);
   });
 
@@ -109,6 +115,15 @@ describe("hexscriptLanguage", () => {
       "%",
       "^",
       "=",
+      "==",
+      "!=",
+      "<",
+      "<=",
+      ">",
+      ">=",
+      "&&",
+      "||",
+      "!",
     ]);
 
     const completionLabels = new Set(
@@ -116,6 +131,7 @@ describe("hexscriptLanguage", () => {
     );
     for (const token of [
       ...HEXSCRIPT_KEYWORDS,
+      ...HEXSCRIPT_FUNCTIONS,
       ...HEXSCRIPT_ACTIONS,
       ...HEXSCRIPT_DIRECTIONS,
       ...HEXSCRIPT_BUILTIN_VARS,
