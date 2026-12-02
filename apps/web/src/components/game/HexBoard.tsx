@@ -26,6 +26,7 @@ import {
   type HexCoord,
 } from "@/lib/hexGeometry";
 import { cn } from "@/lib/utils";
+import type { TurnSimulationResult } from "@/lib/turnSimulator";
 import type { PlayerSummaryView, TileView } from "@/types/hexscript";
 
 export interface BoardVfxEffect {
@@ -49,6 +50,7 @@ export interface HexBoardProps {
   highlightedTile: HexCoord | null;
   onSelectTile: (coord: HexCoord) => void;
   vfxEffects?: BoardVfxEffect[];
+  simulationPreview?: TurnSimulationResult | null;
   followAction?: boolean;
   onToggleFollowAction?: (next: boolean) => void;
   className?: string;
@@ -195,6 +197,7 @@ export function HexBoard({
   highlightedTile,
   onSelectTile,
   vfxEffects = [],
+  simulationPreview = null,
   followAction = true,
   onToggleFollowAction,
   className,
@@ -911,6 +914,149 @@ export function HexBoard({
               );
             })}
           </g>
+
+          {simulationPreview && simulationPreview.steps.length > 0 && (
+            <g
+              data-testid="hex-sim-preview-layer"
+              className="pointer-events-none"
+            >
+              {simulationPreview.steps.map((step) => {
+                const fromPt = hexCenter(
+                  step.from.row,
+                  step.from.col,
+                  BASE_HEX_SIZE,
+                  BOARD_PADDING
+                );
+                const toPt = hexCenter(
+                  step.to.row,
+                  step.to.col,
+                  BASE_HEX_SIZE,
+                  BOARD_PADDING
+                );
+                const isFog = step.outcome === "UNCONFIRMED_FOG";
+                const badgeText = isFog
+                  ? `${step.index}?`
+                  : `${step.index}`;
+
+                if (step.action === "MOVE") {
+                  const strokeColor = isFog
+                    ? "#f59e0b"
+                    : step.outcome === "BLOCKED"
+                      ? "#fb7185"
+                      : "#22d3ee";
+                  return (
+                    <g key={`sim-step-${step.index}`}>
+                      <line
+                        x1={fromPt.cx}
+                        y1={fromPt.cy}
+                        x2={toPt.cx}
+                        y2={toPt.cy}
+                        stroke={strokeColor}
+                        strokeWidth={2.5}
+                        strokeDasharray="5 3"
+                        strokeLinecap="round"
+                      />
+                      <circle
+                        cx={toPt.cx}
+                        cy={toPt.cy - 10}
+                        r={8}
+                        fill="#090d14"
+                        stroke={strokeColor}
+                        strokeWidth={1.5}
+                      />
+                      <text
+                        x={toPt.cx}
+                        y={toPt.cy - 7}
+                        textAnchor="middle"
+                        fontSize={9}
+                        fontWeight={700}
+                        fill={strokeColor}
+                        data-testid={`sim-step-badge-${step.index}`}
+                      >
+                        {badgeText}
+                      </text>
+                    </g>
+                  );
+                }
+
+                if (step.action === "SHOOT") {
+                  return (
+                    <g key={`sim-step-${step.index}`}>
+                      <line
+                        x1={fromPt.cx}
+                        y1={fromPt.cy}
+                        x2={toPt.cx}
+                        y2={toPt.cy}
+                        stroke="#fb7185"
+                        strokeWidth={2.5}
+                        strokeDasharray="4 3"
+                        strokeLinecap="round"
+                        data-testid={`sim-shoot-beam-${step.index}`}
+                      />
+                      <polygon
+                        points={hexPolygonPoints(
+                          toPt.cx,
+                          toPt.cy,
+                          BASE_HEX_SIZE - 2
+                        )}
+                        fill="none"
+                        stroke="#fb7185"
+                        strokeWidth={2}
+                        strokeDasharray="4 3"
+                      />
+                      <text
+                        x={toPt.cx}
+                        y={toPt.cy - 12}
+                        textAnchor="middle"
+                        fontSize={9}
+                        fontWeight={700}
+                        fill="#fb7185"
+                        data-testid={`sim-step-badge-${step.index}`}
+                      >
+                        {badgeText}
+                      </text>
+                    </g>
+                  );
+                }
+
+                const ringColor =
+                  step.action === "INVEST"
+                    ? "#34d399"
+                    : step.action === "COLLECT"
+                      ? "#fbbf24"
+                      : step.action === "RELOCATE"
+                        ? "#818cf8"
+                        : "#94a3b8";
+
+                return (
+                  <g key={`sim-step-${step.index}`}>
+                    <polygon
+                      points={hexPolygonPoints(
+                        toPt.cx,
+                        toPt.cy,
+                        BASE_HEX_SIZE - 2
+                      )}
+                      fill="none"
+                      stroke={ringColor}
+                      strokeWidth={2}
+                      strokeDasharray="4 3"
+                    />
+                    <text
+                      x={toPt.cx + 12}
+                      y={toPt.cy - 10}
+                      textAnchor="middle"
+                      fontSize={9}
+                      fontWeight={700}
+                      fill={ringColor}
+                      data-testid={`sim-step-badge-${step.index}`}
+                    >
+                      {badgeText}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          )}
         </svg>
 
         {hoveredTile && (
