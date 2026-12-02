@@ -285,6 +285,18 @@ export function CreateRoomForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const parsedRows = parseIntField(numericConfig.rows);
+  const parsedCols = parseIntField(numericConfig.cols);
+  const maxSpawnDistance =
+    parsedRows !== null &&
+    parsedCols !== null &&
+    parsedRows >= GAME_CONFIG_LIMITS.minGridSize &&
+    parsedRows <= GAME_CONFIG_LIMITS.maxGridSize &&
+    parsedCols >= GAME_CONFIG_LIMITS.minGridSize &&
+    parsedCols <= GAME_CONFIG_LIMITS.maxGridSize
+      ? maxCornerHexDistance(parsedRows, parsedCols)
+      : undefined;
+
   function updateField(field: keyof FormNumericConfig, value: string) {
     setArchetype("custom");
     setNumericConfig((prev) => ({ ...prev, [field]: value }));
@@ -677,12 +689,15 @@ export function CreateRoomForm({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="config-min-spawn-distance">
-                Min Spawn Distance
+                {maxSpawnDistance !== undefined
+                  ? `Min Spawn Distance (1-${maxSpawnDistance})`
+                  : "Min Spawn Distance"}
               </Label>
               <Input
                 id="config-min-spawn-distance"
                 type="number"
                 min={GAME_CONFIG_LIMITS.minSpawnDistance}
+                max={maxSpawnDistance}
                 value={numericConfig.minSpawnDistance}
                 onChange={(e) =>
                   updateField("minSpawnDistance", e.target.value)

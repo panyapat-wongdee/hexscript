@@ -224,6 +224,53 @@ class RoomRestControllerTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status", is(400)));
+
+        // Impossible minSpawnDistance on 4x4 (> maxCornerDistance 5) -> 400
+        mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "mode": "ONE_PLAYER_BOT",
+                                  "config": {
+                                    "rows": 4, "cols": 4,
+                                    "initPlanSeconds": 300, "planRevSeconds": 1800,
+                                    "initBudget": 10000, "initCenterDeposit": 100,
+                                    "revCost": 100, "maxDeposit": 1000000,
+                                    "interestPct": 5, "unlimitedTimers": true,
+                                    "maxStatementsPerTurn": 10000,
+                                    "minSpawnDistance": 6, "maxTurns": 50
+                                  }
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)));
+
+        // Legacy 11-field config omitting minSpawnDistance & maxTurns resolves to smart defaults (5 and 100, never 0)
+        CreateRoomResponse legacyCreated = objectMapper.readValue(
+                mockMvc.perform(post("/api/rooms")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {
+                                          "mode": "ONE_PLAYER_BOT",
+                                          "config": {
+                                            "rows": 8, "cols": 8,
+                                            "initPlanSeconds": 300, "planRevSeconds": 1800,
+                                            "initBudget": 10000, "initCenterDeposit": 100,
+                                            "revCost": 100, "maxDeposit": 1000000,
+                                            "interestPct": 5, "unlimitedTimers": true,
+                                            "maxStatementsPerTurn": 10000
+                                          }
+                                        }
+                                        """))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                CreateRoomResponse.class);
+        GameSession legacySession = roomManager.findSession(legacyCreated.roomId()).orElseThrow();
+        var legacyConfig = legacySession.viewForSeat(0).config();
+        assertEquals(5, legacyConfig.minSpawnDistance());
+        assertEquals(100, legacyConfig.maxTurns());
     }
 
     @Test

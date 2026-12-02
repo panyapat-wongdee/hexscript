@@ -329,5 +329,14 @@ class PlanExecutorTest {
         assertEquals(Optional.empty(), exec3.nextAction());
         assertTrue(exec3.runtimeError().isPresent());
         assertTrue(exec3.runtimeError().get().contains("Line 1:"));
+
+        PlanProgram minDiv = PlanParser.parse("""
+                x = (0 - 2147483647 - 1) / (0 - 1)
+                done
+                """);
+        PlanExecutor exec4 = minDiv.newExecutor(new HashMap<>(), new StubGameContext());
+        assertEquals(Optional.empty(), exec4.nextAction());
+        assertTrue(exec4.runtimeError().isPresent());
+        assertTrue(exec4.runtimeError().get().contains("Line 1:"));
     }
 }

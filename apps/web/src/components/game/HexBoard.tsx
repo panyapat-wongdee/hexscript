@@ -202,8 +202,16 @@ export function HexBoard({
   const [zoom, setZoom] = useState(1);
   const [hoveredCoord, setHoveredCoord] = useState<HexCoord | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const dragStateRef = useRef({
+  const dragStateRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  }>({
     active: false,
+    pointerId: null,
     startX: 0,
     startY: 0,
     scrollLeft: 0,
@@ -333,6 +341,9 @@ export function HexBoard({
     if (event.pointerType === "mouse" && event.button !== 0) {
       return;
     }
+    if (dragStateRef.current.active) {
+      return;
+    }
     const container = scrollContainerRef.current;
     if (!container) {
       return;
@@ -340,6 +351,7 @@ export function HexBoard({
     dragSuppressClickRef.current = false;
     dragStateRef.current = {
       active: true,
+      pointerId: event.pointerId ?? null,
       startX: event.clientX,
       startY: event.clientY,
       scrollLeft: container.scrollLeft,
@@ -353,6 +365,9 @@ export function HexBoard({
     if (!container || !drag.active) {
       return;
     }
+    if (drag.pointerId !== null && event.pointerId !== drag.pointerId) {
+      return;
+    }
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
     if (Math.hypot(dx, dy) > 5) {
@@ -362,8 +377,13 @@ export function HexBoard({
     }
   }
 
-  function handlePointerUpOrCancel() {
+  function handlePointerUpOrCancel(event?: PointerEvent<HTMLDivElement>) {
+    const drag = dragStateRef.current;
+    if (event && drag.pointerId !== null && event.pointerId !== drag.pointerId) {
+      return;
+    }
     dragStateRef.current.active = false;
+    dragStateRef.current.pointerId = null;
   }
 
   function handleClickCapture(event: MouseEvent<HTMLDivElement>) {
@@ -549,7 +569,10 @@ export function HexBoard({
           handlePointerUpOrCancel();
           setHoveredCoord(null);
         }}
-        className="relative max-h-[68vh] touch-none overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
+        className={cn(
+          "relative max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing",
+          zoom > 1 ? "touch-none" : "touch-pan-x touch-pan-y"
+        )}
         data-testid="hex-board-scroll-container"
       >
         <svg

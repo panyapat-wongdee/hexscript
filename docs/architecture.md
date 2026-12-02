@@ -60,6 +60,7 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
   - `/app/rooms/{roomId}/turn/execute` — Advances/executes the active turn when allowed by the turn phase.
   - `/app/rooms/{roomId}/turn/auto-play` — Toggles per-seat auto-play (`AutoPlayRequest`).
   - `/app/rooms/{roomId}/playback` — Controls execution pause state and `PlaybackSpeed` (`PlaybackRequest`).
+  - `/app/rooms/{roomId}/playback/step` — Advances a single action while paused during `EXECUTING` (including `INSTANT` speed).
   - `/app/rooms/{roomId}/sync` — Re-pushes a full `SNAPSHOT` `RoomViewResponse` and resets delta baseline.
   - `/app/rooms/{roomId}/emote` — Broadcasts throttled (`1.5s` cooldown per seat) preset `EmoteEvent` notifications (`GLHF`, `NICE_MOVE`, `GOOD_SHOT`, `THINKING`, `GG`, `CLOSE_CALL`) on `/user/queue/emotes` in `2P Online`.
   - `@MessageExceptionHandler` routes `InvalidPlanException` and runtime domain/authorization exceptions to `/user/queue/errors`.
@@ -67,7 +68,7 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
 
 ### Multi-Room Orchestration (`com.hexscript.room`)
 - **`RoomManager`:** Thread-safe `ConcurrentHashMap` registry mapping 6-character `roomId`s to `GameSession` instances and both seat + spectator tokens to `SeatPrincipal`s, enforcing `hexscript.rooms.max-active=3` across both `ONE_PLAYER_BOT` and `TWO_PLAYER_ONLINE` rooms and cleaning up all tokens on `closeRoom()` / eviction.
-- **`GameSession`:** `ReentrantLock`-guarded match state machine coordinating `TurnPhase` (`LOBBY -> INIT_PLANNING -> REVISION -> EXECUTING -> GAME_OVER`), monotonic `stateSeq` + event `seq`, per-seat `MatchStatsSummary` counters, `rematch()`, spectator registration (`MAX_SPECTATORS_PER_ROOM = 6`), emote cooldowns, `finishedEpochMs`, phase deadlines, optional `unlimitedTimers`, playback speed, and turn execution.
+- **`GameSession`:** `ReentrantLock`-guarded match state machine coordinating `TurnPhase` (`LOBBY -> INIT_PLANNING -> REVISION -> EXECUTING -> GAME_OVER`), monotonic `stateSeq` + event `seq`, per-seat `MatchStatsSummary` counters, `rematch()`, spectator registration (`MAX_SPECTATORS_PER_ROOM = 3`), emote cooldowns, `finishedEpochMs`, phase deadlines, optional `unlimitedTimers`, playback speed, and turn execution.
 - **`RoomBroadcaster` & `RoomViewProjection`:** Maintains per-principal baselines to emit full `SNAPSHOT` (`RoomViewResponse`) payloads on connect, phase boundaries, rematch, and `/sync` vs compact `DELTA` (`RoomDeltaMessage`) patches containing only changed `TileView` entries and new events during `TurnScheduler` `EXECUTING` ticks. Opponent Construction Plans (`revealedPlans`) and `postMatchStats` stay strictly `null` until `GAME_OVER`, and `TWO_PLAYER_ONLINE` applies **Fog of War** across tiles, player summaries, and recent turn events outside the viewer's owned + adjacent hex vision set (with spectators permitted read-only open-observer telemetry only when `allowSpectators == true`).
 - **`TurnScheduler`:** `@Scheduled` fixed-delay tick (`hexscript.scheduler.tick-ms=100`, `O(1)` short-circuit when idle) checking turn deadlines, stepping AST execution playback, and running room eviction every 5s (`hexscript.scheduler.finished-ttl-ms=60000` for `GAME_OVER`, `hexscript.scheduler.idle-ttl-ms=600000` for idle rooms).
 

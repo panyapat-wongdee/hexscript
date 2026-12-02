@@ -30,7 +30,7 @@ import {
   registerHexScriptLanguage,
   toMonacoMarkers,
 } from "@/lib/hexscriptLanguage";
-import { HEXSCRIPT_PRESETS } from "@/lib/presets";
+import { DEFAULT_STARTER_SCRIPT, HEXSCRIPT_PRESETS } from "@/lib/presets";
 import {
   deleteCustomScript,
   loadSavedScripts,
@@ -437,6 +437,16 @@ export function HexScriptEditor({
                 Synced
               </Badge>
             )}
+            {phase === "INIT_PLANNING" &&
+              isDirty &&
+              value === DEFAULT_STARTER_SCRIPT && (
+                <Badge
+                  variant="outline"
+                  className="border-primary/40 bg-primary/10 text-[11px] text-primary"
+                >
+                  Starter loaded — ready to submit or customize
+                </Badge>
+              )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

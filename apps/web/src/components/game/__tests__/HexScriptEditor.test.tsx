@@ -470,4 +470,26 @@ describe("HexScriptEditor", () => {
     await user.click(btn);
     expect(onPauseAutoPlay).toHaveBeenCalledTimes(1);
   });
+
+  it("shows starter hint badge when DEFAULT_STARTER_SCRIPT is loaded in INIT_PLANNING", async () => {
+    const { DEFAULT_STARTER_SCRIPT } = await import("@/lib/presets");
+    render(
+      <HexScriptEditor
+        value={DEFAULT_STARTER_SCRIPT}
+        onChange={vi.fn()}
+        diagnostics={[]}
+        phase="INIT_PLANNING"
+        revCost={100}
+        isDirty={true}
+        canSubmit={true}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+    expect(
+      screen.getByText(/starter loaded — ready to submit or customize/i)
+    ).toBeInTheDocument();
+  });
 });
