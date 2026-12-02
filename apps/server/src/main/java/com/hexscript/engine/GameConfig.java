@@ -14,12 +14,45 @@ public record GameConfig(
         int maxDeposit,
         int interestPct,
         boolean unlimitedTimers,
-        int maxStatementsPerTurn
+        int maxStatementsPerTurn,
+        Integer minSpawnDistance,
+        Integer maxTurns
 ) {
     public static final int MIN_GRID_SIZE = 4;
     public static final int MAX_GRID_SIZE = 30;
     public static final int MIN_STATEMENTS_PER_TURN = 100;
     public static final int DEFAULT_MAX_STATEMENTS_PER_TURN = 10_000;
+    public static final int DEFAULT_MAX_TURNS = 100;
+
+    public GameConfig(
+            int rows,
+            int cols,
+            int initPlanSeconds,
+            int planRevSeconds,
+            int initBudget,
+            int initCenterDeposit,
+            int revCost,
+            int maxDeposit,
+            int interestPct,
+            boolean unlimitedTimers,
+            int maxStatementsPerTurn
+    ) {
+        this(
+                rows,
+                cols,
+                initPlanSeconds,
+                planRevSeconds,
+                initBudget,
+                initCenterDeposit,
+                revCost,
+                maxDeposit,
+                interestPct,
+                unlimitedTimers,
+                maxStatementsPerTurn,
+                null,
+                null
+        );
+    }
 
     public GameConfig {
         if (rows < MIN_GRID_SIZE || rows > MAX_GRID_SIZE) {
@@ -52,6 +85,46 @@ public record GameConfig(
         if (maxStatementsPerTurn < MIN_STATEMENTS_PER_TURN) {
             throw new IllegalArgumentException("maxStatementsPerTurn must be at least " + MIN_STATEMENTS_PER_TURN);
         }
+        int maxCornerDist = maxCornerDistance(rows, cols);
+        minSpawnDistance = minSpawnDistance != null ? minSpawnDistance : defaultMinSpawnDistance(rows, cols);
+        if (minSpawnDistance < 1 || minSpawnDistance > maxCornerDist) {
+            throw new IllegalArgumentException("minSpawnDistance must be between 1 and " + maxCornerDist);
+        }
+        maxTurns = maxTurns != null ? maxTurns : DEFAULT_MAX_TURNS;
+        if (maxTurns < 0) {
+            throw new IllegalArgumentException("maxTurns must be non-negative");
+        }
+    }
+
+    public static int maxCornerDistance(int rows, int cols) {
+        int[][] corners = {
+                {0, 0},
+                {0, cols - 1},
+                {rows - 1, 0},
+                {rows - 1, cols - 1}
+        };
+        int maxDist = 1;
+        for (int i = 0; i < corners.length; i++) {
+            for (int j = i + 1; j < corners.length; j++) {
+                int dist = HexGrid.shortestDistance(
+                        rows,
+                        cols,
+                        corners[i][0],
+                        corners[i][1],
+                        corners[j][0],
+                        corners[j][1]
+                );
+                if (dist > maxDist) {
+                    maxDist = dist;
+                }
+            }
+        }
+        return maxDist;
+    }
+
+    public static int defaultMinSpawnDistance(int rows, int cols) {
+        int preferred = Math.max(2, (int) Math.ceil(Math.min(rows, cols) * 0.6));
+        return Math.min(preferred, maxCornerDistance(rows, cols));
     }
 
     public static GameConfig defaults() {
@@ -70,7 +143,9 @@ public record GameConfig(
                 1_000_000,
                 5,
                 unlimitedTimers,
-                DEFAULT_MAX_STATEMENTS_PER_TURN
+                DEFAULT_MAX_STATEMENTS_PER_TURN,
+                null,
+                null
         );
     }
 }

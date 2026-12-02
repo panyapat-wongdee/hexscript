@@ -524,4 +524,35 @@ class GameEngineTest {
         assertEquals(1, s1Round2.seatIndex());
         assertEquals(2, s1Round2.turn());
     }
+
+    @Test
+    void spawnDistanceRespectsMinPreferredAndRejectsOutOfRangeConfig() {
+        assertEquals(3, GameConfig.defaultMinSpawnDistance(4, 4));
+        assertEquals(5, GameConfig.defaultMinSpawnDistance(8, 8));
+        assertEquals(9, GameConfig.defaultMinSpawnDistance(20, 15));
+        assertEquals(14, GameConfig.defaultMinSpawnDistance(28, 22));
+
+        GameConfig resolvedDefaults = new GameConfig(
+                20, 15, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000, null, null);
+        assertEquals(9, resolvedDefaults.minSpawnDistance());
+        assertEquals(GameConfig.DEFAULT_MAX_TURNS, resolvedDefaults.maxTurns());
+
+        assertThrows(IllegalArgumentException.class, () -> new GameConfig(
+                4, 4, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 0, 100));
+        int max4x4 = GameConfig.maxCornerDistance(4, 4);
+        assertThrows(IllegalArgumentException.class, () -> new GameConfig(
+                4, 4, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000, max4x4 + 1, 100));
+        assertThrows(IllegalArgumentException.class, () -> new GameConfig(
+                10, 10, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 5, -1));
+
+        GameConfig unlimitedTurns = new GameConfig(
+                10, 10, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 6, 0);
+        assertEquals(0, unlimitedTurns.maxTurns());
+        for (int seed = 0; seed < 15; seed++) {
+            GameEngine engine = new GameEngine(unlimitedTurns, 2, new java.util.Random(seed));
+            HexGrid.Coord c0 = engine.player(0).centerCoord();
+            HexGrid.Coord c1 = engine.player(1).centerCoord();
+            assertTrue(HexGrid.shortestDistance(10, 10, c0.row(), c0.col(), c1.row(), c1.col()) >= 6);
+        }
+    }
 }
