@@ -52,7 +52,12 @@ public record BinaryExpr(Expr left, Operator op, Expr right) implements Expr {
                     throw new EvalError("Integer overflow in expression");
                 }
             }
-            case DIV -> lv / rv;
+            case DIV -> {
+                if (lv == Integer.MIN_VALUE && rv == -1) {
+                    throw new EvalError("Integer overflow in expression");
+                }
+                yield lv / rv;
+            }
             case MOD -> lv % rv;
             case POW -> {
                 if (rv < 0) {
