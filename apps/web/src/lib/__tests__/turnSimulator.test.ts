@@ -1,0 +1,249 @@
+import { describe, expect, it } from "vitest";
+import { simulateTurnPreview } from "@/lib/turnSimulator";
+import { DEFAULT_GAME_CONFIG, type RoomViewResponse, type TileView } from "@/types/hexscript";
+
+function makeRoom(overrides: Partial<RoomViewResponse> = {}): RoomViewResponse {
+  const rows = overrides.rows ?? 6;
+  const cols = overrides.cols ?? 6;
+  const tiles: TileView[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      tiles.push({
+        row: r,
+        col: c,
+        visibility: "NEUTRAL",
+        ownerSeat: null,
+        type: "NEUTRAL",
+        deposit: 0,
+      });
+    }
+  }
+  const setTile = (row: number, col: number, patch: Partial<TileView>) => {
+    const idx = tiles.findIndex((t) => t.row === row && t.col === col);
+    if (idx >= 0) {
+      tiles[idx] = { ...tiles[idx], ...patch };
+    }
+  };
+  setTile(2, 2, {
+    visibility: "OWNED",
+    ownerSeat: 0,
+    type: "CITY_CENTER",
+    deposit: 100,
+  });
+  setTile(1, 2, {
+    visibility: "ENEMY",
+    ownerSeat: 1,
+    type: "CITY_CENTER",
+    deposit: 100,
+  });
+
+  return {
+    roomId: "room-1",
+    mode: "TWO_PLAYER_ONLINE",
+    phase: "INIT_PLANNING",
+    viewerSeat: 0,
+    realTurn: 0,
+    totalTurn: 0,
+    activeSeatIndex: 0,
+    winnerSeat: null,
+    paused: false,
+    speed: "X1",
+    unlimitedTimers: true,
+    phaseDeadlineEpochMs: null,
+    rows,
+    cols,
+    config: { ...DEFAULT_GAME_CONFIG, rows, cols, revCost: 100, interestPct: 5 },
+    myPlan: "done",
+    players: [
+      {
+        seatIndex: 0,
+        displayName: "Host",
+        bot: false,
+        botDifficulty: null,
+        joined: true,
+        submittedInitialPlan: false,
+        autoPlay: false,
+        defeated: false,
+        budget: 1000,
+        ownedRegionCount: 1,
+        cityCenterRow: 2,
+        cityCenterCol: 2,
+        crewRow: 2,
+        crewCol: 2,
+      },
+      {
+        seatIndex: 1,
+        displayName: "Guest",
+        bot: false,
+        botDifficulty: null,
+        joined: true,
+        submittedInitialPlan: false,
+        autoPlay: false,
+        defeated: false,
+        budget: null,
+        ownedRegionCount: 1,
+        cityCenterRow: null,
+        cityCenterCol: null,
+        crewRow: null,
+        crewCol: null,
+      },
+    ],
+    tiles: overrides.tiles ?? tiles,
+    recentEvents: [],
+    myVariables: {},
+    currentExecutingLine: null,
+    ...overrides,
+  };
+}
+
+describe("turnSimulator", () => {
+  it("returns syntax diagnostics and zero steps on invalid scripts", () => {
+    const res = simulateTurnPreview({
+      room: makeRoom(),
+      script: "if (1) then done",
+      isDirtyDraft: true,
+    });
+    expect(res.valid).toBe(false);
+    expect(res.diagnostics.length).toBeGreaterThan(0);
+    expect(res.steps).toEqual([]);
+  });
+
+  it("matches Java short-circuit, ! vs ^ precedence, and abs(Integer.MIN_VALUE) overflow", () => {
+    const room = makeRoom();
+    const shortCircuit = simulateTurnPreview({
+      room,
+      script: "x = 0\nif (x != 0 && 10 / x > 1) then invest 10 else done",
+      isDirtyDraft: true,
+    });
+    expect(shortCircuit.valid).toBe(true);
+    expect(shortCircuit.runtimeError).toBeNull();
+    expect(shortCircuit.steps.map((s) => s.action)).toEqual(["DONE"]);
+
+    const prec = simulateTurnPreview({
+      room,
+      script: "a = !2 ^ 2\nb = 2 ^ !0\ninvest a + b\ndone",
+      isDirtyDraft: true,
+    });
+    expect(prec.runtimeError).toBeNull();
+    expect(prec.steps[0].amount).toBe(2); // 0 + 2
+
+    const overflow = simulateTurnPreview({
+      room,
+      script: "x = abs(0 - 2147483647 - 1)\ndone",
+      isDirtyDraft: true,
+    });
+    expect(overflow.runtimeError?.toLowerCase()).toContain("overflow");
+  });
+
+  it("simulates 1-budget UPBEAT fees, local tile state, and maxDeposit cap", () => {
+    const room = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxDeposit: 150 },
+    });
+    const res = simulateTurnPreview({
+      room,
+      script: "move upright\ninvest 200\ncollect 50\nshoot upleft 10\ndone",
+      isDirtyDraft: true,
+    });
+    expect(res.valid).toBe(true);
+    expect(res.runtimeError).toBeNull();
+    // start 1000 -> move (-1=999) -> invest 200 capped at 150 (-1-150=848) -> collect 50 (-1+50=897) -> shoot 10 (-1-10=886) -> done
+    expect(res.startBudget).toBe(1000);
+    expect(res.endBudget).toBe(886);
+    expect(res.finalCoord).toEqual({ row: 2, col: 3 });
+    expect(res.steps[1]).toMatchObject({ action: "INVEST", amount: 150, outcome: "EXECUTED" });
+    expect(res.steps[2]).toMatchObject({ action: "COLLECT", amount: 50, outcome: "EXECUTED" });
+    expect(res.steps[3]).toMatchObject({ action: "SHOOT", amount: 10, outcome: "EXECUTED" });
+  });
+
+  it("remains Fog-safe: canmove returns 1 on FOG, move records UNCONFIRMED_FOG, opponent ignores hidden", () => {
+    const room = makeRoom();
+    const fogTiles = room.tiles.map((t) =>
+      t.row === 2 && t.col === 3
+        ? { ...t, visibility: "FOG" as const, type: "HIDDEN" as const, ownerSeat: null, deposit: null }
+        : t.visibility === "ENEMY"
+          ? { ...t, visibility: "FOG" as const, type: "HIDDEN" as const, ownerSeat: null, deposit: null }
+          : t
+    );
+    const fogRoom = makeRoom({ tiles: fogTiles });
+    const res = simulateTurnPreview({
+      room: fogRoom,
+      script: "if (canmove upright && opponent == 0) then move upright else done",
+      isDirtyDraft: true,
+    });
+    expect(res.steps[0]).toMatchObject({
+      action: "MOVE",
+      to: { row: 2, col: 3 },
+      outcome: "UNCONFIRMED_FOG",
+    });
+  });
+
+  it("handles INIT_PLANNING, active REVISION revCost deduction/insufficient, and NEXT_TURN_ESTIMATE interest", () => {
+    const initRes = simulateTurnPreview({
+      room: makeRoom({ phase: "INIT_PLANNING", realTurn: 0 }),
+      script: "done",
+      isDirtyDraft: true,
+    });
+    expect(initRes.estimateMode).toBe("INITIAL_TURN_1");
+    expect(initRes.simulatedTurn).toBe(1);
+    expect(initRes.revCostDeducted).toBe(0);
+
+    const dirtyRev = simulateTurnPreview({
+      room: makeRoom({
+        phase: "REVISION",
+        realTurn: 2,
+        activeSeatIndex: 0,
+        myPlan: "move up",
+      }),
+      script: "invest 10\ndone",
+      isDirtyDraft: true,
+    });
+    expect(dirtyRev.estimateMode).toBe("CURRENT_REVISION_TURN");
+    expect(dirtyRev.simulatedTurn).toBe(2);
+    expect(dirtyRev.revCostDeducted).toBe(100);
+    expect(dirtyRev.startBudget).toBe(900);
+    expect(dirtyRev.endBudget).toBe(889);
+
+    const brokeRev = simulateTurnPreview({
+      room: makeRoom({
+        phase: "REVISION",
+        realTurn: 2,
+        activeSeatIndex: 0,
+        myPlan: "move up",
+        players: [
+          { ...makeRoom().players[0], budget: 50 },
+          makeRoom().players[1],
+        ],
+      }),
+      script: "invest 10\ndone",
+      isDirtyDraft: true,
+    });
+    expect(brokeRev.revCostInsufficient).toBe(true);
+    expect(brokeRev.steps).toEqual([]);
+
+    const execRoom = makeRoom({
+      phase: "EXECUTING",
+      realTurn: 3,
+      activeSeatIndex: 0,
+      viewerSeat: 0,
+    });
+    const nextTurn = simulateTurnPreview({
+      room: execRoom,
+      script: "x = int\ninvest x\ndone",
+      isDirtyDraft: false,
+    });
+    expect(nextTurn.estimateMode).toBe("NEXT_TURN_ESTIMATE");
+    expect(nextTurn.simulatedTurn).toBe(4); // viewerSeat (0) <= activeSeatIndex (0) -> realTurn + 1
+    // Turn-start interest raises deposit from 100 -> 113.86; then `int` at turn 4 is floor(5 * log10(113.86) * ln(4)) = 14
+    expect(nextTurn.steps[0].amount).toBe(14);
+  });
+
+  it("evaluates random deterministically using randomSeedValue", () => {
+    const res = simulateTurnPreview({
+      room: makeRoom(),
+      script: "invest random + 1\ndone",
+      isDirtyDraft: true,
+      randomSeedValue: 42,
+    });
+    expect(res.steps[0].amount).toBe(43);
+  });
+});
