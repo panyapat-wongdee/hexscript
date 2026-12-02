@@ -339,4 +339,32 @@ class PlanExecutorTest {
         assertTrue(exec4.runtimeError().isPresent());
         assertTrue(exec4.runtimeError().get().contains("Line 1:"));
     }
+
+    @Test
+    void shortCircuitsLogicalOperatorsAndGuardsAbsMinValueOverflow() throws SyntaxError {
+        PlanProgram shortCircuitAnd = PlanParser.parse("""
+                x = 0
+                if (x != 0 && 10 / x > 1) then invest 1 else done
+                """);
+        PlanExecutor andExec = shortCircuitAnd.newExecutor(new HashMap<>(), new StubGameContext());
+        assertEquals(Optional.of(PlanAction.done()), andExec.nextAction());
+        assertTrue(andExec.runtimeError().isEmpty());
+
+        PlanProgram shortCircuitOr = PlanParser.parse("""
+                x = 0
+                if (1 || (10 / x) > 0) then invest 5 else done
+                """);
+        PlanExecutor orExec = shortCircuitOr.newExecutor(new HashMap<>(), new StubGameContext());
+        assertEquals(Optional.of(PlanAction.invest(5)), orExec.nextAction());
+        assertTrue(orExec.runtimeError().isEmpty());
+
+        PlanProgram absOverflow = PlanParser.parse("""
+                x = abs(0 - 2147483647 - 1)
+                done
+                """);
+        PlanExecutor absExec = absOverflow.newExecutor(new HashMap<>(), new StubGameContext());
+        assertEquals(Optional.empty(), absExec.nextAction());
+        assertTrue(absExec.runtimeError().isPresent());
+        assertTrue(absExec.runtimeError().get().toLowerCase().contains("overflow"));
+    }
 }

@@ -292,4 +292,20 @@ class PlanParserTest {
         LexicalError pipeErr = assertThrows(LexicalError.class, () -> PlanTokenizer.tokenize("a | b"));
         assertTrue(pipeErr.getMessage().contains("'|'"));
     }
+
+    @Test
+    void parsesAndEvaluatesComparisonLogicalUnaryNotAndMathFunctionsWithPrecedence() throws SyntaxError {
+        assertEquals(1, PlanParser.parseExpression("1 + 2 == 3 && 4 < 5 || !1").eval(Map.of(), null));
+        assertEquals(0, PlanParser.parseExpression("!2 ^ 2").eval(Map.of(), null));
+        assertEquals(2, PlanParser.parseExpression("2 ^ !0").eval(Map.of(), null));
+        assertEquals(1, PlanParser.parseExpression("3 != 4 && 5 <= 5 && 6 > 5 && 6 >= 6").eval(Map.of(), null));
+        assertEquals(0, PlanParser.parseExpression("1 == 2 || 3 > 4").eval(Map.of(), null));
+        assertEquals(2, PlanParser.parseExpression("min(3, max(1, abs(0 - 2)))").eval(Map.of(), null));
+        assertEquals(5, PlanParser.parseExpression("abs(0 - 5)").eval(Map.of(), null));
+        assertEquals(5, PlanParser.parseExpression("max(2, 5)").eval(Map.of(), null));
+
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("min(1)"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("max(1)"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("abs(1, 2)"));
+    }
 }

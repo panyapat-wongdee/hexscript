@@ -4,12 +4,16 @@ import com.hexscript.lang.ast.ActionStmt;
 import com.hexscript.lang.ast.AssignStmt;
 import com.hexscript.lang.ast.BinaryExpr;
 import com.hexscript.lang.ast.BlockStmt;
+import com.hexscript.lang.ast.CompareExpr;
 import com.hexscript.lang.ast.Expr;
 import com.hexscript.lang.ast.IdentifierExpr;
 import com.hexscript.lang.ast.IfStmt;
 import com.hexscript.lang.ast.InfoExpr;
+import com.hexscript.lang.ast.LogicalExpr;
+import com.hexscript.lang.ast.MathFuncExpr;
 import com.hexscript.lang.ast.NumberExpr;
 import com.hexscript.lang.ast.Statement;
+import com.hexscript.lang.ast.UnaryNotExpr;
 import com.hexscript.lang.ast.WhileStmt;
 
 import java.util.ArrayList;
@@ -153,6 +157,55 @@ public final class PlanParser {
 
     private static Expr parseExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
         checkDepth(tkz, depth);
+        return parseOrExpr(tkz, depth);
+    }
+
+    private static Expr parseOrExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
+        Expr left = parseAndExpr(tkz, depth);
+        while (tkz.peek(TokenType.OR)) {
+            tkz.consume();
+            left = new LogicalExpr(left, LogicalExpr.Operator.OR, parseAndExpr(tkz, depth));
+        }
+        return left;
+    }
+
+    private static Expr parseAndExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
+        Expr left = parseEqualityExpr(tkz, depth);
+        while (tkz.peek(TokenType.AND)) {
+            tkz.consume();
+            left = new LogicalExpr(left, LogicalExpr.Operator.AND, parseEqualityExpr(tkz, depth));
+        }
+        return left;
+    }
+
+    private static Expr parseEqualityExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
+        Expr left = parseRelationalExpr(tkz, depth);
+        while (tkz.peek(TokenType.EQ) || tkz.peek(TokenType.NEQ)) {
+            CompareExpr.Operator op = tkz.consume().type() == TokenType.EQ
+                    ? CompareExpr.Operator.EQ
+                    : CompareExpr.Operator.NEQ;
+            left = new CompareExpr(left, op, parseRelationalExpr(tkz, depth));
+        }
+        return left;
+    }
+
+    private static Expr parseRelationalExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
+        Expr left = parseAdditiveExpr(tkz, depth);
+        while (tkz.peek(TokenType.LT) || tkz.peek(TokenType.LTE)
+                || tkz.peek(TokenType.GT) || tkz.peek(TokenType.GTE)) {
+            CompareExpr.Operator op = switch (tkz.consume().type()) {
+                case LT -> CompareExpr.Operator.LT;
+                case LTE -> CompareExpr.Operator.LTE;
+                case GT -> CompareExpr.Operator.GT;
+                case GTE -> CompareExpr.Operator.GTE;
+                default -> throw new IllegalStateException("Unexpected comparison operator");
+            };
+            left = new CompareExpr(left, op, parseAdditiveExpr(tkz, depth));
+        }
+        return left;
+    }
+
+    private static Expr parseAdditiveExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
         Expr left = parseTerm(tkz, depth);
         while (tkz.peek(TokenType.PLUS) || tkz.peek(TokenType.MINUS)) {
             BinaryExpr.Operator op = tkz.consume().type() == TokenType.PLUS
@@ -164,7 +217,7 @@ public final class PlanParser {
     }
 
     private static Expr parseTerm(PlanTokenizer tkz, int depth) throws SyntaxError {
-        Expr left = parseFactor(tkz, depth);
+        Expr left = parseUnaryExpr(tkz, depth);
         while (tkz.peek(TokenType.STAR) || tkz.peek(TokenType.SLASH) || tkz.peek(TokenType.PERCENT)) {
             BinaryExpr.Operator op = switch (tkz.consume().type()) {
                 case STAR -> BinaryExpr.Operator.MUL;
@@ -172,9 +225,18 @@ public final class PlanParser {
                 case PERCENT -> BinaryExpr.Operator.MOD;
                 default -> throw new IllegalStateException("Unexpected operator");
             };
-            left = new BinaryExpr(left, op, parseFactor(tkz, depth));
+            left = new BinaryExpr(left, op, parseUnaryExpr(tkz, depth));
         }
         return left;
+    }
+
+    private static Expr parseUnaryExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
+        checkDepth(tkz, depth);
+        if (tkz.peek(TokenType.BANG)) {
+            tkz.consume();
+            return new UnaryNotExpr(parseUnaryExpr(tkz, depth + 1));
+        }
+        return parseFactor(tkz, depth);
     }
 
     private static Expr parseFactor(PlanTokenizer tkz, int depth) throws SyntaxError {
@@ -182,7 +244,7 @@ public final class PlanParser {
         Expr base = parsePrimary(tkz, depth);
         if (tkz.peek(TokenType.CARET)) {
             tkz.consume();
-            return new BinaryExpr(base, BinaryExpr.Operator.POW, parseFactor(tkz, depth + 1));
+            return new BinaryExpr(base, BinaryExpr.Operator.POW, parseUnaryExpr(tkz, depth + 1));
         }
         return base;
     }
@@ -216,6 +278,26 @@ public final class PlanParser {
             case NEARBY -> {
                 tkz.consume();
                 yield InfoExpr.nearby(parseDirection(tkz));
+            }
+            case MIN, MAX -> {
+                Token fn = tkz.consume();
+                expect(tkz, TokenType.LPAREN, "Expected '(' after '" + fn.lexeme() + "'");
+                Expr first = parseExpr(tkz, depth + 1);
+                expect(tkz, TokenType.COMMA, "Expected ',' between arguments of '" + fn.lexeme() + "'");
+                Expr second = parseExpr(tkz, depth + 1);
+                expect(tkz, TokenType.RPAREN, "Expected ')' after arguments of '" + fn.lexeme() + "'");
+                yield new MathFuncExpr(
+                        fn.type() == TokenType.MIN ? MathFuncExpr.Func.MIN : MathFuncExpr.Func.MAX,
+                        first,
+                        second
+                );
+            }
+            case ABS -> {
+                tkz.consume();
+                expect(tkz, TokenType.LPAREN, "Expected '(' after 'abs'");
+                Expr arg = parseExpr(tkz, depth + 1);
+                expect(tkz, TokenType.RPAREN, "Expected ')' after 'abs' argument");
+                yield new MathFuncExpr(MathFuncExpr.Func.ABS, arg, null);
             }
             default -> throw new SyntaxError(tok.line(), tok.column(),
                     "Expected expression, found '" + formatToken(tok) + "'");
