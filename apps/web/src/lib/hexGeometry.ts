@@ -178,3 +178,83 @@ export function stepHexCoord(
   }
   return { row: nextRow, col: nextCol };
 }
+
+/**
+ * BFS shortest path distance in hex steps between `(r1, c1)` and `(r2, c2)`
+ * matching `HexGrid.shortestDistance`.
+ */
+export function hexShortestDistance(
+  rows: number,
+  cols: number,
+  r1: number,
+  c1: number,
+  r2: number,
+  c2: number
+): number {
+  if (!isInHexBounds(rows, cols, r1, c1) || !isInHexBounds(rows, cols, r2, c2)) {
+    return -1;
+  }
+  if (r1 === r2 && c1 === c2) {
+    return 0;
+  }
+  const visited = new Uint8Array(rows * cols);
+  const queueRow: number[] = [r1];
+  const queueCol: number[] = [c1];
+  const queueDist: number[] = [0];
+  visited[r1 * cols + c1] = 1;
+  let head = 0;
+
+  while (head < queueRow.length) {
+    const r = queueRow[head];
+    const c = queueCol[head];
+    const d = queueDist[head];
+    head++;
+
+    for (const dir of HEX_DIRECTIONS) {
+      const next = stepHexCoord(rows, cols, r, c, dir);
+      if (!next) continue;
+      if (next.row === r2 && next.col === c2) {
+        return d + 1;
+      }
+      const idx = next.row * cols + next.col;
+      if (!visited[idx]) {
+        visited[idx] = 1;
+        queueRow.push(next.row);
+        queueCol.push(next.col);
+        queueDist.push(d + 1);
+      }
+    }
+  }
+  return -1;
+}
+
+export function maxCornerHexDistance(rows: number, cols: number): number {
+  const corners: readonly [number, number][] = [
+    [0, 0],
+    [0, cols - 1],
+    [rows - 1, 0],
+    [rows - 1, cols - 1],
+  ];
+  let maxDist = 1;
+  for (let i = 0; i < corners.length; i++) {
+    for (let j = i + 1; j < corners.length; j++) {
+      const dist = hexShortestDistance(
+        rows,
+        cols,
+        corners[i][0],
+        corners[i][1],
+        corners[j][0],
+        corners[j][1]
+      );
+      if (dist > maxDist) {
+        maxDist = dist;
+      }
+    }
+  }
+  return maxDist;
+}
+
+export function defaultMinSpawnDistance(rows: number, cols: number): number {
+  const preferred = Math.max(2, Math.ceil(Math.min(rows, cols) * 0.6));
+  return Math.min(preferred, maxCornerHexDistance(rows, cols));
+}

@@ -64,6 +64,8 @@ export interface GameConfig {
   interestPct: number;
   unlimitedTimers: boolean;
   maxStatementsPerTurn: number;
+  minSpawnDistance?: number;
+  maxTurns?: number;
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
@@ -78,6 +80,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   interestPct: 5,
   unlimitedTimers: true,
   maxStatementsPerTurn: 10_000,
+  minSpawnDistance: 9,
+  maxTurns: 100,
 };
 
 export const GAME_CONFIG_LIMITS = {
@@ -91,6 +95,9 @@ export const GAME_CONFIG_LIMITS = {
   minInterestPct: 0,
   minStatementsPerTurn: 100,
   defaultMaxStatementsPerTurn: 10_000,
+  minSpawnDistance: 1,
+  minMaxTurns: 0,
+  defaultMaxTurns: 100,
 } as const;
 
 export interface SyntaxDiagnostic {
