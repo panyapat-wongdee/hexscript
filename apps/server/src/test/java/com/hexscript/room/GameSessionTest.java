@@ -1136,4 +1136,38 @@ class GameSessionTest {
         assertEquals(TurnPhase.EXECUTING, execSession.phase());
         assertEquals(0, execSession.activeSeatIndex());
     }
+
+    @Test
+    void matchTransitionsToGameOverAtMaxTurnsWithPostMatchStatsAndDrawSupport() {
+        GameConfig limit1 = new GameConfig(
+                8, 8, 30, 60, 10_000, 100, 100, 1_000_000, 0, true, 10_000, 3, 1);
+        GameSession drawSession = GameSession.withSpawns(
+                "DRAW01",
+                GameMode.TWO_PLAYER_ONLINE,
+                limit1,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        drawSession.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        drawSession.submitPlan(0, "done", 1_100L);
+        drawSession.submitPlan(1, "done", 1_150L);
+
+        // Seat 0 Turn 1
+        drawSession.executeTurn(0, 1_200L);
+        drawSession.stepExecution(1_800L);
+        assertEquals(TurnPhase.REVISION, drawSession.phase());
+        assertEquals(1, drawSession.activeSeatIndex());
+
+        // Seat 1 Turn 1 -> wrapping past maxTurns=1 should end match in Draw
+        drawSession.executeTurn(1, 1_900L);
+        drawSession.stepExecution(2_500L);
+        assertEquals(TurnPhase.GAME_OVER, drawSession.phase());
+        RoomViewResponse view = drawSession.viewForSeat(0);
+        assertNull(view.winnerSeat());
+        assertNotNull(view.postMatchStats());
+        assertNotNull(view.revealedPlans());
+    }
 }

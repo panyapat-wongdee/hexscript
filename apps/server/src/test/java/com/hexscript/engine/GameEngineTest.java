@@ -555,4 +555,69 @@ class GameEngineTest {
             assertTrue(HexGrid.shortestDistance(10, 10, c0.row(), c0.col(), c1.row(), c1.col()) >= 6);
         }
     }
+
+    @Test
+    void turnLimitResolvesByRegionsAssetsCenterAndDrawOnTie() {
+        GameConfig limit2 = new GameConfig(
+                8, 8, 300, 1800, 1000, 100, 100, 1_000_000, 0, true, 10_000, 3, 2);
+
+        // Case 1: Seat 0 owns more regions at end of Round 2
+        GameEngine moreRegions = GameEngine.withSpawns(limit2, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        moreRegions.startTurn(); // R1 S0
+        moreRegions.executeAction(PlanAction.move(Direction.UP));
+        moreRegions.executeAction(PlanAction.invest(20)); // Seat 0 now owns 2 regions
+        moreRegions.executeAction(PlanAction.done());
+        moreRegions.startTurn(); // R1 S1
+        moreRegions.executeAction(PlanAction.done());
+        moreRegions.startTurn(); // R2 S0
+        moreRegions.executeAction(PlanAction.done());
+        moreRegions.startTurn(); // R2 S1
+        moreRegions.executeAction(PlanAction.done());
+        TurnEvent end1 = moreRegions.startTurn();
+        assertTrue(moreRegions.isGameOver());
+        assertTrue(moreRegions.isEndedByTurnLimit());
+        assertEquals(Optional.of(0), moreRegions.winnerSeat());
+        assertEquals(TurnEvent.EventType.VICTORY, end1.type());
+
+        // Case 2: Equal regions, Seat 1 has higher total assets (budget + deposits)
+        GameEngine moreAssets = GameEngine.withSpawns(limit2, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        moreAssets.startTurn(); // R1 S0
+        moreAssets.executeAction(PlanAction.move(Direction.UP)); // Seat 0 spends 1 budget
+        moreAssets.executeAction(PlanAction.done());
+        moreAssets.startTurn(); // R1 S1
+        moreAssets.executeAction(PlanAction.done());
+        moreAssets.startTurn(); // R2 S0
+        moreAssets.executeAction(PlanAction.done());
+        moreAssets.startTurn(); // R2 S1
+        moreAssets.executeAction(PlanAction.done());
+        moreAssets.startTurn();
+        assertTrue(moreAssets.isGameOver());
+        assertTrue(moreAssets.isEndedByTurnLimit());
+        assertEquals(Optional.of(1), moreAssets.winnerSeat());
+
+        // Case 3: Exact tie on regions, assets, and center deposit -> Draw
+        GameEngine exactTie = GameEngine.withSpawns(limit2, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        exactTie.startTurn(); // R1 S0
+        exactTie.executeAction(PlanAction.done());
+        exactTie.startTurn(); // R1 S1
+        exactTie.executeAction(PlanAction.done());
+        exactTie.startTurn(); // R2 S0
+        exactTie.executeAction(PlanAction.done());
+        exactTie.startTurn(); // R2 S1
+        exactTie.executeAction(PlanAction.done());
+        TurnEvent drawEvent = exactTie.startTurn();
+        assertTrue(exactTie.isGameOver());
+        assertTrue(exactTie.isEndedByTurnLimit());
+        assertEquals(Optional.empty(), exactTie.winnerSeat());
+        assertEquals(TurnEvent.EventType.DONE, drawEvent.type());
+    }
 }
