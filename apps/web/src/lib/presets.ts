@@ -67,22 +67,22 @@ while (6 - steps) {
       d = opp % 10
       if (d - 5) then {
         dmg = 10 ^ (nearby upleft % 100 + 1)
-        if (budget - dmg) then shoot upleft dmg else done
+        if (budget - dmg) then shoot upleft dmg else if (budget - 20) then shoot upleft (budget / 2) else done
       } else if (d - 4) then {
         dmg = 10 ^ (nearby downleft % 100 + 1)
-        if (budget - dmg) then shoot downleft dmg else done
+        if (budget - dmg) then shoot downleft dmg else if (budget - 20) then shoot downleft (budget / 2) else done
       } else if (d - 3) then {
         dmg = 10 ^ (nearby down % 100 + 1)
-        if (budget - dmg) then shoot down dmg else done
+        if (budget - dmg) then shoot down dmg else if (budget - 20) then shoot down (budget / 2) else done
       } else if (d - 2) then {
         dmg = 10 ^ (nearby downright % 100 + 1)
-        if (budget - dmg) then shoot downright dmg else done
+        if (budget - dmg) then shoot downright dmg else if (budget - 20) then shoot downright (budget / 2) else done
       } else if (d - 1) then {
         dmg = 10 ^ (nearby upright % 100 + 1)
-        if (budget - dmg) then shoot upright dmg else done
+        if (budget - dmg) then shoot upright dmg else if (budget - 20) then shoot upright (budget / 2) else done
       } else {
         dmg = 10 ^ (nearby up % 100 + 1)
-        if (budget - dmg) then shoot up dmg else done
+        if (budget - dmg) then shoot up dmg else if (budget - 20) then shoot up (budget / 2) else done
       }
     } else {
       dir = random % 6
@@ -113,7 +113,15 @@ while (2 - steps) {
     opp = opponent
     if (opp) then {
       if (opp / 10 - 1) then {
-        if (budget - 400) then move up else done
+        if (budget - 400) then {
+          d = opp % 10
+          if (d - 5) then move upleft
+          else if (d - 4) then move downleft
+          else if (d - 3) then move down
+          else if (d - 2) then move downright
+          else if (d - 1) then move upright
+          else move up
+        } else done
       } else {
         d = opp % 10
         if (d - 5) then shoot upleft (budget / 3)
@@ -139,3 +147,5 @@ done`,
 done`,
   },
 ];
+
+export const DEFAULT_STARTER_SCRIPT = HEXSCRIPT_PRESETS[0].script;

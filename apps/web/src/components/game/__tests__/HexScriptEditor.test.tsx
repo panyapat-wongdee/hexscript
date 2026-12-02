@@ -193,7 +193,7 @@ describe("HexScriptEditor", () => {
       screen.getByRole("button", { name: /revise plan \(-150 budget\)/i })
     ).toBeEnabled();
 
-    // EXECUTING locks editor & submit button
+    // EXECUTING keeps editor editable while disabling Submit
     rerender(
       <HexScriptEditor
         value="move up"
@@ -212,11 +212,11 @@ describe("HexScriptEditor", () => {
     expect(
       screen.getByRole("button", { name: /executing turn/i })
     ).toBeDisabled();
-    expect(screen.getByTestId("mock-monaco-textarea")).toHaveAttribute(
+    expect(screen.getByTestId("mock-monaco-textarea")).not.toHaveAttribute(
       "readonly"
     );
     expect(screen.getByTestId("editor-lock-note")).toHaveTextContent(
-      /locked while the current turn executes/i
+      /executing/i
     );
 
     // GAME_OVER locks editor & submit button
@@ -442,5 +442,32 @@ describe("HexScriptEditor", () => {
     } finally {
       delete editorWithDecorations.createDecorationsCollection;
     }
+  });
+
+  it("shows Pause Auto-Play to Revise button when autoPlay and isDirty are both true", async () => {
+    const user = userEvent.setup();
+    const onPauseAutoPlay = vi.fn();
+
+    render(
+      <HexScriptEditor
+        value="invest 10"
+        onChange={vi.fn()}
+        diagnostics={[]}
+        phase="EXECUTING"
+        revCost={100}
+        isDirty={true}
+        canSubmit={false}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+        autoPlay={true}
+        onPauseAutoPlay={onPauseAutoPlay}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const btn = screen.getByRole("button", { name: /pause auto-play to revise/i });
+    await user.click(btn);
+    expect(onPauseAutoPlay).toHaveBeenCalledTimes(1);
   });
 });

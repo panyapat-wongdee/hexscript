@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearLastRoomId,
+  clearRoomDraft,
   clearSeatSession,
   deleteCustomScript,
   listSavedRooms,
   loadLastRoomId,
   loadLastSeatSession,
+  loadRoomDraft,
   loadSavedScripts,
   loadSeatSession,
   loadSfxMuted,
   saveCustomScript,
+  saveRoomDraft,
   saveSeatSession,
   saveSfxMuted,
 } from "@/lib/storage";
@@ -234,5 +237,13 @@ describe("storage helpers", () => {
       })
     );
     expect(loadSeatSession("BAD2")).toBeNull();
+  });
+
+  it("persists and clears per-room HexScript drafts safely", () => {
+    expect(loadRoomDraft("RM01")).toBeNull();
+    saveRoomDraft(" rm01 ", "invest 10\ndone");
+    expect(loadRoomDraft("RM01")).toBe("invest 10\ndone");
+    clearRoomDraft("RM01");
+    expect(loadRoomDraft("RM01")).toBeNull();
   });
 });

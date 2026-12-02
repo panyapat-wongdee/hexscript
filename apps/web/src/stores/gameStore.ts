@@ -6,6 +6,13 @@ import {
   validatePlan as defaultValidatePlan,
 } from "@/lib/api";
 import { getRuntimeEnv, type RuntimeEnv } from "@/lib/env";
+import { validateHexScript } from "@/lib/hexscriptValidator";
+import { DEFAULT_STARTER_SCRIPT } from "@/lib/presets";
+import {
+  clearRoomDraft,
+  loadRoomDraft,
+  saveRoomDraft,
+} from "@/lib/storage";
 import {
   type StompConnectionOptions,
   type StompConnectionStatus,
@@ -88,6 +95,7 @@ export interface GameStoreActions {
   executeTurn: () => void;
   setAutoPlay: (enabled: boolean) => void;
   setPlayback: (paused: boolean | null, speed: PlaybackSpeed | null) => void;
+  stepPlayback: () => void;
   sendEmote: (emote: EmoteType) => void;
   clearActiveEmote: () => void;
   syncRoom: () => void;
@@ -135,6 +143,14 @@ export function createGameStore(deps: GameStoreDeps = {}) {
   let validationEpoch = 0;
   let hasReceivedSnapshot = false;
   let hasReceivedStompSnapshot = false;
+  let lintTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearLintTimer() {
+    if (lintTimer !== null) {
+      clearTimeout(lintTimer);
+      lintTimer = null;
+    }
+  }
 
   function deactivateActiveTransport() {
     const prior = activeTransport;
@@ -168,7 +184,34 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       const isInitial = !hasReceivedSnapshot;
       hasReceivedSnapshot = true;
 
+      if (isInitial) {
+        const savedDraft = loadRoomDraft(snapshot.roomId);
+        if (savedDraft !== null && savedDraft.length > 0 && savedDraft !== incomingPlan) {
+          set({
+            room: snapshot,
+            draftPlan: savedDraft,
+            isDirty: true,
+            serverDiagnostics: [],
+            liveDiagnostics: validateHexScript(savedDraft),
+          });
+          return;
+        }
+        if (snapshot.phase === "INIT_PLANNING" && incomingPlan === "") {
+          set({
+            room: snapshot,
+            draftPlan: DEFAULT_STARTER_SCRIPT,
+            isDirty: true,
+            serverDiagnostics: [],
+            liveDiagnostics: [],
+          });
+          return;
+        }
+      }
+
       if (isInitial || !state.isDirty || incomingPlan === state.draftPlan) {
+        if (incomingPlan !== "" && loadRoomDraft(snapshot.roomId) === incomingPlan) {
+          clearRoomDraft(snapshot.roomId);
+        }
         set({
           room: snapshot,
           draftPlan: incomingPlan,
@@ -527,6 +570,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         validationEpoch += 1;
         hasReceivedSnapshot = false;
         hasReceivedStompSnapshot = false;
+        clearLintTimer();
         activeWakeAbort?.abort();
         activeWakeAbort = null;
         deactivateActiveTransport();
@@ -542,13 +586,30 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       },
 
       setDraftPlan(script: string) {
-        const serverPlan = get().room?.myPlan ?? "";
+        const state = get();
+        const serverPlan = state.room?.myPlan ?? "";
+        const dirty = script !== serverPlan;
+        const activeRoomId = state.roomId ?? state.room?.roomId ?? null;
+        if (activeRoomId) {
+          if (dirty) {
+            saveRoomDraft(activeRoomId, script);
+          } else {
+            clearRoomDraft(activeRoomId);
+          }
+        }
+        clearLintTimer();
         set({
           draftPlan: script,
-          isDirty: script !== serverPlan,
+          isDirty: dirty,
           serverDiagnostics: [],
           liveDiagnostics: [],
         });
+        lintTimer = setTimeout(() => {
+          lintTimer = null;
+          if (get().draftPlan === script) {
+            set({ liveDiagnostics: validateHexScript(script) });
+          }
+        }, 200);
       },
 
       async validateDraftPlan() {
@@ -614,6 +675,10 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
       setPlayback(paused: boolean | null, speed: PlaybackSpeed | null) {
         publishToRoom("playback", { paused, speed });
+      },
+
+      stepPlayback() {
+        publishToRoom("playback/step", {});
       },
 
       sendEmote(emote: EmoteType) {

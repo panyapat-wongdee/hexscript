@@ -1,6 +1,6 @@
 "use client";
 
-import { FastForward, Pause, Play, Sparkles } from "lucide-react";
+import { FastForward, Pause, Play, Sparkles, StepForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -19,6 +19,7 @@ export interface PlaybackControlsProps {
   onExecuteTurn: () => void;
   onSetAutoPlay: (enabled: boolean) => void;
   onSetPlayback: (paused: boolean | null, speed: PlaybackSpeed | null) => void;
+  onStepPlayback?: () => void;
 }
 
 const SPEED_OPTIONS: { value: PlaybackSpeed; label: string }[] = [
@@ -60,6 +61,7 @@ export function PlaybackControls({
   onExecuteTurn,
   onSetAutoPlay,
   onSetPlayback,
+  onStepPlayback,
 }: PlaybackControlsProps) {
   const canExecute = phase === "REVISION" && activeSeatIndex === viewerSeat;
   const autoPlayDisabled = phase === "GAME_OVER";
@@ -136,6 +138,19 @@ export function PlaybackControls({
                 Pause
               </>
             )}
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!(playbackAllowed && phase === "EXECUTING" && paused && onStepPlayback)}
+            onClick={onStepPlayback}
+            aria-label="Step one action"
+            title="Step (+1 Action)"
+          >
+            <StepForward className="h-3.5 w-3.5" />
+            Step
           </Button>
 
           <div

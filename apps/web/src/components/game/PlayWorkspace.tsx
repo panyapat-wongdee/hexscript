@@ -177,6 +177,7 @@ interface RoomContentProps {
     paused: boolean | null,
     speed: RoomViewResponse["speed"] | null
   ) => void;
+  onStepPlayback: () => void;
   onChangeDraft: (script: string) => void;
   onValidateDraft: () => void;
   onSubmitPlan: () => void;
@@ -218,6 +219,7 @@ function RoomContent({
   onExecuteTurn,
   onSetAutoPlay,
   onSetPlayback,
+  onStepPlayback,
   onChangeDraft,
   onValidateDraft,
   onSubmitPlan,
@@ -464,6 +466,7 @@ function RoomContent({
                   onExecuteTurn={onExecuteTurn}
                   onSetAutoPlay={onSetAutoPlay}
                   onSetPlayback={onSetPlayback}
+                  onStepPlayback={onStepPlayback}
                 />
 
                 <HexScriptEditor
@@ -480,6 +483,8 @@ function RoomContent({
                   skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
                   myVariables={room.myVariables}
                   currentExecutingLine={room.currentExecutingLine}
+                  autoPlay={viewerPlayer?.autoPlay ?? false}
+                  onPauseAutoPlay={() => onSetAutoPlay(false)}
                   viewerTelemetry={
                     viewerPlayer
                       ? {
@@ -577,6 +582,7 @@ export function PlayWorkspace({
   const executeTurn = store((state) => state.executeTurn);
   const setAutoPlay = store((state) => state.setAutoPlay);
   const setPlayback = store((state) => state.setPlayback);
+  const stepPlayback = store((state) => state.stepPlayback);
   const sendEmote = store((state) => state.sendEmote);
   const clearActiveEmote = store((state) => state.clearActiveEmote);
   const syncRoom = store((state) => state.syncRoom);
@@ -1119,6 +1125,7 @@ export function PlayWorkspace({
       onExecuteTurn={executeTurn}
       onSetAutoPlay={setAutoPlay}
       onSetPlayback={setPlayback}
+      onStepPlayback={stepPlayback}
       onChangeDraft={setDraftPlan}
       onValidateDraft={() => void validateDraftPlan()}
       onSubmitPlan={submitPlan}
