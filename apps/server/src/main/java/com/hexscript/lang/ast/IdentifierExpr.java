@@ -9,16 +9,19 @@ import java.util.function.ToIntFunction;
 
 public record IdentifierExpr(String name) implements Expr {
 
-    private static final Map<String, ToIntFunction<GameContext>> SPECIAL_READERS = Map.of(
-            "rows", GameContext::rows,
-            "cols", GameContext::cols,
-            "currow", GameContext::curRow,
-            "curcol", GameContext::curCol,
-            "budget", GameContext::budget,
-            "deposit", GameContext::deposit,
-            "int", GameContext::interest,
-            "maxdeposit", GameContext::maxDeposit,
-            "random", GameContext::random
+    private static final Map<String, ToIntFunction<GameContext>> SPECIAL_READERS = Map.ofEntries(
+            Map.entry("rows", GameContext::rows),
+            Map.entry("cols", GameContext::cols),
+            Map.entry("currow", GameContext::curRow),
+            Map.entry("curcol", GameContext::curCol),
+            Map.entry("budget", GameContext::budget),
+            Map.entry("deposit", GameContext::deposit),
+            Map.entry("int", GameContext::interest),
+            Map.entry("maxdeposit", GameContext::maxDeposit),
+            Map.entry("random", GameContext::random),
+            Map.entry("turn", GameContext::turn),
+            Map.entry("centerrow", GameContext::centerRow),
+            Map.entry("centercol", GameContext::centerCol)
     );
 
     public IdentifierExpr {

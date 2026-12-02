@@ -31,6 +31,10 @@ class PlanParserTest {
         @Override public int random() { return 42; }
         @Override public int opponent() { return 23; }
         @Override public int nearby(Direction direction) { return direction.code() * 100 + 2; }
+        @Override public int turn() { return 1; }
+        @Override public int centerRow() { return 4; }
+        @Override public int centerCol() { return 7; }
+        @Override public int canMove(Direction direction) { return 1; }
     };
 
     private static Path resolveRepoPath(String serverRelative) {

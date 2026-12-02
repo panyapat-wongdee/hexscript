@@ -621,6 +621,21 @@ public final class GameEngine {
         }
     }
 
+    private int computeCanMove(int seatIndex, Direction direction) {
+        Objects.requireNonNull(direction, "direction must not be null");
+        PlayerState viewer = players.get(seatIndex);
+        if (viewer.isDefeated()) {
+            return 0;
+        }
+        Optional<HexGrid.Coord> next = HexGrid.step(
+                config.rows(), config.cols(), viewer.crew().row(), viewer.crew().col(), direction);
+        if (next.isEmpty()) {
+            return 0;
+        }
+        Region target = territory.regionAt(next.get().row(), next.get().col());
+        return target.isOwnedByOpponent(seatIndex) ? 0 : 1;
+    }
+
     private final class SeatContext implements GameContext {
         private final int seatIndex;
 
@@ -691,6 +706,26 @@ public final class GameEngine {
         @Override
         public int nearby(Direction direction) {
             return computeNearby(seatIndex, direction);
+        }
+
+        @Override
+        public int turn() {
+            return realTurn;
+        }
+
+        @Override
+        public int centerRow() {
+            return players.get(seatIndex).centerRow();
+        }
+
+        @Override
+        public int centerCol() {
+            return players.get(seatIndex).centerCol();
+        }
+
+        @Override
+        public int canMove(Direction direction) {
+            return computeCanMove(seatIndex, direction);
         }
     }
 }

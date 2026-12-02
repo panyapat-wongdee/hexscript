@@ -27,4 +27,12 @@ public interface GameContext {
     int opponent();
 
     int nearby(Direction direction);
+
+    int turn();
+
+    int centerRow();
+
+    int centerCol();
+
+    int canMove(Direction direction);
 }
