@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateHexScript } from "@/lib/hexscriptValidator";
+import { parseHexScript, validateHexScript } from "@/lib/hexscriptValidator";
 
 describe("hexscriptValidator", () => {
   it("returns empty diagnostics for valid HexScript programs", () => {
@@ -86,5 +86,53 @@ describe("hexscriptValidator", () => {
       { line: 1, column: 1, message: "Unexpected character: '_'" },
     ]);
     expect(validateHexScript("invest 10x = 5")).toEqual([]);
+  });
+
+  it("validates Phase 2 operators, functions, and sensors and builds accurate AST precedence", () => {
+    const validPhase2 = `
+      if (turn >= 2 && canmove upright && !opponent) then {
+        x = min(budget, max(100, abs(centerrow - currow)))
+        invest x
+      } else done
+    `;
+    expect(validateHexScript(validPhase2)).toEqual([]);
+
+    // !2 ^ 2 parses as !(2 ^ 2)
+    const prog1 = parseHexScript("x = !2 ^ 2");
+    expect(prog1.statements[0]).toMatchObject({
+      type: "assign",
+      name: "x",
+      value: {
+        type: "unaryNot",
+        operand: {
+          type: "binary",
+          op: "POW",
+          left: { type: "number", value: 2 },
+          right: { type: "number", value: 2 },
+        },
+      },
+    });
+
+    // 2 ^ !0 parses as 2 ^ (!0)
+    const prog2 = parseHexScript("y = 2 ^ !0");
+    expect(prog2.statements[0]).toMatchObject({
+      type: "assign",
+      name: "y",
+      value: {
+        type: "binary",
+        op: "POW",
+        left: { type: "number", value: 2 },
+        right: {
+          type: "unaryNot",
+          operand: { type: "number", value: 0 },
+        },
+      },
+    });
+
+    expect(validateHexScript("x = a & b").length).toBeGreaterThan(0);
+    expect(validateHexScript("x = a | b").length).toBeGreaterThan(0);
+    expect(validateHexScript("x = min(1)").length).toBeGreaterThan(0);
+    expect(validateHexScript("x = abs(1, 2)").length).toBeGreaterThan(0);
+    expect(validateHexScript("min = 3").length).toBeGreaterThan(0);
   });
 });
