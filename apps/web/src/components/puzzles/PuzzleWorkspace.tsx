@@ -21,10 +21,12 @@ import {
   Sparkles,
   StepForward,
   Trophy,
+  Volume2,
+  VolumeX,
   Zap,
 } from "lucide-react";
 import { ActionFeed } from "@/components/game/ActionFeed";
-import { HexBoard } from "@/components/game/HexBoard";
+import { type BoardVfxEffect, HexBoard } from "@/components/game/HexBoard";
 import { HexScriptEditor } from "@/components/game/HexScriptEditor";
 import { TileInspector } from "@/components/game/TileInspector";
 import { Badge } from "@/components/ui/badge";
@@ -32,6 +34,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { HexCoord } from "@/lib/hexGeometry";
 import { validateHexScript } from "@/lib/hexscriptValidator";
+import { playSfxCue, resumeSfxContext } from "@/lib/sound";
+import { loadSfxMuted, saveSfxMuted } from "@/lib/storage";
 import {
   createPuzzleSession,
   runPuzzleToCompletion,
@@ -95,7 +99,37 @@ export function PuzzleWorkspace({
   const [simSeed, setSimSeed] = useState(0);
   const [simulationPreview, setSimulationPreview] =
     useState<TurnSimulationResult | null>(null);
+  const [validationNotice, setValidationNotice] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [sfxMuted, setSfxMuted] = useState<boolean>(() => loadSfxMuted());
+  const [followAction, setFollowAction] = useState(true);
+  const [vfxEffects, setVfxEffects] = useState<BoardVfxEffect[]>([]);
   const [progressVersion, setProgressVersion] = useState(0);
+
+  const sfxMutedRef = useRef(sfxMuted);
+  const followActionRef = useRef(followAction);
+  const vfxIdRef = useRef(0);
+  const vfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  useEffect(() => {
+    sfxMutedRef.current = sfxMuted;
+  }, [sfxMuted]);
+
+  useEffect(() => {
+    followActionRef.current = followAction;
+  }, [followAction]);
+
+  useEffect(() => {
+    const timers = vfxTimersRef.current;
+    return () => {
+      for (const id of timers) {
+        clearTimeout(id);
+      }
+      timers.clear();
+    };
+  }, []);
 
   const progress: PuzzleProgressMap = useMemo(() => {
     void progressVersion;
@@ -110,6 +144,82 @@ export function PuzzleWorkspace({
 
   const commitAndSetSession = useCallback(
     (next: PuzzleSession): PuzzleSession => {
+      const prev = sessionRef.current;
+      const appended =
+        next.events.length > prev.events.length
+          ? next.events.slice(prev.events.length)
+          : next.events.length > 0 && prev.events.length === 0
+            ? next.events
+            : [];
+
+      const addedEffects: BoardVfxEffect[] = [];
+      let batchCue: Parameters<typeof playSfxCue>[0] | null = null;
+      let batchPriority = -1;
+      const pickCue = (
+        cue: Parameters<typeof playSfxCue>[0],
+        priority: number
+      ) => {
+        if (priority > batchPriority) {
+          batchCue = cue;
+          batchPriority = priority;
+        }
+      };
+
+      for (const ev of appended) {
+        if (ev.redacted) {
+          continue;
+        }
+        const skipped = /\bskipped\b|blocked|missed off-grid|^Shot neutral tile\b/i.test(
+          ev.message
+        );
+        if (ev.type === "SHOOT" && !skipped) pickCue("shoot", 5);
+        else if (ev.type === "INVEST" && !skipped) pickCue("invest", 2);
+        else if (ev.type === "COLLECT" && !skipped) pickCue("collect", 3);
+        else if (ev.type === "RELOCATE") pickCue("relocate", 4);
+        else if (ev.type === "MOVE" && !skipped) pickCue("move", 1);
+        else if (ev.type === "SCRIPT_ERROR") pickCue("error", 6);
+        else if (ev.type === "VICTORY") pickCue("victory", 7);
+        else if (ev.type === "DEFEAT") pickCue("defeat", 7);
+
+        if (ev.row !== null && ev.col !== null) {
+          if (followActionRef.current) {
+            setSelectedTile({ row: ev.row, col: ev.col });
+          }
+          if (
+            !skipped &&
+            (ev.type === "SHOOT" ||
+              ev.type === "INVEST" ||
+              ev.type === "COLLECT" ||
+              ev.type === "RELOCATE" ||
+              ev.type === "DEFEAT" ||
+              ev.type === "VICTORY")
+          ) {
+            vfxIdRef.current += 1;
+            addedEffects.push({
+              id: `pvfx-${vfxIdRef.current}`,
+              kind: ev.type,
+              targetRow: ev.row,
+              targetCol: ev.col,
+              fromRow: prev.seats[0]?.crewCoord?.row,
+              fromCol: prev.seats[0]?.crewCoord?.col,
+            });
+          }
+        }
+      }
+
+      if (batchCue !== null) {
+        playSfxCue(batchCue, sfxMutedRef.current);
+      }
+      if (addedEffects.length > 0) {
+        const addedIds = new Set(addedEffects.map((fx) => fx.id));
+        setVfxEffects((cur) => [...cur, ...addedEffects]);
+        const tid = setTimeout(() => {
+          vfxTimersRef.current.delete(tid);
+          setVfxEffects((cur) => cur.filter((fx) => !addedIds.has(fx.id)));
+        }, 650);
+        vfxTimersRef.current.add(tid);
+      }
+
       sessionRef.current = next;
       setSession(next);
       if (next.outcome === "VICTORY") {
@@ -150,6 +260,7 @@ export function PuzzleWorkspace({
     setDraftPlan(nextMission.solutionOutline);
     setSelectedTile(null);
     setSimulationPreview(null);
+    setValidationNotice(null);
     setShowHints(false);
   }
 
@@ -164,13 +275,21 @@ export function PuzzleWorkspace({
   function handleRunInstant() {
     setAutoRunning(false);
     setSimulationPreview(null);
+    setValidationNotice(null);
     const fresh = createPuzzleSession(mission);
     commitAndSetSession(runPuzzleToCompletion(fresh, draftPlan));
   }
 
   function handlePlayPause() {
     const cur = sessionRef.current;
-    if (cur.phase === "INIT_PLANNING" || cur.phase === "GAME_OVER") {
+    const dirtyInActiveRun =
+      cur.phase !== "INIT_PLANNING" && draftPlan !== cur.seats[0]?.planSource;
+    if (
+      cur.phase === "INIT_PLANNING" ||
+      cur.phase === "GAME_OVER" ||
+      dirtyInActiveRun
+    ) {
+      setValidationNotice(null);
       const started = commitAndSetSession(
         submitPuzzlePlan(createPuzzleSession(mission), draftPlan)
       );
@@ -188,9 +307,14 @@ export function PuzzleWorkspace({
   function handleStepAction() {
     setAutoRunning(false);
     setSimulationPreview(null);
+    setValidationNotice(null);
     const cur = sessionRef.current;
+    const dirtyInActiveRun =
+      cur.phase !== "INIT_PLANNING" && draftPlan !== cur.seats[0]?.planSource;
     const base =
-      cur.phase === "INIT_PLANNING" || cur.phase === "GAME_OVER"
+      cur.phase === "INIT_PLANNING" ||
+      cur.phase === "GAME_OVER" ||
+      dirtyInActiveRun
         ? submitPuzzlePlan(createPuzzleSession(mission), draftPlan)
         : cur;
     if (base.outcome !== "IN_PROGRESS") {
@@ -198,6 +322,33 @@ export function PuzzleWorkspace({
       return;
     }
     commitAndSetSession(stepPuzzleExecution(base));
+  }
+
+  function handleCheckSyntax() {
+    const issues = validateHexScript(draftPlan);
+    if (issues.length === 0) {
+      setValidationNotice({
+        ok: true,
+        message: "Syntax valid — ready to run or simulate.",
+      });
+    } else {
+      const first = issues[0]!;
+      setValidationNotice({
+        ok: false,
+        message: `${issues.length} syntax ${issues.length === 1 ? "issue" : "issues"} found (Line ${first.line}: ${first.message})`,
+      });
+    }
+  }
+
+  function handleToggleSfx() {
+    setSfxMuted((prev) => {
+      const next = !prev;
+      saveSfxMuted(next);
+      if (!next) {
+        resumeSfxContext();
+      }
+      return next;
+    });
   }
 
   function handleSimulate() {
@@ -242,7 +393,22 @@ export function PuzzleWorkspace({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-8 w-8"
+              onClick={handleToggleSfx}
+              aria-label={sfxMuted ? "Unmute sound effects" : "Mute sound effects"}
+              title={sfxMuted ? "Unmute sound effects" : "Mute sound effects"}
+            >
+              {sfxMuted ? (
+                <VolumeX className="h-4 w-4 text-muted-foreground" />
+              ) : (
+                <Volume2 className="h-4 w-4 text-primary" />
+              )}
+            </Button>
             <Link
               href="/how-to-play"
               className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
@@ -269,6 +435,7 @@ export function PuzzleWorkspace({
                 <button
                   key={item.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => selectMission(idx)}
                   className={cn(
                     "flex w-full flex-col gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors",
@@ -307,7 +474,7 @@ export function PuzzleWorkspace({
                     {mission.objectiveSummary}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className="font-mono">
                     Turn {session.realTurn}/{mission.maxTurns}
                   </Badge>
@@ -318,6 +485,7 @@ export function PuzzleWorkspace({
                     type="button"
                     variant="outline"
                     size="sm"
+                    aria-expanded={showHints}
                     onClick={() => setShowHints((prev) => !prev)}
                   >
                     <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
@@ -354,6 +522,8 @@ export function PuzzleWorkspace({
 
             {session.outcome !== "IN_PROGRESS" && (
               <div
+                role="status"
+                aria-live="polite"
                 data-testid="puzzle-outcome-banner"
                 className={cn(
                   "flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm",
@@ -404,7 +574,10 @@ export function PuzzleWorkspace({
                   selectedTile={selectedTile}
                   highlightedTile={null}
                   onSelectTile={setSelectedTile}
+                  vfxEffects={vfxEffects}
                   simulationPreview={simulationPreview}
+                  followAction={followAction}
+                  onToggleFollowAction={setFollowAction}
                 />
 
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -473,13 +646,18 @@ export function PuzzleWorkspace({
                       <RotateCcw className="h-3.5 w-3.5" />
                       Reset
                     </Button>
-                    <div className="ml-auto flex items-center gap-1">
+                    <div
+                      className="ml-auto flex items-center gap-1"
+                      role="group"
+                      aria-label="Playback Speed"
+                    >
                       {(["X1", "X2", "X4"] as const).map((opt) => (
                         <Button
                           key={opt}
                           type="button"
                           variant={speed === opt ? "default" : "outline"}
                           size="sm"
+                          aria-pressed={speed === opt}
                           className="h-7 px-2 text-xs"
                           onClick={() => setSpeed(opt)}
                         >
@@ -490,11 +668,27 @@ export function PuzzleWorkspace({
                   </CardContent>
                 </Card>
 
+                {validationNotice && (
+                  <div
+                    role="status"
+                    data-testid="puzzle-validation-banner"
+                    className={cn(
+                      "rounded-lg border px-3 py-2 text-xs",
+                      validationNotice.ok
+                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                        : "border-amber-500/50 bg-amber-500/10 text-amber-200"
+                    )}
+                  >
+                    {validationNotice.message}
+                  </div>
+                )}
+
                 <HexScriptEditor
                   value={draftPlan}
                   onChange={(next) => {
                     setDraftPlan(next);
                     setSimulationPreview(null);
+                    setValidationNotice(null);
                   }}
                   diagnostics={diagnostics}
                   phase={
@@ -509,7 +703,7 @@ export function PuzzleWorkspace({
                   }
                   canSubmit={diagnostics.length === 0}
                   validating={false}
-                  onValidate={() => {}}
+                  onValidate={handleCheckSyntax}
                   onSubmitPlan={handleRunInstant}
                   skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
                   myVariables={roomView.myVariables}

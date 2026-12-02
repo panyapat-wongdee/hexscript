@@ -606,13 +606,38 @@ export function* stepHexScriptStatements(
     return true;
   };
 
+  let segmentStatements = 0;
+  const maxTurnStatements = Math.max(
+    ctx.maxStatementsPerTurn,
+    Math.min(250_000, ctx.maxStatementsPerTurn * 5)
+  );
+
+  function* triggerStepLimit(line: number): Generator<SimStep, void, void> {
+    ctx.stepLimitReached = true;
+    ctx.turnEnded = true;
+    const step: SimStep = {
+      index: ctx.steps.length + 1,
+      line,
+      action: "DONE",
+      from: { ...ctx.crewCoord },
+      to: { ...ctx.crewCoord },
+      budgetAfter: Math.trunc(ctx.budget),
+      outcome: "EXECUTED",
+      note: `Turn statement limit reached (${ctx.maxStatementsPerTurn}) — ended turn`,
+    };
+    ctx.steps.push(step);
+    yield step;
+  }
+
   function* executeStatement(stmt: HexStatement): Generator<SimStep, void, void> {
     if (ctx.turnEnded || ctx.runtimeError !== null) {
       return;
     }
-    if (ctx.executedStatements >= ctx.maxStatementsPerTurn) {
-      ctx.stepLimitReached = true;
-      ctx.turnEnded = true;
+    if (
+      segmentStatements >= ctx.maxStatementsPerTurn ||
+      ctx.executedStatements >= maxTurnStatements
+    ) {
+      yield* triggerStepLimit(stmt.line);
       return;
     }
 
@@ -625,6 +650,7 @@ export function* stepHexScriptStatements(
         return;
 
       case "assign": {
+        segmentStatements++;
         ctx.executedStatements++;
         try {
           const val = evalExpr(stmt.value);
@@ -639,6 +665,7 @@ export function* stepHexScriptStatements(
       }
 
       case "if": {
+        segmentStatements++;
         ctx.executedStatements++;
         try {
           const cond = evalExpr(stmt.condition);
@@ -653,14 +680,17 @@ export function* stepHexScriptStatements(
       case "while": {
         let iterations = 0;
         while (!ctx.turnEnded && ctx.runtimeError === null) {
-          if (ctx.executedStatements >= ctx.maxStatementsPerTurn) {
-            ctx.stepLimitReached = true;
-            ctx.turnEnded = true;
+          if (
+            segmentStatements >= ctx.maxStatementsPerTurn ||
+            ctx.executedStatements >= maxTurnStatements
+          ) {
+            yield* triggerStepLimit(stmt.line);
             return;
           }
           if (iterations >= MAX_WHILE_ITERATIONS) {
             return;
           }
+          segmentStatements++;
           ctx.executedStatements++;
           let cond: number;
           try {
@@ -680,6 +710,7 @@ export function* stepHexScriptStatements(
       }
 
       case "action": {
+        segmentStatements = 0;
         ctx.executedStatements++;
         const from: HexCoord = { ...ctx.crewCoord };
         const makeStep = (
