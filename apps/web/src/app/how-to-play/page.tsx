@@ -513,7 +513,7 @@ Assignment     := Identifier "=" Expr`}
                 <Card className="bg-card/85">
                   <CardHeader>
                     <CardTitle className="text-base">
-                      Math Operators (High → Low)
+                      Operators &amp; Precedence (High → Low)
                     </CardTitle>
                     <CardDescription>
                       Whole-number math (integer division drops decimals).

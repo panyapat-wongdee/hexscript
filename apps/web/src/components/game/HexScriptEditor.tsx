@@ -761,11 +761,17 @@ export function HexScriptEditor({
                     <span>Rand:</span>
                     <input
                       type="number"
+                      min={0}
+                      max={2147483647}
                       aria-label="Simulation random seed"
                       value={randomSeedValue}
-                      onChange={(e) =>
-                        onChangeRandomSeed(Number.parseInt(e.target.value, 10) || 0)
-                      }
+                      onChange={(e) => {
+                        const parsed = Number.parseInt(e.target.value, 10);
+                        const clamped = Number.isFinite(parsed)
+                          ? Math.max(0, Math.min(2_147_483_647, parsed))
+                          : 0;
+                        onChangeRandomSeed(clamped);
+                      }}
                       className="h-6 w-16 rounded border border-input bg-background px-1.5 font-mono text-[11px] text-foreground"
                     />
                   </label>
@@ -819,7 +825,29 @@ export function HexScriptEditor({
                       Rev fee: -{simulationPreview.revCostDeducted}
                     </span>
                   )}
+                  <span>
+                    {simulationPreview.steps.length}{" "}
+                    {simulationPreview.steps.length === 1 ? "step" : "steps"}
+                  </span>
+                  {simulationPreview.steps.some(
+                    (s) => s.outcome === "UNCONFIRMED_FOG"
+                  ) && (
+                    <Badge
+                      variant="outline"
+                      className="border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-300"
+                    >
+                      Unconfirmed (Fog)
+                    </Badge>
+                  )}
                 </div>
+                {simulationPreview.stepLimitReached && (
+                  <p
+                    data-testid="sim-step-limit-warning"
+                    className="text-[11px] text-amber-300"
+                  >
+                    Step limit reached — simulation stopped early.
+                  </p>
+                )}
                 {simulationPreview.steps.length > 0 ? (
                   <ul className="max-h-36 space-y-1 overflow-y-auto">
                     {simulationPreview.steps.map((step) => (

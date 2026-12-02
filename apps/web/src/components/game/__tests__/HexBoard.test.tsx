@@ -626,4 +626,51 @@ describe("TileInspector", () => {
     );
     expect(screen.queryByTestId("hex-sim-preview-layer")).not.toBeInTheDocument();
   });
+
+  it("omits shoot beam for SKIPPED or INSUFFICIENT_BUDGET SHOOT steps", () => {
+    render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+        simulationPreview={{
+          valid: true,
+          diagnostics: [],
+          runtimeError: null,
+          estimateMode: "INITIAL_TURN_1",
+          simulatedTurn: 1,
+          revCostDeducted: 0,
+          revCostInsufficient: false,
+          startCoord: { row: 1, col: 0 },
+          finalCoord: { row: 1, col: 0 },
+          startBudget: 10,
+          endBudget: 9,
+          stepLimitReached: false,
+          steps: [
+            {
+              index: 1,
+              line: 1,
+              action: "SHOOT",
+              direction: "up",
+              amount: 500,
+              from: { row: 1, col: 0 },
+              to: { row: 1, col: 0 },
+              budgetAfter: 9,
+              outcome: "INSUFFICIENT_BUDGET",
+              note: "Shoot up 500 skipped",
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByTestId("hex-sim-preview-layer")).toBeInTheDocument();
+    expect(screen.queryByTestId("sim-shoot-beam-1")).not.toBeInTheDocument();
+  });
 });

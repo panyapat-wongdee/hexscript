@@ -601,4 +601,54 @@ describe("HexScriptEditor", () => {
     const { validateHexScript } = await import("@/lib/hexscriptValidator");
     expect(validateHexScript(inserted)).toEqual([]);
   });
+
+  it("renders stepLimitReached warning, action count, and Unconfirmed (Fog) badge in Dry-Run Preview", () => {
+    render(
+      <HexScriptEditor
+        value={"while (1) { x = x + 1 }"}
+        onChange={vi.fn()}
+        diagnostics={[]}
+        phase="INIT_PLANNING"
+        revCost={100}
+        isDirty={true}
+        canSubmit={true}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+        simulationPreview={{
+          valid: true,
+          diagnostics: [],
+          runtimeError: null,
+          estimateMode: "INITIAL_TURN_1",
+          simulatedTurn: 1,
+          revCostDeducted: 0,
+          revCostInsufficient: false,
+          startCoord: { row: 0, col: 0 },
+          finalCoord: { row: 0, col: 1 },
+          startBudget: 1000,
+          endBudget: 999,
+          stepLimitReached: true,
+          steps: [
+            {
+              index: 1,
+              line: 1,
+              action: "MOVE",
+              direction: "upright",
+              from: { row: 0, col: 0 },
+              to: { row: 0, col: 1 },
+              budgetAfter: 999,
+              outcome: "UNCONFIRMED_FOG",
+              note: "Move upright (unconfirmed: FOG)",
+            },
+          ],
+        }}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const panel = screen.getByTestId("dry-run-preview-panel");
+    expect(panel).toHaveTextContent(/1 step/i);
+    expect(panel).toHaveTextContent(/unconfirmed \(fog\)/i);
+    expect(screen.getByTestId("sim-step-limit-warning")).toBeInTheDocument();
+  });
 });
