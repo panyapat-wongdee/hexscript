@@ -513,6 +513,14 @@ export function LobbyClient() {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
                 <Link
+                  href="/puzzles"
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "lg" })
+                  )}
+                >
+                  Puzzles
+                </Link>
+                <Link
                   href="/how-to-play"
                   className={cn(
                     buttonVariants({ variant: "outline", size: "lg" })
@@ -678,6 +686,12 @@ export function LobbyClient() {
               <Pencil className="h-3.5 w-3.5" />
             </Button>
           </div>
+          <Link
+            href="/puzzles"
+            className={cn(buttonVariants({ variant: "outline" }))}
+          >
+            Puzzles
+          </Link>
           <Link
             href="/how-to-play"
             className={cn(buttonVariants({ variant: "outline" }))}

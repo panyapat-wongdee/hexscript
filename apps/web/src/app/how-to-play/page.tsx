@@ -218,13 +218,21 @@ export default function HowToPlayPage() {
             How to Play HexScript
           </h1>
 
-          <Link
-            href="/"
-            className={cn(buttonVariants({ variant: "outline" }))}
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Lobby
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/puzzles"
+              className={cn(buttonVariants({ variant: "outline" }))}
+            >
+              Puzzles
+            </Link>
+            <Link
+              href="/"
+              className={cn(buttonVariants({ variant: "outline" }))}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Lobby
+            </Link>
+          </div>
         </header>
 
         <div className="grid gap-8 lg:grid-cols-[240px_1fr] lg:items-start">

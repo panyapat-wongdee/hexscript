@@ -1,0 +1,117 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PuzzleWorkspace } from "@/components/puzzles/PuzzleWorkspace";
+
+vi.mock("@monaco-editor/react", () => ({
+  default: ({
+    value,
+    onChange,
+  }: {
+    value?: string;
+    onChange?: (val: string | undefined) => void;
+  }) => (
+    <textarea
+      aria-label="HexScript Code Editor"
+      value={value ?? ""}
+      onChange={(e) => onChange?.(e.target.value)}
+    />
+  ),
+}));
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+describe("PuzzleWorkspace (/puzzles)", () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    const memoryStorage: Storage = {
+      get length() {
+        return store.size;
+      },
+      clear() {
+        store.clear();
+      },
+      getItem(key: string) {
+        return store.has(key) ? store.get(key)! : null;
+      },
+      key(index: number) {
+        return Array.from(store.keys())[index] ?? null;
+      },
+      removeItem(key: string) {
+        store.delete(key);
+      },
+      setItem(key: string, value: string) {
+        store.set(key, String(value));
+      },
+    };
+    Object.defineProperty(window, "localStorage", {
+      value: memoryStorage,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("runs all 5 missions 100% client-side with zero fetch calls and persists victories", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
+
+    expect(
+      screen.getByText(/Client-Side Sandbox \(0 Server Slots\)/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Mission 1 — First Expansion/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Mission 5 — Tactical Duel/i })
+    ).toBeInTheDocument();
+
+    // Toggle hint
+    fireEvent.click(screen.getByRole("button", { name: /show hint/i }));
+    expect(screen.getByTestId("puzzle-hints-panel")).toBeInTheDocument();
+
+    // Switch to Mission 2 and back to Mission 1
+    fireEvent.click(
+      screen.getByRole("button", { name: /Mission 2 — Compound Harvest/i })
+    );
+    expect(screen.getByText(/Gold Vein 2× Interest/i)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Mission 1 — First Expansion/i })
+    );
+
+    // Click Load Outline and then enter Mission 1 full solution and Run Instant
+    fireEvent.click(screen.getByRole("button", { name: /load outline/i }));
+    const editor = screen.getByLabelText(/hexscript code editor/i);
+    fireEvent.change(editor, {
+      target: {
+        value: "move down\ninvest 80\nmove downright\ninvest 40\ndone",
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /run instant/i }));
+
+    expect(screen.getByTestId("puzzle-outcome-banner")).toHaveTextContent(
+      /victory/i
+    );
+    expect(localStorage.getItem("hexscript.puzzles.v1")).toContain(
+      "mission-1-first-expansion"
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});

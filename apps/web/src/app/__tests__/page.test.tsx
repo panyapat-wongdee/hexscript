@@ -86,6 +86,9 @@ describe("HomePage", () => {
       screen.getByRole("link", { name: /how to play/i })
     ).toHaveAttribute("href", "/how-to-play");
     expect(
+      screen.getByRole("link", { name: /puzzles/i })
+    ).toHaveAttribute("href", "/puzzles");
+    expect(
       screen.getByLabelText(/key capabilities/i)
     ).toBeInTheDocument();
     expect(
