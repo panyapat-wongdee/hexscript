@@ -50,7 +50,7 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
   - `POST /api/rooms/{roomId}/join` — Joins seat `1` of a `TWO_PLAYER_ONLINE` room and broadcasts updated room state.
   - `POST /api/rooms/{roomId}/bot-fill` — Host-only (`X-Seat-Token`, Seat `0` in `TWO_PLAYER_ONLINE` `LOBBY`) conversion of an open lobby into a `ONE_PLAYER_BOT` match with optional `{ botDifficulty }`, returning updated `RoomViewResponse` and broadcasting over STOMP.
   - `POST /api/rooms/{roomId}/rematch` — Joined-player rematch from `TurnPhase.GAME_OVER`, resetting `GameEngine` spawns, match stats, and eviction timers cleanly into `INIT_PLANNING` while preserving human draft scripts.
-  - `POST /api/rooms/{roomId}/spectate` & `DELETE /api/rooms/{roomId}/spectate` — Issues (up to `6` per eligible room, `403` when disallowed) and revokes read-only `SPECTATOR` tokens (`seatIndex = -1`).
+  - `POST /api/rooms/{roomId}/spectate` & `DELETE /api/rooms/{roomId}/spectate` — Issues (up to `3` per eligible room, `403` when disallowed) and revokes read-only `SPECTATOR` tokens (`seatIndex = -1`).
   - `GET /api/rooms/{roomId}` — Returns a viewer-scoped `RoomViewResponse` (including private `myPlan`, sorted `myVariables`, viewer-only `currentExecutingLine`, and `GAME_OVER`-only `postMatchStats` / `revealedPlans`) authorized via `X-Seat-Token`.
   - `DELETE /api/rooms/{roomId}` — Closes a room manually (`X-Seat-Token` authorized for Seat `0` owner; rejected for spectators/guests) to immediately free a server slot (`204 No Content`).
   - `POST /api/plans/validate` — Runs stateless `PlanParser.validate(script)` and returns `SyntaxCheckResponse` with line/column diagnostics.

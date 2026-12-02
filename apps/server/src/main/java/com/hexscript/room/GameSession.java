@@ -32,7 +32,7 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 public final class GameSession {
 
-    public static final int MAX_SPECTATORS_PER_ROOM = 6;
+    public static final int MAX_SPECTATORS_PER_ROOM = 3;
     public static final long EMOTE_COOLDOWN_MS = 1_500L;
     private static final int MAX_EVENT_HISTORY = 200;
 
