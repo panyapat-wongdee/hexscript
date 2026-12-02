@@ -48,6 +48,7 @@ export interface PuzzleMission {
   hints: string[];
   solutionOutline: string;
   checkVictory: (state: PuzzleEvaluationState) => boolean;
+  checkFailure?: (state: PuzzleEvaluationState) => string | null;
 }
 
 export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
@@ -110,8 +111,8 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
       "  move downright",
       "  move upright",
       "  invest 450",
-      "} else if (turn >= 4 && currow == 3 && curcol == 3) then {",
-      "  # TODO: collect deposit",
+      "} else if (turn >= 4) then {",
+      "  # TODO: move back to (3, 3) and collect deposit",
       "} else {}",
       "done",
     ].join("\n"),
@@ -185,15 +186,16 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
       "steps = 0",
       "while (steps < 5) {",
       "  steps = steps + 1",
-      "  if (nearby upright / 100 == 1) then shoot upright 80",
-      "  else if (canmove up) then move up",
-      "  else if (canmove upleft) then move upleft",
-      "  else {}",
+      "  # TODO: check nearby upright / up to shoot, or route around obstacles using canmove",
       "}",
       "done",
     ].join("\n"),
     checkVictory: (state) =>
       state.seats[1]?.defeated === true && state.blockedByObstacleCount === 0,
+    checkFailure: (state) =>
+      state.blockedByObstacleCount > 0
+        ? "Collided with an Obstacle — use canmove <dir> to route around mountains"
+        : null,
   },
   {
     id: "mission-5-tactical-duel",
@@ -273,10 +275,24 @@ export function loadPuzzleProgress(): PuzzleProgressMap {
       return {};
     }
     const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object") {
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return {};
     }
-    return parsed as PuzzleProgressMap;
+    const clean: PuzzleProgressMap = {};
+    for (const [id, entry] of Object.entries(parsed)) {
+      if (
+        entry &&
+        typeof entry === "object" &&
+        !Array.isArray(entry) &&
+        (entry as PuzzleProgressEntry).solved === true &&
+        typeof (entry as PuzzleProgressEntry).bestTurns === "number" &&
+        Number.isFinite((entry as PuzzleProgressEntry).bestTurns) &&
+        (entry as PuzzleProgressEntry).bestTurns > 0
+      ) {
+        clean[id] = entry as PuzzleProgressEntry;
+      }
+    }
+    return clean;
   } catch {
     return {};
   }

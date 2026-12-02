@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -53,6 +60,16 @@ const SPEED_INTERVAL_MS: Record<Exclude<PlaybackSpeed, "INSTANT">, number> = {
   X4: 95,
 };
 
+const emptySubscribe = () => () => {};
+
+function useIsClient(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
+
 export interface PuzzleWorkspaceProps {
   skipLocalMonacoBootstrap?: boolean;
 }
@@ -60,12 +77,14 @@ export interface PuzzleWorkspaceProps {
 export function PuzzleWorkspace({
   skipLocalMonacoBootstrap = false,
 }: PuzzleWorkspaceProps = {}) {
+  const isClient = useIsClient();
   const [missionIndex, setMissionIndex] = useState(0);
   const mission: PuzzleMission = PUZZLE_MISSIONS[missionIndex];
 
   const [session, setSession] = useState<PuzzleSession>(() =>
     createPuzzleSession(PUZZLE_MISSIONS[0])
   );
+  const sessionRef = useRef<PuzzleSession>(session);
   const [draftPlan, setDraftPlan] = useState<string>(
     PUZZLE_MISSIONS[0].solutionOutline
   );
@@ -76,9 +95,12 @@ export function PuzzleWorkspace({
   const [simSeed, setSimSeed] = useState(0);
   const [simulationPreview, setSimulationPreview] =
     useState<TurnSimulationResult | null>(null);
-  const [progress, setProgress] = useState<PuzzleProgressMap>(() =>
-    loadPuzzleProgress()
-  );
+  const [progressVersion, setProgressVersion] = useState(0);
+
+  const progress: PuzzleProgressMap = useMemo(() => {
+    void progressVersion;
+    return isClient ? loadPuzzleProgress() : {};
+  }, [isClient, progressVersion]);
 
   const roomView = useMemo(() => toRoomViewResponse(session), [session]);
   const diagnostics = useMemo(
@@ -86,11 +108,14 @@ export function PuzzleWorkspace({
     [draftPlan]
   );
 
-  const commitSessionUpdate = useCallback(
+  const commitAndSetSession = useCallback(
     (next: PuzzleSession): PuzzleSession => {
+      sessionRef.current = next;
+      setSession(next);
       if (next.outcome === "VICTORY") {
         const turnsUsed = Math.max(1, next.realTurn);
-        setProgress(savePuzzleCompletion(mission.id, turnsUsed));
+        savePuzzleCompletion(mission.id, turnsUsed);
+        setProgressVersion((v) => v + 1);
         setAutoRunning(false);
       } else if (next.outcome === "FAILED") {
         setAutoRunning(false);
@@ -105,21 +130,23 @@ export function PuzzleWorkspace({
       return;
     }
     const timer = setInterval(() => {
-      setSession((prev) => {
-        if (prev.outcome !== "IN_PROGRESS") {
-          return prev;
-        }
-        return commitSessionUpdate(stepPuzzleExecution(prev));
-      });
+      const cur = sessionRef.current;
+      if (cur.outcome !== "IN_PROGRESS") {
+        setAutoRunning(false);
+        return;
+      }
+      commitAndSetSession(stepPuzzleExecution(cur));
     }, SPEED_INTERVAL_MS[speed]);
     return () => clearInterval(timer);
-  }, [autoRunning, session.outcome, speed, commitSessionUpdate]);
+  }, [autoRunning, session.outcome, speed, commitAndSetSession]);
 
   function selectMission(nextIndex: number) {
     const nextMission = PUZZLE_MISSIONS[nextIndex];
     setAutoRunning(false);
     setMissionIndex(nextIndex);
-    setSession(createPuzzleSession(nextMission));
+    const fresh = createPuzzleSession(nextMission);
+    sessionRef.current = fresh;
+    setSession(fresh);
     setDraftPlan(nextMission.solutionOutline);
     setSelectedTile(null);
     setSimulationPreview(null);
@@ -128,7 +155,9 @@ export function PuzzleWorkspace({
 
   function handleReset() {
     setAutoRunning(false);
-    setSession(createPuzzleSession(mission));
+    const fresh = createPuzzleSession(mission);
+    sessionRef.current = fresh;
+    setSession(fresh);
     setSimulationPreview(null);
   }
 
@@ -136,21 +165,21 @@ export function PuzzleWorkspace({
     setAutoRunning(false);
     setSimulationPreview(null);
     const fresh = createPuzzleSession(mission);
-    setSession(commitSessionUpdate(runPuzzleToCompletion(fresh, draftPlan)));
+    commitAndSetSession(runPuzzleToCompletion(fresh, draftPlan));
   }
 
   function handlePlayPause() {
-    if (session.outcome !== "IN_PROGRESS") {
-      return;
-    }
-    if (session.phase === "INIT_PLANNING") {
-      const started = commitSessionUpdate(
+    const cur = sessionRef.current;
+    if (cur.phase === "INIT_PLANNING" || cur.phase === "GAME_OVER") {
+      const started = commitAndSetSession(
         submitPuzzlePlan(createPuzzleSession(mission), draftPlan)
       );
-      setSession(started);
       if (started.outcome === "IN_PROGRESS") {
         setAutoRunning(true);
       }
+      return;
+    }
+    if (cur.outcome !== "IN_PROGRESS") {
       return;
     }
     setAutoRunning((prev) => !prev);
@@ -159,16 +188,16 @@ export function PuzzleWorkspace({
   function handleStepAction() {
     setAutoRunning(false);
     setSimulationPreview(null);
-    setSession((prev) => {
-      const base =
-        prev.phase === "INIT_PLANNING"
-          ? submitPuzzlePlan(createPuzzleSession(mission), draftPlan)
-          : prev;
-      if (base.outcome !== "IN_PROGRESS") {
-        return commitSessionUpdate(base);
-      }
-      return commitSessionUpdate(stepPuzzleExecution(base));
-    });
+    const cur = sessionRef.current;
+    const base =
+      cur.phase === "INIT_PLANNING" || cur.phase === "GAME_OVER"
+        ? submitPuzzlePlan(createPuzzleSession(mission), draftPlan)
+        : cur;
+    if (base.outcome !== "IN_PROGRESS") {
+      commitAndSetSession(base);
+      return;
+    }
+    commitAndSetSession(stepPuzzleExecution(base));
   }
 
   function handleSimulate() {
@@ -410,10 +439,7 @@ export function PuzzleWorkspace({
                       type="button"
                       variant="secondary"
                       size="sm"
-                      disabled={
-                        diagnostics.length > 0 ||
-                        session.outcome !== "IN_PROGRESS"
-                      }
+                      disabled={diagnostics.length > 0}
                       onClick={handlePlayPause}
                     >
                       {autoRunning ? (
@@ -432,10 +458,7 @@ export function PuzzleWorkspace({
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={
-                        diagnostics.length > 0 ||
-                        session.outcome !== "IN_PROGRESS"
-                      }
+                      disabled={diagnostics.length > 0}
                       onClick={handleStepAction}
                     >
                       <StepForward className="h-3.5 w-3.5" />
@@ -474,9 +497,16 @@ export function PuzzleWorkspace({
                     setSimulationPreview(null);
                   }}
                   diagnostics={diagnostics}
-                  phase={roomView.phase}
+                  phase={
+                    roomView.phase === "GAME_OVER"
+                      ? "INIT_PLANNING"
+                      : roomView.phase
+                  }
                   revCost={0}
-                  isDirty={false}
+                  isDirty={
+                    session.phase !== "INIT_PLANNING" &&
+                    draftPlan !== session.seats[0]?.planSource
+                  }
                   canSubmit={diagnostics.length === 0}
                   validating={false}
                   onValidate={() => {}}
