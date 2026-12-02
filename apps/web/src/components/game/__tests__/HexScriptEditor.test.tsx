@@ -492,4 +492,82 @@ describe("HexScriptEditor", () => {
       screen.getByText(/starter loaded — ready to submit or customize/i)
     ).toBeInTheDocument();
   });
+
+  it("triggers onSimulate, renders Dry-Run Preview summary & clickable steps, and clears preview", async () => {
+    const user = userEvent.setup();
+    const onSimulate = vi.fn();
+    const onClearSimulation = vi.fn();
+    const onSelectSimStep = vi.fn();
+    const preview = {
+      valid: true,
+      diagnostics: [],
+      runtimeError: null,
+      estimateMode: "INITIAL_TURN_1" as const,
+      simulatedTurn: 1,
+      revCostDeducted: 0,
+      revCostInsufficient: false,
+      startCoord: { row: 2, col: 2 },
+      finalCoord: { row: 2, col: 3 },
+      startBudget: 1000,
+      endBudget: 949,
+      stepLimitReached: false,
+      steps: [
+        {
+          index: 1,
+          line: 1,
+          action: "MOVE" as const,
+          direction: "upright" as const,
+          from: { row: 2, col: 2 },
+          to: { row: 2, col: 3 },
+          budgetAfter: 999,
+          outcome: "EXECUTED" as const,
+          note: "Move upright to (2, 3)",
+        },
+        {
+          index: 2,
+          line: 2,
+          action: "INVEST" as const,
+          amount: 49,
+          from: { row: 2, col: 3 },
+          to: { row: 2, col: 3 },
+          budgetAfter: 949,
+          outcome: "EXECUTED" as const,
+          note: "Invest 49 at (2, 3)",
+        },
+      ],
+    };
+
+    render(
+      <HexScriptEditor
+        value={"move upright\ninvest 49\ndone"}
+        onChange={vi.fn()}
+        diagnostics={[]}
+        phase="INIT_PLANNING"
+        revCost={100}
+        isDirty={true}
+        canSubmit={true}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+        onSimulate={onSimulate}
+        simulationPreview={preview}
+        onClearSimulation={onClearSimulation}
+        onSelectSimStep={onSelectSimStep}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /^simulate$/i }));
+    expect(onSimulate).toHaveBeenCalledTimes(1);
+
+    const panel = screen.getByTestId("dry-run-preview-panel");
+    expect(panel).toHaveTextContent(/1,000\s*→\s*949/);
+    expect(panel).toHaveTextContent("(2, 3)");
+
+    await user.click(screen.getByRole("button", { name: /#1.*Move upright/i }));
+    expect(onSelectSimStep).toHaveBeenCalledWith(preview.steps[0]);
+
+    await user.click(screen.getByRole("button", { name: /clear preview/i }));
+    expect(onClearSimulation).toHaveBeenCalledTimes(1);
+  });
 });

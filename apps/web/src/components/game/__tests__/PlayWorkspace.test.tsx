@@ -1994,4 +1994,60 @@ describe("PlayWorkspace", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("runs Dry-Run Simulate onto HexBoard and auto-clears when room enters EXECUTING", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "SIM01",
+      seatToken: "tok-sim",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+
+    const { store, emitState } = createHarness(
+      makeRoom({
+        roomId: "SIM01",
+        phase: "INIT_PLANNING",
+        realTurn: 0,
+        myPlan: "",
+      })
+    );
+
+    render(
+      <PlayWorkspace
+        roomId="SIM01"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    await screen.findByTestId("play-workspace");
+    act(() => {
+      store.getState().setDraftPlan("move upright\ninvest 50\ndone");
+    });
+
+    await user.click(screen.getByRole("button", { name: /^simulate$/i }));
+    expect(screen.getByTestId("hex-sim-preview-layer")).toBeInTheDocument();
+    expect(screen.getByTestId("dry-run-preview-panel")).toHaveTextContent(
+      /10,000\s*→\s*9,948/
+    );
+
+    act(() => {
+      emitState(
+        makeRoom({
+          roomId: "SIM01",
+          stateSeq: 10,
+          phase: "EXECUTING",
+          realTurn: 1,
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("hex-sim-preview-layer")
+      ).not.toBeInTheDocument();
+    });
+  });
 });

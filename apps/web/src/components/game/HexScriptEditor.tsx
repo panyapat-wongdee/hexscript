@@ -14,10 +14,12 @@ import {
   CheckCircle2,
   Code2,
   Cpu,
+  FlaskConical,
   Loader2,
   Play,
   ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react";
 import { HexScriptCheatSheet } from "@/components/game/HexScriptCheatSheet";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +39,7 @@ import {
   saveCustomScript,
   type SavedScript,
 } from "@/lib/storage";
+import type { SimStep, TurnSimulationResult } from "@/lib/turnSimulator";
 import type { SyntaxDiagnostic, TurnPhase } from "@/types/hexscript";
 
 export interface ViewerTelemetry {
@@ -66,6 +69,12 @@ export interface HexScriptEditorProps {
   viewerTelemetry?: ViewerTelemetry;
   autoPlay?: boolean;
   onPauseAutoPlay?: () => void;
+  onSimulate?: () => void;
+  simulationPreview?: TurnSimulationResult | null;
+  onClearSimulation?: () => void;
+  onSelectSimStep?: (step: SimStep) => void;
+  randomSeedValue?: number;
+  onChangeRandomSeed?: (seed: number) => void;
 }
 
 function getSubmitButtonLabel(
@@ -172,6 +181,12 @@ export function HexScriptEditor({
   viewerTelemetry,
   autoPlay = false,
   onPauseAutoPlay,
+  onSimulate,
+  simulationPreview = null,
+  onClearSimulation,
+  onSelectSimStep,
+  randomSeedValue = 0,
+  onChangeRandomSeed,
 }: HexScriptEditorProps) {
   const [localMonacoReady, setLocalMonacoReady] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
@@ -510,6 +525,19 @@ export function HexScriptEditor({
               Reference
             </Button>
 
+            {onSimulate && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onSimulate}
+                disabled={effectiveReadOnly}
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                Simulate
+              </Button>
+            )}
+
             <Button
               type="button"
               variant="outline"
@@ -704,6 +732,127 @@ export function HexScriptEditor({
                 </span>
               )}
             </div>
+          </div>
+        )}
+
+        {simulationPreview && (
+          <div
+            data-testid="dry-run-preview-panel"
+            className="space-y-2 rounded-lg border border-cyan-500/40 bg-cyan-950/20 p-2.5 text-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="flex items-center gap-1.5 font-semibold text-cyan-300">
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  Dry-Run Preview
+                </span>
+                <Badge variant="outline" className="font-mono text-[10px]">
+                  Turn {simulationPreview.simulatedTurn} ·{" "}
+                  {simulationPreview.estimateMode === "INITIAL_TURN_1"
+                    ? "Turn 1"
+                    : simulationPreview.estimateMode === "CURRENT_REVISION_TURN"
+                      ? "Revision"
+                      : "Next Turn Est."}
+                </Badge>
+              </div>
+              <div className="flex items-center gap-2">
+                {onChangeRandomSeed && (
+                  <label className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                    <span>Rand:</span>
+                    <input
+                      type="number"
+                      aria-label="Simulation random seed"
+                      value={randomSeedValue}
+                      onChange={(e) =>
+                        onChangeRandomSeed(Number.parseInt(e.target.value, 10) || 0)
+                      }
+                      className="h-6 w-16 rounded border border-input bg-background px-1.5 font-mono text-[11px] text-foreground"
+                    />
+                  </label>
+                )}
+                {onClearSimulation && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onClearSimulation}
+                    className="h-6 px-2 text-[11px]"
+                  >
+                    <X className="h-3 w-3" />
+                    Clear Preview
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {simulationPreview.revCostInsufficient ? (
+              <p className="text-amber-300">
+                Insufficient budget to cover revision cost before simulating.
+              </p>
+            ) : simulationPreview.runtimeError ? (
+              <p className="font-mono text-rose-300">
+                Runtime Error: {simulationPreview.runtimeError}
+              </p>
+            ) : !simulationPreview.valid ? (
+              <p className="text-rose-300">
+                Fix {simulationPreview.diagnostics.length} syntax issue(s) to simulate.
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-muted-foreground">
+                  <span>
+                    Budget:{" "}
+                    <strong className="text-foreground">
+                      {simulationPreview.startBudget.toLocaleString("en-US")} →{" "}
+                      {simulationPreview.endBudget.toLocaleString("en-US")}
+                    </strong>
+                  </span>
+                  <span>
+                    Final:{" "}
+                    <strong className="text-foreground">
+                      ({simulationPreview.finalCoord.row},{" "}
+                      {simulationPreview.finalCoord.col})
+                    </strong>
+                  </span>
+                  {simulationPreview.revCostDeducted > 0 && (
+                    <span className="text-amber-300">
+                      Rev fee: -{simulationPreview.revCostDeducted}
+                    </span>
+                  )}
+                </div>
+                {simulationPreview.steps.length > 0 ? (
+                  <ul className="max-h-36 space-y-1 overflow-y-auto">
+                    {simulationPreview.steps.map((step) => (
+                      <li key={`preview-step-${step.index}`}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectSimStep?.(step);
+                            handleDiagnosticJump({
+                              line: step.line,
+                              column: 1,
+                              message: step.note,
+                            });
+                          }}
+                          className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left font-mono text-[11px] transition-colors hover:bg-cyan-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span className="truncate text-foreground">
+                            #{step.index} {step.note}
+                          </span>
+                          <span className="shrink-0 text-muted-foreground">
+                            L{step.line} · {step.budgetAfter}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground">
+                    No actions executed in this turn.
+                  </p>
+                )}
+              </>
+            )}
           </div>
         )}
 
