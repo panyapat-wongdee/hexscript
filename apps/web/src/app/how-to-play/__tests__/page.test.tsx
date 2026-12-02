@@ -82,6 +82,18 @@ describe("HowToPlayPage", () => {
       "int",
       "maxdeposit",
       "random",
+      "turn",
+      "centerrow",
+      "centercol",
+      "canmove <dir>",
+      "min(a, b)",
+      "max(a, b)",
+      "abs(a)",
+      "==",
+      "!=",
+      "&&",
+      "||",
+      "Dry-Run Simulator",
       "^",
     ]) {
       expect(text).toContain(token);

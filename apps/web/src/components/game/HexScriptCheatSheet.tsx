@@ -26,6 +26,10 @@ const SNIPPETS: readonly { label: string; code: string }[] = [
     label: "Shoot Adjacent",
     code: "dmg = 10 ^ (nearby up % 100 + 1)\nif (budget - dmg) then shoot up dmg else done\n",
   },
+  {
+    label: "Safe Expand",
+    code: "if (canmove upright && budget >= 50) then {\n  move upright\n  invest min(budget, 40)\n} else done\n",
+  },
 ];
 
 export function HexScriptCheatSheet({
@@ -58,12 +62,12 @@ export function HexScriptCheatSheet({
           </p>
         </div>
         <div className="space-y-1 rounded border border-border/60 bg-card/60 p-2">
-          <p className="font-semibold text-foreground">Built-ins &amp; Operators</p>
+          <p className="font-semibold text-foreground">Built-ins, Math &amp; Operators</p>
           <p className="font-mono text-[11px] text-muted-foreground">
-            budget, deposit, currow, curcol, rows, cols, int, maxdeposit, random, opponent, nearby &lt;dir&gt;
+            budget, deposit, currow, curcol, centerrow, centercol, turn, rows, cols, int, maxdeposit, random, opponent, nearby &lt;dir&gt;, canmove &lt;dir&gt;, min(a, b), max(a, b), abs(a)
           </p>
           <p className="font-mono text-[11px] text-muted-foreground">
-            Precedence: ^ &gt; * / % &gt; + - · (&gt; 0 truthy)
+            Precedence: ^ &gt; ! &gt; * / % &gt; + - &gt; &lt; &lt;= &gt; &gt;= &gt; == != &gt; &amp;&amp; &gt; || · (&gt; 0 truthy)
           </p>
         </div>
       </div>
