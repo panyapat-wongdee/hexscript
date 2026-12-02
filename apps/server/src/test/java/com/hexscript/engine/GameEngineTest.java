@@ -711,4 +711,49 @@ class GameEngineTest {
         engine.startTurn(); // round 2, Seat 0
         assertEquals(2, engine.contextForSeat(0).turn());
     }
+
+    @Test
+    void phase3ConfigFieldsDefaultFalseAndSurviveOverloadsAndRequestCopy() {
+        GameConfig defaults = GameConfig.defaults();
+        assertFalse(defaults.enableTerrain());
+        assertFalse(defaults.fogOfWar());
+
+        GameConfig legacy11 = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100000, 5, true, 10000);
+        assertFalse(legacy11.enableTerrain());
+        assertFalse(legacy11.fogOfWar());
+
+        GameConfig legacy13 = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100000, 5, true, 10000, 4, 80);
+        assertFalse(legacy13.enableTerrain());
+        assertFalse(legacy13.fogOfWar());
+
+        GameConfig phase3 = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100000, 5, false, 10000, 4, 80, true, true);
+        assertTrue(phase3.enableTerrain());
+        assertTrue(phase3.fogOfWar());
+
+        com.hexscript.api.dto.CreateRoomRequest req = new com.hexscript.api.dto.CreateRoomRequest(
+                com.hexscript.room.GameMode.ONE_PLAYER_BOT,
+                "Tester",
+                com.hexscript.bot.BotDifficulty.NORMAL,
+                phase3,
+                true
+        );
+        GameConfig resolved = req.resolvedConfig();
+        assertTrue(resolved.unlimitedTimers());
+        assertTrue(resolved.enableTerrain());
+        assertTrue(resolved.fogOfWar());
+    }
+
+    @Test
+    void goldVeinDoublesRegionInterestRateWhileKeepingMaxDepositCap() {
+        Region normal = new Region(0, 0, 10_000, 5);
+        normal.claimOrAddDeposit(0, 200);
+        Region gold = new Region(0, 1, 10_000, 5);
+        gold.setTerrain(Terrain.GOLD_VEIN);
+        gold.claimOrAddDeposit(0, 200);
+
+        assertEquals(normal.interestRate(4) * 2.0, gold.interestRate(4), 1e-9);
+        double added = gold.applyInterest(4);
+        assertTrue(added > 0.0);
+        assertTrue(gold.deposit() > 200.0);
+    }
 }

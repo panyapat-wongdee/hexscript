@@ -64,7 +64,9 @@ public record CreateRoomRequest(
                         unlimitedTimers,
                         config.maxStatementsPerTurn(),
                         config.minSpawnDistance(),
-                        config.maxTurns()
+                        config.maxTurns(),
+                        config.enableTerrain(),
+                        config.fogOfWar()
                 );
             }
             return config;

@@ -1,5 +1,7 @@
 package com.hexscript.engine;
 
+import java.util.Objects;
+
 /**
  * Mutable per-match state of a single hexagonal tile on the territory grid.
  */
@@ -12,6 +14,7 @@ public final class Region {
     private final double maxDeposit;
     private final double interestPct;
 
+    private Terrain terrain = Terrain.NORMAL;
     private int ownerSeat = UNOWNED;
     private double deposit = 0.0;
     private boolean cityCenter = false;
@@ -47,6 +50,18 @@ public final class Region {
         return (int) deposit;
     }
 
+    public Terrain terrain() {
+        return terrain;
+    }
+
+    public void setTerrain(Terrain terrain) {
+        Terrain resolved = Objects.requireNonNull(terrain, "terrain must not be null");
+        if (resolved == Terrain.OBSTACLE && isOwned()) {
+            throw new IllegalStateException("Cannot convert owned region (" + row + ", " + col + ") to obstacle");
+        }
+        this.terrain = resolved;
+    }
+
     public boolean isCityCenter() {
         return cityCenter;
     }
@@ -64,6 +79,9 @@ public final class Region {
     }
 
     public void initCityCenter(int seatIndex, double initDeposit) {
+        if (terrain == Terrain.OBSTACLE) {
+            throw new IllegalStateException("Cannot initialize city center on obstacle (" + row + ", " + col + ")");
+        }
         this.ownerSeat = seatIndex;
         this.cityCenter = true;
         this.deposit = Math.min(maxDeposit, Math.max(0.0, initDeposit));
@@ -74,6 +92,9 @@ public final class Region {
     }
 
     public void claimOrAddDeposit(int seatIndex, double amount) {
+        if (terrain == Terrain.OBSTACLE) {
+            throw new IllegalStateException("Cannot claim obstacle region (" + row + ", " + col + ")");
+        }
         if (amount <= 0.0) {
             return;
         }
@@ -129,7 +150,7 @@ public final class Region {
         if (!Double.isFinite(rate) || rate <= 0.0) {
             return 0.0;
         }
-        return rate;
+        return terrain == Terrain.GOLD_VEIN ? rate * 2.0 : rate;
     }
 
     /**
