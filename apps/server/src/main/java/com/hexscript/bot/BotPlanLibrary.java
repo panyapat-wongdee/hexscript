@@ -16,23 +16,19 @@ public final class BotPlanLibrary {
     private static final String FALLBACK_PLAN_SOURCE = "done";
     private static final PlanProgram FALLBACK_PLAN_PROGRAM = compileOrFail("FALLBACK", FALLBACK_PLAN_SOURCE);
 
-    private static final String MOVE_TOWARD_OPP_BLOCK = """
-            d = opp % 10
-            if (d - 5) then move upleft
-            else if (d - 4) then move downleft
-            else if (d - 3) then move down
-            else if (d - 2) then move downright
-            else if (d - 1) then move upright
-            else move up""";
+    private static final String[] CLOCKWISE_DIRS = {"up", "upright", "downright", "down", "downleft", "upleft"};
 
-    private static final String RANDOM_MOVE_BLOCK = """
-            dir = random % 6
-            if (dir - 4) then move upleft
-            else if (dir - 3) then move downleft
-            else if (dir - 2) then move down
-            else if (dir - 1) then move downright
-            else if (dir) then move upright
-            else move up""";
+    private static final String MOVE_TOWARD_OPP_BLOCK = safeMoveSwitch(
+            "d = opp % 10",
+            new String[]{"upleft", "downleft", "down", "downright", "upright", "up"},
+            new int[]{5, 4, 3, 2, 1}
+    );
+
+    private static final String RANDOM_MOVE_BLOCK = safeMoveSwitch(
+            "dir = random % 6",
+            new String[]{"upleft", "downleft", "down", "downright", "upright", "up"},
+            new int[]{4, 3, 2, 1, 0}
+    );
 
     private static final Map<BotDifficulty, String> SOURCES = new EnumMap<>(BotDifficulty.class);
     private static final Map<BotDifficulty, PlanProgram> PROGRAMS = new EnumMap<>(BotDifficulty.class);
@@ -183,6 +179,41 @@ public final class BotPlanLibrary {
 
     public static PlanProgram fallbackPlanProgram() {
         return FALLBACK_PLAN_PROGRAM;
+    }
+
+    private static String safeMoveSwitch(String headerLine, String[] dirs, int[] thresholds) {
+        String varName = headerLine.split("=")[0].trim();
+        StringBuilder sb = new StringBuilder(headerLine).append('\n');
+        for (int i = 0; i < dirs.length; i++) {
+            String dir = dirs[i];
+            int ringIdx = -1;
+            for (int k = 0; k < CLOCKWISE_DIRS.length; k++) {
+                if (CLOCKWISE_DIRS[k].equals(dir)) {
+                    ringIdx = k;
+                    break;
+                }
+            }
+            String leftDir = CLOCKWISE_DIRS[(ringIdx + 5) % CLOCKWISE_DIRS.length];
+            String rightDir = CLOCKWISE_DIRS[(ringIdx + 1) % CLOCKWISE_DIRS.length];
+
+            if (i == 0) {
+                sb.append("if (").append(varName).append(" - ").append(thresholds[i]).append(") then {\n");
+            } else if (i < thresholds.length) {
+                sb.append("} else if (").append(varName);
+                if (thresholds[i] > 0) {
+                    sb.append(" - ").append(thresholds[i]);
+                }
+                sb.append(") then {\n");
+            } else {
+                sb.append("} else {\n");
+            }
+            sb.append("  if (canmove ").append(dir).append(") then move ").append(dir)
+                    .append(" else if (canmove ").append(leftDir).append(") then move ").append(leftDir)
+                    .append(" else if (canmove ").append(rightDir).append(") then move ").append(rightDir)
+                    .append(" else {}\n");
+        }
+        sb.append('}');
+        return sb.toString();
     }
 
     private static String shootAdjacentBlock(String fallbackTemplate) {

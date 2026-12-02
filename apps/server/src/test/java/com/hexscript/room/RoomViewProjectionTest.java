@@ -71,4 +71,57 @@ class RoomViewProjectionTest {
         );
         assertTrue(session.viewForSeat(0).allowSpectators());
     }
+
+    @Test
+    void onePlayerBotWithFogOfWarMasksUnseenTilesEventsAndStatsWhilePreservingStaticTerrain() {
+        GameConfig config = new GameConfig(
+                6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000,
+                null, null, false, true
+        );
+        GameSession session = GameSession.withSpawns(
+                "FOG101",
+                GameMode.ONE_PLAYER_BOT,
+                config,
+                BotDifficulty.NORMAL,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5)),
+                true
+        );
+        session.engine().territory().regionAt(3, 3).setTerrain(com.hexscript.engine.Terrain.GOLD_VEIN);
+        session.engine().territory().regionAt(4, 4).setTerrain(com.hexscript.engine.Terrain.OBSTACLE);
+
+        RoomViewResponse playerView = session.viewForSeat(0);
+        var enemyCenterTile = playerView.tiles().stream()
+                .filter(t -> t.row() == 5 && t.col() == 5)
+                .findFirst().orElseThrow();
+        assertEquals("FOG", enemyCenterTile.visibility());
+        assertEquals("HIDDEN", enemyCenterTile.type());
+        assertNull(enemyCenterTile.ownerSeat());
+        assertNull(enemyCenterTile.deposit());
+        assertEquals("NORMAL", enemyCenterTile.terrain());
+
+        var goldTile = playerView.tiles().stream()
+                .filter(t -> t.row() == 3 && t.col() == 3)
+                .findFirst().orElseThrow();
+        assertEquals("FOG", goldTile.visibility());
+        assertEquals("HIDDEN", goldTile.type());
+        assertEquals("GOLD_VEIN", goldTile.terrain());
+
+        var obstacleTile = playerView.tiles().stream()
+                .filter(t -> t.row() == 4 && t.col() == 4)
+                .findFirst().orElseThrow();
+        assertEquals("FOG", obstacleTile.visibility());
+        assertEquals("OBSTACLE", obstacleTile.terrain());
+
+        assertNull(playerView.players().get(1).budget());
+        assertNull(playerView.players().get(1).cityCenterRow());
+        assertNull(playerView.players().get(1).crewRow());
+
+        // Spectator retains open-observer visibility
+        RoomViewResponse spectatorView = session.viewForSeat(SeatPrincipal.SPECTATOR_SEAT);
+        assertTrue(spectatorView.tiles().stream().noneMatch(t -> "FOG".equals(t.visibility())));
+        assertNotNull(spectatorView.players().get(1).budget());
+    }
 }

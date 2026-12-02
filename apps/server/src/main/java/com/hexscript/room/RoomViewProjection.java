@@ -69,14 +69,15 @@ public final class RoomViewProjection {
 
         GameConfig config = engine.config();
         Territory territory = engine.territory();
-        boolean openObserver = (mode == GameMode.ONE_PLAYER_BOT) || spectator;
+        boolean openObserver = spectator
+                || (mode == GameMode.ONE_PLAYER_BOT && !Boolean.TRUE.equals(config.fogOfWar()));
         Set<HexGrid.Coord> vision = openObserver
                 ? Set.of()
                 : computeVisionSet(engine, viewerSeat);
 
-        List<TileView> tiles = projectTiles(territory, mode, viewerSeat, vision);
-        List<PlayerSummaryView> players = projectPlayers(engine, seats, mode, viewerSeat, vision);
-        List<TurnEventView> recentEvents = projectEvents(events, mode, viewerSeat, vision);
+        List<TileView> tiles = projectTiles(territory, openObserver, viewerSeat, vision);
+        List<PlayerSummaryView> players = projectPlayers(engine, seats, openObserver, viewerSeat, vision);
+        List<TurnEventView> recentEvents = projectEvents(events, openObserver, viewerSeat, vision);
         Map<String, Integer> myVariables = spectator
                 ? Map.of()
                 : new TreeMap<>(seats[viewerSeat].mutableVariables());
@@ -157,7 +158,7 @@ public final class RoomViewProjection {
 
     private static List<TileView> projectTiles(
             Territory territory,
-            GameMode mode,
+            boolean openObserver,
             int viewerSeat,
             Set<HexGrid.Coord> vision
     ) {
@@ -166,7 +167,7 @@ public final class RoomViewProjection {
         List<TileView> tiles = new ArrayList<>(rows * cols);
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
-                tiles.add(projectTile(territory.regionAt(r, c), mode, viewerSeat, vision));
+                tiles.add(projectTile(territory.regionAt(r, c), openObserver, viewerSeat, vision));
             }
         }
         return List.copyOf(tiles);
@@ -174,7 +175,7 @@ public final class RoomViewProjection {
 
     private static TileView projectTile(
             Region region,
-            GameMode mode,
+            boolean openObserver,
             int viewerSeat,
             Set<HexGrid.Coord> vision
     ) {
@@ -184,7 +185,7 @@ public final class RoomViewProjection {
                     : (region.isOwned() ? "ENEMY" : "NEUTRAL");
             return visibleTile(region, visibility);
         }
-        if (mode == GameMode.ONE_PLAYER_BOT) {
+        if (openObserver) {
             String visibility = region.isOwnedBy(viewerSeat)
                     ? "OWNED"
                     : (region.isOwnedByOpponent(viewerSeat) ? "ENEMY" : "NEUTRAL");
@@ -197,7 +198,7 @@ public final class RoomViewProjection {
         if (vision.contains(region.coord())) {
             return visibleTile(region, "SCOUTED");
         }
-        return new TileView(region.row(), region.col(), "FOG", null, "HIDDEN", null);
+        return new TileView(region.row(), region.col(), "FOG", null, "HIDDEN", null, region.terrain().name());
     }
 
     private static TileView visibleTile(Region region, String visibility) {
@@ -205,13 +206,21 @@ public final class RoomViewProjection {
         String type = region.isCityCenter()
                 ? "CITY_CENTER"
                 : (region.isOwned() ? "TERRITORY" : "NEUTRAL");
-        return new TileView(region.row(), region.col(), visibility, ownerSeat, type, region.depositInt());
+        return new TileView(
+                region.row(),
+                region.col(),
+                visibility,
+                ownerSeat,
+                type,
+                region.depositInt(),
+                region.terrain().name()
+        );
     }
 
     private static List<PlayerSummaryView> projectPlayers(
             GameEngine engine,
             PlayerSeat[] seats,
-            GameMode mode,
+            boolean openObserver,
             int viewerSeat,
             Set<HexGrid.Coord> vision
     ) {
@@ -243,9 +252,7 @@ public final class RoomViewProjection {
 
             PlayerState ps = engine.player(seatIdx);
             int ownedCount = territory.ownedCoords(seatIdx).size();
-            boolean unrestricted = (mode == GameMode.ONE_PLAYER_BOT)
-                    || (viewerSeat == SeatPrincipal.SPECTATOR_SEAT)
-                    || (seatIdx == viewerSeat);
+            boolean unrestricted = openObserver || (seatIdx == viewerSeat);
             boolean showCenter = unrestricted || vision.contains(ps.centerCoord());
             boolean showCrew = unrestricted || vision.contains(ps.crew().coord());
 
@@ -273,26 +280,26 @@ public final class RoomViewProjection {
 
     private static List<TurnEventView> projectEvents(
             List<GameSession.SequencedEvent> events,
-            GameMode mode,
+            boolean openObserver,
             int viewerSeat,
             Set<HexGrid.Coord> vision
     ) {
         int start = Math.max(0, events.size() - MAX_RECENT_EVENTS);
         List<TurnEventView> projected = new ArrayList<>(events.size() - start);
         for (int i = start; i < events.size(); i++) {
-            projected.add(projectEvent(events.get(i), mode, viewerSeat, vision));
+            projected.add(projectEvent(events.get(i), openObserver, viewerSeat, vision));
         }
         return List.copyOf(projected);
     }
 
     private static TurnEventView projectEvent(
             GameSession.SequencedEvent sequencedEvent,
-            GameMode mode,
+            boolean openObserver,
             int viewerSeat,
             Set<HexGrid.Coord> vision
     ) {
         TurnEvent event = sequencedEvent.event();
-        boolean shouldRedact = (mode == GameMode.TWO_PLAYER_ONLINE)
+        boolean shouldRedact = !openObserver
                 && (viewerSeat != SeatPrincipal.SPECTATOR_SEAT)
                 && (event.seatIndex() != viewerSeat)
                 && event.positionSensitive()

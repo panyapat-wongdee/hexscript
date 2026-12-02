@@ -9,6 +9,21 @@ public record TileView(
         String visibility,
         Integer ownerSeat,
         String type,
-        Integer deposit
+        Integer deposit,
+        String terrain
 ) {
+    public TileView(
+            int row,
+            int col,
+            String visibility,
+            Integer ownerSeat,
+            String type,
+            Integer deposit
+    ) {
+        this(row, col, visibility, ownerSeat, type, deposit, "NORMAL");
+    }
+
+    public TileView {
+        terrain = (terrain == null || terrain.isBlank()) ? "NORMAL" : terrain;
+    }
 }
