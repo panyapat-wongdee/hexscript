@@ -1,8 +1,15 @@
 package com.hexscript.engine;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Random;
+import java.util.Set;
 
 /**
  * Instance-scoped 2D grid of {@link Region} tiles for a single match.
@@ -74,5 +81,133 @@ public final class Territory {
             }
         }
         return List.copyOf(coords);
+    }
+
+    public int countTerrain(Terrain terrain) {
+        Objects.requireNonNull(terrain, "terrain must not be null");
+        int count = 0;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (grid[r][c].terrain() == terrain) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Populates symmetric 180-degree {@link Terrain#OBSTACLE} and {@link Terrain#GOLD_VEIN} pairs
+     * while guaranteeing all non-obstacle tiles remain a single connected component.
+     */
+    public void generateSymmetricTerrain(List<HexGrid.Coord> spawns, Random random) {
+        Objects.requireNonNull(spawns, "spawns must not be null");
+        Objects.requireNonNull(random, "random must not be null");
+        if (spawns.isEmpty() || rows * cols < 16) {
+            return;
+        }
+
+        Set<HexGrid.Coord> spawnSet = new HashSet<>(spawns);
+        record CoordPair(HexGrid.Coord a, HexGrid.Coord b) {}
+        List<CoordPair> pairs = new ArrayList<>();
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                int mr = rows - 1 - r;
+                int mc = cols - 1 - c;
+                if (r > mr || (r == mr && c >= mc)) {
+                    continue;
+                }
+                HexGrid.Coord a = new HexGrid.Coord(r, c);
+                HexGrid.Coord b = new HexGrid.Coord(mr, mc);
+                if (!spawnSet.contains(a) && !spawnSet.contains(b)) {
+                    pairs.add(new CoordPair(a, b));
+                }
+            }
+        }
+        Collections.shuffle(pairs, random);
+
+        if (rows >= 6 && cols >= 6) {
+            int targetObstaclePairs = Math.max(1, (int) Math.round((rows * cols * 0.09) / 2.0));
+            int obstacleCount = 0;
+            int obstaclePairs = 0;
+            HexGrid.Coord bfsStart = spawns.get(0);
+
+            for (CoordPair pair : pairs) {
+                if (obstaclePairs >= targetObstaclePairs) {
+                    break;
+                }
+                if (isAdjacentOrEqualToAny(pair.a(), spawns) || isAdjacentOrEqualToAny(pair.b(), spawns)) {
+                    continue;
+                }
+                regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.OBSTACLE);
+                regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.OBSTACLE);
+                int candidateObstacles = obstacleCount + 2;
+                if (countReachableNonObstacles(bfsStart) == rows * cols - candidateObstacles) {
+                    obstacleCount = candidateObstacles;
+                    obstaclePairs++;
+                } else {
+                    regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.NORMAL);
+                    regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.NORMAL);
+                }
+            }
+
+            int targetGoldPairs = Math.max(1, (int) Math.round((rows * cols * 0.05) / 2.0));
+            double centerR = (rows - 1) / 2.0;
+            double centerC = (cols - 1) / 2.0;
+            List<CoordPair> goldCandidates = new ArrayList<>();
+            for (CoordPair pair : pairs) {
+                if (regionAt(pair.a().row(), pair.a().col()).terrain() == Terrain.NORMAL
+                        && regionAt(pair.b().row(), pair.b().col()).terrain() == Terrain.NORMAL) {
+                    goldCandidates.add(pair);
+                }
+            }
+            goldCandidates.sort(Comparator.comparingDouble(pair -> {
+                double dr = pair.a().row() - centerR;
+                double dc = pair.a().col() - centerC;
+                boolean central = (Math.abs(dr) <= rows / 4.0) && (Math.abs(dc) <= cols / 4.0);
+                return central ? 0.0 : 1.0;
+            }));
+            for (int i = 0; i < Math.min(targetGoldPairs, goldCandidates.size()); i++) {
+                CoordPair pair = goldCandidates.get(i);
+                regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.GOLD_VEIN);
+                regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.GOLD_VEIN);
+            }
+        } else if (!pairs.isEmpty()) {
+            CoordPair pair = pairs.get(0);
+            regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.GOLD_VEIN);
+            regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.GOLD_VEIN);
+        }
+    }
+
+    private boolean isAdjacentOrEqualToAny(HexGrid.Coord coord, List<HexGrid.Coord> spawns) {
+        for (HexGrid.Coord spawn : spawns) {
+            if (HexGrid.shortestDistance(rows, cols, coord.row(), coord.col(), spawn.row(), spawn.col()) <= 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int countReachableNonObstacles(HexGrid.Coord start) {
+        if (regionAt(start.row(), start.col()).terrain() == Terrain.OBSTACLE) {
+            return 0;
+        }
+        boolean[][] visited = new boolean[rows][cols];
+        Deque<HexGrid.Coord> queue = new ArrayDeque<>();
+        visited[start.row()][start.col()] = true;
+        queue.addLast(start);
+        int count = 0;
+        while (!queue.isEmpty()) {
+            HexGrid.Coord cur = queue.removeFirst();
+            count++;
+            for (HexGrid.Coord next : HexGrid.neighbors(rows, cols, cur.row(), cur.col())) {
+                if (!visited[next.row()][next.col()]
+                        && grid[next.row()][next.col()].terrain() != Terrain.OBSTACLE) {
+                    visited[next.row()][next.col()] = true;
+                    queue.addLast(next);
+                }
+            }
+        }
+        return count;
     }
 }
