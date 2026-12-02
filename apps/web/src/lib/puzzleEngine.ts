@@ -335,9 +335,13 @@ export function stepPuzzleExecution(session: PuzzleSession): PuzzleSession {
 
   if (!next.done && next.value) {
     seqCounter += 1;
-    currentExecutingLine = next.value.line;
-    if (/blocked by obstacle/i.test(next.value.note)) {
-      blockedByObstacleCount += 1;
+    if (session.activeSeatIndex === 0) {
+      currentExecutingLine = next.value.line;
+      if (/blocked by obstacle/i.test(next.value.note)) {
+        blockedByObstacleCount += 1;
+      }
+    } else {
+      currentExecutingLine = null;
     }
     events.push({
       turn: session.realTurn,
@@ -374,12 +378,26 @@ export function stepPuzzleExecution(session: PuzzleSession): PuzzleSession {
     };
   }
 
-  if (session.mission.checkVictory(buildEvaluationState(updated))) {
+  const evalState = buildEvaluationState(updated);
+  if (session.mission.checkVictory(evalState)) {
     return {
       ...updated,
       phase: "GAME_OVER",
       outcome: "VICTORY",
       failureReason: null,
+      currentExecutingLine: null,
+      generator: null,
+      execCtx: null,
+    };
+  }
+
+  const missionFailure = session.mission.checkFailure?.(evalState);
+  if (missionFailure) {
+    return {
+      ...updated,
+      phase: "GAME_OVER",
+      outcome: "FAILED",
+      failureReason: missionFailure,
       currentExecutingLine: null,
       generator: null,
       execCtx: null,
@@ -564,6 +582,8 @@ export function toRoomViewResponse(session: PuzzleSession): RoomViewResponse {
     if (
       fog &&
       ev.seatIndex !== 0 &&
+      ev.type !== "TURN_START" &&
+      ev.type !== "DONE" &&
       (ev.row === null || ev.col === null || !vision.has(keyOf(ev.row, ev.col)))
     ) {
       return {
@@ -618,7 +638,8 @@ export function toRoomViewResponse(session: PuzzleSession): RoomViewResponse {
     tiles,
     recentEvents,
     myVariables: Object.fromEntries(session.seats[0]?.variables ?? []),
-    currentExecutingLine: session.currentExecutingLine,
+    currentExecutingLine:
+      session.activeSeatIndex === 0 ? session.currentExecutingLine : null,
     stateSeq: session.seqCounter,
   };
 }

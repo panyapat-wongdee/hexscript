@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PuzzleWorkspace } from "@/components/puzzles/PuzzleWorkspace";
@@ -113,5 +114,28 @@ describe("PuzzleWorkspace (/puzzles)", () => {
       "mission-1-first-expansion"
     );
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not double-step in StrictMode and keeps editor editable after FAILED", () => {
+    render(
+      <StrictMode>
+        <PuzzleWorkspace skipLocalMonacoBootstrap={true} />
+      </StrictMode>
+    );
+
+    const editor = screen.getByLabelText(/hexscript code editor/i);
+    fireEvent.change(editor, {
+      target: { value: "move down\ninvest 80\ndone" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /step \(\+1 action\)/i }));
+    // Only 1 MOVE + 1 TURN_START = 2 events (not double-stepped to INVEST)
+    expect(screen.getByText(/2 events/i)).toBeInTheDocument();
+
+    // Run failing script -> outcome FAILED, editor remains editable & Simulate enabled
+    fireEvent.change(editor, { target: { value: "done" } });
+    fireEvent.click(screen.getByRole("button", { name: /run instant/i }));
+    expect(screen.getByTestId("puzzle-outcome-banner")).toHaveTextContent(/failed/i);
+    expect(screen.getByRole("button", { name: /simulate/i })).toBeEnabled();
   });
 });

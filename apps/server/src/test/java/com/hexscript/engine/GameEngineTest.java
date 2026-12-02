@@ -713,7 +713,7 @@ class GameEngineTest {
     }
 
     @Test
-    void phase3ConfigFieldsDefaultFalseAndSurviveOverloadsAndRequestCopy() {
+    void phase3ConfigFieldsDefaultFalseAndSurviveOverloadsAndRequestCopy() throws Exception {
         GameConfig defaults = GameConfig.defaults();
         assertFalse(defaults.enableTerrain());
         assertFalse(defaults.fogOfWar());
@@ -741,6 +741,26 @@ class GameEngineTest {
         assertTrue(resolved.unlimitedTimers());
         assertTrue(resolved.enableTerrain());
         assertTrue(resolved.fogOfWar());
+
+        // Jackson JSON deserialization omitting Phase 3 fields defaults both to false
+        tools.jackson.databind.ObjectMapper mapper = new tools.jackson.databind.ObjectMapper();
+        GameConfig fromJson = mapper.readValue("""
+                {
+                  "rows": 8,
+                  "cols": 8,
+                  "initPlanSeconds": 30,
+                  "planRevSeconds": 60,
+                  "initBudget": 5000,
+                  "initCenterDeposit": 100,
+                  "revCost": 50,
+                  "maxDeposit": 100000,
+                  "interestPct": 5,
+                  "unlimitedTimers": true,
+                  "maxStatementsPerTurn": 10000
+                }
+                """, GameConfig.class);
+        assertFalse(fromJson.enableTerrain());
+        assertFalse(fromJson.fogOfWar());
     }
 
     @Test

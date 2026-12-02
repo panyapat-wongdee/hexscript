@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MutableRefObject,
+} from "react";
 import Editor, {
   loader,
   type Monaco,
@@ -193,9 +199,15 @@ export function HexScriptEditor({
   const [showCheatSheet, setShowCheatSheet] = useState(false);
   const [showSaveBar, setShowSaveBar] = useState(false);
   const [saveScriptName, setSaveScriptName] = useState("");
-  const [savedScripts, setSavedScripts] = useState<SavedScript[]>(() =>
-    loadSavedScripts()
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
   );
+  const [savedScriptsOverride, setSavedScriptsOverride] = useState<SavedScript[] | null>(
+    null
+  );
+  const savedScripts = savedScriptsOverride ?? (isClient ? loadSavedScripts() : []);
   const editorRef = useRef<MonacoTypes.editor.IStandaloneCodeEditor | null>(
     null
   );
@@ -374,7 +386,7 @@ export function HexScriptEditor({
       return;
     }
     const updated = saveCustomScript(saveScriptName, value);
-    setSavedScripts(updated);
+    setSavedScriptsOverride(updated);
     setSaveScriptName("");
     setShowSaveBar(false);
   };
@@ -383,7 +395,7 @@ export function HexScriptEditor({
     if (!savedMatch) {
       return;
     }
-    setSavedScripts(deleteCustomScript(savedMatch.id));
+    setSavedScriptsOverride(deleteCustomScript(savedMatch.id));
   };
 
   const handleInsertSnippet = (snippet: string) => {

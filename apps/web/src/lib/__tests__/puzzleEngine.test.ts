@@ -188,8 +188,13 @@ describe("puzzleEngine & 5 curated missions", () => {
     expect(loopSession.stepLimitReached || Boolean(loopSession.runtimeError)).toBe(true);
   });
 
-  it("persists solved mission IDs and best turn counts in localStorage", () => {
+  it("persists solved mission IDs and best turn counts in localStorage and rejects malformed storage", () => {
     expect(loadPuzzleProgress()).toEqual({});
+    memoryStorage.setItem("hexscript.puzzles.v1", "[]");
+    expect(loadPuzzleProgress()).toEqual({});
+    memoryStorage.setItem("hexscript.puzzles.v1", JSON.stringify({ bad: { solved: false, bestTurns: -1 } }));
+    expect(loadPuzzleProgress()).toEqual({});
+
     savePuzzleCompletion("mission-1-first-expansion", 3);
     savePuzzleCompletion("mission-1-first-expansion", 1);
     savePuzzleCompletion("mission-1-first-expansion", 4);
@@ -200,5 +205,29 @@ describe("puzzleEngine & 5 curated missions", () => {
       bestTurns: 1,
     });
     expect(memoryStorage.getItem("hexscript.puzzles.v1")).toContain("mission-1-first-expansion");
+  });
+
+  it("hides bot executing line, preserves TURN_START/DONE unredacted, and fails Mission 4 immediately on obstacle hit", () => {
+    // Mission 4 immediate failure after obstacle hit + target kill
+    const mission4 = PUZZLE_MISSIONS.find((m) => m.id === "mission-4-mountain-pathfinder")!;
+    const hitObstacle = runPuzzleToCompletion(
+      createPuzzleSession(mission4),
+      "move up\nshoot up 10\ndone"
+    );
+    expect(hitObstacle.outcome).toBe("FAILED");
+    expect(hitObstacle.failureReason).toMatch(/Obstacle/i);
+
+    // Mission 5: Bot executing line is hidden from player view, while TURN_START stays unredacted
+    const mission5 = PUZZLE_MISSIONS.find((m) => m.id === "mission-5-tactical-duel")!;
+    let m5 = submitPuzzlePlan(createPuzzleSession(mission5), "done");
+    m5 = stepPuzzleExecution(m5); // Seat 0 executes done -> advances to Seat 1 Bot turn
+    expect(m5.activeSeatIndex).toBe(1);
+    m5 = stepPuzzleExecution(m5); // Seat 1 Bot executes first action
+    const botTurnView = toRoomViewResponse(m5);
+    expect(botTurnView.currentExecutingLine).toBeNull();
+    const botTurnStart = botTurnView.recentEvents.find(
+      (e) => e.seatIndex === 1 && e.type === "TURN_START"
+    );
+    expect(botTurnStart?.redacted).toBe(false);
   });
 });
