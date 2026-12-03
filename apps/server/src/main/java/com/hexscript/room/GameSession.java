@@ -1550,6 +1550,37 @@ public final class GameSession {
         long seq = nextEventSeq++;
         eventLog.add(new SequencedEvent(seq, event));
         if (event.type() != TurnEvent.EventType.LOG && replayEvents.size() < MAX_REPLAY_EVENTS) {
+            Integer tileDepositAfter = null;
+            Integer tileOwnerAfter = null;
+            String tileTypeAfter = null;
+            if (event.row() != null && event.col() != null
+                    && event.row() >= 0 && event.row() < engine.territory().rows()
+                    && event.col() >= 0 && event.col() < engine.territory().cols()) {
+                var region = engine.territory().regionAt(event.row(), event.col());
+                tileDepositAfter = region.depositInt();
+                tileOwnerAfter = region.isOwned() ? region.ownerSeat() : -1;
+                tileTypeAfter = region.isCityCenter()
+                        ? "CITY_CENTER"
+                        : (region.isOwned() ? "TERRITORY" : "NEUTRAL");
+            }
+            Integer crewRowAfter = null;
+            Integer crewColAfter = null;
+            Integer centerRowAfter = null;
+            Integer centerColAfter = null;
+            if (event.seatIndex() >= 0 && event.seatIndex() < engine.playerCount()) {
+                var ps = engine.player(event.seatIndex());
+                crewRowAfter = ps.crew().row();
+                crewColAfter = ps.crew().col();
+                if (event.type() == TurnEvent.EventType.RELOCATE) {
+                    centerRowAfter = ps.centerRow();
+                    centerColAfter = ps.centerCol();
+                }
+            }
+            Boolean ruinClaimed = (event.type() == TurnEvent.EventType.MOVE
+                    && event.message() != null
+                    && event.message().contains("Ancient Ruin"))
+                    ? Boolean.TRUE
+                    : null;
             replayEvents.add(new com.hexscript.api.dto.TurnEventView(
                     event.turn(),
                     event.seatIndex(),
@@ -1558,7 +1589,15 @@ public final class GameSession {
                     event.row(),
                     event.col(),
                     false,
-                    seq
+                    seq,
+                    tileDepositAfter,
+                    tileOwnerAfter,
+                    tileTypeAfter,
+                    crewRowAfter,
+                    crewColAfter,
+                    centerRowAfter,
+                    centerColAfter,
+                    ruinClaimed
             ));
         }
     }

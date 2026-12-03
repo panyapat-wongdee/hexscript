@@ -251,6 +251,14 @@ export interface TurnEventView {
   col: number | null;
   redacted: boolean;
   seq?: number;
+  tileDepositAfter?: number | null;
+  tileOwnerAfter?: number | null;
+  tileTypeAfter?: string | null;
+  crewRowAfter?: number | null;
+  crewColAfter?: number | null;
+  centerRowAfter?: number | null;
+  centerColAfter?: number | null;
+  ruinClaimed?: boolean | null;
 }
 
 export interface RoomViewResponse {
