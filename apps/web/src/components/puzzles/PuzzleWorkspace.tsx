@@ -93,6 +93,7 @@ export function PuzzleWorkspace({
     PUZZLE_MISSIONS[0].solutionOutline
   );
   const [selectedTile, setSelectedTile] = useState<HexCoord | null>(null);
+  const [highlightedTile, setHighlightedTile] = useState<HexCoord | null>(null);
   const [showHints, setShowHints] = useState(false);
   const [autoRunning, setAutoRunning] = useState(false);
   const [speed, setSpeed] = useState<Exclude<PlaybackSpeed, "INSTANT">>("X2");
@@ -183,7 +184,7 @@ export function PuzzleWorkspace({
 
         if (ev.row !== null && ev.col !== null) {
           if (followActionRef.current) {
-            setSelectedTile({ row: ev.row, col: ev.col });
+            setHighlightedTile({ row: ev.row, col: ev.col });
           }
           if (
             !skipped &&
@@ -195,13 +196,14 @@ export function PuzzleWorkspace({
               ev.type === "VICTORY")
           ) {
             vfxIdRef.current += 1;
+            const actingSeat = prev.seats[ev.seatIndex] ?? prev.seats[0];
             addedEffects.push({
               id: `pvfx-${vfxIdRef.current}`,
               kind: ev.type,
               targetRow: ev.row,
               targetCol: ev.col,
-              fromRow: prev.seats[0]?.crewCoord?.row,
-              fromCol: prev.seats[0]?.crewCoord?.col,
+              fromRow: actingSeat?.crewCoord?.row,
+              fromCol: actingSeat?.crewCoord?.col,
             });
           }
         }
@@ -250,6 +252,48 @@ export function PuzzleWorkspace({
     return () => clearInterval(timer);
   }, [autoRunning, session.outcome, speed, commitAndSetSession]);
 
+  const handlePlayPauseRef = useRef<() => void>(() => {});
+  const handleStepActionRef = useRef<() => void>(() => {});
+  const handleRunInstantRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isEditing =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof Element && Boolean(target.closest(".monaco-editor"))) ||
+        Boolean(target instanceof HTMLElement && target.isContentEditable);
+
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        if (diagnostics.length === 0) {
+          event.preventDefault();
+          handleRunInstantRef.current();
+        }
+        return;
+      }
+
+      if (isEditing) {
+        return;
+      }
+
+      if (event.key === " " || event.code === "Space") {
+        if (diagnostics.length === 0) {
+          event.preventDefault();
+          handlePlayPauseRef.current();
+        }
+      } else if (event.key === "n" || event.key === "N") {
+        if (!autoRunning && diagnostics.length === 0) {
+          event.preventDefault();
+          handleStepActionRef.current();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [autoRunning, diagnostics.length]);
+
   function selectMission(nextIndex: number) {
     const nextMission = PUZZLE_MISSIONS[nextIndex];
     setAutoRunning(false);
@@ -259,6 +303,7 @@ export function PuzzleWorkspace({
     setSession(fresh);
     setDraftPlan(nextMission.solutionOutline);
     setSelectedTile(null);
+    setHighlightedTile(null);
     setSimulationPreview(null);
     setValidationNotice(null);
     setShowHints(false);
@@ -269,6 +314,7 @@ export function PuzzleWorkspace({
     const fresh = createPuzzleSession(mission);
     sessionRef.current = fresh;
     setSession(fresh);
+    setHighlightedTile(null);
     setSimulationPreview(null);
   }
 
@@ -323,6 +369,12 @@ export function PuzzleWorkspace({
     }
     commitAndSetSession(stepPuzzleExecution(base));
   }
+
+  useEffect(() => {
+    handlePlayPauseRef.current = handlePlayPause;
+    handleStepActionRef.current = handleStepAction;
+    handleRunInstantRef.current = handleRunInstant;
+  });
 
   function handleCheckSyntax() {
     const issues = validateHexScript(draftPlan);
@@ -572,9 +624,10 @@ export function PuzzleWorkspace({
                   viewerSeat={0}
                   activeSeatIndex={roomView.activeSeatIndex}
                   selectedTile={selectedTile}
-                  highlightedTile={null}
+                  highlightedTile={highlightedTile}
                   onSelectTile={setSelectedTile}
                   vfxEffects={vfxEffects}
+                  playbackSpeed={speed}
                   simulationPreview={simulationPreview}
                   followAction={followAction}
                   onToggleFollowAction={setFollowAction}

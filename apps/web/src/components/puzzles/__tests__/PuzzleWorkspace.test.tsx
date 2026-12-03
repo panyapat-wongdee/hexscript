@@ -197,4 +197,30 @@ describe("PuzzleWorkspace (/puzzles)", () => {
       "status"
     );
   });
+
+  it("updates highlightedTile on Follow Action without overwriting selectedTile and supports Space/N shortcuts", () => {
+    render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
+
+    // Select (1, 1) manually
+    const tile11 = screen.getByRole("button", { name: /Hex row 1, col 1/i });
+    fireEvent.click(tile11);
+    expect(tile11).toHaveAttribute("data-selected", "true");
+
+    // Step via 'n' keyboard shortcut
+    const editor = screen.getByLabelText(/hexscript code editor/i);
+    fireEvent.change(editor, { target: { value: "move down\ndone" } });
+    fireEvent.keyDown(window, { key: "n" });
+
+    // Selected tile (1, 1) is preserved, while moved-to tile gets data-highlighted="true"
+    expect(screen.getByRole("button", { name: /Hex row 1, col 1/i })).toHaveAttribute(
+      "data-selected",
+      "true"
+    );
+    const highlighted = document.querySelector('[data-highlighted="true"]');
+    expect(highlighted).not.toBeNull();
+
+    // Space toggles play/pause
+    fireEvent.keyDown(window, { key: " " });
+    expect(screen.getByRole("button", { name: /pause/i })).toBeInTheDocument();
+  });
 });
