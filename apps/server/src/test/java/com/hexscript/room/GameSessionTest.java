@@ -52,7 +52,7 @@ class GameSessionTest {
 
         // Invalid syntax throws InvalidPlanException without mutating state
         InvalidPlanException invalid = assertThrows(InvalidPlanException.class,
-                () -> session.submitPlan(0, "if (1) then done", 1_100L));
+                () -> session.submitPlan(0, "if (1) done", 1_100L));
         assertFalse(invalid.diagnostics().isEmpty());
         assertEquals(TurnPhase.INIT_PLANNING, session.phase());
 
@@ -776,7 +776,7 @@ class GameSessionTest {
                 "Alice",
                 "tok-0",
                 1_000L,
-                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5))
         );
         session.joinSecondPlayer("Bob", "tok-1", 1_100L);
         session.submitPlan(0, """
@@ -817,7 +817,7 @@ class GameSessionTest {
                 "Alice",
                 "tok-0",
                 1_000L,
-                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5))
         );
 
         assertThrows(RoomAccessDeniedException.class,
@@ -920,7 +920,7 @@ class GameSessionTest {
                 "Alice",
                 "tok-0",
                 1_000L,
-                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5))
         );
         long s0 = session.viewForSeat(0).stateSeq();
 
@@ -1153,7 +1153,7 @@ class GameSessionTest {
                 "Alice",
                 "tok-0",
                 1_000L,
-                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5))
         );
         drawSession.joinSecondPlayer("Bob", "tok-1", 1_050L);
         drawSession.submitPlan(0, "done", 1_100L);
@@ -1185,7 +1185,7 @@ class GameSessionTest {
                 "Alice",
                 "tok-0",
                 1_000L,
-                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5))
         );
         session.joinSecondPlayer("Bob", "tok-1", 1_050L);
         session.submitPlan(0, "invest 10\ninvest 10\ndone", 1_100L);
@@ -1226,7 +1226,7 @@ class GameSessionTest {
                 "Alice",
                 "tok-0",
                 1_000L,
-                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5))
         );
         session.joinSecondPlayer("Bob", "tok-1", 1_050L);
         session.submitPlan(0, "done", 1_100L);
@@ -1251,7 +1251,7 @@ class GameSessionTest {
                 "Alice",
                 "tok-0",
                 1_000L,
-                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5))
         );
         session.joinSecondPlayer("Bob", "tok-1", 1_050L);
         session.submitPlan(0, "done", 1_100L);
@@ -1287,7 +1287,7 @@ class GameSessionTest {
                 "Alice",
                 "tok-0",
                 1_000L,
-                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5))
         );
         session.joinSecondPlayer("Bob", "tok-1", 1_050L);
         session.submitPlan(0, "done", 1_100L);
@@ -1328,7 +1328,7 @@ class GameSessionTest {
                 "Alice",
                 "tok-0",
                 1_000L,
-                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5)),
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5)),
                 true
         );
         session.addSpectator("spec-zombie", "Lurker", 1_500L);

@@ -39,8 +39,71 @@ public record RoomDeltaMessage(
         int spectatorCount,
         boolean allowSpectators,
         long serverNowEpochMs,
-        List<Boolean> rematchReady
+        List<Boolean> rematchReady,
+        String winReason,
+        List<Integer> territoryControlStreak
 ) {
+    public RoomDeltaMessage(
+            String kind,
+            String roomId,
+            long stateSeq,
+            long baseSeq,
+            TurnPhase phase,
+            int realTurn,
+            int totalTurn,
+            int activeSeatIndex,
+            Integer winnerSeat,
+            boolean paused,
+            PlaybackSpeed speed,
+            Long phaseDeadlineEpochMs,
+            List<PlayerSummaryView> players,
+            List<TileView> changedTiles,
+            List<TurnEventView> appendedEvents,
+            Map<String, Integer> myVariables,
+            Integer currentExecutingLine,
+            MatchStatsSummary postMatchStats,
+            Map<Integer, String> revealedPlans,
+            boolean forfeitedByDisconnect,
+            boolean canContinueVsBot,
+            Long evictionDeadlineEpochMs,
+            String evictionReason,
+            int spectatorCount,
+            boolean allowSpectators,
+            long serverNowEpochMs,
+            List<Boolean> rematchReady
+    ) {
+        this(
+                kind,
+                roomId,
+                stateSeq,
+                baseSeq,
+                phase,
+                realTurn,
+                totalTurn,
+                activeSeatIndex,
+                winnerSeat,
+                paused,
+                speed,
+                phaseDeadlineEpochMs,
+                players,
+                changedTiles,
+                appendedEvents,
+                myVariables,
+                currentExecutingLine,
+                postMatchStats,
+                revealedPlans,
+                forfeitedByDisconnect,
+                canContinueVsBot,
+                evictionDeadlineEpochMs,
+                evictionReason,
+                spectatorCount,
+                allowSpectators,
+                serverNowEpochMs,
+                rematchReady,
+                null,
+                List.of()
+        );
+    }
     public RoomDeltaMessage(
             String kind,
             String roomId,
@@ -269,5 +332,6 @@ public record RoomDeltaMessage(
         appendedEvents = appendedEvents == null ? List.of() : List.copyOf(appendedEvents);
         myVariables = myVariables == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(myVariables));
         revealedPlans = revealedPlans == null ? null : Collections.unmodifiableMap(new TreeMap<>(revealedPlans));
+        territoryControlStreak = territoryControlStreak == null ? List.of() : List.copyOf(territoryControlStreak);
     }
 }

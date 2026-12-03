@@ -112,7 +112,7 @@ public final class GameSession {
     private final GameConfig config;
     private GameEngine engine;
     private final PlayerSeat[] seats;
-    private final List<com.hexscript.api.dto.TileView> initialTiles;
+    private List<com.hexscript.api.dto.TileView> initialTiles;
     private final List<com.hexscript.api.dto.TurnEventView> replayEvents = new ArrayList<>();
     private final List<SequencedEvent> eventLog = new ArrayList<>();
     private final MatchStatsAccumulator[] matchStats = { new MatchStatsAccumulator(), new MatchStatsAccumulator() };
@@ -656,6 +656,8 @@ public final class GameSession {
                 }
             }
             this.engine = new GameEngine(config, seats.length, new Random());
+            this.initialTiles = snapshotUnmaskedTiles(this.engine);
+            this.replayEvents.clear();
             this.eventLog.clear();
             this.paused = false;
             this.speed = PlaybackSpeed.X1;
@@ -680,6 +682,10 @@ public final class GameSession {
                 if (seat.isBot()) {
                     seat.setAutoPlay(true);
                     seat.setSubmittedInitialPlan(true);
+                    seat.setLastAdaptiveRevisionTurn(-10);
+                    BotDifficulty diff = seat.botDifficulty() != null ? seat.botDifficulty() : BotDifficulty.NORMAL;
+                    BotPersonality pers = seat.botPersonality() != null ? seat.botPersonality() : BotPersonality.BALANCED;
+                    seat.setPlan(BotPlanLibrary.planSource(diff, pers), BotPlanLibrary.planProgram(diff, pers));
                 } else {
                     seat.setAutoPlay(false);
                     seat.setSubmittedInitialPlan(false);
