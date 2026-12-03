@@ -126,6 +126,7 @@ public class TurnScheduler {
         this.tickMs = Math.max(10L, tickMs);
         this.taskScheduler = taskScheduler;
         this.ownsTaskScheduler = ownsTaskScheduler;
+        this.roomManager.setRoomBroadcaster(this.broadcaster);
     }
 
     private static TaskScheduler createDefaultTaskScheduler() {

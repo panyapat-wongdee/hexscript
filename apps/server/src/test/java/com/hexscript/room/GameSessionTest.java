@@ -892,6 +892,7 @@ class GameSessionTest {
 
         // Near eviction window: rematch cancels eviction timer, preserves human drafts, resets speed, stats & privacy
         session.rematch(1, 60_000L);
+        session.rematch(0, 60_000L);
         assertEquals(TurnPhase.INIT_PLANNING, session.phase());
         assertEquals(PlaybackSpeed.X1, session.speed());
         assertNull(session.finishedEpochMs());
@@ -1213,5 +1214,107 @@ class GameSessionTest {
         session.stepSinglePlayback(0, 1_450L);
         assertEquals(TurnPhase.REVISION, session.phase());
         assertEquals(1, session.activeSeatIndex());
+    }
+
+    @Test
+    void resignEndsMatchImmediatelyWithOpponentAsWinner() {
+        GameSession session = GameSession.withSpawns(
+                "RSG01",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        session.submitPlan(0, "done", 1_100L);
+        session.submitPlan(1, "done", 1_150L);
+
+        session.resign(1, 1_200L);
+
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+        RoomViewResponse view = session.viewForSeat(0);
+        assertEquals(0, view.winnerSeat());
+        assertTrue(view.recentEvents().stream()
+                .anyMatch(e -> "DEFEAT".equals(e.type()) && e.message().contains("Resigned")));
+    }
+
+    @Test
+    void twoPlayerRematchRequiresBothSeatsReadyAndRejectsDisconnectedOpponent() {
+        GameSession session = GameSession.withSpawns(
+                "RM2P1",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        session.submitPlan(0, "done", 1_100L);
+        session.submitPlan(1, "done", 1_150L);
+        session.resign(1, 1_200L);
+
+        // Seat 0 requests rematch -> waits for Seat 1
+        session.rematch(0, 1_300L);
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+        assertEquals(List.of(true, false), session.viewForSeat(0).rematchReady());
+
+        // If Seat 1 disconnects during GAME_OVER, Seat 1 rematch or Seat 0 retry is rejected with OPPONENT_DISCONNECTED
+        session.markSeatDisconnected(1, "tok-1", 1_400L, 60_000L, 10_000L, 60_000L);
+        IllegalRoomStateException ex = assertThrows(IllegalRoomStateException.class, () -> session.rematch(0, 1_500L));
+        assertEquals("OPPONENT_DISCONNECTED", ex.errorCode());
+
+        // Seat 1 reconnects and accepts rematch -> resets cleanly & clears disconnect deadlines
+        session.markSeatConnected(1, "tok-1", 1_600L);
+        session.rematch(1, 1_700L);
+        assertEquals(TurnPhase.INIT_PLANNING, session.phase());
+        assertEquals(List.of(false, false), session.viewForSeat(0).rematchReady());
+        assertNull(session.seat(1).disconnectDeadlineEpochMs());
+    }
+
+    @Test
+    void twoConsecutiveRevisionTimeoutsEnableAutoPlay() {
+        GameConfig timed = new GameConfig(8, 8, 10, 10, 10_000, 100, 100, 1_000_000, 5, false, 10_000);
+        GameSession session = GameSession.withSpawns(
+                "AFK01",
+                GameMode.TWO_PLAYER_ONLINE,
+                timed,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        session.submitPlan(0, "done", 1_100L);
+        session.submitPlan(1, "done", 1_150L);
+        // Now in REVISION for Seat 0
+        assertEquals(TurnPhase.REVISION, session.phase());
+        assertEquals(0, session.activeSeatIndex());
+
+        // 1st revision timeout -> executes Seat 0, Seat 0 still manual
+        long deadline1 = session.phaseDeadlineEpochMs();
+        session.checkDeadline(deadline1);
+        assertFalse(session.seat(0).isAutoPlay());
+
+        // Finish Seat 0 execution -> Seat 1 revision
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(deadline1 + 100L);
+        }
+        session.executeTurn(1, deadline1 + 200L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(deadline1 + 300L);
+        }
+
+        // Now Seat 0's 2nd REVISION -> let it timeout again
+        assertEquals(TurnPhase.REVISION, session.phase());
+        assertEquals(0, session.activeSeatIndex());
+        long deadline2 = session.phaseDeadlineEpochMs();
+        session.checkDeadline(deadline2);
+        assertTrue(session.seat(0).isAutoPlay());
     }
 }

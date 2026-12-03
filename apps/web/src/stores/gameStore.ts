@@ -342,6 +342,10 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             delta.allowSpectators !== undefined
               ? delta.allowSpectators
               : prev.allowSpectators,
+          rematchReady:
+            delta.rematchReady !== undefined
+              ? delta.rematchReady
+              : prev.rematchReady,
         },
       });
       return true;

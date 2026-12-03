@@ -264,6 +264,12 @@ public class RoomManager {
         return auth;
     }
 
+    public AuthorizedSession resignRoom(String roomId, String seatToken) {
+        AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
+        auth.session().resign(auth.principal().seatIndex(), clock.millis());
+        return auth;
+    }
+
     public SpectateRoomResponse spectateRoom(String roomId, String viewerName) {
         return spectateRoom(roomId, new SpectateRoomRequest(viewerName));
     }
@@ -349,7 +355,6 @@ public class RoomManager {
         return new RoomBrowserResponse(rooms.size(), maxActiveRooms, rooms, nowMs);
     }
 
-    @Autowired(required = false)
     public void setRoomBroadcaster(RoomBroadcaster roomBroadcaster) {
         this.roomBroadcaster = roomBroadcaster;
     }

@@ -58,7 +58,8 @@ public final class RoomViewProjection {
             boolean canContinueVsBot,
             Long evictionDeadlineEpochMs,
             String evictionReason,
-            long serverNowEpochMs
+            long serverNowEpochMs,
+            List<Boolean> rematchReady
     ) {
         boolean spectator = (viewerSeat == SeatPrincipal.SPECTATOR_SEAT);
         if (!spectator && (viewerSeat < 0 || viewerSeat >= seats.length)) {
@@ -134,7 +135,8 @@ public final class RoomViewProjection {
                 canContinueVsBot,
                 evictionDeadlineEpochMs,
                 evictionReason,
-                serverNowEpochMs
+                serverNowEpochMs,
+                rematchReady
         );
     }
 

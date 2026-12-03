@@ -99,7 +99,17 @@ public class RoomRestController {
         RoomManager.AuthorizedSession auth = roomManager.rematchRoom(roomId, seatToken);
         broadcaster.clearRoomBaselines(auth.session().roomId());
         broadcaster.broadcastRoomState(auth.session());
-        return ResponseEntity.ok(RoomViewProjection.project(auth.session(), auth.principal().seatIndex()));
+        return ResponseEntity.ok(roomManager.projectSession(auth));
+    }
+
+    @PostMapping("/rooms/{roomId}/resign")
+    public ResponseEntity<RoomViewResponse> resignRoom(
+            @PathVariable String roomId,
+            @RequestHeader("X-Seat-Token") String seatToken
+    ) {
+        RoomManager.AuthorizedSession auth = roomManager.resignRoom(roomId, seatToken);
+        broadcaster.broadcastRoomState(auth.session());
+        return ResponseEntity.ok(roomManager.projectSession(auth));
     }
 
     @PostMapping("/rooms/{roomId}/spectate")

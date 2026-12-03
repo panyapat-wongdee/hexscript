@@ -457,6 +457,8 @@ export interface GameOverOverlayProps {
   revealedPlans?: Record<string, string> | null;
   onRematch?: () => void;
   rematching?: boolean;
+  rematchReady?: boolean[];
+  mode?: string;
   forfeitedByDisconnect?: boolean;
   canContinueVsBot?: boolean;
   continuingVsBot?: boolean;
@@ -478,6 +480,8 @@ export function GameOverOverlay({
   revealedPlans = null,
   onRematch,
   rematching = false,
+  rematchReady,
+  mode,
   forfeitedByDisconnect = false,
   canContinueVsBot = false,
   continuingVsBot = false,
@@ -490,6 +494,19 @@ export function GameOverOverlay({
   const [copiedSeat, setCopiedSeat] = useState<number | null>(null);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nowMs = useTickNow(evictionDeadlineEpochMs != null, clockOffsetMs);
+  const selfRematchReady =
+    mode === "TWO_PLAYER_ONLINE" &&
+    viewerSeat >= 0 &&
+    Boolean(rematchReady?.[viewerSeat]);
+  const opponentRematchReady =
+    mode === "TWO_PLAYER_ONLINE" &&
+    viewerSeat >= 0 &&
+    Boolean(rematchReady?.[1 - viewerSeat]);
+  const rematchLabel = selfRematchReady
+    ? "Waiting for opponent..."
+    : opponentRematchReady
+      ? "Accept Rematch"
+      : "Rematch (Keep Room)";
 
   useEffect(() => {
     return () => {
@@ -560,7 +577,7 @@ export function GameOverOverlay({
             <Button
               type="button"
               size="sm"
-              disabled={rematching || closingRoom}
+              disabled={rematching || closingRoom || selfRematchReady}
               onClick={onRematch}
             >
               {rematching ? (
@@ -568,7 +585,7 @@ export function GameOverOverlay({
               ) : (
                 <RotateCcw className="h-3.5 w-3.5" />
               )}
-              Rematch (Keep Room)
+              {rematchLabel}
             </Button>
           )}
           {!isSpectator && onCloseRoom && (
@@ -735,7 +752,7 @@ export function GameOverOverlay({
               <Button
                 type="button"
                 size="sm"
-                disabled={rematching || closingRoom}
+                disabled={rematching || closingRoom || selfRematchReady}
                 onClick={onRematch}
               >
                 {rematching ? (
@@ -743,7 +760,7 @@ export function GameOverOverlay({
                 ) : (
                   <RotateCcw className="h-3.5 w-3.5" />
                 )}
-                Rematch (Keep Room)
+                {rematchLabel}
               </Button>
             )}
             <Link

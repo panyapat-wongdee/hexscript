@@ -2161,4 +2161,67 @@ describe("PlayWorkspace", () => {
       within(banner).getByRole("button", { name: /clear local seat/i })
     ).toBeInTheDocument();
   });
+
+  it("supports inline-confirmed Resign button and 2P rematchReady labels", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "RSG01",
+      seatToken: "tok-rsg",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Alice",
+    });
+    const { store } = createHarness(
+      makeRoom({
+        roomId: "RSG01",
+        mode: "TWO_PLAYER_ONLINE",
+        phase: "REVISION",
+        viewerSeat: 0,
+        activeSeatIndex: 0,
+        rematchReady: [false, false],
+      })
+    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(makeRoom({ roomId: "RSG01", phase: "GAME_OVER", winnerSeat: 1 })), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    render(
+      <PlayWorkspace
+        roomId="RSG01"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const resignBtn = await screen.findByRole("button", { name: /^resign$/i });
+    await user.click(resignBtn);
+    const confirmBtn = await screen.findByRole("button", { name: /confirm resign/i });
+    await user.click(confirmBtn);
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining("/api/rooms/RSG01/resign"),
+      expect.objectContaining({ method: "POST" })
+    );
+    fetchSpy.mockRestore();
+
+    act(() => {
+      store.getState().applySnapshot(
+        makeRoom({
+          roomId: "RSG01",
+          mode: "TWO_PLAYER_ONLINE",
+          phase: "GAME_OVER",
+          winnerSeat: 1,
+          stateSeq: 9,
+          rematchReady: [false, true],
+        })
+      );
+    });
+
+    expect(
+      await screen.findByRole("button", { name: /accept rematch/i })
+    ).toBeInTheDocument();
+  });
 });

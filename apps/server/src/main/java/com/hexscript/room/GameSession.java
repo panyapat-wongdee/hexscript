@@ -127,6 +127,7 @@ public final class GameSession {
     private Integer forfeitedSeat;
     private TurnPhase preForfeitPhase;
     private Long abandonedDeadlineEpochMs;
+    private boolean[] rematchReady = new boolean[2];
 
     public GameSession(
             String roomId,
@@ -596,11 +597,28 @@ public final class GameSession {
                 throw new IllegalRoomStateException(
                         "Room " + roomId + " ended by forfeit; use Continue vs Bot instead of rematch");
             }
+            if (mode == GameMode.TWO_PLAYER_ONLINE) {
+                int otherSeat = 1 - callerSeat;
+                if (!seats[otherSeat].isJoined() || !seats[otherSeat].isConnected()) {
+                    throw new IllegalRoomStateException(
+                            "OPPONENT_DISCONNECTED",
+                            "Opponent is disconnected; use Continue vs Bot or wait for reconnect."
+                    );
+                }
+                rematchReady[callerSeat] = true;
+                if (!rematchReady[0] || !rematchReady[1]) {
+                    this.lastActivityEpochMs = nowMs;
+                    this.stateSeq++;
+                    return;
+                }
+            }
             this.engine = new GameEngine(config, seats.length, new Random());
             this.eventLog.clear();
             this.paused = false;
             this.speed = PlaybackSpeed.X1;
             this.finishedEpochMs = null;
+            this.forfeitWinnerSeat = null;
+            this.rematchReady = new boolean[2];
             this.phase = TurnPhase.INIT_PLANNING;
             this.phaseDeadlineEpochMs = config.unlimitedTimers()
                     ? null
@@ -614,6 +632,8 @@ public final class GameSession {
                 seat.mutableVariables().clear();
                 seat.setActiveExecutor(null);
                 seat.setLastExecutedLine(null);
+                seat.clearDisconnectDeadline();
+                seat.resetConsecutiveRevisionTimeouts();
                 if (seat.isBot()) {
                     seat.setAutoPlay(true);
                     seat.setSubmittedInitialPlan(true);
@@ -623,6 +643,35 @@ public final class GameSession {
                 }
             }
             resetMatchStatsLocked();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void resign(int callerSeat, long nowMs) {
+        lock.lock();
+        try {
+            PlayerSeat seat = requireHumanJoinedSeat(callerSeat);
+            if (phase != TurnPhase.INIT_PLANNING
+                    && phase != TurnPhase.EXECUTING
+                    && phase != TurnPhase.REVISION) {
+                throw new IllegalRoomStateException("Cannot resign while room is in phase " + phase);
+            }
+            int winner = 1 - callerSeat;
+            this.forfeitWinnerSeat = winner;
+            this.rematchReady = new boolean[2];
+            recordEventLocked(TurnEvent.publicEvent(
+                    engine.realTurn(),
+                    callerSeat,
+                    TurnEvent.EventType.DEFEAT,
+                    seat.displayName() + " Resigned"
+            ));
+            markGameOverLocked(nowMs);
+            this.lastActivityEpochMs = nowMs;
+            if (callerSeat == 0 || mode == GameMode.ONE_PLAYER_BOT) {
+                this.ownerLastActivityEpochMs = nowMs;
+            }
+            this.stateSeq++;
         } finally {
             lock.unlock();
         }
@@ -726,6 +775,7 @@ public final class GameSession {
                             "Seat " + seatIndex + " revised construction plan"
                     ));
                 }
+                seat.resetConsecutiveRevisionTimeouts();
                 lastActivityEpochMs = nowMs;
                 if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                     ownerLastActivityEpochMs = nowMs;
@@ -753,6 +803,7 @@ public final class GameSession {
             if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 ownerLastActivityEpochMs = nowMs;
             }
+            seats[seatIndex].resetConsecutiveRevisionTimeouts();
             startExecutingActiveSeatLocked(nowMs);
             stateSeq++;
         } finally {
@@ -768,6 +819,7 @@ public final class GameSession {
                 throw new IllegalRoomStateException("Cannot toggle auto-play after game over");
             }
             seat.setAutoPlay(enabled);
+            seat.resetConsecutiveRevisionTimeouts();
             lastActivityEpochMs = nowMs;
             if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 ownerLastActivityEpochMs = nowMs;
@@ -885,6 +937,16 @@ public final class GameSession {
                 return false;
             }
             if (phase == TurnPhase.REVISION) {
+                PlayerSeat activeSeat = seats[engine.activeSeatIndex()];
+                if (!activeSeat.isBot() && activeSeat.incrementConsecutiveRevisionTimeouts() >= 2) {
+                    activeSeat.setAutoPlay(true);
+                    recordEventLocked(TurnEvent.publicEvent(
+                            engine.realTurn(),
+                            activeSeat.seatIndex(),
+                            TurnEvent.EventType.PLAN_REVISED,
+                            activeSeat.displayName() + " switched to Auto-Play after 2 consecutive timeouts"
+                    ));
+                }
                 startExecutingActiveSeatLocked(nowMs);
                 stateSeq++;
                 return true;
@@ -931,7 +993,8 @@ public final class GameSession {
                     canContinueVsBot,
                     evictionDeadlineLocked(idleTtlMs, finishedTtlMs, nowMs),
                     evictionReasonLocked(idleTtlMs, finishedTtlMs, nowMs),
-                    nowMs
+                    nowMs,
+                    List.of(rematchReady[0], rematchReady[1])
             );
         } finally {
             lock.unlock();
