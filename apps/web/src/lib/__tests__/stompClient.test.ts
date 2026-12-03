@@ -1,84 +1,144 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { createStompTransport } from "@/lib/stompClient";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-interface MockClientShape {
-  reconnectDelay: number;
-  beforeConnect?: () => void | Promise<void>;
-  onConnect: (frame: unknown) => void;
-  onWebSocketClose: (event: unknown) => void;
-  activate: ReturnType<typeof vi.fn>;
-  deactivate: ReturnType<typeof vi.fn>;
-}
+const clientInstances: MockClient[] = [];
 
-const mockClients: MockClientShape[] = [];
+class MockClient {
+  public active = false;
+  public connected = false;
+  public onConnect?: () => void;
+  public onStompError?: (frame: unknown) => void;
+  public onWebSocketError?: () => void;
+  public onWebSocketClose?: () => void;
+  public onDisconnect?: () => void;
+  public calls: string[] = [];
 
-vi.mock("@stomp/stompjs", () => {
-  class MockClient {
-    reconnectDelay: number;
-    beforeConnect?: () => void | Promise<void>;
-    onConnect: (frame: unknown) => void = () => {};
-    onDisconnect: (frame: unknown) => void = () => {};
-    onStompError: (frame: unknown) => void = () => {};
-    onWebSocketClose: (event: unknown) => void = () => {};
-    onWebSocketError: (event: unknown) => void = () => {};
-    activate = vi.fn();
-    deactivate = vi.fn().mockResolvedValue(undefined);
-    subscribe = vi.fn();
-    publish = vi.fn();
-
-    constructor(config: {
-      reconnectDelay?: number;
-      beforeConnect?: () => void | Promise<void>;
-    }) {
-      this.reconnectDelay = config.reconnectDelay ?? 5000;
-      this.beforeConnect = config.beforeConnect;
-      mockClients.push(this);
-    }
+  constructor() {
+    clientInstances.push(this);
   }
-  return { Client: MockClient };
-});
 
-describe("createStompTransport backoff and max retries", () => {
-  afterEach(() => {
-    mockClients.length = 0;
-    vi.restoreAllMocks();
+  activate = vi.fn(() => {
+    this.calls.push("activate");
+    if (this.active) {
+      return;
+    }
+    this.active = true;
   });
 
-  it("escalates reconnect delays 2000 -> 4000 -> 8000 -> 15000 -> 15000 via timers and stops after 5 failed attempts", async () => {
+  deactivate = vi.fn(async () => {
+    this.calls.push("deactivate");
+    this.active = false;
+    this.connected = false;
+  });
+
+  subscribe = vi.fn(() => ({ unsubscribe: vi.fn() }));
+  publish = vi.fn();
+}
+
+vi.mock("@stomp/stompjs", () => ({
+  Client: MockClient,
+}));
+
+describe("createStompTransport", () => {
+  beforeEach(() => {
+    clientInstances.length = 0;
     vi.useFakeTimers();
-    try {
-      const statusChanges: Array<{ status: string; detail?: string }> = [];
-      const transport = createStompTransport({
-        wsUrl: "ws://localhost:8080/ws",
-        roomId: "RM01",
-        seatToken: "tok-0",
-        maxReconnectAttempts: 5,
-        onStatusChange: (status, detail) => statusChanges.push({ status, detail }),
-        onState: vi.fn(),
-        onErrorPayload: vi.fn(),
-      });
+  });
 
-      transport.activate();
-      const client = mockClients[0];
-      expect(client).toBeDefined();
-      expect(client.reconnectDelay).toBe(0);
-      expect(client.activate).toHaveBeenCalledTimes(1);
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
 
-      const expectedDelays = [2000, 4000, 8000, 15000, 15000];
-      for (let i = 0; i < expectedDelays.length; i++) {
-        client.onWebSocketClose({ code: 1006 });
-        await vi.advanceTimersByTimeAsync(expectedDelays[i] - 1);
-        expect(client.activate).toHaveBeenCalledTimes(i + 1);
-        await vi.advanceTimersByTimeAsync(1);
-        expect(client.activate).toHaveBeenCalledTimes(i + 2);
-      }
+  it("deactivates before reactivating when socket closes while client.active stays true", async () => {
+    const { createStompTransport } = await import("../stompClient");
+    const statuses: Array<{ status: string; detail?: string }> = [];
 
-      // 6th close exceeds maxReconnectAttempts=5 -> deactivates & emits error
-      client.onWebSocketClose({ code: 1006 });
-      expect(client.deactivate).toHaveBeenCalledTimes(1);
-      expect(statusChanges.at(-1)?.status).toBe("error");
-    } finally {
-      vi.useRealTimers();
-    }
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "room-1",
+      seatToken: "token-1",
+      maxReconnectAttempts: 3,
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
+      onStatusChange: (status, detail) => statuses.push({ status, detail }),
+    });
+
+    transport.activate();
+    const client = clientInstances[0];
+    expect(client.active).toBe(true);
+
+    // Simulate successful initial connection, then an unexpected WS drop
+    // where @stomp/stompjs v7 keeps client.active === true when reconnectDelay === 0.
+    client.connected = true;
+    client.onConnect?.();
+    client.connected = false;
+    client.onWebSocketClose?.();
+
+    expect(statuses.some((s) => s.status === "reconnecting")).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(2100);
+
+    expect(client.deactivate).toHaveBeenCalledTimes(1);
+    expect(client.activate).toHaveBeenCalledTimes(2);
+    expect(client.calls).toEqual(["activate", "deactivate", "activate"]);
+    expect(client.active).toBe(true);
+  });
+
+  it("transitions to error after exceeding maxReconnectAttempts", async () => {
+    const { createStompTransport } = await import("../stompClient");
+    const statuses: Array<{ status: string; detail?: string }> = [];
+
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "room-1",
+      seatToken: "token-1",
+      maxReconnectAttempts: 2,
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
+      onStatusChange: (status, detail) => statuses.push({ status, detail }),
+    });
+
+    transport.activate();
+    const client = clientInstances[0];
+    client.connected = true;
+    client.onConnect?.();
+
+    // 1st close -> schedule attempt 1
+    client.onWebSocketClose?.();
+    await vi.advanceTimersByTimeAsync(2100);
+    // 2nd close -> schedule attempt 2
+    client.onWebSocketClose?.();
+    await vi.advanceTimersByTimeAsync(4100);
+    // 3rd close -> exceeds maxReconnectAttempts (2)
+    client.onWebSocketClose?.();
+
+    const lastStatus = statuses[statuses.length - 1];
+    expect(lastStatus.status).toBe("error");
+    expect(lastStatus.detail).toContain("Connection lost");
+  });
+
+  it("cancels pending reconnect timer when deactivate is called", async () => {
+    const { createStompTransport } = await import("../stompClient");
+
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "room-1",
+      seatToken: "token-1",
+      maxReconnectAttempts: 3,
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
+      onStatusChange: vi.fn(),
+    });
+
+    transport.activate();
+    const client = clientInstances[0];
+    client.connected = true;
+    client.onConnect?.();
+    client.onWebSocketClose?.();
+
+    await transport.deactivate();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(client.activate).toHaveBeenCalledTimes(1);
   });
 });
