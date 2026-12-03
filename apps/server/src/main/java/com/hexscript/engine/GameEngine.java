@@ -929,6 +929,7 @@ public final class GameEngine {
             return Optional.empty();
         }
         Optional<Integer> winner = Optional.empty();
+        int contenders = 0;
         for (PlayerState player : players) {
             int seat = player.seatIndex();
             if (player.isDefeated()) {
@@ -940,11 +941,12 @@ public final class GameEngine {
                 territoryControlStreak[seat]++;
                 if (territoryControlStreak[seat] >= 2) {
                     winner = Optional.of(seat);
+                    contenders++;
                 }
             } else {
                 territoryControlStreak[seat] = 0;
             }
         }
-        return winner;
+        return contenders == 1 ? winner : Optional.empty();
     }
 }

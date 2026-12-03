@@ -238,4 +238,40 @@ class GameEngineTerrainTest {
         assertEquals(0, engine.winnerSeat().orElseThrow());
         assertEquals("TERRITORY_CONTROL", engine.winReason());
     }
+
+    @Test
+    void territoryControlDoesNotPickAWinnerWhenBothSeatsTieAt50Percent() {
+        GameConfig config = new GameConfig(
+                4, 4, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000,
+                null, 50, false, false, 50
+        );
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(0, 0),
+                new HexGrid.Coord(3, 3)
+        ));
+        // Give Seat 0 top two rows (8 tiles = 50%), Seat 1 bottom two rows (8 tiles = 50%)
+        for (int r = 0; r < 2; r++) {
+            for (int c = 0; c < 4; c++) {
+                if (r == 0 && c == 0) continue;
+                engine.territory().regionAt(r, c).claimOrAddDeposit(0, 10);
+            }
+        }
+        for (int r = 2; r < 4; r++) {
+            for (int c = 0; c < 4; c++) {
+                if (r == 3 && c == 3) continue;
+                engine.territory().regionAt(r, c).claimOrAddDeposit(1, 10);
+            }
+        }
+
+        for (int t = 1; t <= 7; t++) {
+            engine.startTurn();
+            engine.executeAction(PlanAction.done());
+            engine.startTurn();
+            engine.executeAction(PlanAction.done());
+        }
+        engine.startTurn();
+        assertFalse(engine.isGameOver());
+        assertEquals(2, engine.territoryControlStreak(0));
+        assertEquals(2, engine.territoryControlStreak(1));
+    }
 }

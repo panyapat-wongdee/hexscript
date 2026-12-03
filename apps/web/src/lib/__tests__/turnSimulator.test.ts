@@ -458,4 +458,26 @@ describe("turnSimulator", () => {
     expect(logSteps[2].amount).toBe(100); // centerdeposit
     expect(logSteps[3].amount).toBe(1); // ownedcount
   });
+
+  it("stops opponent and nearby rays at OBSTACLE when fogOfWar is active", () => {
+    const room = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, fogOfWar: true },
+    });
+    const tiles = room.tiles.map((t) => {
+      if (t.row === 1 && t.col === 2) {
+        return { ...t, visibility: "NEUTRAL" as const, ownerSeat: null, type: "NEUTRAL" as const, deposit: 0, terrain: "OBSTACLE" as const };
+      }
+      if (t.row === 0 && t.col === 2) {
+        return { ...t, visibility: "ENEMY" as const, ownerSeat: 1, type: "CITY_CENTER" as const, deposit: 100 };
+      }
+      return t;
+    });
+    const res = simulateTurnPreview({
+      room: { ...room, tiles },
+      script: "opp = opponent\nnb = nearby up\ndone",
+      isDirtyDraft: true,
+    });
+    expect(res.finalVariables?.opp).toBe(0);
+    expect(res.finalVariables?.nb).toBe(0);
+  });
 });
