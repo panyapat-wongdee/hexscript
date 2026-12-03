@@ -35,123 +35,143 @@ public final class BotPlanLibrary {
 
     static {
         SOURCES.put(BotDifficulty.EASY, """
-                # Easy bot: fortifies city deposits and repels nearby threats
-                t = t + 1
+                # Easy bot: fortifies city deposits, expands gently, and pursues spotted threats
                 steps = 0
-                while (2 - steps) {
+                while (steps < 4) {
                   steps = steps + 1
-                  if (budget - 30) then {
-                    if (500 - deposit) then {
-                      if (budget - 100) then invest 80 else {}
-                    } else if (deposit - 700) then collect (deposit / 5) else {}
+                  if (budget >= 30) then {
+                    if (deposit < 500) then {
+                      if (budget >= 100) then invest 80 else {}
+                    } else if (deposit >= 700) then collect (deposit / 5) else {}
                     opp = opponent
-                    if (opp) then {
-                      if (opp / 10 - 1) then {
-                        if (budget - 400) then {
+                    if (opp > 0) then {
+                      if (opp / 10 > 1) then {
+                        if (budget >= 400) then {
                 %s
                         } else done
                       } else {
                 %s
                       }
                     } else {
-                      if (budget - 300) then {
+                      if (budget >= 300) then {
                 %s
-                        if (50 - deposit) then invest 40 else {}
+                        if (deposit < 50) then invest 40 else {}
                       } else done
                     }
                   } else done
                 }
                 done
                 """.formatted(
-                indent(RANDOM_MOVE_BLOCK, 10),
-                indent(shootAdjacentBlock("if (budget - 20) then shoot %s (budget / 3) else done"), 8),
+                indent(MOVE_TOWARD_OPP_BLOCK, 10),
+                indent(shootAdjacentBlock("if (budget >= 20) then shoot %s (budget / 3) else done"), 8),
                 indent(RANDOM_MOVE_BLOCK, 8)
         ));
 
         SOURCES.put(BotDifficulty.NORMAL, """
-                # Normal bot: sustains center economy, expands steadily, and strikes adjacent enemies
-                t = t + 1
+                # Normal bot: sustains center economy, relocates forward on large maps, and strikes adjacent enemies
                 steps = 0
-                while (4 - steps) {
+                while (steps < 4) {
                   steps = steps + 1
-                  if (budget - 20) then {
-                    if (deposit - 300) then collect (deposit / 4) else {
-                      if (200 - deposit) then {
-                        if (budget - 80) then invest 40 else {}
+                  if (budget >= 20) then {
+                    if (deposit >= 300) then collect (deposit / 4) else {
+                      if (deposit < 200) then {
+                        if (budget >= 80) then invest 40 else {}
                       } else {}
                     }
                     opp = opponent
-                    if (opp / 10 - 1) then {
+                    if (opp / 10 > 1) then {
                 %s
-                    } else if (opp) then {
+                      if (steps == 4 && budget >= 800 && (currow != centerrow || curcol != centercol)) then {
+                        if (deposit < 50) then invest 50 else {}
+                        if (deposit > 0) then relocate else {}
+                      } else {}
+                    } else if (opp > 0) then {
                 %s
                     } else {
                 %s
+                      if (steps == 4 && budget >= 1200 && (currow != centerrow || curcol != centercol)) then {
+                        if (deposit < 50) then invest 50 else {}
+                        if (deposit > 0) then relocate else {}
+                      } else {}
                     }
                   } else done
                 }
                 done
                 """.formatted(
                 indent(MOVE_TOWARD_OPP_BLOCK, 6),
-                indent(shootAdjacentBlock("if (budget - 20) then shoot %s (budget / 2) else done"), 6),
+                indent(shootAdjacentBlock("if (budget >= 20) then shoot %s (budget / 2) else done"), 6),
                 indent(RANDOM_MOVE_BLOCK, 6)
         ));
 
         SOURCES.put(BotDifficulty.HARD, """
-                # Hard bot: harvests surplus deposits and pursues opponent territories relentlessly
-                t = t + 1
+                # Hard bot: harvests surplus deposits, relocates forward bases, and pursues opponents relentlessly
                 steps = 0
-                while (6 - steps) {
+                while (steps < 6) {
                   steps = steps + 1
-                  if (budget - 15) then {
-                    if (deposit - 140) then collect (deposit / 3) else {}
+                  if (budget >= 15) then {
+                    if (deposit >= 140) then collect (deposit / 3) else {}
                     opp = opponent
-                    if (opp / 10 - 1) then {
+                    if (opp / 10 > 1) then {
                 %s
-                    } else if (opp) then {
+                      if (steps == 5 && budget >= 600 && (currow != centerrow || curcol != centercol)) then {
+                        if (deposit < 50) then invest 50 else {}
+                        if (deposit > 0) then relocate else {}
+                      } else {}
+                    } else if (opp > 0) then {
                 %s
                     } else {
-                      if (budget - 200) then {
-                        if (100 - deposit) then invest 20 else {}
+                      if (budget >= 200) then {
+                        if (deposit < 100) then invest 20 else {}
                       } else {}
                 %s
+                      if (steps == 5 && budget >= 1000 && (currow != centerrow || curcol != centercol)) then {
+                        if (deposit < 50) then invest 50 else {}
+                        if (deposit > 0) then relocate else {}
+                      } else {}
                     }
                   } else done
                 }
                 done
                 """.formatted(
                 indent(MOVE_TOWARD_OPP_BLOCK, 6),
-                indent(shootAdjacentBlock("if (budget - 20) then shoot %s (budget / 2) else done"), 6),
+                indent(shootAdjacentBlock("if (budget >= 20) then shoot %s (budget / 2) else done"), 6),
                 indent(RANDOM_MOVE_BLOCK, 6)
         ));
 
         SOURCES.put(BotDifficulty.EXPERT, """
-                # Expert bot: efficient economy, early territory investment, and lethal tactical pursuit
-                t = t + 1
+                # Expert bot: efficient economy, forward relocation, and lethal tactical pursuit
                 steps = 0
-                while (8 - steps) {
+                while (steps < 8) {
                   steps = steps + 1
-                  if (budget - 20) then {
-                    if (300 - budget) then {
-                      if (deposit - 90) then collect (deposit / 3) else {}
-                    } else if (deposit - 260) then collect (deposit / 4) else {}
+                  if (budget >= 20) then {
+                    if (budget < 300) then {
+                      if (deposit >= 90) then collect (deposit / 3) else {}
+                    } else if (deposit >= 260) then collect (deposit / 4) else {}
                     opp = opponent
-                    if (opp / 10 - 1) then {
+                    if (opp / 10 > 1) then {
                 %s
-                    } else if (opp) then {
+                      if (steps == 6 && budget >= 600 && (currow != centerrow || curcol != centercol)) then {
+                        if (deposit < 50) then invest 50 else {}
+                        if (deposit > 0) then relocate else {}
+                      } else {}
+                    } else if (opp > 0) then {
                 %s
                     } else {
-                      if (budget - 160) then {
-                        if (160 - deposit) then invest 60 else {}
+                      if (budget >= 160) then {
+                        if (deposit < 160) then invest 60 else {}
                       } else {}
                 %s
+                      if (steps == 6 && budget >= 900 && (currow != centerrow || curcol != centercol)) then {
+                        if (deposit < 50) then invest 50 else {}
+                        if (deposit > 0) then relocate else {}
+                      } else {}
                     }
                   } else done
                 }
                 done
                 """.formatted(
                 indent(MOVE_TOWARD_OPP_BLOCK, 6),
-                indent(shootAdjacentBlock("if (budget - 20) then shoot %s (budget / 2) else done"), 6),
+                indent(shootAdjacentBlock("if (budget >= 20) then shoot %s (budget / 2) else done"), 6),
                 indent(RANDOM_MOVE_BLOCK, 6)
         ));
 
@@ -197,13 +217,9 @@ public final class BotPlanLibrary {
             String rightDir = CLOCKWISE_DIRS[(ringIdx + 1) % CLOCKWISE_DIRS.length];
 
             if (i == 0) {
-                sb.append("if (").append(varName).append(" - ").append(thresholds[i]).append(") then {\n");
+                sb.append("if (").append(varName).append(" == ").append(thresholds[i] + 1).append(") then {\n");
             } else if (i < thresholds.length) {
-                sb.append("} else if (").append(varName);
-                if (thresholds[i] > 0) {
-                    sb.append(" - ").append(thresholds[i]);
-                }
-                sb.append(") then {\n");
+                sb.append("} else if (").append(varName).append(" == ").append(thresholds[i] + 1).append(") then {\n");
             } else {
                 sb.append("} else {\n");
             }
@@ -226,14 +242,16 @@ public final class BotPlanLibrary {
                     ? fallbackTemplate.formatted(dir)
                     : fallbackTemplate;
             if (i == 0) {
-                sb.append("if (d - ").append(thresholds[i]).append(") then {\n");
+                sb.append("if (d == ").append(thresholds[i] + 1).append(") then {\n");
             } else if (i < thresholds.length) {
-                sb.append("} else if (d - ").append(thresholds[i]).append(") then {\n");
+                sb.append("} else if (d == ").append(thresholds[i] + 1).append(") then {\n");
             } else {
                 sb.append("} else {\n");
             }
-            sb.append("  dmg = 10 ^ (nearby ").append(dir).append(" % 100 + 1)\n");
-            sb.append("  if (budget - dmg) then shoot ").append(dir).append(" dmg else ").append(fallback).append('\n');
+            sb.append("  digits = nearby ").append(dir).append(" % 100\n");
+            sb.append("  rawDmg = (10 ^ digits) * 3\n");
+            sb.append("  dmg = min(budget - 100, rawDmg)\n");
+            sb.append("  if (dmg > 0) then shoot ").append(dir).append(" dmg else ").append(fallback).append('\n');
         }
         sb.append('}');
         return sb.toString();
