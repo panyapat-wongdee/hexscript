@@ -33,18 +33,23 @@ Assignment     := Identifier "=" Expr
 ## 3. Directions & Actions
 
 ### Directions (`Dir`)
-Hexagonal movement and targeting support 6 directions:
-`up` | `down` | `upleft` | `upright` | `downleft` | `downright`
+Hexagonal movement and targeting support 6 directions (`1`–`6`):
+`1 = up` | `2 = upright` | `3 = downright` | `4 = down` | `5 = downleft` | `6 = upleft`
 
 ### Actions
-| Action | Syntax | Behavior |
-| --- | --- | --- |
-| **Move** | `move <dir>` | Moves the City Crew one hex tile in `<dir>` (costs movement budget). |
-| **Invest** | `invest <expr>` | Deposits `<expr>` from player budget into the current tile (claims neutral tiles). |
-| **Collect** | `collect <expr>` | Withdraws `<expr>` from the current owned tile's deposit into player budget. |
-| **Shoot** | `shoot <dir> <expr>` | Attacks the adjacent tile in `<dir>` with power `<expr>`, reducing its deposit / defeating a City Center. |
-| **Relocate** | `relocate` | Moves the player's City Center to the City Crew's current position (distance-scaled cost). |
-| **Done** | `done` | Ends execution for the current turn immediately. |
+| Action | Syntax | Cost | Behavior |
+| --- | --- | --- | --- |
+| **Move** | `move <dir>` | `1` budget | Moves the City Crew one hex tile in `<dir>`. Blocked by map edges, opponent-owned tiles, or `OBSTACLE` terrain (the `1`-budget fee is still charged). |
+| **Invest** | `invest <expr>` | `1 + amount` | Deposits `<expr>` from player budget into the current tile (claims neutral tiles up to `maxdeposit`). |
+| **Collect** | `collect <expr>` | `1` budget | Withdraws `<expr>` from the current owned tile's deposit into player budget. |
+| **Shoot** | `shoot <dir> <expr>` | `1 + power` | Attacks the adjacent tile in `<dir>` with power `<expr>`, reducing its deposit / defeating a City Center. `OBSTACLE` tiles absorb the shot without refund. |
+| **Relocate** | `relocate` | `5 * dist + 10` | Moves the player's City Center to the City Crew's current owned position; fails and ends the turn if unowned or unaffordable. |
+| **Done** | `done` | `0` | Ends execution for the current turn immediately. |
+
+### Terrain Types (when `enableTerrain` is enabled)
+- **`NORMAL`:** Standard hex tile with baseline compound interest.
+- **`GOLD_VEIN`:** Doubles the effective compound interest rate (`2x`) on that tile.
+- **`OBSTACLE`:** Impassable mountain tile (`canmove <dir>` returns `0`, `move` is blocked after paying the `1`-budget fee, and `shoot` is absorbed without damage). Radar queries (`opponent`, `nearby`) see past obstacles.
 
 ---
 
@@ -57,16 +62,16 @@ Hexagonal movement and targeting support 6 directions:
 | `currow`, `curcol` | Current City Crew coordinates |
 | `budget` | Current player's remaining budget |
 | `deposit` | Deposit on the tile where the City Crew currently stands |
-| `int` | Current region interest percentage factor |
+| `int` | Integer-truncated effective interest rate (%) on the City Crew's current tile for the current `turn` (`0` if `deposit < 1` or `turn < 1`; doubled on `GOLD_VEIN`) |
 | `maxdeposit` | Configured maximum deposit per tile |
 | `random` | Non-negative pseudo-random integer |
 | `turn` | Current 1-based match round (`0` before first turn) |
 | `centerrow`, `centercol` | Current 0-based coordinates of your City Center |
 
 ### Info Expressions & Math Helpers
-- `opponent`: Encodes distance/direction to the closest visible opponent-owned region (returns `0` if none visible).
-- `nearby <dir>`: Inspects the nearest **opponent-owned** region along ray `<dir>` (returns `0` if none exists along that ray).
-- `canmove <dir>`: Returns `1` if stepping 1 hex in `<dir>` is in-bounds and not owned by an opponent; otherwise `0`.
+- `opponent`: Encodes distance and direction to the closest opponent-owned region as `10 * distance + dirCode` (`dirCode` in `1..6`; returns `0` if none exists). Evaluated on true board state during server execution (client dry-run preview treats `FOG` tiles safely as non-enemy).
+- `nearby <dir>`: Inspects the nearest **opponent-owned** region along ray `<dir>` and returns `100 * distance + floor(log10(max(1, deposit)))` (returns `0` if none exists along that ray).
+- `canmove <dir>`: Returns `1` if stepping 1 hex in `<dir>` is in-bounds, not an `OBSTACLE`, and not owned by an opponent; otherwise `0`.
 - `min(a, b)`, `max(a, b)`, `abs(a)`: 32-bit integer math helpers (`abs(Integer.MIN_VALUE)` throws `EvalError`).
 
 ---
@@ -101,10 +106,10 @@ while (deposit) { # still our region
 
   opponentLoc = opponent
   if (opponentLoc / 10 - 1) then
-    if (opponentLoc % 10 - 5) then move downleft
-    else if (opponentLoc % 10 - 4) then move down
-    else if (opponentLoc % 10 - 3) then move downright
-    else if (opponentLoc % 10 - 2) then move upleft
+    if (opponentLoc % 10 - 5) then move upleft
+    else if (opponentLoc % 10 - 4) then move downleft
+    else if (opponentLoc % 10 - 3) then move down
+    else if (opponentLoc % 10 - 2) then move downright
     else if (opponentLoc % 10 - 1) then move upright
     else move up
   else if (opponentLoc) then {

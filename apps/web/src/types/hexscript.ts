@@ -143,8 +143,6 @@ export interface RoomSummaryItem {
   spectatorCount?: number;
   evictionDeadlineEpochMs?: number | null;
   evictionReason?: string | null;
-  spectatorCount?: number;
-  allowSpectators?: boolean;
 }
 
 export interface RoomBrowserResponse {
@@ -272,8 +270,6 @@ export interface RoomViewResponse {
   canContinueVsBot?: boolean;
   evictionDeadlineEpochMs?: number | null;
   evictionReason?: string | null;
-  spectatorCount?: number;
-  allowSpectators?: boolean;
 }
 
 export interface RoomDeltaMessage {

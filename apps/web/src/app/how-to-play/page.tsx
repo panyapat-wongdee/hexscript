@@ -74,7 +74,7 @@ const ACTIONS = [
     name: "move <dir>",
     cost: "1 budget",
     behavior:
-      "Moves your City Crew 1 hex in <dir>. Blocked by map edges or enemy tiles.",
+      "Moves your City Crew 1 hex in <dir>. Blocked by map edges, enemy tiles, or OBSTACLE terrain.",
   },
   {
     name: "invest <expr>",
@@ -98,7 +98,7 @@ const ACTIONS = [
     name: "relocate",
     cost: "5 * distance + 10",
     behavior:
-      "Moves your City Center to your City Crew's current owned tile. Ends your turn if you can't afford it.",
+      "Moves your City Center to your City Crew's current owned tile. Ends your turn if unowned or unaffordable.",
   },
   {
     name: "done",
@@ -120,7 +120,10 @@ const BUILTIN_VARS = [
   },
   { name: "budget", desc: "Your spendable gold/budget left." },
   { name: "deposit", desc: "Deposit on the hex your City Crew is standing on." },
-  { name: "int", desc: "Interest rate (%) earned by your tiles each turn." },
+  {
+    name: "int",
+    desc: "Integer-truncated effective interest rate (%) on your Crew's current hex for this turn (doubled on GOLD_VEIN; 0 on turn < 1 or deposit < 1).",
+  },
   { name: "maxdeposit", desc: "Max deposit cap allowed on any hex." },
   { name: "random", desc: "Random non-negative integer." },
   { name: "turn", desc: "Current match round number (starts at 1; 0 before match start)." },
@@ -351,11 +354,12 @@ export default function HowToPlayPage() {
                 <CardContent className="grid gap-4 text-xs text-muted-foreground md:grid-cols-3">
                   <div className="space-y-1 rounded-lg border border-border bg-background/60 p-3">
                     <p className="font-semibold text-foreground">
-                      1P vs Bot (Open Map)
+                      1P vs Bot (Open Map or Fog Practice)
                     </p>
                     <p>
-                      The full map is visible so you can test and tune your
-                      script against AI bots.
+                      Open map by default so you can tune scripts against AI
+                      bots, with an optional <strong>Fog of War (Practice)</strong>{" "}
+                      toggle to rehearse 2P scouting solo.
                     </p>
                   </div>
                   <div className="space-y-1 rounded-lg border border-border bg-background/60 p-3">
@@ -616,8 +620,34 @@ Assignment     := Identifier "=" Expr`}
                       </code>
                       <p className="leading-relaxed text-muted-foreground">
                         Returns <code>1</code> if the adjacent hex in{" "}
-                        <code>&lt;dir&gt;</code> is in-bounds and not owned by an
-                        opponent, or <code>0</code> otherwise.
+                        <code>&lt;dir&gt;</code> is in-bounds, not an{" "}
+                        <code>OBSTACLE</code>, and not owned by an opponent, or{" "}
+                        <code>0</code> otherwise.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 rounded-lg border border-amber-500/40 bg-amber-950/15 p-3">
+                      <strong className="font-semibold text-amber-300">
+                        Map Terrain: GOLD_VEIN &amp; OBSTACLE
+                      </strong>
+                      <p className="leading-relaxed text-muted-foreground">
+                        When Map Terrain is enabled, <code>GOLD_VEIN</code>{" "}
+                        hexes earn <strong>2×</strong> compound interest, while{" "}
+                        <code>OBSTACLE</code> mountain hexes block{" "}
+                        <code>move</code> and absorb <code>shoot</code> (radar
+                        queries <code>opponent</code> / <code>nearby</code> see
+                        past obstacles).
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
+                      <strong className="font-semibold text-foreground">
+                        Math Helpers: <code>min(a, b)</code> ·{" "}
+                        <code>max(a, b)</code> · <code>abs(a)</code>
+                      </strong>
+                      <p className="leading-relaxed text-muted-foreground">
+                        32-bit signed integer helpers for capping investment
+                        amounts, clamping values, or measuring coordinate deltas.
                       </p>
                     </div>
 

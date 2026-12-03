@@ -305,7 +305,7 @@ export function LobbyClient() {
     return () => {
       controller.abort();
     };
-  }, [playerName]);
+  }, [playerName, pruneStaleLocalSessions]);
 
   useEffect(() => {
     function handleVisibilityChange() {

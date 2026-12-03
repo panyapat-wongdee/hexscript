@@ -60,6 +60,10 @@ export function HexScriptCheatSheet({
           <p className="font-mono text-[11px] text-primary">
             1 = up · 2 = upright · 3 = downright · 4 = down · 5 = downleft · 6 = upleft
           </p>
+          <p className="text-[11px] text-muted-foreground">
+            Terrain: <span className="text-amber-300">GOLD_VEIN</span> (2× interest) ·{" "}
+            <span className="text-slate-300">OBSTACLE</span> (blocks move/shoot, canmove = 0)
+          </p>
         </div>
         <div className="space-y-1 rounded border border-border/60 bg-card/60 p-2">
           <p className="font-semibold text-foreground">Built-ins, Math &amp; Operators</p>

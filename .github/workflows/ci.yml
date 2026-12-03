@@ -50,14 +50,14 @@ jobs:
       - name: Run ESLint
         run: npm run lint
 
+      - name: Build Next.js production bundle
+        run: npm run build
+
       - name: Run TypeScript typecheck
         run: npm run typecheck
 
       - name: Run Vitest suite
         run: npm run test:run
-
-      - name: Build Next.js production bundle
-        run: npm run build
 
   docker-ci:
     name: Docker Compose Build & Container Smoke Test
@@ -81,6 +81,7 @@ jobs:
           curl -fsS -X POST http://localhost:8080/api/rooms -H 'Content-Type: application/json' -d '{"mode":"ONE_PLAYER_BOT","playerName":"CISmoke"}' | grep -q '"roomId"'
           curl -fsS http://localhost:3000/ | grep -qi "HexScript"
           curl -fsS http://localhost:3000/how-to-play | grep -qi "HexScript"
+          curl -fsS http://localhost:3000/puzzles | grep -qi "HexScript"
 
       - name: Dump container logs on failure
         if: failure()
@@ -105,6 +106,7 @@ jobs:
           test -f docs/deployment.md
           test -f docker-compose.yml
           test -f render.yaml
+          test -f deploy/cloudrun-service.yaml
           test -f apps/server/Dockerfile
           test -f apps/web/Dockerfile
           test -f apps/web/package.json

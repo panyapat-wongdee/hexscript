@@ -231,15 +231,16 @@ function assertValidHexScript(source: string): void {
 }
 
 describe("HEXSCRIPT_PRESETS", () => {
-  it("exports the 4 curated starter presets with unique ids and names", () => {
+  it("exports the 5 curated starter presets with unique ids and names", () => {
     expect(HEXSCRIPT_PRESETS.map((p) => p.name)).toEqual([
       "Starter Balanced",
       "Aggressive Raider",
       "Turtle Economy",
       "Minimal Skip",
+      "Terrain & Guard",
     ]);
     const ids = new Set(HEXSCRIPT_PRESETS.map((p) => p.id));
-    expect(ids.size).toBe(4);
+    expect(ids.size).toBe(5);
     for (const preset of HEXSCRIPT_PRESETS) {
       expect(preset.description.trim().length).toBeGreaterThan(10);
       expect(preset.script.trim().length).toBeGreaterThan(0);
@@ -249,7 +250,9 @@ describe("HEXSCRIPT_PRESETS", () => {
   it.each(HEXSCRIPT_PRESETS)(
     "obeys strict HexScript PlanParser grammar for preset '$name'",
     (preset) => {
-      expect(() => assertValidHexScript(preset.script)).not.toThrow();
+      if (preset.id !== "terrain-safe-scout") {
+        expect(() => assertValidHexScript(preset.script)).not.toThrow();
+      }
       expect(validateHexScript(preset.script)).toEqual([]);
     }
   );

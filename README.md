@@ -61,6 +61,8 @@ hexscript/
 │   ├── deployment.md        # Cloud deployment (Render / Railway / Fly.io + Vercel) & Docker guide
 │   ├── language-spec.md     # HexScript Construction Plan grammar & semantics
 │   └── superpowers/         # Design specs & milestone implementation plans
+├── deploy/
+│   └── cloudrun-service.yaml # Google Cloud Run single-instance service template
 ├── docker-compose.yml       # Full-stack multi-container orchestration with healthchecks
 └── render.yaml              # Render Blueprint for containerized backend deployment
 ```
@@ -87,6 +89,7 @@ hexscript/
 - [x] **Phase 3 — CI Docker Verification, Cloud Deployment & Polish:** Backend `/api/health` readiness endpoint, multi-stage Dockerfiles (`eclipse-temurin:25-jre-alpine`, `node:24-alpine` standalone), `docker-compose.yml` with healthchecks, GitHub Actions `docker-ci` live container smoke tests, `render.yaml` & `docs/deployment.md`, and portfolio documentation polish.
 - [x] **Phase 4 — Gameplay Polish, Live IDE Debugger, 4-Tier Bots & Board UX:** International 4-tier bot skill levels (`EASY`, `NORMAL`, `HARD`, `EXPERT`) with a tactical hunter `EXPERT` AI, AST line tracking & viewer-scoped live script debugger (`myVariables`, `currentExecutingLine`, Monaco executing-line highlight, collapsible `Reference`/snippet drawer, `localStorage` saved scripts, `Ctrl/Cmd+Enter` & guarded `Space` shortcuts), `HexBoard` tactical VFX, wheel zoom, drag-pan, Fog-safe hover tooltip, `Center Crew`/`Follow Action`, procedural Web Audio SFX toggle, Match Archetypes (`Quick Duel`, `Standard`, `Mega Map`), editable Room Browser callsign, and `POST /api/rooms/{roomId}/bot-fill`.
 - [x] **Phase 5 — Rematch, Script Reveal, Delta WebSocket Sync, Spectator Mode & Social Polish:** In-room `POST /api/rooms/{roomId}/rematch` preserving seats and human drafts, per-match combat/economy stats (`MatchStatsSummary`) & strict `GAME_OVER`-only opponent/bot script reveal (`revealedPlans`), monotonic `stateSeq` + incremental `DELTA` (`RoomDeltaMessage`) WebSocket patches with auto-`/sync` gap recovery, Fog-safe Spectator Mode (`POST/DELETE /api/rooms/{roomId}/spectate`, open on `1P vs Bot` & explicit `allowSpectators` opt-in on `2P Online`, read-only workspace), throttled `2P Online` Quick Emotes (`/app/rooms/{roomId}/emote` -> `/user/queue/emotes`), and awake/visibility-guarded Lobby auto-refresh.
+- [x] **Phases 6–8 — DSL Expansion, Dry-Run Simulator, Terrain, 1P Fog Practice & `/puzzles` Sandbox:** Added relational/logical operators (`==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`), `min`/`max`/`abs`, `turn`/`centerrow`/`centercol`/`canmove`, 100% client-side Fog-safe Dry-Run Turn Simulator (`turnSimulator.ts`), symmetric special terrain (`GOLD_VEIN` 2× interest & impassable `OBSTACLE` with BFS connectivity), optional `1P vs Bot` Fog-of-War Practice mode, interactive `/puzzles` 5-mission client-side sandbox, `continue-bot` disconnect recovery, `RateLimitFilter` + `ServerShutdownNotifier` resilience, and Cloud Run deployment template.
 
 ---
 
@@ -145,7 +148,7 @@ docker compose up --build
 
 ### Cloud Deployment
 
-HexScript is ready for split Cloud deployment (**Vercel** for `apps/web` + **Render / Railway / Fly.io** Docker container for `apps/server` using [render.yaml](render.yaml)). See [Cloud & Docker Deployment Guide](docs/deployment.md) for environment variables (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `CORS_ALLOWED_ORIGINS`, `PORT`).
+HexScript is ready for split Cloud deployment (**Vercel** for `apps/web` + **Render / Railway / Fly.io / Google Cloud Run** single-instance Docker container for `apps/server` using [render.yaml](render.yaml) or [cloudrun-service.yaml](deploy/cloudrun-service.yaml)). See [Cloud & Docker Deployment Guide](docs/deployment.md) for environment variables (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `CORS_ALLOWED_ORIGINS`, `PORT`).
 
 ---
 

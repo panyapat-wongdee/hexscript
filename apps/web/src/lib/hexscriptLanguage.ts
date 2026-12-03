@@ -116,15 +116,7 @@ export const HEXSCRIPT_MONARCH_TOKENS: Monaco.languages.IMonarchLanguage = {
       [/[{}()]/, "@brackets"],
       [/,/, "delimiter"],
       [/\d+/, "number"],
-      [
-        /@symbols/,
-        {
-          cases: {
-            "@operators": "operator",
-            "@default": "",
-          },
-        },
-      ],
+      [/==|!=|<=|>=|&&|\|\||[+\-*/%^=!<>]/, "operator"],
     ],
   },
 };
@@ -224,7 +216,7 @@ export const HEXSCRIPT_COMPLETION_ITEMS: readonly HexScriptCompletionDescriptor[
       insertText: "canmove ",
       detail: "Sensor: canmove <dir>",
       documentation:
-        "Returns 1 if the adjacent hex in <dir> is in-bounds and not owned by an opponent; otherwise 0.",
+        "Returns 1 if the adjacent hex in <dir> is in-bounds, not an OBSTACLE, and not owned by an opponent; otherwise 0.",
     },
 
     // Math functions
@@ -272,7 +264,7 @@ export const HEXSCRIPT_COMPLETION_ITEMS: readonly HexScriptCompletionDescriptor[
       insertText: "move ",
       detail: "Action: move <dir> (cost: 1)",
       documentation:
-        "Moves the City Crew one hex in <dir>; blocked by board boundaries or opponent-owned tiles.",
+        "Moves the City Crew one hex in <dir>; blocked by board boundaries, OBSTACLE terrain, or opponent-owned tiles.",
     },
     {
       label: "invest",
@@ -393,7 +385,8 @@ export const HEXSCRIPT_COMPLETION_ITEMS: readonly HexScriptCompletionDescriptor[
       kind: "Variable",
       insertText: "int",
       detail: "Built-in read-only",
-      documentation: "Configured territory interest percentage factor.",
+      documentation:
+        "Integer-truncated effective interest rate (%) on your City Crew's current hex this turn (doubled on GOLD_VEIN).",
     },
     {
       label: "maxdeposit",
