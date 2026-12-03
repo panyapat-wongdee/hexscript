@@ -257,7 +257,7 @@ export function createStompTransport(
       clearReconnectTimer();
       clearSubscriptions();
       void client.deactivate();
-      options.onStatusChange("error", "Disconnected after multiple retries");
+      options.onStatusChange("error", "Connection lost. Click Reconnect to try again.");
       return;
     }
     const delayIdx = Math.min(reconnectAttempts - 1, RECONNECT_DELAYS_MS.length - 1);
@@ -266,7 +266,11 @@ export function createStompTransport(
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       if (!disposed && !stompErrorActive) {
-        client.activate();
+        void client.deactivate().finally(() => {
+          if (!disposed && !stompErrorActive) {
+            client.activate();
+          }
+        });
       }
     }, delayMs);
     options.onStatusChange(hasConnected ? "reconnecting" : "disconnected");
@@ -299,7 +303,11 @@ export function createStompTransport(
       reconnectAttempts = 0;
       clearReconnectTimer();
       options.onStatusChange("connecting");
-      client.activate();
+      void client.deactivate().finally(() => {
+        if (!disposed) {
+          client.activate();
+        }
+      });
     },
 
     deactivate() {
