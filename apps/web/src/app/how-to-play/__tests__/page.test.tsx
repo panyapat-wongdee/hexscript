@@ -103,6 +103,9 @@ describe("HowToPlayPage", () => {
     expect(text).toContain("0-based row of your City Crew (0 to rows - 1)");
     expect(text).toContain("0-based column of your City Crew (0 to cols - 1)");
     expect(text).toContain("next power-of-10 upper bound");
+    expect(text).toContain("GOLD_VEIN");
+    expect(text).toContain("OBSTACLE");
+    expect(text).toContain("Fog of War (Practice)");
     expect(text).not.toContain("1-based");
     expect(text).not.toContain("6-digit");
   });

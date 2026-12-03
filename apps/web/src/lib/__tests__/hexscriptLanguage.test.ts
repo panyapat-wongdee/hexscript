@@ -107,6 +107,7 @@ describe("hexscriptLanguage", () => {
     expect(rulePatterns).toContain("/#.*$/");
     expect(rulePatterns).toContain("/[a-zA-Z][a-zA-Z0-9_]*/");
     expect(rulePatterns).toContain("/\\d+/");
+    expect(rulePatterns).toContain("/==|!=|<=|>=|&&|\\|\\||[+\\-*/%^=!<>]/");
     expect(HEXSCRIPT_MONARCH_TOKENS.operators).toEqual([
       "+",
       "-",

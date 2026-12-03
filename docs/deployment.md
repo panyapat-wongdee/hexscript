@@ -88,11 +88,11 @@ The Spring Boot backend reads `CORS_ALLOWED_ORIGINS` (mapped to `hexscript.cors.
 
 ---
 
-## 5. Option D: Google Cloud Run (Single-Instance Serverless Container)
+## 4. Option D: Google Cloud Run (Single-Instance Serverless Container)
 
 Because HexScript keeps authoritative match state in JVM memory (`RoomManager` + `RoomBroadcaster`), Cloud Run deployments **must** pin `maxScale: "1"` (`--max-instances=1`) so all REST and STOMP WebSocket traffic lands on the same container instance.
 
-A ready-to-apply Knative template is provided at [cloudrun-service.yaml](file:///d:/my%20resume%20profile/Game/deploy/cloudrun-service.yaml):
+A ready-to-apply Knative template is provided at [cloudrun-service.yaml](../deploy/cloudrun-service.yaml):
 
 1. Build and push the server image from `apps/server/Dockerfile` to Artifact Registry (`IMAGE_URL`).
 2. Update `image` and `CORS_ALLOWED_ORIGINS` in `deploy/cloudrun-service.yaml` (replace `PROJECT_ID` / `REGION` and `https://your-app.vercel.app`).
@@ -111,7 +111,7 @@ A ready-to-apply Knative template is provided at [cloudrun-service.yaml](file://
 
 ---
 
-## 4. Optional: Full-Stack Docker Compose (Local / VPS)
+## 5. Optional: Full-Stack Docker Compose (Local / VPS)
 
 To run both containers together on any machine with Docker Engine and Docker Compose v2:
 

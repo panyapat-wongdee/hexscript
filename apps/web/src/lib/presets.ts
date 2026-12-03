@@ -146,6 +146,21 @@ done`,
     script: `# Minimal Skip: end turn immediately
 done`,
   },
+  {
+    id: "terrain-safe-scout",
+    name: "Terrain & Guard",
+    description:
+      "Uses canmove, comparison/logical operators, and min() to navigate around obstacles safely.",
+    script: `# Terrain & Guard: obstacle-safe expansion with min() & canmove
+if (budget >= 80 && deposit < 150) then invest min(budget - 20, 60) else {}
+if (canmove upright && budget >= 20) then {
+  move upright
+  invest min(budget, 40)
+} else if (canmove downright && budget >= 20) then {
+  move downright
+  invest min(budget, 40)
+} else done`,
+  },
 ];
 
 export const DEFAULT_STARTER_SCRIPT = HEXSCRIPT_PRESETS[0].script;

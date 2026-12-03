@@ -637,7 +637,7 @@ export function* stepHexScriptStatements(
       segmentStatements >= ctx.maxStatementsPerTurn ||
       ctx.executedStatements >= maxTurnStatements
     ) {
-      yield* triggerStepLimit(stmt.line);
+      yield* triggerStepLimit("line" in stmt ? stmt.line : 0);
       return;
     }
 
