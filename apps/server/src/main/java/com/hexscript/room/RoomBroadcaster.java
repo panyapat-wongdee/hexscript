@@ -199,7 +199,9 @@ public class RoomBroadcaster {
                 next.spectatorCount(),
                 next.allowSpectators(),
                 next.serverNowEpochMs(),
-                next.rematchReady()
+                next.rematchReady(),
+                next.winReason(),
+                next.territoryControlStreak()
         );
     }
 }

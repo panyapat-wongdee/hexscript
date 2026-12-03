@@ -137,6 +137,7 @@ describe("LobbyClient", () => {
           mode: "ONE_PLAYER_BOT",
           playerName: "Alice",
           botDifficulty: "HARD",
+          botPersonality: "BALANCED",
           unlimitedTimers: false,
           config: {
             ...DEFAULT_GAME_CONFIG,

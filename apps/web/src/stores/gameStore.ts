@@ -346,6 +346,12 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             delta.rematchReady !== undefined
               ? delta.rematchReady
               : prev.rematchReady,
+          winReason:
+            delta.winReason !== undefined ? delta.winReason : prev.winReason,
+          territoryControlStreak:
+            delta.territoryControlStreak !== undefined
+              ? delta.territoryControlStreak
+              : prev.territoryControlStreak,
         },
       });
       return true;

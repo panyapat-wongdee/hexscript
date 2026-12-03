@@ -303,7 +303,6 @@ public final class RoomViewProjection {
     ) {
         TurnEvent event = sequencedEvent.event();
         boolean shouldRedact = !openObserver
-                && (viewerSeat != SeatPrincipal.SPECTATOR_SEAT)
                 && (event.seatIndex() != viewerSeat)
                 && event.positionSensitive()
                 && (event.row() == null || event.col() == null

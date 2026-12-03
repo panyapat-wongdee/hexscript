@@ -259,12 +259,12 @@ function RoomContent({
     result: TurnSimulationResult;
   } | null>(null);
   const [simRandomSeed, setSimRandomSeed] = useState(0);
-  const savedReplayRoomRef = useRef<string | null>(null);
+  const savedReplayKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (room.phase !== "GAME_OVER" || savedReplayRoomRef.current === room.roomId) {
+    if (room.phase !== "GAME_OVER" || savedReplayKeyRef.current === currentGameOverKey) {
       return;
     }
-    savedReplayRoomRef.current = room.roomId;
+    savedReplayKeyRef.current = currentGameOverKey;
     void fetchRoomReplay(room.roomId)
       .then((replay) => {
         saveMatchReplay(replay);
