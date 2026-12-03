@@ -95,12 +95,12 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
         const joinDisabledReason =
           match.phase === "GAME_OVER"
             ? "Match already ended"
-            : match.playerCount >= match.maxPlayers
+            : match.joinedPlayers >= match.maxPlayers
               ? "Room is full"
               : null;
         const spectateDisabledReason = !match.allowSpectators
           ? "Spectators disabled for this room"
-          : match.spectatorCount >= 3
+          : (match.spectatorCount ?? 0) >= 3
             ? "Spectator slots full (3/3)"
             : null;
         setRoomMeta({
