@@ -54,7 +54,7 @@ public record CreateRoomRequest(
     }
 
     public String resolvedPlayerName() {
-        return (playerName == null || playerName.isBlank()) ? "Player 1" : playerName.trim();
+        return GameConfig.sanitizeDisplayName(playerName, "Player 1");
     }
 
     public BotDifficulty resolvedBotDifficulty() {

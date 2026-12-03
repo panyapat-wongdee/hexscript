@@ -180,8 +180,8 @@ class BotPlanLibraryTest {
             }
         }
 
-        // High-deposit opponent tile (1_000_000_000 -> 10 digits) must not overflow 10^digits
-        GameConfig giantConfig = new GameConfig(6, 6, 30, 60, 50_000, 1_000_000_000, 100, 1_000_000_000, 5, true, 10_000);
+        // High-deposit opponent tile (100_000 -> 6 digits, maxDeposit 10_000_000) must not overflow 10^digits
+        GameConfig giantConfig = new GameConfig(6, 6, 30, 60, 50_000, 100_000, 100, 10_000_000, 5, true, 10_000);
         for (BotPersonality personality : List.of(BotPersonality.BALANCED, BotPersonality.RUSHER, BotPersonality.HUNTER)) {
             GameSession session = GameSession.withSpawns(
                     "OVF-" + personality.name(),

@@ -53,12 +53,20 @@ public record BinaryExpr(Expr left, Operator op, Expr right) implements Expr {
                 }
             }
             case DIV -> {
+                if (rv == 0) {
+                    throw new ArithmeticException("/ by zero");
+                }
                 if (lv == Integer.MIN_VALUE && rv == -1) {
                     throw new EvalError("Integer overflow in expression");
                 }
                 yield lv / rv;
             }
-            case MOD -> lv % rv;
+            case MOD -> {
+                if (rv == 0) {
+                    throw new ArithmeticException("Modulo by zero");
+                }
+                yield lv % rv;
+            }
             case POW -> {
                 if (rv < 0) {
                     throw new EvalError("Negative exponent is not supported: " + rv);

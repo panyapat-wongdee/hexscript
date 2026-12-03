@@ -1395,7 +1395,9 @@ class GameSessionTest {
         while (session.phase() == TurnPhase.EXECUTING) {
             session.stepExecution(1_300L);
         }
-        session.resign(0, 1_400L);
+        if (session.phase() != TurnPhase.GAME_OVER) {
+            session.resign(0, 1_400L);
+        }
 
         var replay = session.replayAtGameOver(1_500L);
         var investEv = replay.events().stream()
