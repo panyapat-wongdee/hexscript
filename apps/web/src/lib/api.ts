@@ -301,6 +301,28 @@ export async function rematchRoom(
   );
 }
 
+export async function resignRoom(
+  roomId: string,
+  seatToken: string,
+  signal?: AbortSignal
+): Promise<RoomViewResponse> {
+  const normalizedId = requireRoomId(roomId);
+  const trimmedToken = seatToken.trim();
+  if (!trimmedToken) {
+    throw new HexScriptApiError("Seat token is required", 403, "ACCESS_DENIED");
+  }
+  return requestJson<RoomViewResponse>(
+    `/api/rooms/${encodeURIComponent(normalizedId)}/resign`,
+    {
+      method: "POST",
+      headers: {
+        "X-Seat-Token": trimmedToken,
+      },
+      signal,
+    }
+  );
+}
+
 export async function spectateRoom(
   roomId: string,
   request: SpectateRoomRequest = {},

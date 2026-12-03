@@ -60,6 +60,8 @@ export interface MatchHeaderProps {
   onReconnect?: () => void;
   onCloseRoom?: () => void;
   closingRoom?: boolean;
+  onResign?: () => void;
+  resigning?: boolean;
   onLeaveSpectate?: () => void;
   leavingSpectate?: boolean;
   sfxMuted?: boolean;
@@ -202,6 +204,8 @@ export function MatchHeader({
   onReconnect,
   onCloseRoom,
   closingRoom = false,
+  onResign,
+  resigning = false,
   onLeaveSpectate,
   leavingSpectate = false,
   sfxMuted = false,
@@ -211,6 +215,7 @@ export function MatchHeader({
 }: MatchHeaderProps) {
   const isSpectator = viewerSeat < 0;
   const [copied, setCopied] = useState(false);
+  const [confirmingResign, setConfirmingResign] = useState(false);
   const [emoteCooldownActive, setEmoteCooldownActive] = useState(false);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const emoteCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -488,6 +493,51 @@ export function MatchHeader({
             Leave Spectate
           </Button>
         )}
+
+        {!isSpectator &&
+          onResign &&
+          (phase === "INIT_PLANNING" ||
+            phase === "EXECUTING" ||
+            phase === "REVISION") &&
+          (confirmingResign ? (
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                className="h-8 gap-1 px-2.5 text-xs"
+                onClick={() => {
+                  setConfirmingResign(false);
+                  onResign();
+                }}
+                disabled={resigning}
+              >
+                {resigning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Confirm Resign
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 px-2 text-xs"
+                onClick={() => setConfirmingResign(false)}
+                disabled={resigning}
+              >
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 border-rose-500/40 px-2.5 text-xs text-rose-300 hover:bg-rose-500/15"
+              onClick={() => setConfirmingResign(true)}
+              disabled={resigning}
+            >
+              Resign
+            </Button>
+          ))}
 
         {!isSpectator && onCloseRoom && (
           <Button

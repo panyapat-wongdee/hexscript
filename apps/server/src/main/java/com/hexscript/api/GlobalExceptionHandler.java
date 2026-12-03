@@ -51,7 +51,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalRoomStateException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalRoomState(IllegalRoomStateException ex) {
-        return build(HttpStatus.CONFLICT, "ILLEGAL_ROOM_STATE", ex.getMessage());
+        return build(HttpStatus.CONFLICT, ex.errorCode(), ex.getMessage());
     }
 
     @ExceptionHandler(InvalidPlanException.class)

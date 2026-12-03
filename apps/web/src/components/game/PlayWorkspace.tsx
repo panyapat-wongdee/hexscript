@@ -29,6 +29,7 @@ import {
   leaveSpectate,
   normalizeRoomId,
   rematchRoom,
+  resignRoom,
 } from "@/lib/api";
 import { playSfxCue, resumeSfxContext } from "@/lib/sound";
 import {
@@ -155,6 +156,7 @@ interface RoomContentProps {
   highlightedTile: TileCoord | null;
   skipLocalMonacoBootstrap: boolean;
   closingRoom: boolean;
+  resigning: boolean;
   leavingSpectate: boolean;
   convertingToBot: boolean;
   continuingVsBot: boolean;
@@ -169,6 +171,7 @@ interface RoomContentProps {
   onSyncRoom: () => void;
   onReconnect?: () => void;
   onCloseRoom?: () => void;
+  onResign?: () => void;
   onLeaveSpectate?: () => void;
   onRematch?: () => void;
   onContinueVsBot?: (difficulty: BotDifficulty) => void;
@@ -203,6 +206,7 @@ function RoomContent({
   highlightedTile,
   skipLocalMonacoBootstrap,
   closingRoom,
+  resigning,
   leavingSpectate,
   convertingToBot,
   continuingVsBot,
@@ -217,6 +221,7 @@ function RoomContent({
   onSyncRoom,
   onReconnect,
   onCloseRoom,
+  onResign,
   onLeaveSpectate,
   onRematch,
   onContinueVsBot,
@@ -400,6 +405,8 @@ function RoomContent({
           onReconnect={onReconnect}
           onCloseRoom={onCloseRoom}
           closingRoom={closingRoom}
+          onResign={onResign}
+          resigning={resigning}
           onLeaveSpectate={onLeaveSpectate}
           leavingSpectate={leavingSpectate}
           sfxMuted={sfxMuted}
@@ -474,6 +481,8 @@ function RoomContent({
             revealedPlans={room.revealedPlans ?? null}
             onRematch={onRematch}
             rematching={rematching}
+            rematchReady={room.rematchReady}
+            mode={room.mode}
             forfeitedByDisconnect={room.forfeitedByDisconnect ?? false}
             canContinueVsBot={room.canContinueVsBot ?? false}
             continuingVsBot={continuingVsBot}
@@ -615,6 +624,7 @@ export function PlayWorkspace({
   const [joinedSession, setJoinedSession] = useState<SeatSession | null>(null);
   const [clearedSessionEpoch, setClearedSessionEpoch] = useState(0);
   const [closingRoom, setClosingRoom] = useState(false);
+  const [resigning, setResigning] = useState(false);
   const [leavingSpectate, setLeavingSpectate] = useState(false);
   const [rematching, setRematching] = useState(false);
   const [closeError, setCloseError] = useState<ErrorBanner | null>(null);
@@ -972,6 +982,26 @@ export function PlayWorkspace({
     return () => clearTimeout(timer);
   }, [activeEmote, clearActiveEmote]);
 
+  async function handleResign() {
+    if (!activeToken || resigning) {
+      return;
+    }
+    setResigning(true);
+    setCloseError(null);
+    try {
+      const updated = await resignRoom(normalizedRoomId, activeToken);
+      applySnapshot(updated);
+    } catch (error) {
+      setCloseError({
+        code: error instanceof HexScriptApiError ? error.code : "RESIGN_FAILED",
+        message:
+          error instanceof Error ? error.message : "Failed to resign match.",
+      });
+    } finally {
+      setResigning(false);
+    }
+  }
+
   async function handleRematch() {
     if (!activeToken || rematching) {
       return;
@@ -1202,6 +1232,7 @@ export function PlayWorkspace({
       highlightedTile={highlightedTile}
       skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
       closingRoom={closingRoom}
+      resigning={resigning}
       leavingSpectate={leavingSpectate}
       convertingToBot={convertingToBot}
       continuingVsBot={continuingVsBot}
@@ -1221,6 +1252,7 @@ export function PlayWorkspace({
           ? () => void handleCloseRoom()
           : undefined
       }
+      onResign={room.viewerSeat >= 0 ? () => void handleResign() : undefined}
       onLeaveSpectate={
         room.viewerSeat < 0 ? () => void handleLeaveSpectate() : undefined
       }

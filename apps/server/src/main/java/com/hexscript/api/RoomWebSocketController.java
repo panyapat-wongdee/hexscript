@@ -124,6 +124,13 @@ public class RoomWebSocketController {
         broadcaster.broadcastEmote(auth.session(), event);
     }
 
+    @MessageMapping("/rooms/{roomId}/resign")
+    public void resign(@DestinationVariable String roomId, Principal principal) {
+        RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        auth.session().resign(auth.principal().seatIndex(), clock.millis());
+        broadcaster.broadcastRoomState(auth.session());
+    }
+
     @MessageExceptionHandler(InvalidPlanException.class)
     @SendToUser("/queue/errors")
     public SyntaxCheckResponse handleInvalidPlan(InvalidPlanException ex) {
@@ -139,8 +146,8 @@ public class RoomWebSocketController {
         if (ex instanceof RoomNotFoundException) {
             return ApiErrorResponse.of(404, "ROOM_NOT_FOUND", ex.getMessage());
         }
-        if (ex instanceof IllegalRoomStateException) {
-            return ApiErrorResponse.of(409, "ILLEGAL_ROOM_STATE", ex.getMessage());
+        if (ex instanceof IllegalRoomStateException illegalState) {
+            return ApiErrorResponse.of(409, illegalState.errorCode(), ex.getMessage());
         }
         if (ex instanceof RoomJoinException) {
             return ApiErrorResponse.of(409, "ROOM_JOIN_CONFLICT", ex.getMessage());

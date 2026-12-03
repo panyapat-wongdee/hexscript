@@ -30,6 +30,7 @@ public final class PlayerSeat {
     private boolean autoPlay;
     private boolean connected;
     private Long disconnectDeadlineEpochMs;
+    private int consecutiveRevisionTimeouts;
 
     private PlayerSeat(
             int seatIndex,
@@ -195,5 +196,18 @@ public final class PlayerSeat {
 
     void setAutoPlay(boolean autoPlay) {
         this.autoPlay = autoPlay;
+    }
+
+    int incrementConsecutiveRevisionTimeouts() {
+        this.consecutiveRevisionTimeouts += 1;
+        return this.consecutiveRevisionTimeouts;
+    }
+
+    void resetConsecutiveRevisionTimeouts() {
+        this.consecutiveRevisionTimeouts = 0;
+    }
+
+    void clearDisconnectDeadline() {
+        this.disconnectDeadlineEpochMs = null;
     }
 }
