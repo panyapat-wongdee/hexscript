@@ -254,7 +254,7 @@ public final class GameSession {
         this.allowSpectators = (mode == GameMode.ONE_PLAYER_BOT) || allowSpectators;
 
         this.seats = new PlayerSeat[2];
-        this.seats[0] = PlayerSeat.humanJoined(0, seat0Name, seat0Token);
+        this.seats[0] = PlayerSeat.humanJoined(0, seat0Name, seat0Token, nowMs);
         this.initialTiles = snapshotUnmaskedTiles(engine);
 
         if (mode == GameMode.ONE_PLAYER_BOT) {
@@ -590,7 +590,7 @@ public final class GameSession {
             if (phase != TurnPhase.LOBBY || seats[1].isJoined()) {
                 throw new RoomJoinException("Room " + roomId + " is already full");
             }
-            seats[1].markJoined(playerName, seat1Token);
+            seats[1].markJoined(playerName, seat1Token, nowMs);
             phase = TurnPhase.INIT_PLANNING;
             phaseDeadlineEpochMs = config.unlimitedTimers()
                     ? null
@@ -1158,15 +1158,24 @@ public final class GameSession {
             if (mode == GameMode.TWO_PLAYER_ONLINE
                     && phase != TurnPhase.LOBBY
                     && phase != TurnPhase.GAME_OVER) {
+                long joinWsGraceMs = 90_000L;
                 PlayerSeat expiredSeat = null;
                 for (PlayerSeat seat : seats) {
-                    if (!seat.isBot()
-                            && seat.isJoined()
-                            && !seat.isConnected()
+                    if (seat.isBot() || !seat.isJoined()) {
+                        continue;
+                    }
+                    boolean disconnectExpired = !seat.isConnected()
                             && seat.disconnectDeadlineEpochMs() != null
-                            && nowMs >= seat.disconnectDeadlineEpochMs()) {
-                        if (expiredSeat == null
-                                || seat.disconnectDeadlineEpochMs() < expiredSeat.disconnectDeadlineEpochMs()) {
+                            && nowMs >= seat.disconnectDeadlineEpochMs();
+                    boolean zombieJoinExpired = !seat.isWsConnected()
+                            && seat.joinedAtEpochMs() > 0
+                            && (nowMs - seat.joinedAtEpochMs() >= joinWsGraceMs);
+                    if (disconnectExpired || zombieJoinExpired) {
+                        if (expiredSeat == null) {
+                            expiredSeat = seat;
+                        } else if (seat.disconnectDeadlineEpochMs() != null
+                                && (expiredSeat.disconnectDeadlineEpochMs() == null
+                                || seat.disconnectDeadlineEpochMs() < expiredSeat.disconnectDeadlineEpochMs())) {
                             expiredSeat = seat;
                         }
                     }

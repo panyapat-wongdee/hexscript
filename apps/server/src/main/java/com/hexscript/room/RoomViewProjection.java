@@ -264,7 +264,7 @@ public final class RoomViewProjection {
                     seat.isAutoPlay(),
                     ps.isDefeated(),
                     unrestricted ? ps.budget() : null,
-                    ownedCount,
+                    unrestricted ? ownedCount : null,
                     showCenter ? ps.centerRow() : null,
                     showCenter ? ps.centerCol() : null,
                     showCrew ? ps.crew().row() : null,
@@ -312,7 +312,7 @@ public final class RoomViewProjection {
             return new TurnEventView(
                     event.turn(),
                     event.seatIndex(),
-                    event.type().name(),
+                    "HIDDEN",
                     REDACTED_EVENT_MESSAGE,
                     null,
                     null,

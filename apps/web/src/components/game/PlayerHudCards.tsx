@@ -170,7 +170,7 @@ export function PlayerHudCards({
                       Regions
                     </span>
                     <span className="font-mono font-semibold text-foreground">
-                      {player.ownedRegionCount}
+                      {player.ownedRegionCount !== null ? player.ownedRegionCount : "?"}
                     </span>
                   </div>
 
