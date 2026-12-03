@@ -100,7 +100,7 @@ describe("turnSimulator", () => {
   it("returns syntax diagnostics and zero steps on invalid scripts", () => {
     const res = simulateTurnPreview({
       room: makeRoom(),
-      script: "if (1) then done",
+      script: "if (1) done",
       isDirtyDraft: true,
     });
     expect(res.valid).toBe(false);
@@ -424,5 +424,38 @@ describe("turnSimulator", () => {
     });
     expect(heavyRes.stepLimitReached).toBe(true);
     expect(heavyRes.steps.at(-1)?.action).toBe("DONE");
+  });
+
+  it("simulates HexScript v2 optional else, unary minus, dynamic directions, info vars, and max 10 logs/turn", () => {
+    const res = simulateTurnPreview({
+      room: makeRoom(),
+      script: [
+        "d = 4",
+        "neg = -5",
+        "if (canmove(d)) then move(d)",
+        "log terrain",
+        "log owner",
+        "log centerdeposit",
+        "log ownedcount",
+        "move(9)",
+        "i = 0",
+        "while (i < 12) {",
+        "  log i",
+        "  i = i + 1",
+        "}",
+        "done",
+      ].join("\n"),
+      isDirtyDraft: true,
+    });
+    expect(res.runtimeError).toBeNull();
+    expect(res.finalCoord).toEqual({ row: 3, col: 2 });
+    expect(res.finalVariables?.neg).toBe(-5);
+    expect(res.steps.filter((s) => s.action === "MOVE")).toHaveLength(1);
+    const logSteps = res.steps.filter((s) => s.action === "LOG");
+    expect(logSteps).toHaveLength(10);
+    expect(logSteps[0].amount).toBe(0); // NORMAL terrain
+    expect(logSteps[1].amount).toBe(0); // unowned after moving up
+    expect(logSteps[2].amount).toBe(100); // centerdeposit
+    expect(logSteps[3].amount).toBe(1); // ownedcount
   });
 });

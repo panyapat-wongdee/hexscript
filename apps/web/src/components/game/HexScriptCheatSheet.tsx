@@ -55,7 +55,7 @@ export function HexScriptCheatSheet({
         <div className="space-y-1 rounded border border-border/60 bg-card/60 p-2">
           <p className="font-semibold text-foreground">Actions &amp; Radar</p>
           <p className="font-mono text-[11px] text-muted-foreground">
-            move &lt;dir&gt; · invest &lt;n&gt; · collect &lt;n&gt; · shoot &lt;dir&gt; &lt;n&gt; · relocate · done
+            move &lt;dir&gt; / move(d) · invest &lt;n&gt; · collect &lt;n&gt; · shoot &lt;dir&gt; &lt;n&gt; / shoot(d, n) · relocate · log &lt;n&gt; · done
           </p>
           <p className="font-mono text-[11px] text-primary">
             1 = up · 2 = upright · 3 = downright · 4 = down · 5 = downleft · 6 = upleft
@@ -68,7 +68,7 @@ export function HexScriptCheatSheet({
         <div className="space-y-1 rounded border border-border/60 bg-card/60 p-2">
           <p className="font-semibold text-foreground">Built-ins, Math &amp; Operators</p>
           <p className="font-mono text-[11px] text-muted-foreground">
-            budget, deposit, currow, curcol, centerrow, centercol, turn, rows, cols, int, maxdeposit, random, opponent, nearby &lt;dir&gt;, canmove &lt;dir&gt;, min(a, b), max(a, b), abs(a)
+            budget, deposit, currow, curcol, centerrow, centercol, terrain, owner, centerdeposit, ownedcount, turn, rows, cols, int, maxdeposit, random, opponent, nearby &lt;dir&gt; / nearby(d), canmove &lt;dir&gt; / canmove(d), min(a, b), max(a, b), abs(a)
           </p>
           <p className="font-mono text-[11px] text-muted-foreground">
             Precedence: ^ &gt; ! &gt; * / % &gt; + - &gt; &lt; &lt;= &gt; &gt;= &gt; == != &gt; &amp;&amp; &gt; || · (&gt; 0 truthy)

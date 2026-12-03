@@ -129,12 +129,16 @@ const BUILTIN_VARS = [
   { name: "turn", desc: "Current match round number (starts at 1; 0 before match start)." },
   { name: "centerrow", desc: "0-based row of your City Center." },
   { name: "centercol", desc: "0-based column of your City Center." },
+  { name: "terrain", desc: "Terrain code at current crew hex (0=NORMAL, 1=GOLD_VEIN, 2=OBSTACLE, 3=FORTRESS, 4=WATCHTOWER, 5=RUIN)." },
+  { name: "owner", desc: "Owner code at current crew hex (0=unowned, 1=you, 2=enemy)." },
+  { name: "centerdeposit", desc: "Current deposit (HP) of your City Center." },
+  { name: "ownedcount", desc: "Total number of tiles you currently own." },
 ] as const;
 
 const OPERATOR_PRECEDENCE = [
   { level: "1 (Highest)", ops: "( Expr ) · min(a, b) · max(a, b) · abs(a)", notes: "Parentheses and math helpers" },
   { level: "2", ops: "^", notes: "Power / exponent (right-to-left)" },
-  { level: "3", ops: "!", notes: "Logical NOT (1 if <= 0, else 0)" },
+  { level: "3", ops: "!  -", notes: "Logical NOT (1 if <= 0, else 0) and unary negation (-x)" },
   {
     level: "4",
     ops: "*  /  %",
@@ -489,9 +493,9 @@ export default function HowToPlayPage() {
 {`Plan           := Statement+
 Statement      := Block | IfStatement | WhileStatement | Command
 Block          := "{" Statement* "}"
-IfStatement    := "if" "(" Expr ")" "then" Statement "else" Statement
+IfStatement    := "if" "(" Expr ")" "then" Statement ("else" Statement)?
 WhileStatement := "while" "(" Expr ")" Statement
-Command        := Action | Assignment
+Command        := Action | Assignment | "log" Expr
 Assignment     := Identifier "=" Expr`}
                     </pre>
                     <ul className="space-y-1.5 text-xs text-muted-foreground">
@@ -505,9 +509,11 @@ Assignment     := Identifier "=" Expr`}
                       </li>
                       <li>
                         <strong className="text-foreground">if / else:</strong>{" "}
-                        Both <code>then</code> and <code>else</code> are
-                        required—use <code>{"{}"}</code> if one branch does
-                        nothing.
+                        <code>then</code> is required; <code>else</code> is
+                        optional in HexScript v2! Also supports dynamic
+                        direction expressions (<code>move(d)</code>,{" "}
+                        <code>shoot(d, amt)</code>, <code>nearby(d)</code>,{" "}
+                        <code>canmove(d)</code>) and private <code>log x</code>.
                       </li>
                       <li>
                         <strong className="text-foreground">Comments:</strong>{" "}
