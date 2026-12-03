@@ -104,7 +104,9 @@ public final class RoomViewProjection {
             revealedPlans = plans;
         }
 
-        String winReason = forfeitWinnerSeat != null ? "SURRENDER" : engine.winReason();
+        String winReason = forfeitWinnerSeat != null
+                ? (forfeitedByDisconnect ? "DISCONNECT_FORFEIT" : "SURRENDER")
+                : engine.winReason();
         List<Integer> territoryControlStreak = (!openObserver && spectator)
                 ? List.of(0, 0)
                 : List.of(engine.territoryControlStreak(0), engine.territoryControlStreak(1));

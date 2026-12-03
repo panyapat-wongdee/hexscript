@@ -143,7 +143,8 @@ class SeatTokenChannelInterceptorTest {
 
     @Test
     void spectatorPrincipalCanSubscribeAndSyncButCannotSendGameplayOrEmoteFrames() {
-        SeatPrincipal spectator = new SeatPrincipal(roomB.roomId(), SeatPrincipal.SPECTATOR_SEAT, "spec-token-1");
+        var spectate = roomManager.spectateRoom(roomB.roomId(), "Spec");
+        SeatPrincipal spectator = new SeatPrincipal(roomB.roomId(), SeatPrincipal.SPECTATOR_SEAT, spectate.spectatorToken());
 
         assertSameMessageReturned(StompCommand.SUBSCRIBE, "/user/queue/state", spectator);
         assertSameMessageReturned(StompCommand.SUBSCRIBE, "/user/queue/errors", spectator);

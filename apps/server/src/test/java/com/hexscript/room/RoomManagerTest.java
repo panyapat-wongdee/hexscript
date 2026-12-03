@@ -625,4 +625,26 @@ class RoomManagerTest {
         assertEquals(joinedFresh.roomId(), joinedSecond.roomId());
         assertEquals(1, joinedSecond.seatIndex());
     }
+
+    @Test
+    void listRoomSummariesReportsIdleEvictionWithinTwoMinutesAndEnforcesConfigUpperBounds() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock, 10, 600_000L, 60_000L);
+
+        CreateRoomResponse created = manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice\u0000\u0007", BotDifficulty.EASY, GameConfig.defaults(), true));
+        assertEquals("Alice", manager.findSession(created.roomId()).orElseThrow().seat(0).displayName());
+
+        // Advance to 9m (1m left before 10m idle TTL -> < 120s threshold)
+        clock.advanceMillis(540_000L);
+        var summary = manager.listRoomSummaries().rooms().stream()
+                .filter(r -> r.roomId().equals(created.roomId()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("IDLE", summary.evictionReason());
+        assertEquals(610_000L, summary.evictionDeadlineEpochMs());
+
+        assertThrows(IllegalArgumentException.class, () -> new GameConfig(
+                10, 10, 30, 60, 2_000_000, 100, 100, 1_000_000, 5, true, 10_000));
+    }
 }

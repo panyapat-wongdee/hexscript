@@ -140,26 +140,26 @@ public record GameConfig(
         if (cols < MIN_GRID_SIZE || cols > MAX_GRID_SIZE) {
             throw new IllegalArgumentException("cols must be between " + MIN_GRID_SIZE + " and " + MAX_GRID_SIZE);
         }
-        if (initPlanSeconds < 0) {
-            throw new IllegalArgumentException("initPlanSeconds must be non-negative");
+        if (initPlanSeconds < 0 || initPlanSeconds > 3_600) {
+            throw new IllegalArgumentException("initPlanSeconds must be between 0 and 3600");
         }
-        if (planRevSeconds < 0) {
-            throw new IllegalArgumentException("planRevSeconds must be non-negative");
+        if (planRevSeconds < 0 || planRevSeconds > 3_600) {
+            throw new IllegalArgumentException("planRevSeconds must be between 0 and 3600");
         }
-        if (initBudget < 0) {
-            throw new IllegalArgumentException("initBudget must be non-negative");
+        if (initBudget < 0 || initBudget > 1_000_000) {
+            throw new IllegalArgumentException("initBudget must be between 0 and 1000000");
         }
-        if (initCenterDeposit < 1) {
-            throw new IllegalArgumentException("initCenterDeposit must be at least 1");
+        if (initCenterDeposit < 1 || initCenterDeposit > 100_000) {
+            throw new IllegalArgumentException("initCenterDeposit must be between 1 and 100000");
         }
-        if (revCost < 0) {
-            throw new IllegalArgumentException("revCost must be non-negative");
+        if (revCost < 0 || revCost > 100_000) {
+            throw new IllegalArgumentException("revCost must be between 0 and 100000");
         }
-        if (maxDeposit < initCenterDeposit) {
-            throw new IllegalArgumentException("maxDeposit must be at least initCenterDeposit");
+        if (maxDeposit < initCenterDeposit || maxDeposit > 10_000_000) {
+            throw new IllegalArgumentException("maxDeposit must be between initCenterDeposit and 10000000");
         }
-        if (interestPct < 0) {
-            throw new IllegalArgumentException("interestPct must be non-negative");
+        if (interestPct < 0 || interestPct > 100) {
+            throw new IllegalArgumentException("interestPct must be between 0 and 100");
         }
         if (maxStatementsPerTurn < MIN_STATEMENTS_PER_TURN || maxStatementsPerTurn > MAX_STATEMENTS_PER_TURN) {
             throw new IllegalArgumentException(
@@ -171,8 +171,8 @@ public record GameConfig(
             throw new IllegalArgumentException("minSpawnDistance must be between 1 and " + maxCornerDist);
         }
         maxTurns = maxTurns != null ? maxTurns : DEFAULT_MAX_TURNS;
-        if (maxTurns < 0) {
-            throw new IllegalArgumentException("maxTurns must be non-negative");
+        if (maxTurns < 0 || maxTurns > 500) {
+            throw new IllegalArgumentException("maxTurns must be between 0 and 500");
         }
         enableTerrain = Boolean.TRUE.equals(enableTerrain);
         fogOfWar = Boolean.TRUE.equals(fogOfWar);
@@ -180,6 +180,24 @@ public record GameConfig(
         if (territoryWinPercent != 0 && (territoryWinPercent < 50 || territoryWinPercent > 90)) {
             throw new IllegalArgumentException("territoryWinPercent must be 0 or between 50 and 90");
         }
+    }
+
+    public static String sanitizeDisplayName(String raw, String fallback) {
+        if (raw == null) {
+            return fallback;
+        }
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (!Character.isISOControl(c)) {
+                sb.append(c);
+            }
+        }
+        String cleaned = sb.toString().trim();
+        if (cleaned.isEmpty()) {
+            return fallback;
+        }
+        return cleaned.length() > 24 ? cleaned.substring(0, 24).trim() : cleaned;
     }
 
     public static int maxCornerDistance(int rows, int cols) {

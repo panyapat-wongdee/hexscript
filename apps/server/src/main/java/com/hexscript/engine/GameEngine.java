@@ -453,9 +453,9 @@ public final class GameEngine {
                             + ") (insufficient budget: need " + amount + ", have " + active.budget() + ")",
                     crew.row(), crew.col(), true));
         }
-        double gap = Math.max(0.0, config.maxDeposit() - region.deposit());
-        double actual = Math.min(amount, gap);
-        if (actual <= 0.0) {
+        int gap = Math.max(0, config.maxDeposit() - region.depositInt());
+        int actual = Math.min(amount, gap);
+        if (actual <= 0) {
             return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
                     "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col()
@@ -466,9 +466,9 @@ public final class GameEngine {
         region.claimOrAddDeposit(active.seatIndex(), actual);
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
-                "Invested " + (int) actual + " at (" + crew.row() + ", " + crew.col() + ")",
+                "Invested " + actual + " at (" + crew.row() + ", " + crew.col() + ")",
                 crew.row(), crew.col(), true),
-                new ActionMetrics(0, 0L, (long) actual, 0L));
+                new ActionMetrics(0, 0L, actual, 0L));
     }
 
     private ActionOutcome executeCollect(PlayerState active, int amount) {
@@ -562,7 +562,7 @@ public final class GameEngine {
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
                 "Shot (" + targetCoord.row() + ", " + targetCoord.col() + ") for " + effectiveDamage
-                        + (target.terrain() == Terrain.FORTRESS ? " (Fortress halved)" : ""),
+                        + (target.terrain() == Terrain.FORTRESS && effectiveDamage < amount ? " (Fortress halved)" : ""),
                 targetCoord.row(), targetCoord.col(), true),
                 metrics);
     }

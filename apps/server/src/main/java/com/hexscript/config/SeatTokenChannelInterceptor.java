@@ -73,7 +73,7 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
     }
 
     private void authorizeSubscribe(StompHeaderAccessor accessor) {
-        SeatPrincipal principal = requireSeatPrincipal(accessor);
+        SeatPrincipal principal = requireActiveSeatPrincipal(accessor);
         String destination = accessor.getDestination();
         if (destination == null || destination.isBlank()) {
             throw new RoomAccessDeniedException("Missing STOMP subscription destination");
@@ -93,7 +93,7 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
     }
 
     private void authorizeSend(StompHeaderAccessor accessor) {
-        SeatPrincipal principal = requireSeatPrincipal(accessor);
+        SeatPrincipal principal = requireActiveSeatPrincipal(accessor);
         String destination = accessor.getDestination();
         if (destination == null || !destination.startsWith(APP_ROOMS_PREFIX)) {
             throw new RoomAccessDeniedException("Unauthorized STOMP send destination: " + destination);
@@ -109,6 +109,14 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
                         "Spectator token cannot send commands to destination: " + destination);
             }
         }
+    }
+
+    private SeatPrincipal requireActiveSeatPrincipal(StompHeaderAccessor accessor) {
+        SeatPrincipal principal = requireSeatPrincipal(accessor);
+        if (roomManager.resolveSeat(principal.seatToken()).isEmpty()) {
+            throw new RoomAccessDeniedException("STOMP seat token has been revoked or room closed");
+        }
+        return principal;
     }
 
     private static SeatPrincipal requireSeatPrincipal(StompHeaderAccessor accessor) {

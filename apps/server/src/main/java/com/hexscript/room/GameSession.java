@@ -114,7 +114,7 @@ public final class GameSession {
     private final PlayerSeat[] seats;
     private List<com.hexscript.api.dto.TileView> initialTiles;
     private final List<com.hexscript.api.dto.TurnEventView> replayEvents = new ArrayList<>();
-    private final List<SequencedEvent> eventLog = new ArrayList<>();
+    private final java.util.Deque<SequencedEvent> eventLog = new java.util.ArrayDeque<>();
     private final MatchStatsAccumulator[] matchStats = { new MatchStatsAccumulator(), new MatchStatsAccumulator() };
     private final java.util.Map<String, SpectatorEntry> spectatorTokens = new java.util.LinkedHashMap<>();
     private final long[] lastEmoteEpochMs = { Long.MIN_VALUE / 2, Long.MIN_VALUE / 2 };
@@ -360,10 +360,14 @@ public final class GameSession {
     }
 
     public RoomSummaryItem summaryView() {
-        return summaryView(600_000L, 60_000L);
+        return summaryView(600_000L, 60_000L, System.currentTimeMillis());
     }
 
     public RoomSummaryItem summaryView(long idleTtlMs, long finishedTtlMs) {
+        return summaryView(idleTtlMs, finishedTtlMs, System.currentTimeMillis());
+    }
+
+    public RoomSummaryItem summaryView(long idleTtlMs, long finishedTtlMs, long nowMs) {
         lock.lock();
         try {
             int joinedPlayers = 0;
@@ -392,8 +396,8 @@ public final class GameSession {
                     finishedEpochMs,
                     allowSpectators,
                     spectatorTokens.size(),
-                    evictionDeadlineLocked(idleTtlMs, finishedTtlMs, ownerLastActivityEpochMs),
-                    evictionReasonLocked(idleTtlMs, finishedTtlMs, ownerLastActivityEpochMs)
+                    evictionDeadlineLocked(idleTtlMs, finishedTtlMs, nowMs),
+                    evictionReasonLocked(idleTtlMs, finishedTtlMs, nowMs)
             );
         } finally {
             lock.unlock();
@@ -663,6 +667,11 @@ public final class GameSession {
             this.speed = PlaybackSpeed.X1;
             this.finishedEpochMs = null;
             this.forfeitWinnerSeat = null;
+            this.forfeitedSeat = null;
+            this.preForfeitPhase = null;
+            this.forfeitedByDisconnect = false;
+            this.lastEmoteEpochMs[0] = Long.MIN_VALUE / 2;
+            this.lastEmoteEpochMs[1] = Long.MIN_VALUE / 2;
             this.rematchReady = new boolean[2];
             this.phase = TurnPhase.INIT_PLANNING;
             this.phaseDeadlineEpochMs = config.unlimitedTimers()
@@ -709,6 +718,9 @@ public final class GameSession {
             int winner = 1 - callerSeat;
             this.forfeitWinnerSeat = winner;
             this.rematchReady = new boolean[2];
+            for (PlayerSeat s : seats) {
+                s.setActiveExecutor(null);
+            }
             recordEventLocked(TurnEvent.publicEvent(
                     engine.realTurn(),
                     callerSeat,
@@ -1044,7 +1056,7 @@ public final class GameSession {
                     phaseDeadlineEpochMs,
                     engine,
                     seats,
-                    eventLog,
+                    new ArrayList<>(eventLog),
                     stateSeq,
                     matchStatsSummaryLocked(),
                     allowSpectators,
@@ -1545,10 +1557,10 @@ public final class GameSession {
 
     private void recordEventLocked(TurnEvent event) {
         if (eventLog.size() >= MAX_EVENT_HISTORY) {
-            eventLog.remove(0);
+            eventLog.removeFirst();
         }
         long seq = nextEventSeq++;
-        eventLog.add(new SequencedEvent(seq, event));
+        eventLog.addLast(new SequencedEvent(seq, event));
         if (event.type() != TurnEvent.EventType.LOG && replayEvents.size() < MAX_REPLAY_EVENTS) {
             Integer tileDepositAfter = null;
             Integer tileOwnerAfter = null;

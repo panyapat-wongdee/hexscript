@@ -384,7 +384,7 @@ public class RoomManager {
         long nowMs = clock.millis();
         evictExpiredRooms(nowMs);
         List<RoomSummaryItem> rooms = sessions.values().stream()
-                .map(s -> s.summaryView(idleTtlMs, finishedTtlMs))
+                .map(s -> s.summaryView(idleTtlMs, finishedTtlMs, nowMs))
                 .sorted(Comparator
                         .comparingInt((RoomSummaryItem item) -> phaseSortOrder(item.phase()))
                         .thenComparing(Comparator.comparingLong(RoomSummaryItem::lastActivityEpochMs).reversed())
@@ -410,17 +410,20 @@ public class RoomManager {
             throw new RoomAccessDeniedException("Only the room owner can close this room.");
         }
         String targetRoomId = auth.session().roomId();
+        GameSession removed;
         synchronized (roomCreationLock) {
-            sessions.computeIfPresent(targetRoomId, (id, session) -> {
-                RoomBroadcaster broadcaster = this.roomBroadcaster;
-                if (broadcaster != null) {
-                    broadcaster.broadcastRoomClosed(session, "ROOM_CLOSED", "Room closed by host.");
-                }
-                for (String token : session.seatTokens()) {
+            removed = sessions.remove(targetRoomId);
+            if (removed != null) {
+                for (String token : removed.seatTokens()) {
                     seatTokens.remove(token);
                 }
-                return null;
-            });
+            }
+        }
+        if (removed != null) {
+            RoomBroadcaster broadcaster = this.roomBroadcaster;
+            if (broadcaster != null) {
+                broadcaster.broadcastRoomClosed(removed, "ROOM_CLOSED", "Room closed by host.");
+            }
         }
     }
 
@@ -429,49 +432,49 @@ public class RoomManager {
     }
 
     public int evictExpiredRooms(long nowMs, long customIdleTtlMs, long customFinishedTtlMs) {
-        int evicted = 0;
+        List<GameSession> evictedSessions = new java.util.ArrayList<>();
         for (String roomId : sessions.keySet()) {
-            boolean[] removed = new boolean[1];
             sessions.computeIfPresent(roomId, (id, session) -> {
                 if (session.isEvictable(nowMs, customIdleTtlMs, customFinishedTtlMs)) {
-                    RoomBroadcaster broadcaster = this.roomBroadcaster;
-                    if (broadcaster != null) {
-                        broadcaster.broadcastRoomClosed(session, "ROOM_EXPIRED", "Room expired due to inactivity or completion.");
-                    }
                     for (String token : session.seatTokens()) {
                         seatTokens.remove(token);
                     }
-                    removed[0] = true;
+                    evictedSessions.add(session);
                     return null;
                 }
                 return session;
             });
-            if (removed[0]) {
-                evicted++;
+        }
+        RoomBroadcaster broadcaster = this.roomBroadcaster;
+        if (broadcaster != null) {
+            for (GameSession removed : evictedSessions) {
+                broadcaster.broadcastRoomClosed(removed, "ROOM_EXPIRED", "Room expired due to inactivity or completion.");
             }
         }
-        return evicted;
+        return evictedSessions.size();
     }
 
     public int evictIdleRooms(long cutoffEpochMs) {
-        int evicted = 0;
+        List<GameSession> evictedSessions = new java.util.ArrayList<>();
         for (String roomId : sessions.keySet()) {
-            boolean[] removed = new boolean[1];
             sessions.computeIfPresent(roomId, (id, session) -> {
                 if (session.ownerLastActivityEpochMs() < cutoffEpochMs) {
                     for (String token : session.seatTokens()) {
                         seatTokens.remove(token);
                     }
-                    removed[0] = true;
+                    evictedSessions.add(session);
                     return null;
                 }
                 return session;
             });
-            if (removed[0]) {
-                evicted++;
+        }
+        RoomBroadcaster broadcaster = this.roomBroadcaster;
+        if (broadcaster != null) {
+            for (GameSession removed : evictedSessions) {
+                broadcaster.broadcastRoomClosed(removed, "IDLE_TIMEOUT", "Room closed due to inactivity.");
             }
         }
-        return evicted;
+        return evictedSessions.size();
     }
 
     void registerSessionForTest(GameSession session) {
