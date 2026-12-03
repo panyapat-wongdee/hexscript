@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -22,6 +23,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+
+export const metadata: Metadata = {
+  title: "How to Play & HexScript Reference",
+  description: "Complete HexScript v2 language reference, terrain rules, Fog of War guide, and match lifecycle.",
+};
 
 const GUIDE_SECTIONS = [
   { id: "overview", step: "01", label: "Game Overview" },
@@ -56,7 +62,7 @@ const MATCH_PHASES = [
   {
     phase: "GAME_OVER",
     summary:
-      "The match ends the moment a City Center hits 0 deposit from an attack or self-drain. Last base standing wins!",
+      "The match ends when a City Center hits 0 deposit, a player holds Territory Control for 2 consecutive rounds (from Turn 6+), or the Turn Limit is reached.",
   },
 ] as const;
 
@@ -71,10 +77,10 @@ const DIRECTIONS = [
 
 const ACTIONS = [
   {
-    name: "move <dir>",
+    name: "move <dir> / move(d)",
     cost: "1 budget",
     behavior:
-      "Moves your City Crew 1 hex in <dir>. Blocked by map edges, enemy tiles, or OBSTACLE terrain.",
+      "Moves your City Crew 1 hex in <dir> (or direction code 1..6). Blocked by map edges, enemy tiles, or OBSTACLE terrain.",
   },
   {
     name: "invest <expr>",
@@ -89,16 +95,22 @@ const ACTIONS = [
       "Pulls <expr> deposit from your current tile into your budget. Don't drain your own City Center to 0!",
   },
   {
-    name: "shoot <dir> <expr>",
+    name: "shoot <dir> <expr> / shoot(d, expr)",
     cost: "1 + power",
     behavior:
-      "Blasts the adjacent hex in <dir> with <expr> damage, weakening enemy territory or destroying their City Center.",
+      "Blasts the adjacent hex in <dir> (or direction code 1..6) with <expr> damage, weakening enemy territory (halved on FORTRESS) or destroying their City Center.",
   },
   {
     name: "relocate",
     cost: "5 * distance + 10",
     behavior:
       "Moves your City Center to your City Crew's current owned tile. Ends your turn if unowned or unaffordable.",
+  },
+  {
+    name: "log <expr>",
+    cost: "0",
+    behavior:
+      "Emits a private LOG event (max 10/turn) visible only to you in the Action Feed.",
   },
   {
     name: "done",
@@ -634,15 +646,17 @@ Assignment     := Identifier "=" Expr`}
 
                     <div className="space-y-1.5 rounded-lg border border-amber-500/40 bg-amber-950/15 p-3">
                       <strong className="font-semibold text-amber-300">
-                        Map Terrain: GOLD_VEIN &amp; OBSTACLE
+                        Map Terrain: Gold Vein, Obstacle, Fortress, Watchtower &amp; Ruin
                       </strong>
                       <p className="leading-relaxed text-muted-foreground">
                         When Map Terrain is enabled, <code>GOLD_VEIN</code>{" "}
-                        hexes earn <strong>2×</strong> compound interest, while{" "}
-                        <code>OBSTACLE</code> mountain hexes block{" "}
-                        <code>move</code> and absorb <code>shoot</code> (radar
-                        queries <code>opponent</code> / <code>nearby</code> see
-                        past obstacles).
+                        earns <strong>2×</strong> interest, <code>OBSTACLE</code>{" "}
+                        blocks <code>move</code>/<code>shoot</code> (and stops
+                        radar rays when Fog of War is active),{" "}
+                        <code>FORTRESS</code> halves incoming{" "}
+                        <code>shoot</code> damage, <code>WATCHTOWER</code>{" "}
+                        expands Fog vision to radius 3, and <code>RUIN</code>{" "}
+                        grants a one-time +500 bounty.
                       </p>
                     </div>
 

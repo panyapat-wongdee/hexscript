@@ -15,6 +15,7 @@ public class ServerShutdownNotifier implements SmartLifecycle {
     private final RoomBroadcaster broadcaster;
     private final TurnScheduler turnScheduler;
     private volatile boolean running;
+    private volatile boolean shuttingDown;
 
     public ServerShutdownNotifier(
             RoomManager roomManager,
@@ -29,16 +30,22 @@ public class ServerShutdownNotifier implements SmartLifecycle {
     @Override
     public void start() {
         running = true;
+        shuttingDown = false;
     }
 
     @Override
     public void stop() {
+        shuttingDown = true;
         if (!running) {
             return;
         }
         running = false;
         turnScheduler.stop();
         broadcaster.broadcastServerRestarting(roomManager.activeSessions());
+    }
+
+    public boolean isShuttingDown() {
+        return shuttingDown;
     }
 
     @Override

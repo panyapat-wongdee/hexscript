@@ -44,6 +44,8 @@ spec:
               value: "60000"
             - name: HEXSCRIPT_RATE_LIMIT_ENABLED
               value: "true"
+            - name: HEXSCRIPT_LOG_FORMAT
+              value: "ecs"
           startupProbe:
             httpGet:
               path: /api/health
@@ -51,3 +53,10 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 5
             failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            failureThreshold: 3

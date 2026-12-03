@@ -13,6 +13,7 @@ import com.hexscript.room.GameMode;
 import com.hexscript.room.GameSession;
 import com.hexscript.room.RoomBroadcaster;
 import com.hexscript.room.RoomManager;
+import com.hexscript.room.ServerShutdownNotifier;
 import com.hexscript.room.TurnPhase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,9 @@ class RoomRestControllerTest {
 
     @MockitoSpyBean
     private RoomBroadcaster broadcaster;
+
+    @Autowired
+    private ServerShutdownNotifier shutdownNotifier;
 
     @BeforeEach
     void clearRooms() {
@@ -651,5 +655,22 @@ class RoomRestControllerTest {
                 .andExpect(jsonPath("$.roomId", is(roomId)))
                 .andExpect(jsonPath("$.winnerSeat", is(1)))
                 .andExpect(jsonPath("$.initialTiles").isArray());
+    }
+
+    @Test
+    void healthReturns503ShuttingDownWhenShutdownNotifierStops() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status", is("UP")))
+                .andExpect(jsonPath("$.activeRooms").isNumber());
+
+        shutdownNotifier.stop();
+        try {
+            mockMvc.perform(get("/api/health"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.status", is("SHUTTING_DOWN")));
+        } finally {
+            shutdownNotifier.start();
+        }
     }
 }

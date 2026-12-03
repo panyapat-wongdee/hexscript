@@ -107,7 +107,8 @@ A ready-to-apply Knative template is provided at [cloudrun-service.yaml](../depl
      - `HEXSCRIPT_PLAYER_DISCONNECT_GRACE_MS` (default `60000`): 60s countdown before a disconnected player forfeits (`GAME_OVER`, allowing the remaining player to **Continue vs Bot**).
      - `HEXSCRIPT_SPECTATOR_GRACE_MS` (default `10000`): 10s silent grace on unexpected spectator WebSocket drop (explicit `DELETE /api/rooms/{roomId}/spectate` removes immediately).
      - `HEXSCRIPT_ABANDONED_ROOM_GRACE_MS` (default `60000`): 60s countdown before an abandoned room (all human seats disconnected) is evicted.
-     - `HEXSCRIPT_RATE_LIMIT_ENABLED` (default `true`): enables per-IP token-bucket protection (`RateLimitFilter`) on room creation, join, spectate, and script validation endpoints.
+     - `HEXSCRIPT_RATE_LIMIT_ENABLED` (default `true`): enables per-IP token-bucket protection (`RateLimitFilter`) on room creation, quick-play, join, spectate, resign, replay, and script validation endpoints.
+     - `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS` (default `true`): trusts rightmost `X-Forwarded-For` proxy headers when resolving client IP behind Render/Cloud Run/Vercel; set to `false` if exposing the server directly without a trusted reverse proxy.
 
 ---
 

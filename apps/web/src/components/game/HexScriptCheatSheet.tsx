@@ -61,8 +61,11 @@ export function HexScriptCheatSheet({
             1 = up · 2 = upright · 3 = downright · 4 = down · 5 = downleft · 6 = upleft
           </p>
           <p className="text-[11px] text-muted-foreground">
-            Terrain: <span className="text-amber-300">GOLD_VEIN</span> (2× interest) ·{" "}
-            <span className="text-slate-300">OBSTACLE</span> (blocks move/shoot, canmove = 0)
+            Terrain: <span className="text-amber-300">GOLD_VEIN</span> (2× int) ·{" "}
+            <span className="text-slate-300">OBSTACLE</span> (blocked) ·{" "}
+            <span className="text-sky-300">FORTRESS</span> (½ dmg) ·{" "}
+            <span className="text-purple-300">WATCHTOWER</span> (+vision) ·{" "}
+            <span className="text-yellow-300">RUIN</span> (+500)
           </p>
         </div>
         <div className="space-y-1 rounded border border-border/60 bg-card/60 p-2">
@@ -71,7 +74,7 @@ export function HexScriptCheatSheet({
             budget, deposit, currow, curcol, centerrow, centercol, terrain, owner, centerdeposit, ownedcount, turn, rows, cols, int, maxdeposit, random, opponent, nearby &lt;dir&gt; / nearby(d), canmove &lt;dir&gt; / canmove(d), min(a, b), max(a, b), abs(a)
           </p>
           <p className="font-mono text-[11px] text-muted-foreground">
-            Precedence: ^ &gt; ! &gt; * / % &gt; + - &gt; &lt; &lt;= &gt; &gt;= &gt; == != &gt; &amp;&amp; &gt; || · (&gt; 0 truthy)
+            Precedence: ^ &gt; ! - &gt; * / % &gt; + - &gt; &lt; &lt;= &gt; &gt;= &gt; == != &gt; &amp;&amp; &gt; || · (&gt; 0 truthy)
           </p>
         </div>
       </div>

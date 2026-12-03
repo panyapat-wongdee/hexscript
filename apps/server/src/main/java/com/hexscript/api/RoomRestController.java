@@ -19,6 +19,8 @@ import com.hexscript.room.GameSession;
 import com.hexscript.room.RoomBroadcaster;
 import com.hexscript.room.RoomManager;
 import com.hexscript.room.RoomViewProjection;
+import com.hexscript.room.ServerShutdownNotifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -42,10 +44,21 @@ public class RoomRestController {
 
     private final RoomManager roomManager;
     private final RoomBroadcaster broadcaster;
+    private final ServerShutdownNotifier shutdownNotifier;
 
     public RoomRestController(RoomManager roomManager, RoomBroadcaster broadcaster) {
+        this(roomManager, broadcaster, null);
+    }
+
+    @Autowired
+    public RoomRestController(
+            RoomManager roomManager,
+            RoomBroadcaster broadcaster,
+            @Autowired(required = false) ServerShutdownNotifier shutdownNotifier
+    ) {
         this.roomManager = Objects.requireNonNull(roomManager, "roomManager must not be null");
         this.broadcaster = Objects.requireNonNull(broadcaster, "broadcaster must not be null");
+        this.shutdownNotifier = shutdownNotifier;
     }
 
     @PostMapping("/rooms")
@@ -186,7 +199,15 @@ public class RoomRestController {
     }
 
     @GetMapping("/health")
-    public ResponseEntity<Map<String, String>> health() {
-        return ResponseEntity.ok(Map.of("status", "UP", "service", "hexscript-server"));
+    public ResponseEntity<Map<String, Object>> health() {
+        if (shutdownNotifier != null && shutdownNotifier.isShuttingDown()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("status", "SHUTTING_DOWN", "service", "hexscript-server"));
+        }
+        return ResponseEntity.ok(Map.of(
+                "status", "UP",
+                "service", "hexscript-server",
+                "activeRooms", roomManager.activeSessions().size()
+        ));
     }
 }
