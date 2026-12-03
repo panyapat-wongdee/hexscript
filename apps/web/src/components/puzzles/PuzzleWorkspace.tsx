@@ -266,6 +266,8 @@ export function PuzzleWorkspace({
   const handleStepActionRef = useRef<() => void>(() => {});
   const handleRunInstantRef = useRef<() => void>(() => {});
 
+  const hasSyntaxErrors = diagnostics.some((d) => d.severity !== "warning");
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -277,7 +279,7 @@ export function PuzzleWorkspace({
         Boolean(target instanceof HTMLElement && target.isContentEditable);
 
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-        if (diagnostics.length === 0) {
+        if (!hasSyntaxErrors) {
           event.preventDefault();
           handleRunInstantRef.current();
         }
@@ -289,12 +291,12 @@ export function PuzzleWorkspace({
       }
 
       if (event.key === " " || event.code === "Space") {
-        if (diagnostics.length === 0) {
+        if (!hasSyntaxErrors) {
           event.preventDefault();
           handlePlayPauseRef.current();
         }
       } else if (event.key === "n" || event.key === "N") {
-        if (!autoRunning && diagnostics.length === 0) {
+        if (!autoRunning && !hasSyntaxErrors) {
           event.preventDefault();
           handleStepActionRef.current();
         }
@@ -302,7 +304,7 @@ export function PuzzleWorkspace({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [autoRunning, diagnostics.length]);
+  }, [autoRunning, hasSyntaxErrors]);
 
   function selectMission(nextIndex: number) {
     const nextMission = PUZZLE_MISSIONS[nextIndex];
@@ -682,7 +684,7 @@ export function PuzzleWorkspace({
                     <Button
                       type="button"
                       size="sm"
-                      disabled={diagnostics.length > 0}
+                      disabled={hasSyntaxErrors}
                       onClick={handleRunInstant}
                     >
                       <Zap className="h-3.5 w-3.5" />
@@ -692,7 +694,7 @@ export function PuzzleWorkspace({
                       type="button"
                       variant="secondary"
                       size="sm"
-                      disabled={diagnostics.length > 0}
+                      disabled={hasSyntaxErrors}
                       onClick={handlePlayPause}
                     >
                       {autoRunning ? (
@@ -711,7 +713,7 @@ export function PuzzleWorkspace({
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={diagnostics.length > 0}
+                      disabled={hasSyntaxErrors}
                       onClick={handleStepAction}
                     >
                       <StepForward className="h-3.5 w-3.5" />
@@ -781,7 +783,7 @@ export function PuzzleWorkspace({
                     session.phase !== "INIT_PLANNING" &&
                     draftPlan !== session.seats[0]?.planSource
                   }
-                  canSubmit={diagnostics.length === 0}
+                  canSubmit={!hasSyntaxErrors}
                   validating={false}
                   onValidate={handleCheckSyntax}
                   onSubmitPlan={handleRunInstant}

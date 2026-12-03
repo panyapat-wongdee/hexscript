@@ -37,6 +37,7 @@ export interface PuzzleMission {
   cols: number;
   maxTurns: number;
   parTurns: number;
+  star3MaxTurns?: number;
   star3Criteria?: string;
   fogOfWar: boolean;
   initBudget: number;
@@ -147,7 +148,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     specialTiles: [],
     botPlan: "done",
     hints: [
-      "`opponent` returns `10 * distance + dirCode` even through Fog of War (`dirCode == 1` means `up`).",
+      "`opponent` returns `10 * distance + dirCode` for visible enemy tiles (`dirCode == 1` means `up`, stops at Fog/Obstacles).",
       "When `opp / 10 == 1`, the target is adjacent — fire `shoot up 120`!",
     ],
     solutionOutline: [
@@ -282,7 +283,8 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     rows: 8,
     cols: 8,
     maxTurns: 6,
-    parTurns: 3,
+    parTurns: 5,
+    star3MaxTurns: 3,
     star3Criteria: "Relocate within 3 turns",
     fogOfWar: false,
     initBudget: 400,
@@ -294,7 +296,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     hints: [
       "Move `up` three times to reach (3, 3), `invest 30` to claim it, then `relocate` (cost: 5*dist + 10).",
     ],
-    solutionOutline: "move up\nmove up\nmove up\ninvest 30\nrelocate\ndone",
+    solutionOutline: "move up\n# TODO: move north to row < 4, invest to claim, then relocate\ndone",
     checkVictory: (state) =>
       state.tiles.some((t) => t.ownerSeat === 0 && t.isCityCenter && t.row < 4),
   },
@@ -308,7 +310,8 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     rows: 6,
     cols: 6,
     maxTurns: 5,
-    parTurns: 2,
+    parTurns: 4,
+    star3MaxTurns: 2,
     star3Criteria: "Win within 2 turns",
     fogOfWar: false,
     initBudget: 350,
@@ -323,7 +326,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     hints: [
       "Read `opp = opponent`. If `opp > 19`, `move(opp % 10)`. If `opp > 0`, `shoot(opp % 10, 90)`!",
     ],
-    solutionOutline: "opp = opponent\nif (opp > 19) then move(opp % 10)\nelse if (opp > 0) then shoot(opp % 10, 90)\ndone",
+    solutionOutline: "opp = opponent\n# TODO: move(opp % 10) when distant, or shoot(opp % 10, 90) when adjacent\ndone",
     checkVictory: (state) => state.seats[1]?.defeated === true,
   },
   {
@@ -336,7 +339,8 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     rows: 6,
     cols: 6,
     maxTurns: 6,
-    parTurns: 3,
+    parTurns: 5,
+    star3MaxTurns: 3,
     star3Criteria: "Win within 3 turns",
     fogOfWar: false,
     initBudget: 500,
@@ -351,7 +355,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     hints: [
       "FORTRESS halves `shoot` damage, so fire `shoot(1, 200)` once adjacent to deal 100 effective damage!",
     ],
-    solutionOutline: "if (canmove(1)) then move(1)\nshoot(1, 200)\ndone",
+    solutionOutline: "if (canmove(1)) then move(1)\n# TODO: fire enough shoot damage to breach the FORTRESS\ndone",
     checkVictory: (state) => state.seats[1]?.defeated === true,
   },
   {
@@ -364,7 +368,8 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     rows: 8,
     cols: 8,
     maxTurns: 6,
-    parTurns: 3,
+    parTurns: 5,
+    star3MaxTurns: 3,
     star3Criteria: "Win within 3 turns",
     fogOfWar: true,
     initBudget: 350,
@@ -382,7 +387,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     hints: [
       "Step `up` onto (4, 3) and `invest 20` to activate Watchtower vision, then advance `up` and `shoot up 90`.",
     ],
-    solutionOutline: "move up\ninvest 20\nmove up\nshoot up 90\ndone",
+    solutionOutline: "move up\n# TODO: claim the WATCHTOWER with invest, then advance north and defeat Seat 1\ndone",
     checkVictory: (state) => state.seats[1]?.defeated === true,
   },
   {
@@ -395,7 +400,8 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     rows: 10,
     cols: 10,
     maxTurns: 12,
-    parTurns: 6,
+    parTurns: 9,
+    star3MaxTurns: 6,
     star3Criteria: "Win within 6 turns",
     fogOfWar: true,
     initBudget: 3000,
@@ -422,7 +428,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     hints: [
       "Claim the Watchtower at (6, 3), loot the Ruin at (5, 4), and use `move(d)` / `shoot(d, amt)` to breach Seat 1's Fortress.",
     ],
-    solutionOutline: "steps = 0\nwhile (steps < 6) {\n  steps = steps + 1\n  opp = opponent\n  if (opp > 0 && opp < 20) then shoot(opp % 10, min(budget - 5, 220))\n  else if (opp > 19 && canmove(opp % 10)) then move(opp % 10)\n  else if (canmove(2)) then move(2)\n  else if (canmove(1)) then move(1)\n}\ndone",
+    solutionOutline: "steps = 0\nwhile (steps < 4) {\n  steps = steps + 1\n  # TODO: scout with opponent, navigate obstacles, and breach Seat 1's Fortress\n}\ndone",
     checkVictory: (state) => state.seats[1]?.defeated === true,
   },
 ];
@@ -490,8 +496,9 @@ export function savePuzzleCompletion(
     prev && prev.bestTurns > 0 ? Math.min(prev.bestTurns, turnsUsed) : turnsUsed;
   const mission = PUZZLE_MISSIONS.find((m) => m.id === missionId);
   const par = mission?.parTurns ?? 99;
+  const star3Limit = mission?.star3MaxTurns ?? Math.max(1, Math.floor(par / 2));
   const earnedStars: 1 | 2 | 3 =
-    bestTurns <= par && (star3Bonus || bestTurns <= Math.max(1, Math.floor(par / 2)))
+    bestTurns <= star3Limit || (bestTurns <= par && star3Bonus)
       ? 3
       : bestTurns <= par
         ? 2

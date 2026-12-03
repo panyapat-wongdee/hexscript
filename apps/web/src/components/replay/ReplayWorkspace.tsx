@@ -34,28 +34,33 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    const hashReplay = typeof window !== "undefined" ? decodeReplayFromHash(window.location.hash) : null;
-    if (hashReplay) {
-      const next = saveMatchReplay(hashReplay);
-      setHistory(next);
-      setActiveReplay(hashReplay);
-      setCursor(0);
-      return;
-    }
-    const loaded = loadMatchReplayHistory();
-    setHistory(loaded);
-    if (initialRoomId) {
-      const matched = loaded.find((r) => r.roomId.toUpperCase() === initialRoomId.toUpperCase()) ?? null;
-      if (matched) {
-        setActiveReplay(matched);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const hashReplay = typeof window !== "undefined" ? decodeReplayFromHash(window.location.hash) : null;
+      if (hashReplay) {
+        const next = saveMatchReplay(hashReplay);
+        setHistory(next);
+        setActiveReplay(hashReplay);
         setCursor(0);
         return;
       }
-    } else if (loaded[0]) {
-      setActiveReplay(loaded[0]);
-      setCursor(0);
-      return;
-    }
+      const loaded = loadMatchReplayHistory();
+      setHistory(loaded);
+      if (initialRoomId) {
+        const matched = loaded.find((r) => r.roomId.toUpperCase() === initialRoomId.toUpperCase()) ?? null;
+        if (matched) {
+          setActiveReplay(matched);
+          setCursor(0);
+        }
+      } else if (loaded[0]) {
+        setActiveReplay(loaded[0]);
+        setCursor(0);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [initialRoomId]);
 
   useEffect(() => {
