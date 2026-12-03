@@ -130,10 +130,12 @@ export function LobbyClient() {
   const [wakeupOpen, setWakeupOpen] = useState(false);
   const [wakeupElapsedMs, setWakeupElapsedMs] = useState(0);
   const [joiningQuickPlay, setJoiningQuickPlay] = useState(false);
+  const [quickPlayError, setQuickPlayError] = useState<string | null>(null);
 
   async function handleQuickPlay() {
     if (!playerName || joiningQuickPlay) return;
     setJoiningQuickPlay(true);
+    setQuickPlayError(null);
     try {
       const res = await runWithWakeupModal((signal) => quickPlay(playerName, signal));
       saveSeatSession({
@@ -144,7 +146,13 @@ export function LobbyClient() {
         playerName,
       });
       router.push(`/play/${res.roomId}`);
-    } catch {
+    } catch (err) {
+      setQuickPlayError(
+        err instanceof HexScriptApiError || err instanceof Error
+          ? err.message
+          : "Quick Play failed. Please try again."
+      );
+    } finally {
       setJoiningQuickPlay(false);
     }
   }
@@ -792,6 +800,22 @@ export function LobbyClient() {
           </Link>
         </div>
       </header>
+
+      {quickPlayError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
+        >
+          <span>{quickPlayError}</span>
+          <button
+            type="button"
+            onClick={() => setQuickPlayError(null)}
+            className="text-xs font-medium underline hover:no-underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {recentSession && (
         <Card className="border-primary/40 bg-card/90 backdrop-blur-sm">

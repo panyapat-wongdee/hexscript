@@ -392,7 +392,7 @@ export function CreateRoomForm({
         config: {
           ...validation.config,
           enableTerrain,
-          fogOfWar: mode === "ONE_PLAYER_BOT" ? fogOfWar : false,
+          fogOfWar: mode === "ONE_PLAYER_BOT" ? fogOfWar : true,
           territoryWinPercent,
         },
       };
@@ -616,15 +616,15 @@ export function CreateRoomForm({
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 p-3.5">
         <div className="space-y-0.5">
           <Label htmlFor="enable-terrain-switch">
-            Map Terrain (Gold Veins &amp; Obstacles)
+            Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower &amp; Ruins)
           </Label>
           <p className="text-xs text-muted-foreground">
-            Adds symmetric 2x-interest Gold Veins and impassable Mountain Obstacles.
+            Adds symmetric Gold Veins, impassable Obstacles, Fortresses, Watchtowers, and Ruins.
           </p>
         </div>
         <Switch
           id="enable-terrain-switch"
-          aria-label="Map Terrain (Gold Veins & Obstacles)"
+          aria-label="Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower & Ruins)"
           checked={enableTerrain}
           onCheckedChange={(checked) => {
             setArchetype("custom");
