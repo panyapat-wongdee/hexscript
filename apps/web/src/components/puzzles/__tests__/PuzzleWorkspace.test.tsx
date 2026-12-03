@@ -223,4 +223,14 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     fireEvent.keyDown(window, { key: " " });
     expect(screen.getByRole("button", { name: /pause/i })).toBeInTheDocument();
   });
+
+  it("renders compact mission selector for mobile and switches missions", () => {
+    render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
+
+    const select = screen.getByTestId("mobile-puzzle-mission-select");
+    fireEvent.change(select, { target: { value: "1" } });
+    expect(
+      screen.getByRole("button", { name: /Mission 2 — Compound Harvest/i })
+    ).toHaveAttribute("aria-pressed", "true");
+  });
 });

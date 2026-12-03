@@ -488,8 +488,24 @@ export function PuzzleWorkspace({
           </div>
         </header>
 
+        <div className="lg:hidden">
+          <select
+            data-testid="mobile-puzzle-mission-select"
+            aria-label="Select puzzle mission"
+            value={String(missionIndex)}
+            onChange={(e) => selectMission(Number(e.target.value))}
+            className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground"
+          >
+            {PUZZLE_MISSIONS.map((item, idx) => (
+              <option key={item.id} value={String(idx)}>
+                {item.title} {progress[item.id]?.solved ? "✓" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
-          <aside className="space-y-2">
+          <aside className="hidden space-y-2 lg:block">
             {PUZZLE_MISSIONS.map((item, idx) => {
               const entry = progress[item.id];
               const active = idx === missionIndex;
@@ -624,7 +640,7 @@ export function PuzzleWorkspace({
               </div>
             )}
 
-            <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
+            <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
               <div className="space-y-4">
                 <HexBoard
                   rows={roomView.rows}

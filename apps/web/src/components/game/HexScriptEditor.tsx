@@ -362,7 +362,8 @@ export function HexScriptEditor({
     applyExecutingLineDecorations(
       editorRef.current,
       decorationsRef,
-      currentExecutingLineRef.current
+      currentExecutingLineRef.current,
+      !isDirty
     );
   };
 
