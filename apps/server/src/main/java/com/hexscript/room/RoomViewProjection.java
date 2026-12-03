@@ -104,6 +104,10 @@ public final class RoomViewProjection {
             revealedPlans = plans;
         }
 
+        String winReason = forfeitWinnerSeat != null ? "SURRENDER" : engine.winReason();
+        List<Integer> territoryControlStreak = (!openObserver && spectator)
+                ? List.of(0, 0)
+                : List.of(engine.territoryControlStreak(0), engine.territoryControlStreak(1));
         return new RoomViewResponse(
                 roomId,
                 mode,
@@ -137,29 +141,14 @@ public final class RoomViewProjection {
                 evictionDeadlineEpochMs,
                 evictionReason,
                 serverNowEpochMs,
-                rematchReady
+                rematchReady,
+                winReason,
+                territoryControlStreak
         );
     }
 
     private static Set<HexGrid.Coord> computeVisionSet(GameEngine engine, int viewerSeat) {
-        Territory territory = engine.territory();
-        int rows = territory.rows();
-        int cols = territory.cols();
-        Set<HexGrid.Coord> vision = new HashSet<>();
-
-        List<HexGrid.Coord> owned = territory.ownedCoords(viewerSeat);
-        for (HexGrid.Coord coord : owned) {
-            vision.add(coord);
-            vision.addAll(HexGrid.neighbors(rows, cols, coord.row(), coord.col()));
-        }
-
-        PlayerState viewerState = engine.player(viewerSeat);
-        if (!viewerState.isDefeated()) {
-            HexGrid.Coord crewCoord = viewerState.crew().coord();
-            vision.add(crewCoord);
-            vision.addAll(HexGrid.neighbors(rows, cols, crewCoord.row(), crewCoord.col()));
-        }
-        return vision;
+        return engine.computeVisionSet(viewerSeat);
     }
 
     private static List<TileView> projectTiles(

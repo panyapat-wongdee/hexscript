@@ -39,7 +39,7 @@ const BOT_DIFFICULTIES: readonly {
   { value: "EXPERT", label: "Expert", hint: "Tactical Hunter · Efficient economy & lethal finishers" },
 ];
 
-type MatchArchetypeId = "quick_duel" | "standard" | "mega_map" | "custom";
+type MatchArchetypeId = "quick_duel" | "standard" | "gold_rush_frontier" | "mega_map" | "custom";
 
 const MATCH_ARCHETYPES: readonly {
   id: Exclude<MatchArchetypeId, "custom">;
@@ -68,6 +68,24 @@ const MATCH_ARCHETYPES: readonly {
     label: "Standard",
     subtitle: "20×15 · Classic rules",
     patch: { ...DEFAULT_GAME_CONFIG },
+  },
+  {
+    id: "gold_rush_frontier",
+    label: "Gold Rush Frontier",
+    subtitle: "14×14 · Terrain + Territory 65%",
+    patch: {
+      rows: 14,
+      cols: 14,
+      initBudget: 12000,
+      initCenterDeposit: 120,
+      revCost: 100,
+      interestPct: 6,
+      unlimitedTimers: true,
+      minSpawnDistance: 8,
+      maxTurns: 80,
+      enableTerrain: true,
+      territoryWinPercent: 65,
+    },
   },
   {
     id: "mega_map",
@@ -277,6 +295,7 @@ export function CreateRoomForm({
   const [allowSpectators, setAllowSpectators] = useState(false);
   const [enableTerrain, setEnableTerrain] = useState(false);
   const [fogOfWar, setFogOfWar] = useState(false);
+  const [territoryWinPercent, setTerritoryWinPercent] = useState(0);
   const [unlimitedTimers, setUnlimitedTimers] = useState(
     DEFAULT_GAME_CONFIG.unlimitedTimers
   );
@@ -316,6 +335,10 @@ export function CreateRoomForm({
     };
     setArchetype(presetId);
     setUnlimitedTimers(merged.unlimitedTimers);
+    if (preset.patch.enableTerrain !== undefined) {
+      setEnableTerrain(Boolean(preset.patch.enableTerrain));
+    }
+    setTerritoryWinPercent(merged.territoryWinPercent ?? 0);
     setNumericConfig({
       rows: String(merged.rows),
       cols: String(merged.cols),
@@ -356,6 +379,7 @@ export function CreateRoomForm({
           ...validation.config,
           enableTerrain,
           fogOfWar: mode === "ONE_PLAYER_BOT" ? fogOfWar : false,
+          territoryWinPercent,
         },
       };
       const created = runWithWakeup

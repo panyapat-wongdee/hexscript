@@ -18,7 +18,8 @@ public record GameConfig(
         Integer minSpawnDistance,
         Integer maxTurns,
         Boolean enableTerrain,
-        Boolean fogOfWar
+        Boolean fogOfWar,
+        Integer territoryWinPercent
 ) {
     public static final int MIN_GRID_SIZE = 4;
     public static final int MAX_GRID_SIZE = 30;
@@ -55,7 +56,45 @@ public record GameConfig(
                 null,
                 null,
                 false,
-                false
+                false,
+                0
+        );
+    }
+
+    public GameConfig(
+            int rows,
+            int cols,
+            int initPlanSeconds,
+            int planRevSeconds,
+            int initBudget,
+            int initCenterDeposit,
+            int revCost,
+            int maxDeposit,
+            int interestPct,
+            boolean unlimitedTimers,
+            int maxStatementsPerTurn,
+            Integer minSpawnDistance,
+            Integer maxTurns,
+            Boolean enableTerrain,
+            Boolean fogOfWar
+    ) {
+        this(
+                rows,
+                cols,
+                initPlanSeconds,
+                planRevSeconds,
+                initBudget,
+                initCenterDeposit,
+                revCost,
+                maxDeposit,
+                interestPct,
+                unlimitedTimers,
+                maxStatementsPerTurn,
+                minSpawnDistance,
+                maxTurns,
+                enableTerrain,
+                fogOfWar,
+                0
         );
     }
 
@@ -89,7 +128,8 @@ public record GameConfig(
                 minSpawnDistance,
                 maxTurns,
                 false,
-                false
+                false,
+                0
         );
     }
 
@@ -136,6 +176,10 @@ public record GameConfig(
         }
         enableTerrain = Boolean.TRUE.equals(enableTerrain);
         fogOfWar = Boolean.TRUE.equals(fogOfWar);
+        territoryWinPercent = territoryWinPercent != null ? territoryWinPercent : 0;
+        if (territoryWinPercent != 0 && (territoryWinPercent < 50 || territoryWinPercent > 90)) {
+            throw new IllegalArgumentException("territoryWinPercent must be 0 or between 50 and 90");
+        }
     }
 
     public static int maxCornerDistance(int rows, int cols) {
@@ -189,7 +233,8 @@ public record GameConfig(
                 null,
                 null,
                 false,
-                false
+                false,
+                0
         );
     }
 }

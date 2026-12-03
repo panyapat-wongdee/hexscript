@@ -485,6 +485,7 @@ function RoomContent({
             rematchReady={room.rematchReady}
             mode={room.mode}
             forfeitedByDisconnect={room.forfeitedByDisconnect ?? false}
+            winReason={room.winReason ?? null}
             canContinueVsBot={room.canContinueVsBot ?? false}
             continuingVsBot={continuingVsBot}
             onContinueVsBot={onContinueVsBot}

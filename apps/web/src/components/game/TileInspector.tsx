@@ -42,6 +42,9 @@ const TERRAIN_LABELS = {
   NORMAL: "Normal",
   GOLD_VEIN: "Gold Vein (2× Interest)",
   OBSTACLE: "Obstacle (Impassable)",
+  FORTRESS: "Fortress (50% Shoot Damage)",
+  WATCHTOWER: "Watchtower (+2 Fog Vision)",
+  RUIN: "Ancient Ruin (+500 Bounty)",
 } as const;
 
 function visibilityBadgeVariant(

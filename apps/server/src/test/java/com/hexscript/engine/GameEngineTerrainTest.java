@@ -126,4 +126,116 @@ class GameEngineTerrainTest {
         assertEquals(0L, shootOutcome.metrics().damageDealtDelta());
         assertEquals(beforeBudget - 1 - 41, engine.player(0).budget());
     }
+
+    @Test
+    void fortressHalvesIncomingShootDamage() {
+        GameConfig config = new GameConfig(6, 6, 300, 1800, 1_000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(1, 2)
+        ));
+        Region target = engine.territory().regionAt(1, 2);
+        target.setTerrain(Terrain.FORTRESS);
+        target.claimOrAddDeposit(1, 100); // deposit 200
+        engine.startTurn();
+
+        engine.executeAction(PlanAction.shoot(Direction.UP, 100));
+        assertEquals(150, target.depositInt());
+    }
+
+    @Test
+    void ruinGrantsOneTime500BudgetBountyAndBecomesNormal() {
+        GameConfig config = new GameConfig(6, 6, 300, 1800, 1_000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        engine.territory().regionAt(1, 2).setTerrain(Terrain.RUIN);
+        engine.startTurn();
+
+        int before = engine.player(0).budget();
+        engine.executeAction(PlanAction.move(Direction.UP));
+        assertEquals(before - 1 + 500, engine.player(0).budget());
+        assertEquals(Terrain.NORMAL, engine.territory().regionAt(1, 2).terrain());
+
+        engine.executeAction(PlanAction.move(Direction.DOWN));
+        int beforeSecond = engine.player(0).budget();
+        engine.executeAction(PlanAction.move(Direction.UP));
+        assertEquals(beforeSecond - 1, engine.player(0).budget());
+    }
+
+    @Test
+    void watchtowerExpandsFogVisionAndFogBlocksRadarRays() {
+        GameConfig fogConfig = new GameConfig(
+                8, 8, 300, 1800, 1_000, 100, 100, 1_000_000, 5, true, 10_000,
+                null, null, false, true, 0
+        );
+        GameEngine engine = GameEngine.withSpawns(fogConfig, List.of(
+                new HexGrid.Coord(4, 4),
+                new HexGrid.Coord(1, 4)
+        ));
+        engine.startTurn();
+        GameContext ctx = engine.contextForSeat(0);
+        // Distance 3 away in fog without watchtower -> hidden from radar
+        assertEquals(0, ctx.opponent());
+        assertEquals(0, ctx.nearby(Direction.UP));
+
+        // Claim a WATCHTOWER at (3, 4) (distance 2 from (1, 4)) -> reveals enemy at (1, 4)
+        Region watchtower = engine.territory().regionAt(3, 4);
+        watchtower.setTerrain(Terrain.WATCHTOWER);
+        watchtower.claimOrAddDeposit(0, 10);
+        assertEquals(31, ctx.opponent());
+
+        // Obstacle at (2, 4) blocks radar ray in fogOfWar even if in range
+        engine.territory().regionAt(2, 4).setTerrain(Terrain.OBSTACLE);
+        assertEquals(0, ctx.nearby(Direction.UP));
+    }
+
+    @Test
+    void territoryControlVictoryTriggersAfterTwoConsecutiveFullRoundsFromTurn6() {
+        GameConfig config = new GameConfig(
+                4, 4, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000,
+                null, 50, false, false, 60
+        );
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(0, 0),
+                new HexGrid.Coord(3, 3)
+        ));
+        // Give Seat 0 10 of 16 tiles (>= 60%)
+        int claimed = 1;
+        for (int r = 0; r < 4 && claimed < 10; r++) {
+            for (int c = 0; c < 4 && claimed < 10; c++) {
+                if ((r == 0 && c == 0) || (r == 3 && c == 3)) continue;
+                engine.territory().regionAt(r, c).claimOrAddDeposit(0, 10);
+                claimed++;
+            }
+        }
+
+        // Advance through Turns 1..5
+        for (int t = 1; t <= 5; t++) {
+            engine.startTurn(); // Seat 0
+            engine.executeAction(PlanAction.done());
+            engine.startTurn(); // Seat 1
+            engine.executeAction(PlanAction.done());
+        }
+        assertFalse(engine.isGameOver());
+        assertEquals(0, engine.territoryControlStreak(0));
+
+        // Turn 6 full round
+        engine.startTurn();
+        engine.executeAction(PlanAction.done());
+        engine.startTurn();
+        engine.executeAction(PlanAction.done());
+        // Turn 7 start evaluates end of Turn 6? Or Turn 6 end of Seat 1! Let's check when Turn 7 starts:
+        engine.startTurn();
+        assertFalse(engine.isGameOver());
+        assertEquals(1, engine.territoryControlStreak(0));
+        engine.executeAction(PlanAction.done());
+        engine.startTurn(); // Seat 1 Turn 7
+        engine.executeAction(PlanAction.done());
+        engine.startTurn(); // End of Turn 7 -> streak 2 -> Seat 0 wins!
+        assertTrue(engine.isGameOver());
+        assertEquals(0, engine.winnerSeat().orElseThrow());
+        assertEquals("TERRITORY_CONTROL", engine.winReason());
+    }
 }

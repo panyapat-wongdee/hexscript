@@ -102,4 +102,30 @@ describe("CreateRoomForm Phase 3 toggles", () => {
     const maxStmtInput = screen.getByLabelText(/max statements \/ turn/i);
     expect(maxStmtInput).toHaveAttribute("max", "50000");
   });
+
+  it("applies Gold Rush Frontier preset with terrain enabled and territoryWinPercent 65", async () => {
+    createRoomMock.mockResolvedValue({
+      roomId: "FRONT1",
+      seatIndex: 0,
+      seatToken: "tok",
+      mode: "ONE_PLAYER_BOT",
+    });
+    render(<CreateRoomForm playerName="Commander" />);
+    fireEvent.click(screen.getByRole("button", { name: /gold rush frontier/i }));
+    fireEvent.click(screen.getByRole("button", { name: /launch match/i }));
+
+    await waitFor(() => {
+      expect(createRoomMock).toHaveBeenCalledTimes(1);
+    });
+    expect(createRoomMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({
+          rows: 14,
+          cols: 14,
+          enableTerrain: true,
+          territoryWinPercent: 65,
+        }),
+      })
+    );
+  });
 });

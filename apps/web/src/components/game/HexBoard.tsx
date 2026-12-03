@@ -231,6 +231,42 @@ const HexTileGrid = memo(function HexTileGrid({
                 />
               </g>
             )}
+            {terrain === "FORTRESS" && (
+              <text
+                x={geom.cx}
+                y={geom.cy - 10}
+                textAnchor="middle"
+                fontSize={isDenseGrid ? 8 : 10}
+                fill="#93c5fd"
+                pointerEvents="none"
+              >
+                ⛨
+              </text>
+            )}
+            {terrain === "WATCHTOWER" && (
+              <text
+                x={geom.cx}
+                y={geom.cy - 10}
+                textAnchor="middle"
+                fontSize={isDenseGrid ? 8 : 10}
+                fill="#67e8f9"
+                pointerEvents="none"
+              >
+                ◎
+              </text>
+            )}
+            {terrain === "RUIN" && (
+              <text
+                x={geom.cx}
+                y={geom.cy - 10}
+                textAnchor="middle"
+                fontSize={isDenseGrid ? 8 : 10}
+                fill="#d8b4fe"
+                pointerEvents="none"
+              >
+                ✦
+              </text>
+            )}
 
             {isObstacle && (
               <path
@@ -1448,7 +1484,13 @@ export function HexBoard({
               ? " · Obstacle"
               : info.isGoldVein
                 ? " · Gold Vein (2×)"
-                : "";
+                : info.terrain === "FORTRESS"
+                  ? " · Fortress (½ Dmg)"
+                  : info.terrain === "WATCHTOWER"
+                    ? " · Watchtower (+2 Vision)"
+                    : info.terrain === "RUIN"
+                      ? " · Ruin (+500)"
+                      : "";
             if (info.isFog) {
               return (
                 <span className="font-mono text-muted-foreground">

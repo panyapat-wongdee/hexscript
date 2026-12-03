@@ -66,7 +66,8 @@ public record CreateRoomRequest(
                         config.minSpawnDistance(),
                         config.maxTurns(),
                         config.enableTerrain(),
-                        config.fogOfWar()
+                        config.fogOfWar(),
+                        config.territoryWinPercent()
                 );
             }
             return config;

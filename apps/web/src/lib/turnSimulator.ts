@@ -526,6 +526,9 @@ export function* stepHexScriptStatements(
             if (!tile) return 0;
             if (tile.terrain === "GOLD_VEIN") return 1;
             if (tile.terrain === "OBSTACLE") return 2;
+            if (tile.terrain === "FORTRESS") return 3;
+            if (tile.terrain === "WATCHTOWER") return 4;
+            if (tile.terrain === "RUIN") return 5;
             return 0;
           }
           case "owner": {
@@ -923,6 +926,12 @@ export function* stepHexScriptStatements(
             return;
           }
           ctx.crewCoord = next;
+          let ruinNote = "";
+          if (destTile?.terrain === "RUIN") {
+            destTile.terrain = "NORMAL";
+            ctx.budget += 500;
+            ruinNote = " (+500 Ruin bounty)";
+          }
           const isFog = ctx.fogSafePreview && (!destTile || destTile.visibility === "FOG");
           yield makeStep({
             action: "MOVE",
@@ -930,8 +939,8 @@ export function* stepHexScriptStatements(
             to: next,
             outcome: isFog ? "UNCONFIRMED_FOG" : "EXECUTED",
             note: isFog
-              ? `Move ${moveDir} to (${next.row}, ${next.col}) (unconfirmed: FOG)`
-              : `Move ${moveDir} to (${next.row}, ${next.col})`,
+              ? `Move ${moveDir} to (${next.row}, ${next.col}) (unconfirmed: FOG)${ruinNote}`
+              : `Move ${moveDir} to (${next.row}, ${next.col})${ruinNote}`,
           });
           return;
         }
@@ -1167,7 +1176,11 @@ export function* stepHexScriptStatements(
           if (targetTile && targetTile.ownerSeat !== null) {
             const defeatedSeat = targetTile.ownerSeat;
             const wasCityCenter = targetTile.isCityCenter;
-            targetTile.deposit = Math.max(0, targetTile.deposit - amount);
+            const effectiveDamage =
+              targetTile.terrain === "FORTRESS" && amount > 0
+                ? Math.max(1, Math.floor(amount / 2))
+                : amount;
+            targetTile.deposit = Math.max(0, targetTile.deposit - effectiveDamage);
             if (targetTile.deposit < 1) {
               targetTile.ownerSeat = null;
               targetTile.deposit = 0;
