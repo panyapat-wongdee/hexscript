@@ -28,6 +28,7 @@ public final class PlanParser {
 
     private static final String EMPTY_PLAN_MESSAGE = "Construction plan cannot be empty";
     private static final int MAX_AST_DEPTH = 256;
+    private static final int MAX_BINARY_CHAIN = 128;
 
     private PlanParser() {
     }
@@ -35,6 +36,9 @@ public final class PlanParser {
     public static PlanProgram parse(String source) throws SyntaxError {
         if (source == null) {
             throw new SyntaxError(1, 1, EMPTY_PLAN_MESSAGE);
+        }
+        if (source.length() > PlanTokenizer.MAX_SCRIPT_CHARS) {
+            throw new SyntaxError(1, 1, "Script exceeds maximum length of " + PlanTokenizer.MAX_SCRIPT_CHARS + " characters");
         }
         PlanTokenizer tkz = new PlanTokenizer(source);
         if (!tkz.hasNext()) {
@@ -190,7 +194,9 @@ public final class PlanParser {
 
     private static Expr parseOrExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
         Expr left = parseAndExpr(tkz, depth);
+        int chain = 0;
         while (tkz.peek(TokenType.OR)) {
+            checkChain(tkz, ++chain);
             tkz.consume();
             left = new LogicalExpr(left, LogicalExpr.Operator.OR, parseAndExpr(tkz, depth));
         }
@@ -199,7 +205,9 @@ public final class PlanParser {
 
     private static Expr parseAndExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
         Expr left = parseEqualityExpr(tkz, depth);
+        int chain = 0;
         while (tkz.peek(TokenType.AND)) {
+            checkChain(tkz, ++chain);
             tkz.consume();
             left = new LogicalExpr(left, LogicalExpr.Operator.AND, parseEqualityExpr(tkz, depth));
         }
@@ -208,7 +216,9 @@ public final class PlanParser {
 
     private static Expr parseEqualityExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
         Expr left = parseRelationalExpr(tkz, depth);
+        int chain = 0;
         while (tkz.peek(TokenType.EQ) || tkz.peek(TokenType.NEQ)) {
+            checkChain(tkz, ++chain);
             CompareExpr.Operator op = tkz.consume().type() == TokenType.EQ
                     ? CompareExpr.Operator.EQ
                     : CompareExpr.Operator.NEQ;
@@ -219,8 +229,10 @@ public final class PlanParser {
 
     private static Expr parseRelationalExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
         Expr left = parseAdditiveExpr(tkz, depth);
+        int chain = 0;
         while (tkz.peek(TokenType.LT) || tkz.peek(TokenType.LTE)
                 || tkz.peek(TokenType.GT) || tkz.peek(TokenType.GTE)) {
+            checkChain(tkz, ++chain);
             CompareExpr.Operator op = switch (tkz.consume().type()) {
                 case LT -> CompareExpr.Operator.LT;
                 case LTE -> CompareExpr.Operator.LTE;
@@ -235,7 +247,9 @@ public final class PlanParser {
 
     private static Expr parseAdditiveExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
         Expr left = parseTerm(tkz, depth);
+        int chain = 0;
         while (tkz.peek(TokenType.PLUS) || tkz.peek(TokenType.MINUS)) {
+            checkChain(tkz, ++chain);
             BinaryExpr.Operator op = tkz.consume().type() == TokenType.PLUS
                     ? BinaryExpr.Operator.ADD
                     : BinaryExpr.Operator.SUB;
@@ -246,7 +260,9 @@ public final class PlanParser {
 
     private static Expr parseTerm(PlanTokenizer tkz, int depth) throws SyntaxError {
         Expr left = parseUnaryExpr(tkz, depth);
+        int chain = 0;
         while (tkz.peek(TokenType.STAR) || tkz.peek(TokenType.SLASH) || tkz.peek(TokenType.PERCENT)) {
+            checkChain(tkz, ++chain);
             BinaryExpr.Operator op = switch (tkz.consume().type()) {
                 case STAR -> BinaryExpr.Operator.MUL;
                 case SLASH -> BinaryExpr.Operator.DIV;
@@ -356,6 +372,14 @@ public final class PlanParser {
         if (depth > MAX_AST_DEPTH) {
             Token tok = tkz.peek();
             throw new SyntaxError(tok.line(), tok.column(), "Maximum nesting depth exceeded");
+        }
+    }
+
+    private static void checkChain(PlanTokenizer tkz, int chain) throws SyntaxError {
+        if (chain > MAX_BINARY_CHAIN) {
+            Token tok = tkz.peek();
+            throw new SyntaxError(tok.line(), tok.column(),
+                    "Maximum chained expression length exceeded (" + MAX_BINARY_CHAIN + ")");
         }
     }
 

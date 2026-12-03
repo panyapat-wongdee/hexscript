@@ -313,4 +313,13 @@ class PlanParserTest {
         assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("max(1)"));
         assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("abs(1, 2)"));
     }
+
+    @Test
+    void rejectsOversizedScriptAndDeepBinaryExpressionChainsWithoutStackOverflow() {
+        String oversized = "x = 1\n".repeat(6_000); // > 32,768 chars
+        assertThrows(SyntaxError.class, () -> PlanParser.parse(oversized));
+
+        String longChain = "x = 1" + " + 1".repeat(500); // > 128 chained binary ops
+        assertThrows(SyntaxError.class, () -> PlanParser.parse(longChain));
+    }
 }

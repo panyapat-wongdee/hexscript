@@ -827,9 +827,23 @@ export function parseHexScript(source: string): HexProgram {
   return parser.parsePlan();
 }
 
+export const MAX_SCRIPT_CHARS = 32_768;
+
 export function validateHexScript(source: string): SyntaxDiagnostic[] {
+  const normalized = source ?? "";
+  if (normalized.length > MAX_SCRIPT_CHARS) {
+    return [
+      {
+        line: 1,
+        column: 1,
+        endColumn: 2,
+        severity: "error",
+        message: `Script exceeds maximum length of ${MAX_SCRIPT_CHARS.toLocaleString("en-US")} characters.`,
+      },
+    ];
+  }
   try {
-    const tokens = tokenizeHexScript(source ?? "");
+    const tokens = tokenizeHexScript(normalized);
     const parser = new HexParser(tokens);
     parser.parsePlan();
     const warnings: SyntaxDiagnostic[] = [];

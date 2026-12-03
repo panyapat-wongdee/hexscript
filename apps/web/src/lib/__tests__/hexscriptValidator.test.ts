@@ -155,4 +155,12 @@ describe("hexscriptValidator", () => {
     expect(readOnlyWarnings).toHaveLength(4);
     expect(readOnlyWarnings.every((d) => d.severity === "warning")).toBe(true);
   });
+
+  it("rejects scripts exceeding 32 KB limit", () => {
+    const huge = "x = 1\n".repeat(6_000);
+    const diagnostics = validateHexScript(huge);
+    expect(diagnostics.length).toBeGreaterThan(0);
+    expect(diagnostics[0].severity).toBe("error");
+    expect(diagnostics[0].message).toContain("32,768");
+  });
 });
