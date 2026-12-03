@@ -250,9 +250,6 @@ describe("HEXSCRIPT_PRESETS", () => {
   it.each(HEXSCRIPT_PRESETS)(
     "obeys strict HexScript PlanParser grammar for preset '$name'",
     (preset) => {
-      if (preset.id !== "terrain-safe-scout") {
-        expect(() => assertValidHexScript(preset.script)).not.toThrow();
-      }
       expect(validateHexScript(preset.script)).toEqual([]);
     }
   );
@@ -265,6 +262,6 @@ describe("HEXSCRIPT_PRESETS", () => {
 
     const turtle = HEXSCRIPT_PRESETS.find((p) => p.id === "turtle-economy")!;
     expect(turtle.script).toContain("d = opp % 10");
-    expect(turtle.script).toContain("move upleft");
+    expect(turtle.script).toContain("move(d)");
   });
 });

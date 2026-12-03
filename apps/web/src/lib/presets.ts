@@ -115,21 +115,11 @@ while (2 - steps) {
       if (opp / 10 - 1) then {
         if (budget - 400) then {
           d = opp % 10
-          if (d - 5) then move upleft
-          else if (d - 4) then move downleft
-          else if (d - 3) then move down
-          else if (d - 2) then move downright
-          else if (d - 1) then move upright
-          else move up
+          move(d)
         } else done
       } else {
         d = opp % 10
-        if (d - 5) then shoot upleft (budget / 3)
-        else if (d - 4) then shoot downleft (budget / 3)
-        else if (d - 3) then shoot down (budget / 3)
-        else if (d - 2) then shoot downright (budget / 3)
-        else if (d - 1) then shoot upright (budget / 3)
-        else shoot up (budget / 3)
+        shoot(d, budget / 3)
       }
     } else {
       if (budget - 200) then invest 40 else done
@@ -151,13 +141,13 @@ done`,
     name: "Terrain & Guard",
     description:
       "Uses canmove, comparison/logical operators, and min() to navigate around obstacles safely.",
-    script: `# Terrain & Guard: obstacle-safe expansion with min() & canmove
-if (budget >= 80 && deposit < 150) then invest min(budget - 20, 60) else {}
-if (canmove upright && budget >= 20) then {
-  move upright
+    script: `# Terrain & Guard: obstacle-safe expansion with HexScript v2
+if (budget >= 80 && deposit < 150) then invest min(budget - 20, 60)
+if (canmove(2) && budget >= 20) then {
+  move(2)
   invest min(budget, 40)
-} else if (canmove downright && budget >= 20) then {
-  move downright
+} else if (canmove(3) && budget >= 20) then {
+  move(3)
   invest min(budget, 40)
 } else done`,
   },
