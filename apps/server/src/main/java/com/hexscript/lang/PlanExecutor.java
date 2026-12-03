@@ -5,6 +5,7 @@ import com.hexscript.lang.ast.ActionStmt;
 import com.hexscript.lang.ast.AssignStmt;
 import com.hexscript.lang.ast.BlockStmt;
 import com.hexscript.lang.ast.IfStmt;
+import com.hexscript.lang.ast.LogStmt;
 import com.hexscript.lang.ast.Statement;
 import com.hexscript.lang.ast.WhileStmt;
 
@@ -113,16 +114,23 @@ public final class PlanExecutor {
                     if (stmt instanceof AssignStmt assign) {
                         assign.execute(variables, ctx);
                     } else if (stmt instanceof ActionStmt action) {
-                        PlanAction resolved = action.evaluate(variables, ctx);
-                        if (resolved.type() == PlanAction.Type.DONE) {
-                            finished = true;
-                            stack.clear();
+                        Optional<PlanAction> resolvedOpt = action.evaluateOptional(variables, ctx);
+                        if (resolvedOpt.isPresent()) {
+                            PlanAction resolved = resolvedOpt.get();
+                            if (resolved.type() == PlanAction.Type.DONE) {
+                                finished = true;
+                                stack.clear();
+                            }
+                            return Optional.of(resolved);
                         }
-                        return Optional.of(resolved);
+                    } else if (stmt instanceof LogStmt logStmt) {
+                        ctx.log(logStmt.valueExpr().eval(variables, ctx), logStmt.line());
                     } else if (stmt instanceof IfStmt ifStmt) {
                         int cond = ifStmt.condition().eval(variables, ctx);
                         Statement branch = cond > 0 ? ifStmt.thenBranch() : ifStmt.elseBranch();
-                        pushStatement(branch);
+                        if (branch != null) {
+                            pushStatement(branch);
+                        }
                     }
                 } else if (top instanceof WhileFrame wf) {
                     if (wf.iterations >= MAX_WHILE_ITERATIONS) {

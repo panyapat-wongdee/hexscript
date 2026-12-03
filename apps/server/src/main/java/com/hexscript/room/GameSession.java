@@ -1271,6 +1271,9 @@ public final class GameSession {
         }
 
         Optional<PlanAction> nextOpt = executor.nextAction();
+        for (TurnEvent logEvent : engine.drainPendingLogEvents()) {
+            recordEventLocked(logEvent);
+        }
         if (nextOpt.isEmpty()) {
             activeSeat.setLastExecutedLine(null);
             executor.runtimeError().ifPresent(err -> recordEventLocked(TurnEvent.publicEvent(

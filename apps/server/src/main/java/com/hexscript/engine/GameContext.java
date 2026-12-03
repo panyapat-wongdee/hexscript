@@ -35,4 +35,23 @@ public interface GameContext {
     int centerCol();
 
     int canMove(Direction direction);
+
+    default int terrainCode() {
+        return 0;
+    }
+
+    default int ownerCode() {
+        return 0;
+    }
+
+    default int centerDeposit() {
+        return 0;
+    }
+
+    default int ownedCount() {
+        return 0;
+    }
+
+    default void log(int value, int line) {
+    }
 }

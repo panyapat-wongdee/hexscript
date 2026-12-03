@@ -22,6 +22,7 @@ public final class PlanTokenizer {
             Map.entry("invest", TokenType.INVEST),
             Map.entry("collect", TokenType.COLLECT),
             Map.entry("shoot", TokenType.SHOOT),
+            Map.entry("log", TokenType.LOG),
             Map.entry("opponent", TokenType.OPPONENT),
             Map.entry("nearby", TokenType.NEARBY),
             Map.entry("canmove", TokenType.CANMOVE),

@@ -296,7 +296,12 @@ public final class RoomViewProjection {
         int start = Math.max(0, events.size() - MAX_RECENT_EVENTS);
         List<TurnEventView> projected = new ArrayList<>(events.size() - start);
         for (int i = start; i < events.size(); i++) {
-            projected.add(projectEvent(events.get(i), openObserver, viewerSeat, vision));
+            GameSession.SequencedEvent sequencedEvent = events.get(i);
+            TurnEvent event = sequencedEvent.event();
+            if (event.type() == TurnEvent.EventType.LOG && !openObserver && event.seatIndex() != viewerSeat) {
+                continue;
+            }
+            projected.add(projectEvent(sequencedEvent, openObserver, viewerSeat, vision));
         }
         return List.copyOf(projected);
     }

@@ -25,6 +25,7 @@ public record TurnEvent(
         DEFEAT,
         VICTORY,
         PLAN_REVISED,
+        LOG,
         SCRIPT_ERROR
     }
 

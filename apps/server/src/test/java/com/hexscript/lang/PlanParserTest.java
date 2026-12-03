@@ -148,7 +148,8 @@ class PlanParserTest {
 
     @Test
     void rejectsInvalidStatementAndExpressionForms() {
-        assertThrows(SyntaxError.class, () -> PlanParser.parse("if (1) then move up"));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> PlanParser.parse("if (1) then move up"));
+        assertThrows(SyntaxError.class, () -> PlanParser.parse("if (1) move up else done"));
         assertThrows(SyntaxError.class, () -> PlanParser.parse("if 1 then move up else done"));
         assertThrows(SyntaxError.class, () -> PlanParser.parse("while (1)"));
         assertThrows(SyntaxError.class, () -> PlanParser.parse("{ move up"));
@@ -158,14 +159,14 @@ class PlanParserTest {
         assertThrows(SyntaxError.class, () -> PlanParser.parse("collect"));
         assertThrows(SyntaxError.class, () -> PlanParser.parse("shoot up"));
         assertThrows(SyntaxError.class, () -> PlanParser.parse("shoot north 10"));
-        assertThrows(SyntaxError.class, () -> PlanParser.parse("x = -1"));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> PlanParser.parse("x = -1"));
         assertThrows(SyntaxError.class, () -> PlanParser.parse("x = +1"));
         assertThrows(SyntaxError.class, () -> PlanParser.parse("x = 99999999999999"));
         assertThrows(SyntaxError.class, () -> PlanParser.parse("done }"));
 
         assertThrows(SyntaxError.class, () -> PlanParser.parseExpression(null));
         assertThrows(SyntaxError.class, () -> PlanParser.parseExpression(""));
-        assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("-1"));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> PlanParser.parseExpression("-1"));
         assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("1 + 2 )"));
         assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("1 0 + 5"));
         assertThrows(SyntaxError.class, () -> PlanParser.parseExpression("A + 2BC"));

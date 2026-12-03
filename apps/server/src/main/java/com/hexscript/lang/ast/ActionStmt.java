@@ -6,15 +6,20 @@ import com.hexscript.lang.PlanAction;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
-public record ActionStmt(PlanAction.Type type, Direction direction, Expr valueExpr, int line) implements Statement {
+public record ActionStmt(PlanAction.Type type, Direction direction, Expr directionExpr, Expr valueExpr, int line) implements Statement {
     public ActionStmt(PlanAction.Type type, Direction direction, Expr valueExpr) {
-        this(type, direction, valueExpr, 0);
+        this(type, direction, null, valueExpr, 0);
+    }
+
+    public ActionStmt(PlanAction.Type type, Direction direction, Expr valueExpr, int line) {
+        this(type, direction, null, valueExpr, line);
     }
 
     public ActionStmt {
         Objects.requireNonNull(type, "type must not be null");
-        if ((type == PlanAction.Type.MOVE || type == PlanAction.Type.SHOOT) && direction == null) {
+        if ((type == PlanAction.Type.MOVE || type == PlanAction.Type.SHOOT) && direction == null && directionExpr == null) {
             throw new IllegalArgumentException(type + " requires a direction");
         }
         if ((type == PlanAction.Type.INVEST || type == PlanAction.Type.COLLECT || type == PlanAction.Type.SHOOT)
@@ -24,13 +29,31 @@ public record ActionStmt(PlanAction.Type type, Direction direction, Expr valueEx
     }
 
     public PlanAction evaluate(Map<String, Integer> variables, GameContext ctx) {
+        return evaluateOptional(variables, ctx)
+                .orElseThrow(() -> new IllegalStateException("Invalid dynamic direction for " + type));
+    }
+
+    public Optional<PlanAction> evaluateOptional(Map<String, Integer> variables, GameContext ctx) {
         return switch (type) {
-            case DONE -> PlanAction.done();
-            case RELOCATE -> PlanAction.relocate();
-            case MOVE -> PlanAction.move(direction);
-            case INVEST -> PlanAction.invest(valueExpr.eval(variables, ctx));
-            case COLLECT -> PlanAction.collect(valueExpr.eval(variables, ctx));
-            case SHOOT -> PlanAction.shoot(direction, valueExpr.eval(variables, ctx));
+            case DONE -> Optional.of(PlanAction.done());
+            case RELOCATE -> Optional.of(PlanAction.relocate());
+            case MOVE -> resolveDirection(variables, ctx).map(PlanAction::move);
+            case INVEST -> Optional.of(PlanAction.invest(valueExpr.eval(variables, ctx)));
+            case COLLECT -> Optional.of(PlanAction.collect(valueExpr.eval(variables, ctx)));
+            case SHOOT -> {
+                int amount = valueExpr.eval(variables, ctx);
+                yield resolveDirection(variables, ctx).map(dir -> PlanAction.shoot(dir, amount));
+            }
         };
+    }
+
+    private Optional<Direction> resolveDirection(Map<String, Integer> variables, GameContext ctx) {
+        if (direction != null) {
+            return Optional.of(direction);
+        }
+        if (directionExpr == null) {
+            return Optional.empty();
+        }
+        return Direction.fromCode(directionExpr.eval(variables, ctx));
     }
 }

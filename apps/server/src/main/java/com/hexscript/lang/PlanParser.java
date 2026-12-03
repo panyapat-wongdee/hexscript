@@ -9,10 +9,12 @@ import com.hexscript.lang.ast.Expr;
 import com.hexscript.lang.ast.IdentifierExpr;
 import com.hexscript.lang.ast.IfStmt;
 import com.hexscript.lang.ast.InfoExpr;
+import com.hexscript.lang.ast.LogStmt;
 import com.hexscript.lang.ast.LogicalExpr;
 import com.hexscript.lang.ast.MathFuncExpr;
 import com.hexscript.lang.ast.NumberExpr;
 import com.hexscript.lang.ast.Statement;
+import com.hexscript.lang.ast.UnaryMinusExpr;
 import com.hexscript.lang.ast.UnaryNotExpr;
 import com.hexscript.lang.ast.WhileStmt;
 
@@ -81,6 +83,7 @@ public final class PlanParser {
             case IF -> parseIf(tkz, depth);
             case WHILE -> parseWhile(tkz, depth);
             case DONE, RELOCATE, MOVE, INVEST, COLLECT, SHOOT -> parseAction(tkz, depth);
+            case LOG -> parseLog(tkz, depth);
             case IDENTIFIER -> parseAssign(tkz, depth);
             default -> throw new SyntaxError(tok.line(), tok.column(),
                     "Unexpected token '" + formatToken(tok) + "', expected statement");
@@ -104,8 +107,11 @@ public final class PlanParser {
         expect(tkz, TokenType.RPAREN, "Expected ')' after 'if' condition");
         expect(tkz, TokenType.THEN, "Expected 'then' after 'if' condition");
         Statement thenBranch = parseStatement(tkz, depth + 1);
-        expect(tkz, TokenType.ELSE, "Expected 'else' after 'then' branch");
-        Statement elseBranch = parseStatement(tkz, depth + 1);
+        Statement elseBranch = null;
+        if (tkz.peek(TokenType.ELSE)) {
+            tkz.consume();
+            elseBranch = parseStatement(tkz, depth + 1);
+        }
         return new IfStmt(condition, thenBranch, elseBranch, ifTok.line());
     }
 
@@ -125,19 +131,41 @@ public final class PlanParser {
         return new AssignStmt(ident.lexeme(), value, ident.line());
     }
 
+    private static Statement parseLog(PlanTokenizer tkz, int depth) throws SyntaxError {
+        Token logTok = expect(tkz, TokenType.LOG, "Expected 'log'");
+        Expr value = parseExpr(tkz, depth + 1);
+        return new LogStmt(value, logTok.line());
+    }
+
     private static ActionStmt parseAction(PlanTokenizer tkz, int depth) throws SyntaxError {
         Token action = tkz.consume();
         int line = action.line();
         return switch (action.type()) {
-            case DONE -> new ActionStmt(PlanAction.Type.DONE, null, null, line);
-            case RELOCATE -> new ActionStmt(PlanAction.Type.RELOCATE, null, null, line);
-            case MOVE -> new ActionStmt(PlanAction.Type.MOVE, parseDirection(tkz), null, line);
-            case INVEST -> new ActionStmt(PlanAction.Type.INVEST, null, parseExpr(tkz, depth + 1), line);
-            case COLLECT -> new ActionStmt(PlanAction.Type.COLLECT, null, parseExpr(tkz, depth + 1), line);
+            case DONE -> new ActionStmt(PlanAction.Type.DONE, null, null, null, line);
+            case RELOCATE -> new ActionStmt(PlanAction.Type.RELOCATE, null, null, null, line);
+            case MOVE -> {
+                if (tkz.peek(TokenType.LPAREN)) {
+                    tkz.consume();
+                    Expr dirExpr = parseExpr(tkz, depth + 1);
+                    expect(tkz, TokenType.RPAREN, "Expected ')' after move direction expression");
+                    yield new ActionStmt(PlanAction.Type.MOVE, null, dirExpr, null, line);
+                }
+                yield new ActionStmt(PlanAction.Type.MOVE, parseDirection(tkz), null, null, line);
+            }
+            case INVEST -> new ActionStmt(PlanAction.Type.INVEST, null, null, parseExpr(tkz, depth + 1), line);
+            case COLLECT -> new ActionStmt(PlanAction.Type.COLLECT, null, null, parseExpr(tkz, depth + 1), line);
             case SHOOT -> {
+                if (tkz.peek(TokenType.LPAREN)) {
+                    tkz.consume();
+                    Expr dirExpr = parseExpr(tkz, depth + 1);
+                    expect(tkz, TokenType.COMMA, "Expected ',' after shoot direction expression");
+                    Expr amount = parseExpr(tkz, depth + 1);
+                    expect(tkz, TokenType.RPAREN, "Expected ')' after shoot arguments");
+                    yield new ActionStmt(PlanAction.Type.SHOOT, null, dirExpr, amount, line);
+                }
                 Direction dir = parseDirection(tkz);
                 Expr amount = parseExpr(tkz, depth + 1);
-                yield new ActionStmt(PlanAction.Type.SHOOT, dir, amount, line);
+                yield new ActionStmt(PlanAction.Type.SHOOT, dir, null, amount, line);
             }
             default -> throw new SyntaxError(action.line(), action.column(),
                     "Unexpected action '" + formatToken(action) + "'");
@@ -236,6 +264,10 @@ public final class PlanParser {
             tkz.consume();
             return new UnaryNotExpr(parseUnaryExpr(tkz, depth + 1));
         }
+        if (tkz.peek(TokenType.MINUS)) {
+            tkz.consume();
+            return new UnaryMinusExpr(parseUnaryExpr(tkz, depth + 1));
+        }
         return parseFactor(tkz, depth);
     }
 
@@ -277,10 +309,22 @@ public final class PlanParser {
             }
             case NEARBY -> {
                 tkz.consume();
+                if (tkz.peek(TokenType.LPAREN)) {
+                    tkz.consume();
+                    Expr dirExpr = parseExpr(tkz, depth + 1);
+                    expect(tkz, TokenType.RPAREN, "Expected ')' after nearby direction expression");
+                    yield InfoExpr.nearby(dirExpr);
+                }
                 yield InfoExpr.nearby(parseDirection(tkz));
             }
             case CANMOVE -> {
                 tkz.consume();
+                if (tkz.peek(TokenType.LPAREN)) {
+                    tkz.consume();
+                    Expr dirExpr = parseExpr(tkz, depth + 1);
+                    expect(tkz, TokenType.RPAREN, "Expected ')' after canmove direction expression");
+                    yield InfoExpr.canMove(dirExpr);
+                }
                 yield InfoExpr.canMove(parseDirection(tkz));
             }
             case MIN, MAX -> {
