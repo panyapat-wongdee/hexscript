@@ -131,4 +131,80 @@ class BotPlanLibraryTest {
                 .count();
         assertEquals(0, revisedCount);
     }
+
+    @Test
+    void allPersonalitiesScaleWithDifficultyAndAvoidRelocateOrOverflowErrors() {
+        for (BotPersonality personality : BotPersonality.values()) {
+            for (BotDifficulty difficulty : BotDifficulty.values()) {
+                GameConfig config = new GameConfig(10, 10, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+                GameSession session = GameSession.withSpawns(
+                        "BOT-" + personality.name().charAt(0) + "-" + difficulty.name().charAt(0),
+                        GameMode.ONE_PLAYER_BOT,
+                        config,
+                        difficulty,
+                        personality,
+                        "Human",
+                        "tok-0",
+                        1_000L,
+                        List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(8, 8)),
+                        false
+                );
+                session.submitPlan(0, "done", 1_100L);
+                long now = 1_200L;
+                int botActionsInTurn1 = 0;
+                for (int turn = 0; turn < 3 && session.phase() != TurnPhase.GAME_OVER; turn++) {
+                    if (session.phase() == TurnPhase.REVISION && session.activeSeatIndex() == 0) {
+                        session.executeTurn(0, now);
+                    }
+                    int safety = 0;
+                    while (session.phase() == TurnPhase.EXECUTING && safety++ < 200) {
+                        int prevSize = session.viewForSeat(0).recentEvents().size();
+                        now += 500L;
+                        session.stepExecution(now);
+                        if (turn == 0 && session.viewForSeat(0).recentEvents().size() > prevSize) {
+                            var last = session.viewForSeat(0).recentEvents().getLast();
+                            if (last.seatIndex() == 1 && !"DONE".equals(last.type()) && !"INTEREST".equals(last.type())) {
+                                botActionsInTurn1++;
+                            }
+                        }
+                    }
+                }
+                long scriptErrors = session.viewForSeat(0).recentEvents().stream()
+                        .filter(e -> e.seatIndex() == 1 && "SCRIPT_ERROR".equals(e.type()))
+                        .count();
+                assertEquals(0, scriptErrors, "Unexpected SCRIPT_ERROR for " + personality + "/" + difficulty);
+                if (difficulty == BotDifficulty.HARD || difficulty == BotDifficulty.EXPERT) {
+                    assertTrue(botActionsInTurn1 >= 2,
+                            "Expected >= 2 actions on turn 1 for " + personality + "/" + difficulty + ", got " + botActionsInTurn1);
+                }
+            }
+        }
+
+        // High-deposit opponent tile (1_000_000_000 -> 10 digits) must not overflow 10^digits
+        GameConfig giantConfig = new GameConfig(6, 6, 30, 60, 50_000, 1_000_000_000, 100, 1_000_000_000, 5, true, 10_000);
+        for (BotPersonality personality : List.of(BotPersonality.BALANCED, BotPersonality.RUSHER, BotPersonality.HUNTER)) {
+            GameSession session = GameSession.withSpawns(
+                    "OVF-" + personality.name(),
+                    GameMode.ONE_PLAYER_BOT,
+                    giantConfig,
+                    BotDifficulty.EXPERT,
+                    personality,
+                    "Human",
+                    "tok-0",
+                    1_000L,
+                    List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(3, 2)),
+                    false
+            );
+            session.submitPlan(0, "done", 1_100L);
+            session.executeTurn(0, 1_150L);
+            int safety = 0;
+            while (session.phase() == TurnPhase.EXECUTING && safety++ < 200) {
+                session.stepExecution(1_200L + safety * 500L);
+            }
+            long scriptErrors = session.viewForSeat(0).recentEvents().stream()
+                    .filter(e -> e.seatIndex() == 1 && "SCRIPT_ERROR".equals(e.type()))
+                    .count();
+            assertEquals(0, scriptErrors, "Integer overflow SCRIPT_ERROR for " + personality);
+        }
+    }
 }
