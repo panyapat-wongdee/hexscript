@@ -259,6 +259,7 @@ function RoomContent({
     result: TurnSimulationResult;
   } | null>(null);
   const [simRandomSeed, setSimRandomSeed] = useState(0);
+  const currentGameOverKey = `${room.roomId}:${room.realTurn}:${room.winnerSeat ?? "draw"}`;
   const savedReplayKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (room.phase !== "GAME_OVER" || savedReplayKeyRef.current === currentGameOverKey) {
@@ -272,8 +273,7 @@ function RoomContent({
       .catch(() => {
         // Ignore if replay endpoint unavailable in unit mocks or expired
       });
-  }, [room.phase, room.roomId]);
-  const currentGameOverKey = `${room.roomId}:${room.realTurn}:${room.winnerSeat ?? "draw"}`;
+  }, [room.phase, room.roomId, currentGameOverKey]);
   const gameOverDismissed = gameOverDismissedKey === currentGameOverKey;
 
   const isSpectator = room.viewerSeat < 0;
