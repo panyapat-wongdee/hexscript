@@ -240,10 +240,73 @@ class RateLimitFilterTest {
             filter.doFilter(getReq, res, chain);
             assertEquals(200, res.getStatus());
         }
-        MockHttpServletRequest getOver = new MockHttpServletRequest("GET", "/api/rooms/ABC123");
-        getOver.setRemoteAddr("192.0.2.91");
+        MockHttpServletRequest getOverResReq = new MockHttpServletRequest("GET", "/api/rooms/ABC123");
+        getOverResReq.setRemoteAddr("192.0.2.91");
         MockHttpServletResponse getOverRes = new MockHttpServletResponse();
-        filter.doFilter(getOver, getOverRes, chain);
+        filter.doFilter(getOverResReq, getOverRes, chain);
         assertEquals(429, getOverRes.getStatus());
+    }
+
+    @Test
+    void enforcesLimitsOnQuickPlayResignDeleteAndReplayEndpoints() throws Exception {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(100_000L), ZoneOffset.UTC);
+        RateLimitFilter filter = new RateLimitFilter(true, clock);
+        FilterChain chain = (req, res) -> {};
+
+        // quick-play: 8/min
+        for (int i = 0; i < 8; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms/quick-play");
+            req.setRemoteAddr("192.0.2.92");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest qpOver = new MockHttpServletRequest("POST", "/api/rooms/quick-play");
+        qpOver.setRemoteAddr("192.0.2.92");
+        MockHttpServletResponse qpOverRes = new MockHttpServletResponse();
+        filter.doFilter(qpOver, qpOverRes, chain);
+        assertEquals(429, qpOverRes.getStatus());
+
+        // resign: 10/min
+        for (int i = 0; i < 10; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms/ABC123/resign");
+            req.setRemoteAddr("192.0.2.92");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest resignOver = new MockHttpServletRequest("POST", "/api/rooms/ABC123/resign");
+        resignOver.setRemoteAddr("192.0.2.92");
+        MockHttpServletResponse resignOverRes = new MockHttpServletResponse();
+        filter.doFilter(resignOver, resignOverRes, chain);
+        assertEquals(429, resignOverRes.getStatus());
+
+        // DELETE /api/rooms/{id}: 10/min
+        for (int i = 0; i < 10; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("DELETE", "/api/rooms/ABC123");
+            req.setRemoteAddr("192.0.2.92");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest delOver = new MockHttpServletRequest("DELETE", "/api/rooms/ABC123");
+        delOver.setRemoteAddr("192.0.2.92");
+        MockHttpServletResponse delOverRes = new MockHttpServletResponse();
+        filter.doFilter(delOver, delOverRes, chain);
+        assertEquals(429, delOverRes.getStatus());
+
+        // GET /api/rooms/{id}/replay: 20/min
+        for (int i = 0; i < 20; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/rooms/ABC123/replay");
+            req.setRemoteAddr("192.0.2.92");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest replayOver = new MockHttpServletRequest("GET", "/api/rooms/ABC123/replay");
+        replayOver.setRemoteAddr("192.0.2.92");
+        MockHttpServletResponse replayOverRes = new MockHttpServletResponse();
+        filter.doFilter(replayOver, replayOverRes, chain);
+        assertEquals(429, replayOverRes.getStatus());
     }
 }

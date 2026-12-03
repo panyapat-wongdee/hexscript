@@ -1,5 +1,6 @@
 package com.hexscript.api;
 
+import com.hexscript.api.dto.ApiErrorResponse;
 import com.hexscript.api.dto.BotFillRequest;
 import com.hexscript.api.dto.CreateRoomRequest;
 import com.hexscript.api.dto.CreateRoomResponse;
@@ -77,11 +78,12 @@ public class RoomRestController {
     }
 
     @GetMapping("/rooms/{roomId}/replay")
-    public ResponseEntity<MatchReplayResponse> getReplay(@PathVariable String roomId) {
+    public ResponseEntity<?> getReplay(@PathVariable String roomId) {
         try {
             return ResponseEntity.ok(roomManager.getReplay(roomId));
         } catch (IllegalStateException ex) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).build();
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiErrorResponse.of(HttpStatus.CONFLICT.value(), "REPLAY_NOT_READY", ex.getMessage()));
         }
     }
 

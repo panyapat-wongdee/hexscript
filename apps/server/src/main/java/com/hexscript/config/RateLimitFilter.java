@@ -35,6 +35,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final Pattern REMATCH_PATH = Pattern.compile("^/api/rooms/[^/]+/rematch$");
     private static final Pattern BOT_FILL_PATH = Pattern.compile("^/api/rooms/[^/]+/bot-fill$");
     private static final Pattern CONTINUE_BOT_PATH = Pattern.compile("^/api/rooms/[^/]+/continue-bot$");
+    private static final Pattern RESIGN_PATH = Pattern.compile("^/api/rooms/[^/]+/resign$");
+    private static final Pattern REPLAY_PATH = Pattern.compile("^/api/rooms/[^/]+/replay$");
     private static final Pattern ROOM_DETAIL_PATH = Pattern.compile("^/api/rooms/[^/]+$");
 
     private record Rule(String key, int capacity) {
@@ -171,14 +173,26 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (method == null || uri == null) {
             return null;
         }
+        if ("GET".equalsIgnoreCase(method) && REPLAY_PATH.matcher(uri).matches()) {
+            return new Rule("replay_room", 20);
+        }
         if ("GET".equalsIgnoreCase(method) && ROOM_DETAIL_PATH.matcher(uri).matches()) {
             return new Rule("room_get", 120);
+        }
+        if ("DELETE".equalsIgnoreCase(method) && ROOM_DETAIL_PATH.matcher(uri).matches()) {
+            return new Rule("delete_room", 10);
         }
         if (!"POST".equalsIgnoreCase(method)) {
             return null;
         }
         if ("/api/rooms".equals(uri)) {
             return new Rule("create_room", 5);
+        }
+        if ("/api/rooms/quick-play".equals(uri)) {
+            return new Rule("quick_play", 8);
+        }
+        if (RESIGN_PATH.matcher(uri).matches()) {
+            return new Rule("resign_room", 10);
         }
         if (JOIN_PATH.matcher(uri).matches()) {
             return new Rule("join_room", 12);

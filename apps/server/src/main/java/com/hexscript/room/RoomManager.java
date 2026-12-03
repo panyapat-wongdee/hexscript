@@ -208,14 +208,15 @@ public class RoomManager {
     }
 
     public JoinRoomResponse quickPlay(String playerName) {
+        evictExpiredRooms(clock.millis());
         String resolvedName = (playerName == null || playerName.isBlank()) ? "Quick Player" : playerName.trim();
         for (GameSession session : sessions.values()) {
             if (session.mode() == GameMode.TWO_PLAYER_ONLINE
                     && session.phase() == TurnPhase.LOBBY) {
                 try {
                     return joinRoom(session.roomId(), resolvedName);
-                } catch (IllegalStateException ignored) {
-                    // Raced with another joiner; continue searching or create new room.
+                } catch (RoomJoinException | RoomNotFoundException | IllegalRoomStateException | IllegalStateException ignored) {
+                    // Raced with another joiner or room closed/evicted; continue searching or create new room.
                 }
             }
         }
