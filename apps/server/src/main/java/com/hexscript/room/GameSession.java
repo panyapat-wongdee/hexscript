@@ -36,6 +36,7 @@ public final class GameSession {
     public static final int MAX_SPECTATORS_PER_ROOM = 3;
     public static final long EMOTE_COOLDOWN_MS = 1_500L;
     private static final int MAX_EVENT_HISTORY = 200;
+    private static final int MAX_REPLAY_EVENTS = 2_000;
 
     private static final class MatchStatsAccumulator {
         int shotsFired;
@@ -111,6 +112,8 @@ public final class GameSession {
     private final GameConfig config;
     private GameEngine engine;
     private final PlayerSeat[] seats;
+    private final List<com.hexscript.api.dto.TileView> initialTiles;
+    private final List<com.hexscript.api.dto.TurnEventView> replayEvents = new ArrayList<>();
     private final List<SequencedEvent> eventLog = new ArrayList<>();
     private final MatchStatsAccumulator[] matchStats = { new MatchStatsAccumulator(), new MatchStatsAccumulator() };
     private final java.util.Map<String, SpectatorEntry> spectatorTokens = new java.util.LinkedHashMap<>();
@@ -252,6 +255,7 @@ public final class GameSession {
 
         this.seats = new PlayerSeat[2];
         this.seats[0] = PlayerSeat.humanJoined(0, seat0Name, seat0Token);
+        this.initialTiles = snapshotUnmaskedTiles(engine);
 
         if (mode == GameMode.ONE_PLAYER_BOT) {
             this.seats[1] = PlayerSeat.bot(1, botDifficulty, botPersonality);
@@ -1528,7 +1532,64 @@ public final class GameSession {
         if (eventLog.size() >= MAX_EVENT_HISTORY) {
             eventLog.remove(0);
         }
-        eventLog.add(new SequencedEvent(nextEventSeq++, event));
+        long seq = nextEventSeq++;
+        eventLog.add(new SequencedEvent(seq, event));
+        if (event.type() != TurnEvent.EventType.LOG && replayEvents.size() < MAX_REPLAY_EVENTS) {
+            replayEvents.add(new com.hexscript.api.dto.TurnEventView(
+                    event.turn(),
+                    event.seatIndex(),
+                    event.type().name(),
+                    event.message(),
+                    event.row(),
+                    event.col(),
+                    false,
+                    seq
+            ));
+        }
+    }
+
+    public com.hexscript.api.dto.MatchReplayResponse replayAtGameOver(long nowMs) {
+        lock.lock();
+        try {
+            if (phase != TurnPhase.GAME_OVER) {
+                throw new IllegalStateException("Replay is only available after GAME_OVER");
+            }
+            var finalView = RoomViewProjection.project(this, 0);
+            java.util.Map<Integer, String> plans = new java.util.TreeMap<>();
+            plans.put(0, seats[0].planSource());
+            plans.put(1, seats[1].planSource());
+            return new com.hexscript.api.dto.MatchReplayResponse(
+                    "HexScriptReplayV1",
+                    roomId,
+                    mode,
+                    config,
+                    nowMs,
+                    finalView.winnerSeat(),
+                    finalView.winReason(),
+                    finalView.players(),
+                    initialTiles,
+                    List.copyOf(replayEvents),
+                    plans
+            );
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private static List<com.hexscript.api.dto.TileView> snapshotUnmaskedTiles(GameEngine engine) {
+        var territory = engine.territory();
+        List<com.hexscript.api.dto.TileView> snapshot = new ArrayList<>(territory.rows() * territory.cols());
+        for (int r = 0; r < territory.rows(); r++) {
+            for (int c = 0; c < territory.cols(); c++) {
+                var region = territory.regionAt(r, c);
+                Integer ownerSeat = region.isOwned() ? region.ownerSeat() : null;
+                String visibility = region.isOwnedBy(0) ? "OWNED" : (region.isOwned() ? "ENEMY" : "NEUTRAL");
+                String type = region.isCityCenter() ? "CITY_CENTER" : (region.isOwned() ? "TERRITORY" : "NEUTRAL");
+                snapshot.add(new com.hexscript.api.dto.TileView(
+                        r, c, visibility, ownerSeat, type, region.depositInt(), region.terrain().name()));
+            }
+        }
+        return List.copyOf(snapshot);
     }
 
     private static PlanProgram compilePlan(String script) {

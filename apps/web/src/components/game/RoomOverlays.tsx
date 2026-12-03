@@ -265,6 +265,14 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
             <Badge variant="outline" className="font-mono text-sm tracking-widest">
               {normalizedRoomId}
             </Badge>
+            {roomId && (
+              <Link
+                href={`/replay?roomId=${encodeURIComponent(roomId)}`}
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              >
+                Watch Replay
+              </Link>
+            )}
             <Link
               href="/"
               className={cn(
@@ -493,6 +501,7 @@ export function WaitingOpponentBanner({
 }
 
 export interface GameOverOverlayProps {
+  roomId?: string;
   players: PlayerSummaryView[];
   winnerSeat: number | null;
   viewerSeat: number;
@@ -517,6 +526,7 @@ export interface GameOverOverlayProps {
 }
 
 export function GameOverOverlay({
+  roomId,
   players,
   winnerSeat,
   viewerSeat,
@@ -817,6 +827,14 @@ export function GameOverOverlay({
                 )}
                 {rematchLabel}
               </Button>
+            )}
+            {roomId && (
+              <Link
+                href={`/replay?roomId=${encodeURIComponent(roomId)}`}
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              >
+                Watch Replay
+              </Link>
             )}
             <Link
               href="/"

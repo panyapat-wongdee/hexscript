@@ -5,6 +5,7 @@ import com.hexscript.api.dto.CreateRoomRequest;
 import com.hexscript.api.dto.CreateRoomResponse;
 import com.hexscript.api.dto.JoinRoomRequest;
 import com.hexscript.api.dto.JoinRoomResponse;
+import com.hexscript.api.dto.MatchReplayResponse;
 import com.hexscript.api.dto.RoomBrowserResponse;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.SpectateRoomRequest;
@@ -63,6 +64,25 @@ public class RoomRestController {
         JoinRoomResponse joined = roomManager.joinRoom(roomId, request);
         roomManager.findSession(joined.roomId()).ifPresent(broadcaster::broadcastRoomState);
         return ResponseEntity.ok(joined);
+    }
+
+    @PostMapping("/rooms/quick-play")
+    public ResponseEntity<JoinRoomResponse> quickPlay(@RequestBody(required = false) JoinRoomRequest request) {
+        String name = request != null ? request.resolvedPlayerName() : null;
+        JoinRoomResponse result = roomManager.quickPlay(name);
+        if (result.seatIndex() == 1) {
+            roomManager.findSession(result.roomId()).ifPresent(broadcaster::broadcastRoomState);
+        }
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/rooms/{roomId}/replay")
+    public ResponseEntity<MatchReplayResponse> getReplay(@PathVariable String roomId) {
+        try {
+            return ResponseEntity.ok(roomManager.getReplay(roomId));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).build();
+        }
     }
 
     @PostMapping("/rooms/{roomId}/bot-fill")

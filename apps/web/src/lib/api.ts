@@ -367,6 +367,34 @@ export async function leaveSpectate(
   }
 }
 
+export async function quickPlay(
+  playerName?: string,
+  signal?: AbortSignal
+): Promise<JoinRoomResponse> {
+  return requestJson<JoinRoomResponse>("/api/rooms/quick-play", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(playerName ? { playerName } : {}),
+    signal,
+  });
+}
+
+export async function fetchRoomReplay(
+  roomId: string,
+  signal?: AbortSignal
+): Promise<import("@/lib/replay").HexScriptReplayV1> {
+  const normalizedId = requireRoomId(roomId);
+  return requestJson<import("@/lib/replay").HexScriptReplayV1>(
+    `/api/rooms/${encodeURIComponent(normalizedId)}/replay`,
+    {
+      method: "GET",
+      signal,
+    }
+  );
+}
+
 export function isWakeableColdStartError(error: unknown): boolean {
   if (error instanceof HexScriptApiError) {
     return error.status === 502 || error.status === 503 || error.status === 504;
