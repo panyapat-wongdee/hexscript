@@ -403,6 +403,68 @@ class StompMultiRoomIntegrationTest {
         assertEquals(largePlan, revision.myPlan());
     }
 
+    @Test
+    void twoPlayerFogSpectatorResignAndRematchOverStomp() throws Exception {
+        GameConfig fogConfig = new GameConfig(10, 10, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 6, 100, false, true, 0);
+        CreateRoomResponse created = createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alpha", null, fogConfig, true, true));
+        JoinRoomResponse joined = joinRoom(created.roomId(), "Beta");
+
+        var specRes = restClient().post()
+                .uri("/api/rooms/" + created.roomId() + "/spectate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"viewerName\":\"Watcher\"}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(com.hexscript.api.dto.SpectateRoomResponse.class)
+                .returnResult()
+                .getResponseBody();
+        assertNotNull(specRes);
+
+        SeatStompConnection seat0 = connectAndSubscribe(created.roomId(), created.seatToken(), true);
+        SeatStompConnection seat1 = connectAndSubscribe(created.roomId(), joined.seatToken(), true);
+        SeatStompConnection spectator = connectAndSubscribe(created.roomId(), specRes.spectatorToken(), true);
+
+        seat0.send("/app/rooms/" + created.roomId() + "/plan", new PlanSubmitRequest("invest 50\ndone"));
+        seat1.send("/app/rooms/" + created.roomId() + "/plan", new PlanSubmitRequest("done"));
+        seat0.awaitState(v -> v.phase() == TurnPhase.REVISION, Duration.ofSeconds(5));
+        seat0.send("/app/rooms/" + created.roomId() + "/turn/execute", "{}");
+
+        // Spectator in 2P Fog match sees HIDDEN events and null ownedRegionCount
+        RoomViewResponse specActive = spectator.awaitState(
+                v -> v.recentEvents().stream().anyMatch(e -> e.redacted() && "HIDDEN".equals(e.type())),
+                Duration.ofSeconds(5)
+        );
+        assertNull(specActive.players().get(0).ownedRegionCount());
+        assertNull(specActive.players().get(1).ownedRegionCount());
+
+        // Seat 1 resigns via REST -> GAME_OVER with winReason SURRENDER
+        restClient().post()
+                .uri("/api/rooms/" + created.roomId() + "/resign")
+                .header("X-Seat-Token", joined.seatToken())
+                .exchange()
+                .expectStatus().isOk();
+
+        RoomViewResponse gameOver0 = seat0.awaitState(v -> v.phase() == TurnPhase.GAME_OVER, Duration.ofSeconds(5));
+        assertEquals("SURRENDER", gameOver0.winReason());
+        assertEquals(0, gameOver0.winnerSeat());
+
+        // Both players request rematch -> INIT_PLANNING
+        restClient().post()
+                .uri("/api/rooms/" + created.roomId() + "/rematch")
+                .header("X-Seat-Token", created.seatToken())
+                .exchange()
+                .expectStatus().isOk();
+        restClient().post()
+                .uri("/api/rooms/" + created.roomId() + "/rematch")
+                .header("X-Seat-Token", joined.seatToken())
+                .exchange()
+                .expectStatus().isOk();
+
+        RoomViewResponse rematchView = seat1.awaitState(v -> v.phase() == TurnPhase.INIT_PLANNING, Duration.ofSeconds(5));
+        assertNull(rematchView.winnerSeat());
+    }
+
     private RestTestClient restClient() {
         if (cachedRestClient == null || cachedRestClientPort != port) {
             cachedRestClient = RestTestClient.bindToServer()

@@ -1,0 +1,129 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ReplayWorkspace } from "@/components/replay/ReplayWorkspace";
+import { REPLAY_STORAGE_KEY, saveMatchReplay, type HexScriptReplayV1 } from "@/lib/replay";
+import { DEFAULT_GAME_CONFIG } from "@/types/hexscript";
+
+function makeReplay(): HexScriptReplayV1 {
+  return {
+    version: "HexScriptReplayV1",
+    roomId: "RPLAY9",
+    mode: "ONE_PLAYER_BOT",
+    config: { ...DEFAULT_GAME_CONFIG, rows: 4, cols: 4 },
+    recordedAtEpochMs: 1_000,
+    winnerSeat: 0,
+    winReason: "CITY_CENTER_DESTROYED",
+    players: [
+      {
+        seatIndex: 0,
+        displayName: "Alice",
+        bot: false,
+        botDifficulty: null,
+        joined: true,
+        submittedInitialPlan: true,
+        autoPlay: false,
+        defeated: false,
+        budget: 500,
+        ownedRegionCount: 2,
+        cityCenterRow: 0,
+        cityCenterCol: 0,
+        crewRow: 0,
+        crewCol: 0,
+      },
+    ],
+    initialTiles: [
+      { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 100, terrain: "NORMAL" },
+    ],
+    events: [
+      {
+        turn: 1,
+        seatIndex: 0,
+        type: "MOVE",
+        message: "Moved to (1,0)",
+        row: 1,
+        col: 0,
+        redacted: false,
+        seq: 1,
+        crewRowAfter: 1,
+        crewColAfter: 0,
+      },
+      {
+        turn: 1,
+        seatIndex: 0,
+        type: "INVEST",
+        message: "Invested 50",
+        row: 1,
+        col: 0,
+        redacted: false,
+        seq: 2,
+        tileDepositAfter: 50,
+        tileOwnerAfter: 0,
+        tileTypeAfter: "TERRITORY",
+        crewRowAfter: 1,
+        crewColAfter: 0,
+      },
+    ],
+    finalPlans: { "0": "done", "1": "done" },
+  };
+}
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(i: number) {
+      return Array.from(store.keys())[i] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+  };
+}
+
+describe("ReplayWorkspace", () => {
+  beforeEach(() => {
+    Object.defineProperty(window, "localStorage", {
+      value: createMemoryStorage(),
+      configurable: true,
+    });
+    window.localStorage.removeItem(REPLAY_STORAGE_KEY);
+    window.location.hash = "";
+    saveMatchReplay(makeReplay());
+  });
+
+  it("loads cached replay at cursor 0, resets cursor when playing from end, and rejects malformed JSON imports", async () => {
+    render(<ReplayWorkspace />);
+
+    await waitFor(() => {
+      expect(screen.getByText("0/2")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /jump to end/i }));
+    expect(screen.getByText("2/2")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^play$/i }));
+    await waitFor(() => {
+      expect(screen.getByText("0/2")).toBeInTheDocument();
+    });
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const badFile = new File(['{"version":"HexScriptReplayV1"}'], "bad.json", { type: "application/json" });
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [badFile] } });
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(screen.getByText(/invalid replay json file/i)).toBeInTheDocument();
+    expect(vi.mocked).toBeDefined();
+  });
+});

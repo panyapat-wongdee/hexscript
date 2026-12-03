@@ -5,6 +5,7 @@ import {
   closeRoom,
   continueVsBot,
   createRoom,
+  fetchRoomReplay,
   fetchRooms,
   fillLobbyWithBot,
   getRoom,
@@ -12,6 +13,7 @@ import {
   joinRoom,
   leaveSpectate,
   normalizeRoomId,
+  quickPlay,
   rematchRoom,
   spectateRoom,
   validatePlan,
@@ -495,6 +497,52 @@ describe("api client", () => {
         body: JSON.stringify({ botDifficulty: "HARD" }),
       })
     );
+  });
+
+  it("calls quickPlay and fetchRoomReplay and surfaces 409 conflict cleanly", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            roomId: "QP1234",
+            seatToken: "qp-tok",
+            seatIndex: 1,
+            mode: "TWO_PLAYER_ONLINE",
+            phase: "INIT_PLANNING",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            status: 409,
+            error: "REPLAY_NOT_READY",
+            message: "Replay is only available after GAME_OVER",
+            diagnostics: [],
+          }),
+          { status: 409, headers: { "Content-Type": "application/json" } }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const qp = await quickPlay("Alice");
+    expect(qp.roomId).toBe("QP1234");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringMatching(/\/api\/rooms\/quick-play$/),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ playerName: "Alice" }),
+      })
+    );
+
+    await expect(fetchRoomReplay("qp1234")).rejects.toMatchObject({
+      name: "HexScriptApiError",
+      status: 409,
+      code: "REPLAY_NOT_READY",
+    });
   });
 });
 
