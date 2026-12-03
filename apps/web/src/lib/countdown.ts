@@ -16,7 +16,7 @@ export function formatRemainingMs(remainingMs: number): string {
 /**
  * Ticks every 1000ms only while `active` is true, avoiding idle re-renders when no countdown is visible.
  */
-export function useTickNow(active: boolean): number {
+export function useTickNow(active: boolean, clockOffsetMs = 0): number {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -29,5 +29,5 @@ export function useTickNow(active: boolean): number {
     return () => clearInterval(id);
   }, [active]);
 
-  return nowMs;
+  return nowMs + clockOffsetMs;
 }

@@ -70,6 +70,7 @@ export interface GameStoreState {
   wakingUp: boolean;
   wakeElapsedMs: number;
   fatalSessionError: boolean;
+  clockOffsetMs: number;
   room: RoomViewResponse | null;
   errorBanner: ErrorBanner | null;
   draftPlan: string;
@@ -117,6 +118,7 @@ const INITIAL_STATE: GameStoreState = {
   wakingUp: false,
   wakeElapsedMs: 0,
   fatalSessionError: false,
+  clockOffsetMs: 0,
   room: null,
   errorBanner: null,
   draftPlan: "",
@@ -185,6 +187,10 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       }
 
       const incomingPlan = snapshot.myPlan ?? "";
+      const clockOffsetPatch =
+        typeof snapshot.serverNowEpochMs === "number" && snapshot.serverNowEpochMs > 0
+          ? { clockOffsetMs: snapshot.serverNowEpochMs - Date.now() }
+          : {};
       const isInitial = !hasReceivedSnapshot;
       const isNewMatchReset =
         Boolean(state.room) &&
@@ -207,6 +213,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         if (savedDraft !== null && savedDraft.length > 0 && savedDraft !== incomingPlan) {
           set({
             ...newMatchResetPatch,
+            ...clockOffsetPatch,
             room: snapshot,
             draftPlan: savedDraft,
             isDirty: true,
@@ -218,6 +225,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         if (snapshot.phase === "INIT_PLANNING" && incomingPlan === "") {
           set({
             ...newMatchResetPatch,
+            ...clockOffsetPatch,
             room: snapshot,
             draftPlan: DEFAULT_STARTER_SCRIPT,
             isDirty: true,
@@ -234,6 +242,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         }
         set({
           ...newMatchResetPatch,
+          ...clockOffsetPatch,
           room: snapshot,
           draftPlan: incomingPlan,
           isDirty: false,
@@ -243,6 +252,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       } else {
         set({
           ...newMatchResetPatch,
+          ...clockOffsetPatch,
           room: snapshot,
         });
       }
@@ -278,7 +288,13 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           ? [...prev.recentEvents, ...delta.appendedEvents].slice(-100)
           : prev.recentEvents;
 
+      const clockOffsetPatch =
+        typeof delta.serverNowEpochMs === "number" && delta.serverNowEpochMs > 0
+          ? { clockOffsetMs: delta.serverNowEpochMs - Date.now() }
+          : {};
+
       set({
+        ...clockOffsetPatch,
         room: {
           ...prev,
           kind: "SNAPSHOT",

@@ -37,6 +37,7 @@ export interface RoomBrowserProps {
   savedSessions: Record<string, SeatSession>;
   busyRoomId: string | null;
   defaultPlayerName: string;
+  clockOffsetMs?: number;
   onRefresh: () => void;
   onJoinRoom: (roomId: string, playerName: string) => void;
   onCloseRoom: (session: SeatSession) => void;
@@ -173,6 +174,7 @@ export function RoomBrowser({
   savedSessions,
   busyRoomId,
   defaultPlayerName,
+  clockOffsetMs = 0,
   onRefresh,
   onJoinRoom,
   onCloseRoom,
@@ -187,7 +189,7 @@ export function RoomBrowser({
   const hasEvictionCountdown = rooms.some(
     (r) => r.evictionDeadlineEpochMs != null
   );
-  const nowMs = useTickNow(hasEvictionCountdown);
+  const nowMs = useTickNow(hasEvictionCountdown, clockOffsetMs);
 
   return (
     <Card className="border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">

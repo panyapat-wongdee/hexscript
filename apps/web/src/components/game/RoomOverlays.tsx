@@ -462,6 +462,7 @@ export interface GameOverOverlayProps {
   continuingVsBot?: boolean;
   onContinueVsBot?: (difficulty: BotDifficulty) => void;
   evictionDeadlineEpochMs?: number | null;
+  clockOffsetMs?: number;
 }
 
 export function GameOverOverlay({
@@ -482,12 +483,13 @@ export function GameOverOverlay({
   continuingVsBot = false,
   onContinueVsBot,
   evictionDeadlineEpochMs = null,
+  clockOffsetMs = 0,
 }: GameOverOverlayProps) {
   const [showScripts, setShowScripts] = useState(false);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("NORMAL");
   const [copiedSeat, setCopiedSeat] = useState<number | null>(null);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const nowMs = useTickNow(evictionDeadlineEpochMs != null);
+  const nowMs = useTickNow(evictionDeadlineEpochMs != null, clockOffsetMs);
 
   useEffect(() => {
     return () => {

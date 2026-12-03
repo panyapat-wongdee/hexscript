@@ -54,6 +54,7 @@ export interface MatchHeaderProps {
   phaseDeadlineEpochMs: number | null;
   evictionDeadlineEpochMs?: number | null;
   evictionReason?: string | null;
+  clockOffsetMs?: number;
   connectionStatus: StompConnectionStatus;
   onSyncRoom: () => void;
   onReconnect?: () => void;
@@ -143,7 +144,13 @@ function formatCountdown(remainingMs: number): {
   };
 }
 
-function PhaseCountdown({ deadlineEpochMs }: { deadlineEpochMs: number }) {
+function PhaseCountdown({
+  deadlineEpochMs,
+  clockOffsetMs = 0,
+}: {
+  deadlineEpochMs: number;
+  clockOffsetMs?: number;
+}) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
@@ -156,7 +163,7 @@ function PhaseCountdown({ deadlineEpochMs }: { deadlineEpochMs: number }) {
     };
   }, [deadlineEpochMs]);
 
-  const countdown = formatCountdown(deadlineEpochMs - nowMs);
+  const countdown = formatCountdown(deadlineEpochMs - (nowMs + clockOffsetMs));
   const isUrgent = countdown.remainingSeconds <= 15;
 
   return (
@@ -189,6 +196,7 @@ export function MatchHeader({
   phaseDeadlineEpochMs,
   evictionDeadlineEpochMs = null,
   evictionReason = null,
+  clockOffsetMs = 0,
   connectionStatus,
   onSyncRoom,
   onReconnect,
@@ -213,7 +221,7 @@ export function MatchHeader({
     !unlimitedTimers &&
     phaseDeadlineEpochMs !== null &&
     phase !== "GAME_OVER";
-  const nowMs = useTickNow(evictionDeadlineEpochMs != null);
+  const nowMs = useTickNow(evictionDeadlineEpochMs != null, clockOffsetMs);
   const evictionRemainingMs =
     evictionDeadlineEpochMs != null ? evictionDeadlineEpochMs - nowMs : null;
   const showClosingBadge =
@@ -373,6 +381,7 @@ export function MatchHeader({
           <PhaseCountdown
             key={phaseDeadlineEpochMs}
             deadlineEpochMs={phaseDeadlineEpochMs}
+            clockOffsetMs={clockOffsetMs}
           />
         ) : unlimitedTimers ? (
           <Badge

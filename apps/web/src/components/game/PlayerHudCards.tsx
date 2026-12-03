@@ -22,6 +22,7 @@ export interface PlayerHudCardsProps {
   viewerSeat: number;
   activeSeatIndex: number;
   phase: TurnPhase;
+  clockOffsetMs?: number;
 }
 
 export function PlayerHudCards({
@@ -29,6 +30,7 @@ export function PlayerHudCards({
   viewerSeat,
   activeSeatIndex,
   phase,
+  clockOffsetMs = 0,
 }: PlayerHudCardsProps) {
   const orderedPlayers = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
   const hasDisconnectCountdown =
@@ -40,7 +42,7 @@ export function PlayerHudCards({
         p.connected === false &&
         p.disconnectDeadlineEpochMs != null
     );
-  const nowMs = useTickNow(hasDisconnectCountdown);
+  const nowMs = useTickNow(hasDisconnectCountdown, clockOffsetMs);
 
   return (
     <section

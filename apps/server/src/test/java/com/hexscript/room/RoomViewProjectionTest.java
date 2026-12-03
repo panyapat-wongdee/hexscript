@@ -161,4 +161,23 @@ class RoomViewProjectionTest {
         assertNotNull(defeatEvent.row());
         assertNotNull(defeatEvent.col());
     }
+
+    @Test
+    void projectionIncludesServerNowEpochMsMatchingClock() {
+        GameConfig config = new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameSession session = GameSession.withSpawns(
+                "CLK101",
+                GameMode.TWO_PLAYER_ONLINE,
+                config,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2)),
+                false
+        );
+
+        RoomViewResponse view = session.viewForSeat(0, 600_000L, 60_000L, 12_345L);
+        assertEquals(12_345L, view.serverNowEpochMs());
+    }
 }
