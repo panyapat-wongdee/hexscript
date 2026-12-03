@@ -552,4 +552,57 @@ class RoomManagerTest {
         assertTrue(browser.rooms().isEmpty());
         assertTrue(manager.findSession(room.roomId()).isEmpty());
     }
+
+    @Test
+    void activeAutoPlayMatchNotEvictedWhenSeat1IsActive() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+
+        CreateRoomResponse created = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(), true, false));
+        JoinRoomResponse joined = manager.joinRoom(created.roomId(), "Bob");
+        GameSession session = manager.findSession(created.roomId()).orElseThrow();
+
+        session.submitPlan(0, "done", clock.millis());
+        session.setAutoPlay(0, true, clock.millis());
+
+        // Seat 1 submits 5 minutes later; Seat 0 has not manually acted for > 10 minutes
+        clock.advanceMillis(400_000L);
+        session.submitPlan(1, "done", clock.millis());
+        clock.advanceMillis(250_000L); // ownerLastActivityEpochMs is 650s old (>600s), lastActivityEpochMs is 250s old
+
+        assertEquals(0, manager.evictExpiredRooms(clock.millis()));
+        assertTrue(manager.findSession(created.roomId()).isPresent());
+        assertNotNull(joined.seatToken());
+    }
+
+    @Test
+    void closeRoomAndEvictRoomsBroadcastPushErrorToAllViewers() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+        RoomBroadcaster broadcaster = org.mockito.Mockito.mock(RoomBroadcaster.class);
+        manager.setRoomBroadcaster(broadcaster);
+
+        CreateRoomResponse created = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(), true, false));
+        GameSession session = manager.findSession(created.roomId()).orElseThrow();
+
+        manager.closeRoom(created.roomId(), created.seatToken());
+        org.mockito.Mockito.verify(broadcaster).broadcastRoomClosed(
+                org.mockito.ArgumentMatchers.eq(session),
+                org.mockito.ArgumentMatchers.eq("ROOM_CLOSED"),
+                org.mockito.ArgumentMatchers.anyString()
+        );
+
+        CreateRoomResponse room2 = manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.EASY, GameConfig.defaults(), true));
+        GameSession session2 = manager.findSession(room2.roomId()).orElseThrow();
+        clock.advanceMillis(600_000L);
+        assertEquals(1, manager.evictExpiredRooms(clock.millis()));
+        org.mockito.Mockito.verify(broadcaster).broadcastRoomClosed(
+                org.mockito.ArgumentMatchers.eq(session2),
+                org.mockito.ArgumentMatchers.eq("ROOM_EXPIRED"),
+                org.mockito.ArgumentMatchers.anyString()
+        );
+    }
 }

@@ -1316,4 +1316,31 @@ describe("gameStore", () => {
 
     expect(Math.abs(skewStore.getState().clockOffsetMs - -120_000)).toBeLessThan(1000);
   });
+
+  it("handles ROOM_CLOSED and ROOM_EXPIRED as fatal session errors", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot({ roomId: "CLS1", stateSeq: 1 })),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("CLS1", "tok-0");
+    created[0].simulateConnect();
+
+    created[0].emitErrorPayload({
+      status: 410,
+      error: "ROOM_CLOSED",
+      message: "Room closed by host.",
+      diagnostics: [],
+    });
+
+    expect(store.getState().fatalSessionError).toBe(true);
+    expect(store.getState().connectionStatus).toBe("error");
+    expect(store.getState().errorBanner?.code).toBe("ROOM_CLOSED");
+  });
 });

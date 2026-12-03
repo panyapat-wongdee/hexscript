@@ -149,6 +149,35 @@ class RoomBroadcasterTest {
         assertTrue(delta.allowSpectators());
     }
 
+    @Test
+    void broadcastRoomClosedSendsErrorToAllViewersAndClearsBaselines() {
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+
+        GameSession session = GameSession.withSpawns(
+                "CLS101",
+                GameMode.TWO_PLAYER_ONLINE,
+                config6x6(),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5)),
+                true
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.addSpectator("spec-1", "Watcher");
+
+        broadcaster.broadcastRoomClosed(session, "ROOM_CLOSED", "Room closed by host.");
+
+        verify(messagingTemplate).convertAndSendToUser(
+                eq("tok-0"), eq("/queue/errors"), org.mockito.ArgumentMatchers.any(com.hexscript.api.dto.ApiErrorResponse.class));
+        verify(messagingTemplate).convertAndSendToUser(
+                eq("tok-1"), eq("/queue/errors"), org.mockito.ArgumentMatchers.any(com.hexscript.api.dto.ApiErrorResponse.class));
+        verify(messagingTemplate).convertAndSendToUser(
+                eq("spec-1"), eq("/queue/errors"), org.mockito.ArgumentMatchers.any(com.hexscript.api.dto.ApiErrorResponse.class));
+    }
+
     private static void assertFalseAllTilesReplaced(List<TileView> changedTiles, int totalTiles) {
         assertTrue(!changedTiles.isEmpty() && changedTiles.size() < totalTiles,
                 "Expected partial changedTiles (< " + totalTiles + "), got " + changedTiles.size());

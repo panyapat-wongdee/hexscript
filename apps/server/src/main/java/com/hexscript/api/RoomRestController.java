@@ -134,7 +134,7 @@ public class RoomRestController {
             @RequestHeader("X-Seat-Token") String seatToken
     ) {
         RoomManager.AuthorizedSession auth = roomManager.getAuthorizedSession(roomId, seatToken);
-        return ResponseEntity.ok(RoomViewProjection.project(auth.session(), auth.principal().seatIndex()));
+        return ResponseEntity.ok(roomManager.projectSession(auth));
     }
 
     @DeleteMapping("/rooms/{roomId}")
