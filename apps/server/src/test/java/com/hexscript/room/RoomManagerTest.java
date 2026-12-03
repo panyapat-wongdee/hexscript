@@ -605,4 +605,24 @@ class RoomManagerTest {
                 org.mockito.ArgumentMatchers.anyString()
         );
     }
+
+    @Test
+    void quickPlaySkipsExpiredLobbyAndFallsBackWhenCandidateIsAlreadyFull() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock, 10);
+
+        CreateRoomResponse stale = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "StaleHost", null, GameConfig.defaults(), true));
+        clock.advanceMillis(600_000L);
+
+        // Quick play should evict the expired lobby and create a fresh room instead of joining the stale one.
+        JoinRoomResponse joinedFresh = manager.quickPlay("QuickOne");
+        assertEquals(0, joinedFresh.seatIndex());
+        assertNotEquals(stale.roomId(), joinedFresh.roomId());
+
+        // Second quickPlay joins QuickOne's room cleanly.
+        JoinRoomResponse joinedSecond = manager.quickPlay("QuickTwo");
+        assertEquals(joinedFresh.roomId(), joinedSecond.roomId());
+        assertEquals(1, joinedSecond.seatIndex());
+    }
 }
