@@ -128,4 +128,31 @@ describe("CreateRoomForm Phase 3 toggles", () => {
       })
     );
   });
+
+  it("enables fogOfWar for TWO_PLAYER_ONLINE and resets enableTerrain when switching away from Gold Rush Frontier", async () => {
+    createRoomMock.mockResolvedValue({
+      roomId: "2PFOG1",
+      seatIndex: 0,
+      seatToken: "tok",
+      mode: "TWO_PLAYER_ONLINE",
+    });
+    render(<CreateRoomForm playerName="Commander" />);
+    fireEvent.click(screen.getByRole("button", { name: /gold rush frontier/i }));
+    fireEvent.click(screen.getByRole("button", { name: /quick duel/i }));
+    fireEvent.click(screen.getByRole("button", { name: /2p online/i }));
+    fireEvent.click(screen.getByRole("button", { name: /launch match/i }));
+
+    await waitFor(() => {
+      expect(createRoomMock).toHaveBeenCalledTimes(1);
+    });
+    expect(createRoomMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "TWO_PLAYER_ONLINE",
+        config: expect.objectContaining({
+          enableTerrain: false,
+          fogOfWar: true,
+        }),
+      })
+    );
+  });
 });
