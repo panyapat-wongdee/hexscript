@@ -36,7 +36,7 @@ import {
   normalizeRoomId,
   spectateRoom,
 } from "@/lib/api";
-import { saveSeatSession, type SeatSession } from "@/lib/storage";
+import { loadPlayerName, saveSeatSession, type SeatSession } from "@/lib/storage";
 import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import { cn } from "@/lib/utils";
 import { executeWithServerWakeup } from "@/lib/wakeup";
@@ -54,7 +54,9 @@ export interface JoinRoomGateProps {
 
 export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
   const normalizedRoomId = normalizeRoomId(roomId);
-  const [playerName, setPlayerName] = useState("Commander 2");
+  const [playerName, setPlayerName] = useState(
+    () => loadPlayerName() || "Commander 2"
+  );
   const [submitting, setSubmitting] = useState(false);
   const [spectating, setSpectating] = useState(false);
   const [spectatePreferred] = useState(() =>

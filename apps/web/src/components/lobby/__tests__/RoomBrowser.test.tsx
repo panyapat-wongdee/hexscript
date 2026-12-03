@@ -89,8 +89,8 @@ describe("RoomBrowser", () => {
 
     expect(screen.getByText(/active rooms:\s*3\s*\/\s*3/i)).toBeInTheDocument();
 
-    // Open 2P lobby room exposes Join Match with editable Join Callsign
-    const callsignInput = screen.getByLabelText(/join callsign/i);
+    // Open 2P lobby room exposes Join Match with editable Player / Spectator Name
+    const callsignInput = screen.getByLabelText(/player \/ spectator name/i);
     expect(callsignInput).toHaveValue("Challenger");
     await user.clear(callsignInput);
     await user.type(callsignInput, "Alice");
@@ -300,5 +300,50 @@ describe("RoomBrowser", () => {
     );
 
     expect(screen.getAllByText(/closes in/i).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("labels Player / Spectator Name and renders Closing... when eviction deadline already passed", () => {
+    const now = Date.now();
+    render(
+      <RoomBrowser
+        browser={{
+          activeCount: 1,
+          maxRooms: 3,
+          rooms: [
+            {
+              roomId: "EXP01",
+              mode: "TWO_PLAYER_ONLINE",
+              phase: "GAME_OVER",
+              hostName: "P1",
+              guestName: "P2",
+              botDifficulty: null,
+              joinedPlayers: 2,
+              maxPlayers: 2,
+              rows: 10,
+              cols: 10,
+              realTurn: 5,
+              lastActivityEpochMs: now - 70_000,
+              finishedEpochMs: now - 65_000,
+              allowSpectators: false,
+              spectatorCount: 0,
+              evictionDeadlineEpochMs: now - 5_000,
+              evictionReason: "GAME_OVER",
+            },
+          ],
+        }}
+        loading={false}
+        waking={false}
+        error={null}
+        savedSessions={{}}
+        busyRoomId={null}
+        defaultPlayerName="Challenger"
+        onRefresh={vi.fn()}
+        onJoinRoom={vi.fn()}
+        onCloseRoom={vi.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText(/player \/ spectator name/i)).toBeInTheDocument();
+    expect(screen.getByText(/closing\.\.\./i)).toBeInTheDocument();
   });
 });

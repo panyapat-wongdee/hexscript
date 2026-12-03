@@ -128,6 +128,9 @@ export function LobbyClient() {
   const [wakeupOpen, setWakeupOpen] = useState(false);
   const [wakeupElapsedMs, setWakeupElapsedMs] = useState(0);
   const wakeupAbortRef = useRef<AbortController | null>(null);
+  const changeNameTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const nameModalDialogRef = useRef<HTMLDivElement | null>(null);
+  const wasNameModalOpenRef = useRef(false);
 
   const initialJoinCode = isClient ? readJoinCodeFromUrl() : "";
   const activeTab = selectedTab ?? (initialJoinCode ? "join" : "create");
@@ -186,16 +189,56 @@ export function LobbyClient() {
 
   useEffect(() => {
     if (!nameModalOpen) {
+      if (wasNameModalOpenRef.current) {
+        wasNameModalOpenRef.current = false;
+        changeNameTriggerRef.current?.focus();
+      }
       return;
     }
+    wasNameModalOpenRef.current = true;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setNameModalOpen(false);
+        return;
+      }
+      if (event.key === "Tab" && nameModalDialogRef.current) {
+        const focusable = Array.from(
+          nameModalDialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) {
+          return;
+        }
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [nameModalOpen]);
+
+  const pruneStaleLocalSessions = useCallback((data: { rooms: { roomId: string }[] }) => {
+    const activeIds = new Set(data.rooms.map((r) => r.roomId));
+    const stored = listSavedRooms();
+    let prunedAny = false;
+    for (const s of stored) {
+      if (!activeIds.has(s.roomId)) {
+        clearSeatSession(s.roomId);
+        prunedAny = true;
+      }
+    }
+    if (prunedAny) {
+      setStorageVersion((prev) => prev + 1);
+    }
+  }, []);
 
   const refreshRooms = useCallback(
     async (withModal: boolean) => {
@@ -207,6 +250,7 @@ export function LobbyClient() {
           : await fetchRooms();
         setHasServerResponded(true);
         setBrowser(data);
+        pruneStaleLocalSessions(data);
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") {
           setBrowserError("Cancelled while waking up server.");
@@ -221,7 +265,7 @@ export function LobbyClient() {
         setBrowserLoading(false);
       }
     },
-    [runWithWakeupModal]
+    [pruneStaleLocalSessions, runWithWakeupModal]
   );
 
   useEffect(() => {
@@ -241,6 +285,7 @@ export function LobbyClient() {
           setHasServerResponded(true);
           setBrowserError(null);
           setBrowser(data);
+          pruneStaleLocalSessions(data);
         }
       })
       .catch((err) => {
@@ -468,7 +513,7 @@ export function LobbyClient() {
           </div>
         </div>
 
-        <Card className="w-full max-w-md border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">
+        <Card className="w-full max-w-lg border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">
           <CardHeader className="pb-4">
             <CardTitle className="flex items-center gap-2">
               <User className="h-4 w-4 text-primary" />
@@ -574,6 +619,7 @@ export function LobbyClient() {
 
       {nameModalOpen && (
         <div
+          ref={nameModalDialogRef}
           className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
@@ -675,6 +721,7 @@ export function LobbyClient() {
               {playerName}
             </span>
             <Button
+              ref={changeNameTriggerRef}
               type="button"
               variant="ghost"
               size="icon"
