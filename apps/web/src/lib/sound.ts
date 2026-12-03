@@ -6,9 +6,46 @@ export type SfxCue =
   | "relocate"
   | "error"
   | "victory"
-  | "defeat";
+  | "defeat"
+  | "turnReady"
+  | "urgentTick";
 
 const SFX_COOLDOWN_MS = 65;
+const SFX_VOLUME_KEY = "hexscript.sfxVolume";
+let sfxVolumeCache: number | null = null;
+
+export function getSfxVolume(): number {
+  if (sfxVolumeCache !== null) {
+    return sfxVolumeCache;
+  }
+  try {
+    if (typeof window !== "undefined" && typeof window.localStorage?.getItem === "function") {
+      const raw = window.localStorage.getItem(SFX_VOLUME_KEY);
+      if (raw !== null) {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed)) {
+          sfxVolumeCache = Math.min(1, Math.max(0, parsed));
+          return sfxVolumeCache;
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 1;
+}
+
+export function setSfxVolume(volume: number): void {
+  const clamped = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
+  sfxVolumeCache = clamped;
+  try {
+    if (typeof window !== "undefined" && typeof window.localStorage?.setItem === "function") {
+      window.localStorage.setItem(SFX_VOLUME_KEY, String(clamped));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 let sharedAudioContext: AudioContext | null = null;
 const lastPlayedByCue = new Map<SfxCue, number>();
@@ -16,6 +53,7 @@ const lastPlayedByCue = new Map<SfxCue, number>();
 export function resetSfxThrottleForTest(): void {
   lastPlayedByCue.clear();
   sharedAudioContext = null;
+  sfxVolumeCache = null;
 }
 
 function getAudioContext(): AudioContext | null {
@@ -75,7 +113,8 @@ function scheduleTone(
   osc.frequency.setValueAtTime(startFreq, startAt);
   osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), endAt);
 
-  gain.gain.setValueAtTime(peakGain, startAt);
+  const scaledGain = Math.max(0.001, peakGain * getSfxVolume());
+  gain.gain.setValueAtTime(scaledGain, startAt);
   gain.gain.exponentialRampToValueAtTime(0.001, endAt);
 
   osc.connect(gain);
@@ -139,8 +178,22 @@ export function playSfxCue(cue: SfxCue, muted: boolean): void {
         scheduleTone(ctx, "sawtooth", 280, 190, 0.16, 0, 0.055);
         scheduleTone(ctx, "sawtooth", 190, 110, 0.24, 0.14, 0.055);
         break;
+      case "turnReady":
+        scheduleTone(ctx, "sine", 523, 784, 0.14, 0, 0.05);
+        break;
+      case "urgentTick":
+        scheduleTone(ctx, "triangle", 880, 660, 0.06, 0, 0.035);
+        break;
     }
   } catch {
     // Ignore audio synthesis errors in headless/restricted browsers
   }
+}
+
+export function playTurnReady(muted: boolean): void {
+  playSfxCue("turnReady", muted);
+}
+
+export function playUrgentTick(muted: boolean): void {
+  playSfxCue("urgentTick", muted);
 }

@@ -534,6 +534,9 @@ function RoomContent({
               activeSeatIndex={room.activeSeatIndex}
               phase={room.phase}
               clockOffsetMs={clockOffsetMs}
+              tiles={room.tiles}
+              initCenterDeposit={room.config.initCenterDeposit}
+              onFocusTile={onFocusTile}
             />
 
             {isSpectator ? (
@@ -649,6 +652,16 @@ export function PlayWorkspace({
   useEffect(() => {
     sfxMutedRef.current = sfxMuted;
   }, [sfxMuted]);
+
+  useEffect(() => {
+    const unlock = () => resumeSfxContext();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
 
   useEffect(() => {
     followActionRef.current = followAction;

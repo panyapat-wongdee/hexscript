@@ -96,4 +96,21 @@ describe("sound synthesizer", () => {
     playSfxCue("move", false);
     expect(createOscillator).toHaveBeenCalledTimes(2);
   });
+
+  it("clamps SFX volume [0, 1] and plays turnReady / urgentTick cues", async () => {
+    const sound = await import("@/lib/sound");
+    expect(typeof sound.setSfxVolume).toBe("function");
+    expect(typeof sound.getSfxVolume).toBe("function");
+    expect(typeof sound.playTurnReady).toBe("function");
+    expect(typeof sound.playUrgentTick).toBe("function");
+
+    sound.setSfxVolume(1.5);
+    expect(sound.getSfxVolume()).toBe(1);
+    sound.setSfxVolume(-0.2);
+    expect(sound.getSfxVolume()).toBe(0);
+    sound.setSfxVolume(0.5);
+    expect(sound.getSfxVolume()).toBe(0.5);
+    expect(() => sound.playTurnReady(false)).not.toThrow();
+    expect(() => sound.playUrgentTick(false)).not.toThrow();
+  });
 });
