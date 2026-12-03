@@ -440,9 +440,13 @@ export function* stepHexScriptStatements(
           rays[i] = null;
           continue;
         }
-        anyActive = true;
         rays[i] = next;
         const tile = ctx.tileMap.get(tileKey(next.row, next.col));
+        if (ctx.fogSafePreview && tile?.terrain === "OBSTACLE") {
+          rays[i] = null;
+          continue;
+        }
+        anyActive = true;
         if (isEnemyTile(tile, ctx.seatIndex, ctx.fogSafePreview)) {
           return distance * 10 + DIRECTIONS_ORDERED[i].code;
         }
@@ -460,6 +464,9 @@ export function* stepHexScriptStatements(
       if (!next) return 0;
       cur = next;
       const tile = ctx.tileMap.get(tileKey(cur.row, cur.col));
+      if (ctx.fogSafePreview && tile?.terrain === "OBSTACLE") {
+        return 0;
+      }
       if (isEnemyTile(tile, ctx.seatIndex, ctx.fogSafePreview)) {
         const digits = Math.floor(Math.log10(Math.max(1, tile?.deposit ?? 1)));
         return 100 * step + digits;
