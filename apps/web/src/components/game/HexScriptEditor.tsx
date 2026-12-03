@@ -4,7 +4,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type MutableRefObject,
 } from "react";
 import Editor, {
@@ -22,6 +21,8 @@ import {
   Cpu,
   FlaskConical,
   Loader2,
+  Maximize2,
+  Minimize2,
   Play,
   ShieldCheck,
   Trash2,
@@ -129,7 +130,8 @@ function getSubmissionLockNote(
 function applyExecutingLineDecorations(
   editor: MonacoTypes.editor.IStandaloneCodeEditor | null,
   decorationsRef: MutableRefObject<MonacoTypes.editor.IEditorDecorationsCollection | null>,
-  line: number | null
+  line: number | null,
+  shouldRevealLine: boolean
 ): void {
   if (!editor || typeof editor.createDecorationsCollection !== "function") {
     return;
@@ -165,7 +167,9 @@ function applyExecutingLineDecorations(
     decorationsRef.current?.clear();
     decorationsRef.current = editor.createDecorationsCollection(nextDecorations);
   }
-  editor.revealLineInCenter?.(clampedLine);
+  if (shouldRevealLine && !editor.hasTextFocus?.()) {
+    editor.revealLineInCenter?.(clampedLine);
+  }
 }
 
 export function HexScriptEditor({
@@ -200,15 +204,11 @@ export function HexScriptEditor({
   const [showCheatSheet, setShowCheatSheet] = useState(false);
   const [showSaveBar, setShowSaveBar] = useState(false);
   const [saveScriptName, setSaveScriptName] = useState("");
-  const isClient = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false
+  const [expanded, setExpanded] = useState(false);
+  const [savedScriptsOverride, setSavedScriptsOverride] = useState<SavedScript[]>(() =>
+    typeof window !== "undefined" ? loadSavedScripts() : []
   );
-  const [savedScriptsOverride, setSavedScriptsOverride] = useState<SavedScript[] | null>(
-    null
-  );
-  const savedScripts = savedScriptsOverride ?? (isClient ? loadSavedScripts() : []);
+  const savedScripts = savedScriptsOverride;
   const editorRef = useRef<MonacoTypes.editor.IStandaloneCodeEditor | null>(
     null
   );
@@ -307,9 +307,10 @@ export function HexScriptEditor({
     applyExecutingLineDecorations(
       editorRef.current,
       decorationsRef,
-      currentExecutingLine
+      currentExecutingLine,
+      !isDirty
     );
-  }, [currentExecutingLine]);
+  }, [currentExecutingLine, isDirty]);
 
   useEffect(() => {
     return () => {
@@ -538,6 +539,22 @@ export function HexScriptEditor({
               Reference
             </Button>
 
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={expanded}
+              aria-label={expanded ? "Collapse editor" : "Expand editor"}
+              onClick={() => setExpanded((prev) => !prev)}
+            >
+              {expanded ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+              {expanded ? "Collapse" : "Expand"}
+            </Button>
+
             {onSimulate && (
               <Button
                 type="button"
@@ -656,7 +673,7 @@ export function HexScriptEditor({
             </div>
           ) : (
             <Editor
-              height="340px"
+              height={expanded ? "65vh" : "340px"}
               language={HEXSCRIPT_LANGUAGE_ID}
               theme={HEXSCRIPT_THEME_ID}
               value={value}

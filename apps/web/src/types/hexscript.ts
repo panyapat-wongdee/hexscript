@@ -108,6 +108,8 @@ export const GAME_CONFIG_LIMITS = {
 export interface SyntaxDiagnostic {
   line: number;
   column: number;
+  endColumn?: number;
+  severity?: "error" | "warning";
   message: string;
 }
 

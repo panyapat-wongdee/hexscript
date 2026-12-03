@@ -241,4 +241,49 @@ describe("hexscriptLanguage", () => {
       },
     ]);
   });
+
+  it("registers hover docs and context-aware direction completions", () => {
+    let hoverProvider: { provideHover: (m: unknown, p: unknown) => { contents: Array<{ value: string }> } | null } | null = null;
+    let completionProvider: { provideCompletionItems: (m: unknown, p: unknown) => { suggestions: Array<{ label: string }> } } | null = null;
+
+    const fakeMonaco = {
+      languages: {
+        CompletionItemKind: { Keyword: 17, Function: 1, EnumMember: 16, Variable: 4, Snippet: 27 },
+        CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
+        register: vi.fn(),
+        setLanguageConfiguration: vi.fn(),
+        setMonarchTokensProvider: vi.fn(),
+        registerCompletionItemProvider: vi.fn((_id, provider) => {
+          completionProvider = provider;
+        }),
+        registerHoverProvider: vi.fn((_id, provider) => {
+          hoverProvider = provider;
+        }),
+      },
+      editor: { defineTheme: vi.fn() },
+    };
+
+    registerHexScriptLanguage(fakeMonaco as never);
+
+    expect(hoverProvider).not.toBeNull();
+    const hover = hoverProvider!.provideHover(
+      {
+        getWordAtPosition: () => ({ word: "relocate", startColumn: 1, endColumn: 9 }),
+      },
+      { lineNumber: 1, column: 3 }
+    );
+    expect(hover?.contents[0]?.value).toMatch(/5 \* distance \+ 10|relocate/i);
+
+    expect(completionProvider).not.toBeNull();
+    const result = completionProvider!.provideCompletionItems(
+      {
+        getWordUntilPosition: () => ({ word: "", startColumn: 6, endColumn: 6 }),
+        getLineContent: () => "move ",
+        getValue: () => "myVar = 1\nmove ",
+      },
+      { lineNumber: 2, column: 6 }
+    );
+    expect(result.suggestions[0]?.label).toBe("up");
+    expect(result.suggestions.some((s) => s.label === "myVar")).toBe(true);
+  });
 });

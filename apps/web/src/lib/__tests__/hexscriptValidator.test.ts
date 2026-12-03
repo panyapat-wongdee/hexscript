@@ -23,14 +23,14 @@ describe("hexscriptValidator", () => {
   });
 
   it("rejects empty or comment-only scripts", () => {
-    expect(validateHexScript("   \n# only comments\n")).toEqual([
+    expect(validateHexScript("   \n# only comments\n")).toMatchObject([
       { line: 1, column: 1, message: "Construction plan cannot be empty" },
     ]);
   });
 
   it("reports exact line and column for unexpected characters", () => {
     const diags = validateHexScript("x = 1\ny = x ~ 2\ndone");
-    expect(diags).toEqual([
+    expect(diags).toMatchObject([
       { line: 2, column: 7, message: "Unexpected character: '~'" },
     ]);
   });
@@ -82,7 +82,7 @@ describe("hexscriptValidator", () => {
   });
 
   it("matches server PlanTokenizer identifier rules (rejects leading _, splits 10x)", () => {
-    expect(validateHexScript("_tmp = 1")).toEqual([
+    expect(validateHexScript("_tmp = 1")).toMatchObject([
       { line: 1, column: 1, message: "Unexpected character: '_'" },
     ]);
     expect(validateHexScript("invest 10x = 5")).toEqual([]);
@@ -134,5 +134,19 @@ describe("hexscriptValidator", () => {
     expect(validateHexScript("x = min(1)").length).toBeGreaterThan(0);
     expect(validateHexScript("x = abs(1, 2)").length).toBeGreaterThan(0);
     expect(validateHexScript("min = 3").length).toBeGreaterThan(0);
+  });
+
+  it("emits warning on read-only built-in assignment and full-token endColumn on syntax error", () => {
+    const warnings = validateHexScript("budget = 10");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].severity).toBe("warning");
+    expect(warnings[0].column).toBe(1);
+    expect(warnings[0].endColumn).toBe(1 + "budget".length);
+
+    const errors = validateHexScript("move invalidDir");
+    expect(errors).toHaveLength(1);
+    expect(errors[0].severity).toBe("error");
+    expect(errors[0].column).toBe(6);
+    expect(errors[0].endColumn).toBe(6 + "invalidDir".length);
   });
 });
