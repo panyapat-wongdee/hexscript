@@ -251,7 +251,7 @@ public class RoomManager {
         if (session == null) {
             return false;
         }
-        GameSession.PresenceOutcome outcome = session.processPresenceAndTimeouts(nowMs, finishedTtlMs);
+        GameSession.PresenceOutcome outcome = session.processPresenceAndTimeouts(nowMs, finishedTtlMs, spectatorGraceMs);
         for (String revokedToken : outcome.revokedTokens()) {
             seatTokens.remove(revokedToken);
         }
@@ -281,7 +281,7 @@ public class RoomManager {
         AtomicReference<SpectateRoomResponse> responseRef = new AtomicReference<>();
 
         sessions.computeIfPresent(normalizedRoomId, (id, session) -> {
-            SpectateRoomResponse response = session.addSpectator(spectatorToken, resolvedViewerName);
+            SpectateRoomResponse response = session.addSpectator(spectatorToken, resolvedViewerName, clock.millis());
             seatTokens.put(spectatorToken, new SeatPrincipal(id, SeatPrincipal.SPECTATOR_SEAT, spectatorToken));
             responseRef.set(response);
             return session;

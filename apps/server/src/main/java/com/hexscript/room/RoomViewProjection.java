@@ -71,10 +71,11 @@ public final class RoomViewProjection {
 
         GameConfig config = engine.config();
         Territory territory = engine.territory();
-        boolean openObserver = spectator
-                || phase == TurnPhase.GAME_OVER
-                || (mode == GameMode.ONE_PLAYER_BOT && !Boolean.TRUE.equals(config.fogOfWar()));
-        Set<HexGrid.Coord> vision = openObserver
+        boolean openObserver = phase == TurnPhase.GAME_OVER
+                || (spectator
+                        ? (mode != GameMode.TWO_PLAYER_ONLINE || !Boolean.TRUE.equals(config.fogOfWar()))
+                        : (mode == GameMode.ONE_PLAYER_BOT && !Boolean.TRUE.equals(config.fogOfWar())));
+        Set<HexGrid.Coord> vision = (openObserver || spectator)
                 ? Set.of()
                 : computeVisionSet(engine, viewerSeat);
 
@@ -185,6 +186,9 @@ public final class RoomViewProjection {
             Set<HexGrid.Coord> vision
     ) {
         if (viewerSeat == SeatPrincipal.SPECTATOR_SEAT) {
+            if (!openObserver) {
+                return new TileView(region.row(), region.col(), "FOG", null, "HIDDEN", null, region.terrain().name());
+            }
             String visibility = region.isOwnedBy(0)
                     ? "OWNED"
                     : (region.isOwned() ? "ENEMY" : "NEUTRAL");

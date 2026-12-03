@@ -180,4 +180,38 @@ class RoomViewProjectionTest {
         RoomViewResponse view = session.viewForSeat(0, 600_000L, 60_000L, 12_345L);
         assertEquals(12_345L, view.serverNowEpochMs());
     }
+
+    @Test
+    void twoPlayerFogSpectatorMasksAllPlayerInfoUntilGameOver() {
+        GameConfig fogConfig = new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 1, 100, false, true);
+        GameSession session = GameSession.withSpawns(
+                "FOGSP",
+                GameMode.TWO_PLAYER_ONLINE,
+                fogConfig,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2)),
+                true
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, "shoot up 100\ndone", 1_200L);
+        session.submitPlan(1, "done", 1_300L);
+        session.executeTurn(0, 1_400L);
+
+        RoomViewResponse liveSpec = session.viewForSeat(SeatPrincipal.SPECTATOR_SEAT);
+        assertTrue(liveSpec.tiles().stream().allMatch(t -> "FOG".equals(t.visibility()) && t.ownerSeat() == null && t.deposit() == null));
+        assertNull(liveSpec.players().get(0).budget());
+        assertNull(liveSpec.players().get(1).budget());
+        assertNull(liveSpec.players().get(0).crewRow());
+        assertNull(liveSpec.players().get(1).crewRow());
+
+        assertTrue(session.stepExecution(2_000L)); // shoot up 100 -> GAME_OVER
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+
+        RoomViewResponse finalSpec = session.viewForSeat(SeatPrincipal.SPECTATOR_SEAT);
+        assertTrue(finalSpec.tiles().stream().noneMatch(t -> "FOG".equals(t.visibility())));
+        assertNotNull(finalSpec.players().get(0).budget());
+    }
 }

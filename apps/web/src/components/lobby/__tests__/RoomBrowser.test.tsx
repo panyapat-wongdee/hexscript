@@ -346,4 +346,54 @@ describe("RoomBrowser", () => {
     expect(screen.getByLabelText(/player \/ spectator name/i)).toBeInTheDocument();
     expect(screen.getByText(/closing\.\.\./i)).toBeInTheDocument();
   });
+
+  it("allows Seat 1 to close a ONE_PLAYER_BOT continued room from lobby", () => {
+    render(
+      <RoomBrowser
+        browser={{
+          activeCount: 1,
+          maxRooms: 3,
+          rooms: [
+            {
+              roomId: "BOT99",
+              mode: "ONE_PLAYER_BOT",
+              phase: "REVISION",
+              ownerName: "HexBot",
+              guestName: "Bob",
+              botDifficulty: "NORMAL",
+              playerCount: 2,
+              maxPlayers: 2,
+              rows: 10,
+              cols: 10,
+              realTurn: 3,
+              lastActivityEpochMs: Date.now(),
+              finishedEpochMs: null,
+              allowSpectators: true,
+              spectatorCount: 0,
+            },
+          ],
+        }}
+        loading={false}
+        waking={false}
+        error={null}
+        savedSessions={{
+          BOT99: {
+            roomId: "BOT99",
+            seatToken: "tok-seat1",
+            seatIndex: 1,
+            mode: "ONE_PLAYER_BOT",
+            playerName: "Bob",
+            savedAt: Date.now(),
+          },
+        }}
+        busyRoomId={null}
+        defaultPlayerName="Bob"
+        onRefresh={vi.fn()}
+        onJoinRoom={vi.fn()}
+        onCloseRoom={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: /close bot99/i })).toBeInTheDocument();
+  });
 });

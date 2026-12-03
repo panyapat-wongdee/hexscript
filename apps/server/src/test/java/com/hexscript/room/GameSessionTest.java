@@ -1317,4 +1317,30 @@ class GameSessionTest {
         session.checkDeadline(deadline2);
         assertTrue(session.seat(0).isAutoPlay());
     }
+
+    @Test
+    void zombieSpectatorWithoutWebSocketIsEvictedAfterGracePeriod() {
+        GameSession session = GameSession.withSpawns(
+                "ZMB01",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(8, 8, 10_000, 100, true),
+                BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5)),
+                true
+        );
+        session.addSpectator("spec-zombie", "Lurker", 1_500L);
+        assertEquals(1, session.spectatorCount());
+
+        // Before 10s grace expires, still present
+        session.processPresenceAndTimeouts(11_499L, 60_000L, 10_000L);
+        assertEquals(1, session.spectatorCount());
+
+        // At 10s grace without WS connection, zombie spectator is evicted
+        var outcome = session.processPresenceAndTimeouts(11_500L, 60_000L, 10_000L);
+        assertEquals(0, session.spectatorCount());
+        assertTrue(outcome.revokedTokens().contains("spec-zombie"));
+    }
 }

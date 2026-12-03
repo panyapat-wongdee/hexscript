@@ -56,7 +56,8 @@ function renderRoomAction(
   const isBusy = busyRoomId === room.roomId;
 
   if (savedSession) {
-    const isOwner = savedSession.seatIndex === 0;
+    const canClose =
+      savedSession.seatIndex === 0 || room.mode === "ONE_PLAYER_BOT";
     return (
       <div className="flex flex-wrap items-center gap-2">
         <Link
@@ -66,7 +67,7 @@ function renderRoomAction(
         >
           Resume
         </Link>
-        {isOwner && (
+        {canClose && (
           <Button
             type="button"
             variant="outline"
