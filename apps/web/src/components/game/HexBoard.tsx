@@ -845,7 +845,7 @@ export function HexBoard({
             aria-label="Center Crew"
           >
             <Crosshair className="h-3.5 w-3.5" />
-            <span>Center Crew</span>
+            <span className="hidden sm:inline">Center Crew</span>
           </Button>
           {onToggleFollowAction && (
             <Button
@@ -857,7 +857,7 @@ export function HexBoard({
               aria-label="Follow Action"
             >
               <Navigation className="h-3.5 w-3.5" />
-              <span>Follow Action</span>
+              <span className="hidden sm:inline">Follow Action</span>
             </Button>
           )}
           <Button
@@ -869,7 +869,7 @@ export function HexBoard({
             aria-label="Zoom Out"
           >
             <ZoomOut className="h-3.5 w-3.5" />
-            <span>Zoom Out</span>
+            <span className="hidden sm:inline">Zoom Out</span>
           </Button>
           <span
             className="min-w-[3.25rem] text-center font-mono text-xs text-muted-foreground"
@@ -886,7 +886,7 @@ export function HexBoard({
             aria-label="Zoom In"
           >
             <ZoomIn className="h-3.5 w-3.5" />
-            <span>Zoom In</span>
+            <span className="hidden sm:inline">Zoom In</span>
           </Button>
           <Button
             type="button"
@@ -901,7 +901,7 @@ export function HexBoard({
             aria-label="Coords"
           >
             <Grid3x3 className="h-3.5 w-3.5" />
-            <span>Coords</span>
+            <span className="hidden sm:inline">Coords</span>
           </Button>
           <Button
             type="button"
@@ -916,7 +916,7 @@ export function HexBoard({
             aria-label="Compass"
           >
             <Compass className="h-3.5 w-3.5" />
-            <span>Compass</span>
+            <span className="hidden sm:inline">Compass</span>
           </Button>
           <Button
             type="button"
@@ -926,7 +926,7 @@ export function HexBoard({
             aria-label="Fit"
           >
             <Maximize2 className="h-3.5 w-3.5" />
-            <span>Fit</span>
+            <span className="hidden sm:inline">Fit</span>
           </Button>
         </div>
       </div>

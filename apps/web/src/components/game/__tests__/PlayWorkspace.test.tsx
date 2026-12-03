@@ -2323,4 +2323,35 @@ describe("PlayWorkspace", () => {
     expect(feed).toHaveTextContent("Invalid step");
     expect(feed).not.toHaveTextContent("Shot enemy");
   });
+
+  it("switches mobile Board/Code/Intel tabs while preserving draftPlan and renders sticky mobile bar", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "MOB01",
+      seatToken: "tok-mob",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+    const { store } = createHarness(makeRoom({ roomId: "MOB01", phase: "INIT_PLANNING" }));
+
+    render(
+      <PlayWorkspace
+        roomId="MOB01"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const tabBar = await screen.findByTestId("mobile-workspace-tabs");
+    expect(screen.getByTestId("mobile-sticky-action-bar")).toBeInTheDocument();
+
+    const editor = screen.getByLabelText(/hexscript code editor/i);
+    fireEvent.change(editor, { target: { value: "move up\ndone" } });
+
+    await user.click(within(tabBar).getByRole("button", { name: /^intel$/i }));
+    await user.click(within(tabBar).getByRole("button", { name: /^code$/i }));
+
+    expect(screen.getByLabelText(/hexscript code editor/i)).toHaveValue("move up\ndone");
+  });
 });

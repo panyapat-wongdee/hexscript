@@ -242,6 +242,7 @@ function RoomContent({
   const [gameOverDismissedKey, setGameOverDismissedKey] = useState<string | null>(
     null
   );
+  const [mobileTab, setMobileTab] = useState<"board" | "code" | "intel">("board");
   const [simulationState, setSimulationState] = useState<{
     draft: string;
     phase: string;
@@ -492,26 +493,59 @@ function RoomContent({
           />
         )}
 
+        <div
+          data-testid="mobile-workspace-tabs"
+          className="grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-card/85 p-1 lg:hidden"
+          role="tablist"
+          aria-label="Mobile workspace sections"
+        >
+          {(
+            [
+              { id: "board", label: "Board" },
+              { id: "code", label: "Code" },
+              { id: "intel", label: "Intel" },
+            ] as const
+          ).map((tab) => (
+            <Button
+              key={tab.id}
+              type="button"
+              size="sm"
+              variant={mobileTab === tab.id ? "default" : "ghost"}
+              aria-pressed={mobileTab === tab.id}
+              onClick={() => setMobileTab(tab.id)}
+            >
+              {tab.label}
+            </Button>
+          ))}
+        </div>
+
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
           <div className="space-y-4 lg:col-span-7">
-            <HexBoard
-              rows={room.rows}
-              cols={room.cols}
-              tiles={room.tiles}
-              players={room.players}
-              viewerSeat={room.viewerSeat}
-              activeSeatIndex={room.activeSeatIndex}
-              selectedTile={selectedTile}
-              highlightedTile={highlightedTile}
-              onSelectTile={onSelectTile}
-              vfxEffects={vfxEffects}
-              playbackSpeed={room.speed}
-              simulationPreview={activeSimulationPreview}
-              followAction={followAction}
-              onToggleFollowAction={onToggleFollowAction}
-            />
+            <div className={cn(mobileTab === "board" ? "block" : "hidden lg:block")}>
+              <HexBoard
+                rows={room.rows}
+                cols={room.cols}
+                tiles={room.tiles}
+                players={room.players}
+                viewerSeat={room.viewerSeat}
+                activeSeatIndex={room.activeSeatIndex}
+                selectedTile={selectedTile}
+                highlightedTile={highlightedTile}
+                onSelectTile={onSelectTile}
+                vfxEffects={vfxEffects}
+                playbackSpeed={room.speed}
+                simulationPreview={activeSimulationPreview}
+                followAction={followAction}
+                onToggleFollowAction={onToggleFollowAction}
+              />
+            </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div
+              className={cn(
+                "grid-cols-1 gap-4 md:grid-cols-2",
+                mobileTab === "intel" ? "grid" : "hidden lg:grid"
+              )}
+            >
               <TileInspector
                 selectedTile={selectedTile}
                 tiles={room.tiles}
@@ -528,16 +562,25 @@ function RoomContent({
           </div>
 
           <div className="space-y-4 lg:col-span-5">
-            <PlayerHudCards
-              players={room.players}
-              viewerSeat={room.viewerSeat}
-              activeSeatIndex={room.activeSeatIndex}
-              phase={room.phase}
-              clockOffsetMs={clockOffsetMs}
-              tiles={room.tiles}
-              initCenterDeposit={room.config.initCenterDeposit}
-              onFocusTile={onFocusTile}
-            />
+            <div className={cn(mobileTab === "intel" ? "block" : "hidden lg:block")}>
+              <PlayerHudCards
+                players={room.players}
+                viewerSeat={room.viewerSeat}
+                activeSeatIndex={room.activeSeatIndex}
+                phase={room.phase}
+                clockOffsetMs={clockOffsetMs}
+                tiles={room.tiles}
+                initCenterDeposit={room.config.initCenterDeposit}
+                onFocusTile={onFocusTile}
+              />
+            </div>
+
+            <div
+              className={cn(
+                "space-y-4",
+                mobileTab === "code" ? "block" : "hidden lg:block"
+              )}
+            >
 
             {isSpectator ? (
               <Card
@@ -610,8 +653,44 @@ function RoomContent({
                 />
               </>
             )}
+            </div>
           </div>
         </div>
+
+        {!isSpectator && room.phase !== "GAME_OVER" && (
+          <div
+            data-testid="mobile-sticky-action-bar"
+            className="sticky bottom-2 z-20 flex items-center justify-between gap-2 rounded-lg border border-border bg-card/95 p-2 shadow-lg backdrop-blur-sm lg:hidden"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label="Quick Simulate"
+              onClick={handleSimulate}
+              disabled={room.phase === "LOBBY"}
+            >
+              Simulate
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              aria-label="Quick Submit"
+              onClick={
+                room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat && !isDirty
+                  ? onExecuteTurn
+                  : onSubmitPlan
+              }
+              disabled={
+                room.phase === "LOBBY" ||
+                room.phase === "EXECUTING" ||
+                (!canSubmitPlan && room.phase !== "REVISION")
+              }
+            >
+              {room.phase === "REVISION" && !isDirty ? "Execute Turn" : "Submit Plan"}
+            </Button>
+          </div>
+        )}
       </div>
     </main>
   );
