@@ -465,6 +465,33 @@ export function registerHexScriptLanguage(monaco: typeof Monaco): void {
   );
   monaco.editor.defineTheme(HEXSCRIPT_THEME_ID, HEXSCRIPT_THEME_DATA);
 
+  const hoverDocs = new Map<string, { detail: string; documentation: string }>();
+  for (const item of HEXSCRIPT_COMPLETION_ITEMS) {
+    hoverDocs.set(item.label, {
+      detail: item.detail,
+      documentation: item.documentation,
+    });
+  }
+
+  monaco.languages.registerHoverProvider?.(HEXSCRIPT_LANGUAGE_ID, {
+    provideHover(model, position) {
+      const word = model.getWordAtPosition(position);
+      if (!word) {
+        return null;
+      }
+      const doc = hoverDocs.get(word.word);
+      if (!doc) {
+        return null;
+      }
+      return {
+        contents: [
+          { value: `**\`${word.word}\`** — *${doc.detail}*` },
+          { value: doc.documentation },
+        ],
+      };
+    },
+  });
+
   monaco.languages.registerCompletionItemProvider(HEXSCRIPT_LANGUAGE_ID, {
     provideCompletionItems(model, position) {
       const word = model.getWordUntilPosition(position);
@@ -474,22 +501,78 @@ export function registerHexScriptLanguage(monaco: typeof Monaco): void {
         startColumn: word.startColumn,
         endColumn: word.endColumn,
       };
+      const linePrefix =
+        typeof model.getLineContent === "function"
+          ? model.getLineContent(position.lineNumber).slice(0, word.startColumn - 1)
+          : "";
+      const expectsDirection = /\b(move|shoot|nearby|canmove)\s+$/i.test(linePrefix);
+      const directionSet = new Set<string>(HEXSCRIPT_DIRECTIONS);
+
+      const snippetRule =
+        monaco.languages.CompletionItemInsertTextRule?.InsertAsSnippet;
 
       const suggestions: Monaco.languages.CompletionItem[] =
-        HEXSCRIPT_COMPLETION_ITEMS.map((item) => ({
-          label: item.label,
-          kind: resolveCompletionKind(monaco, item.kind),
-          insertText: item.insertText,
-          detail: item.detail,
-          documentation: item.documentation,
-          range,
-        }));
+        HEXSCRIPT_COMPLETION_ITEMS.map((item) => {
+          const isDir = directionSet.has(item.label);
+          let insertText = item.insertText;
+          let insertTextRules: Monaco.languages.CompletionItemInsertTextRule | undefined;
+          if (snippetRule !== undefined) {
+            if (item.label === "if") {
+              insertText = "if (${1:cond}) then {\n\t$0\n}";
+              insertTextRules = snippetRule;
+            } else if (item.label === "while") {
+              insertText = "while (${1:cond}) {\n\t$0\n}";
+              insertTextRules = snippetRule;
+            }
+          }
+          return {
+            label: item.label,
+            kind: resolveCompletionKind(monaco, item.kind),
+            insertText,
+            insertTextRules,
+            sortText: expectsDirection
+              ? isDir
+                ? `0_${HEXSCRIPT_DIRECTIONS.indexOf(item.label as (typeof HEXSCRIPT_DIRECTIONS)[number])}_${item.label}`
+                : `2_${item.label}`
+              : `1_${item.label}`,
+            detail: item.detail,
+            documentation: item.documentation,
+            range,
+          };
+        });
+
+      const fullSource = typeof model.getValue === "function" ? model.getValue() : "";
+      const seenLabels = new Set(HEXSCRIPT_COMPLETION_ITEMS.map((i) => i.label));
+      const assignRegex = /\b([a-zA-Z][a-zA-Z0-9_]*)\s*=/g;
+      let match: RegExpExecArray | null;
+      while ((match = assignRegex.exec(fullSource)) !== null) {
+        const varName = match[1];
+        if (!seenLabels.has(varName)) {
+          seenLabels.add(varName);
+          suggestions.push({
+            label: varName,
+            kind: resolveCompletionKind(monaco, "Variable"),
+            insertText: varName,
+            sortText: expectsDirection ? `2_${varName}` : `1_${varName}`,
+            detail: "Script variable",
+            documentation: "User-defined variable in this script.",
+            range,
+          });
+        }
+      }
+
+      if (expectsDirection) {
+        suggestions.sort((a, b) =>
+          String(a.sortText ?? "").localeCompare(String(b.sortText ?? ""))
+        );
+      }
 
       return { suggestions };
     },
   });
 }
 
+const MARKER_SEVERITY_WARNING = 4 as Monaco.MarkerSeverity;
 const MARKER_SEVERITY_ERROR = 8 as Monaco.MarkerSeverity;
 
 /**
@@ -512,10 +595,18 @@ export function toMonacoMarkers(
       ? Math.trunc(diagnostic.column)
       : 1;
     const startColumn = Math.min(Math.max(1, rawCol), maxCol);
-    const endColumn = startColumn < maxCol ? startColumn + 1 : maxCol;
+    const defaultEnd = startColumn < maxCol ? startColumn + 1 : maxCol;
+    const endColumn =
+      typeof diagnostic.endColumn === "number" &&
+      Number.isFinite(diagnostic.endColumn)
+        ? Math.min(maxCol, Math.max(defaultEnd, Math.trunc(diagnostic.endColumn)))
+        : defaultEnd;
 
     return {
-      severity: MARKER_SEVERITY_ERROR,
+      severity:
+        diagnostic.severity === "warning"
+          ? MARKER_SEVERITY_WARNING
+          : MARKER_SEVERITY_ERROR,
       message: diagnostic.message,
       startLineNumber,
       startColumn,

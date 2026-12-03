@@ -723,6 +723,26 @@ class HexParser {
   }
 }
 
+const READONLY_BUILTINS = new Set([
+  "rows",
+  "cols",
+  "currow",
+  "curcol",
+  "budget",
+  "deposit",
+  "int",
+  "maxdeposit",
+  "random",
+  "opponent",
+  "turn",
+  "centerrow",
+  "centercol",
+  "terrain",
+  "owner",
+  "centerdeposit",
+  "ownedcount",
+]);
+
 export function parseHexScript(source: string): HexProgram {
   const tokens = tokenizeHexScript(source ?? "");
   const parser = new HexParser(tokens);
@@ -731,16 +751,54 @@ export function parseHexScript(source: string): HexProgram {
 
 export function validateHexScript(source: string): SyntaxDiagnostic[] {
   try {
-    parseHexScript(source);
-    return [];
+    const tokens = tokenizeHexScript(source ?? "");
+    const parser = new HexParser(tokens);
+    parser.parsePlan();
+    const warnings: SyntaxDiagnostic[] = [];
+    for (let i = 0; i < tokens.length - 1; i++) {
+      const tok = tokens[i];
+      const next = tokens[i + 1];
+      if (next.type === "ASSIGN" && READONLY_BUILTINS.has(tok.lexeme)) {
+        warnings.push({
+          line: tok.line,
+          column: tok.column,
+          endColumn: tok.column + tok.lexeme.length,
+          severity: "warning",
+          message: `'${tok.lexeme}' is a read-only built-in; assigning to it has no effect.`,
+        });
+      }
+    }
+    return warnings;
   } catch (err) {
     if (err instanceof HexSyntaxError) {
-      return [{ line: err.line, column: err.column, message: err.message }];
+      let endColumn = err.column + 1;
+      try {
+        const tokens = tokenizeHexScript(source ?? "");
+        const match = tokens.find(
+          (t) => t.line === err.line && t.column === err.column
+        );
+        if (match && match.lexeme.length > 0) {
+          endColumn = err.column + match.lexeme.length;
+        }
+      } catch {
+        // Ignore tokenizer error when estimating endColumn.
+      }
+      return [
+        {
+          line: err.line,
+          column: err.column,
+          endColumn,
+          severity: "error",
+          message: err.message,
+        },
+      ];
     }
     return [
       {
         line: 1,
         column: 1,
+        endColumn: 2,
+        severity: "error",
         message: err instanceof Error ? err.message : "Syntax error",
       },
     ];

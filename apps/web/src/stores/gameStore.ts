@@ -679,7 +679,6 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           draftPlan: script,
           isDirty: dirty,
           serverDiagnostics: [],
-          liveDiagnostics: [],
         });
         lintTimer = setTimeout(() => {
           lintTimer = null;

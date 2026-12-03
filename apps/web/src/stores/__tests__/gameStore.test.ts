@@ -1343,4 +1343,33 @@ describe("gameStore", () => {
     expect(store.getState().connectionStatus).toBe("error");
     expect(store.getState().errorBanner?.code).toBe("ROOM_CLOSED");
   });
+
+  it("retains previous liveDiagnostics during the 200ms debounce window", async () => {
+    vi.useFakeTimers();
+    try {
+      const { factory } = createMockTransportFactory();
+      const store = createGameStore({
+        transportFactory: factory,
+        api: {
+          getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot({ roomId: "DEB1", stateSeq: 1 })),
+          validatePlan: vi.fn(),
+        },
+        wakeup: async (op) => op(new AbortController().signal),
+        env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+      });
+
+      store.getState().setDraftPlan("if (");
+      await vi.advanceTimersByTimeAsync(220);
+      expect(store.getState().liveDiagnostics.length).toBeGreaterThan(0);
+
+      // Typing again should NOT immediately clear liveDiagnostics to [] before 200ms fires
+      store.getState().setDraftPlan("if (1");
+      expect(store.getState().liveDiagnostics.length).toBeGreaterThan(0);
+
+      await vi.advanceTimersByTimeAsync(220);
+      expect(store.getState().liveDiagnostics.length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -651,4 +651,31 @@ describe("HexScriptEditor", () => {
     expect(panel).toHaveTextContent(/unconfirmed \(fog\)/i);
     expect(screen.getByTestId("sim-step-limit-warning")).toBeInTheDocument();
   });
+
+  it("toggles editor height between standard and expanded", async () => {
+    const user = userEvent.setup();
+    render(
+      <HexScriptEditor
+        value="done"
+        onChange={vi.fn()}
+        diagnostics={[]}
+        phase="INIT_PLANNING"
+        revCost={100}
+        isDirty={false}
+        canSubmit={true}
+        validating={false}
+        onValidate={vi.fn()}
+        onSubmitPlan={vi.fn()}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const expandBtn = screen.getByRole("button", { name: /expand editor/i });
+    expect(expandBtn).toHaveAttribute("aria-pressed", "false");
+    await user.click(expandBtn);
+    expect(screen.getByRole("button", { name: /collapse editor/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
 });
