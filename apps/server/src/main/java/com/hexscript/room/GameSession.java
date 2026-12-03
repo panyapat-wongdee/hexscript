@@ -894,6 +894,10 @@ public final class GameSession {
     }
 
     public RoomViewResponse viewForSeat(int viewerSeat, long idleTtlMs, long finishedTtlMs) {
+        return viewForSeat(viewerSeat, idleTtlMs, finishedTtlMs, System.currentTimeMillis());
+    }
+
+    public RoomViewResponse viewForSeat(int viewerSeat, long idleTtlMs, long finishedTtlMs, long nowMs) {
         lock.lock();
         try {
             boolean canContinueVsBot = phase == TurnPhase.GAME_OVER
@@ -920,7 +924,8 @@ public final class GameSession {
                     forfeitedByDisconnect,
                     canContinueVsBot,
                     evictionDeadlineLocked(idleTtlMs, finishedTtlMs),
-                    evictionReasonLocked(idleTtlMs, finishedTtlMs)
+                    evictionReasonLocked(idleTtlMs, finishedTtlMs),
+                    nowMs
             );
         } finally {
             lock.unlock();

@@ -143,12 +143,14 @@ export interface RoomSummaryItem {
   spectatorCount?: number;
   evictionDeadlineEpochMs?: number | null;
   evictionReason?: string | null;
+  serverNowEpochMs?: number;
 }
 
 export interface RoomBrowserResponse {
   activeCount: number;
   maxRooms: number;
   rooms: RoomSummaryItem[];
+  serverNowEpochMs?: number;
 }
 
 export interface ApiErrorResponse {
@@ -270,6 +272,7 @@ export interface RoomViewResponse {
   canContinueVsBot?: boolean;
   evictionDeadlineEpochMs?: number | null;
   evictionReason?: string | null;
+  serverNowEpochMs?: number;
 }
 
 export interface RoomDeltaMessage {
@@ -298,6 +301,7 @@ export interface RoomDeltaMessage {
   evictionReason?: string | null;
   spectatorCount?: number;
   allowSpectators?: boolean;
+  serverNowEpochMs?: number;
 }
 
 export type RoomStateWireMessage = RoomViewResponse | RoomDeltaMessage;

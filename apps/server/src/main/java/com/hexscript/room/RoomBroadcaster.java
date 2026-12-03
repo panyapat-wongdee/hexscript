@@ -186,7 +186,8 @@ public class RoomBroadcaster {
                 next.evictionDeadlineEpochMs(),
                 next.evictionReason(),
                 next.spectatorCount(),
-                next.allowSpectators()
+                next.allowSpectators(),
+                next.serverNowEpochMs()
         );
     }
 }

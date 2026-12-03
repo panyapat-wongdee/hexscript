@@ -163,6 +163,7 @@ interface RoomContentProps {
   followAction: boolean;
   vfxEffects: BoardVfxEffect[];
   activeEmote: EmoteEvent | null;
+  clockOffsetMs?: number;
   onToggleSfx: () => void;
   onToggleFollowAction: (next: boolean) => void;
   onSyncRoom: () => void;
@@ -210,6 +211,7 @@ function RoomContent({
   followAction,
   vfxEffects,
   activeEmote,
+  clockOffsetMs = 0,
   onToggleSfx,
   onToggleFollowAction,
   onSyncRoom,
@@ -392,6 +394,7 @@ function RoomContent({
           phaseDeadlineEpochMs={room.phaseDeadlineEpochMs}
           evictionDeadlineEpochMs={room.evictionDeadlineEpochMs ?? null}
           evictionReason={room.evictionReason ?? null}
+          clockOffsetMs={clockOffsetMs}
           connectionStatus={connectionStatus}
           onSyncRoom={onSyncRoom}
           onReconnect={onReconnect}
@@ -476,6 +479,7 @@ function RoomContent({
             continuingVsBot={continuingVsBot}
             onContinueVsBot={onContinueVsBot}
             evictionDeadlineEpochMs={room.evictionDeadlineEpochMs ?? null}
+            clockOffsetMs={clockOffsetMs}
           />
         )}
 
@@ -519,6 +523,7 @@ function RoomContent({
               viewerSeat={room.viewerSeat}
               activeSeatIndex={room.activeSeatIndex}
               phase={room.phase}
+              clockOffsetMs={clockOffsetMs}
             />
 
             {isSpectator ? (
@@ -653,6 +658,7 @@ export function PlayWorkspace({
   const wakeElapsedMs = store((state) => state.wakeElapsedMs);
   const fatalSessionError = store((state) => state.fatalSessionError);
   const room = store((state) => state.room);
+  const clockOffsetMs = store((state) => state.clockOffsetMs);
   const errorBanner = store((state) => state.errorBanner);
   const draftPlan = store((state) => state.draftPlan);
   const isDirty = store((state) => state.isDirty);
@@ -1204,6 +1210,7 @@ export function PlayWorkspace({
       followAction={followAction}
       vfxEffects={vfxEffects}
       activeEmote={activeEmote}
+      clockOffsetMs={clockOffsetMs}
       onToggleSfx={handleToggleSfx}
       onToggleFollowAction={setFollowAction}
       onSyncRoom={syncRoom}

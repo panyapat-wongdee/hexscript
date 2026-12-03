@@ -114,6 +114,7 @@ export function LobbyClient() {
   const [modalNameError, setModalNameError] = useState<string | null>(null);
 
   const [browser, setBrowser] = useState<RoomBrowserResponse | null>(null);
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [browserLoading, setBrowserLoading] = useState(true);
   const [browserWaking, setBrowserWaking] = useState(false);
   const [browserError, setBrowserError] = useState<string | null>(null);
@@ -250,6 +251,9 @@ export function LobbyClient() {
           : await fetchRooms();
         setHasServerResponded(true);
         setBrowser(data);
+        if (typeof data.serverNowEpochMs === "number" && data.serverNowEpochMs > 0) {
+          setClockOffsetMs(data.serverNowEpochMs - Date.now());
+        }
         pruneStaleLocalSessions(data);
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") {
@@ -285,6 +289,9 @@ export function LobbyClient() {
           setHasServerResponded(true);
           setBrowserError(null);
           setBrowser(data);
+          if (typeof data.serverNowEpochMs === "number" && data.serverNowEpochMs > 0) {
+            setClockOffsetMs(data.serverNowEpochMs - Date.now());
+          }
           pruneStaleLocalSessions(data);
         }
       })
@@ -346,6 +353,9 @@ export function LobbyClient() {
             return;
           }
           setBrowser(data);
+          if (typeof data.serverNowEpochMs === "number" && data.serverNowEpochMs > 0) {
+            setClockOffsetMs(data.serverNowEpochMs - Date.now());
+          }
           setBrowserError(null);
         })
         .catch(() => {
@@ -857,6 +867,7 @@ export function LobbyClient() {
             savedSessions={savedSessions}
             busyRoomId={busyRoomId}
             defaultPlayerName={playerName}
+            clockOffsetMs={clockOffsetMs}
             onRefresh={() => void refreshRooms(true)}
             onJoinRoom={(roomId, name) =>
               void handleJoinFromBrowser(roomId, name)

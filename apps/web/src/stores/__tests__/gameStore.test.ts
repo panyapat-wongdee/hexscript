@@ -1269,4 +1269,51 @@ describe("gameStore", () => {
     expect(store.getState().activeEmote).toBeNull();
     expect(store.getState().errorBanner).toBeNull();
   });
+
+  it("computes clockOffsetMs from serverNowEpochMs on snapshot and delta", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const skewStore = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(
+          makeRoomSnapshot({
+            roomId: "CLK1",
+            stateSeq: 1,
+            serverNowEpochMs: Date.now() + 300_000,
+          })
+        ),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await skewStore.getState().connectRoom("CLK1", "tok-0");
+    created[0].simulateConnect();
+
+    expect(Math.abs(skewStore.getState().clockOffsetMs - 300_000)).toBeLessThan(1000);
+
+    skewStore.getState().applyDelta({
+      kind: "DELTA",
+      roomId: "CLK1",
+      stateSeq: 2,
+      baseSeq: 1,
+      phase: "EXECUTING",
+      realTurn: 1,
+      totalTurn: 1,
+      activeSeatIndex: 0,
+      winnerSeat: null,
+      paused: false,
+      speed: "X1",
+      phaseDeadlineEpochMs: null,
+      players: [],
+      changedTiles: [],
+      appendedEvents: [],
+      myVariables: {},
+      currentExecutingLine: null,
+      serverNowEpochMs: Date.now() - 120_000,
+    });
+
+    expect(Math.abs(skewStore.getState().clockOffsetMs - -120_000)).toBeLessThan(1000);
+  });
 });

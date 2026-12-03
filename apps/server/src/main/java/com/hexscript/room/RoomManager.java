@@ -336,7 +336,8 @@ public class RoomManager {
     }
 
     public RoomBrowserResponse listRoomSummaries() {
-        evictExpiredRooms(clock.millis());
+        long nowMs = clock.millis();
+        evictExpiredRooms(nowMs);
         List<RoomSummaryItem> rooms = sessions.values().stream()
                 .map(s -> s.summaryView(idleTtlMs, finishedTtlMs))
                 .sorted(Comparator
@@ -344,7 +345,7 @@ public class RoomManager {
                         .thenComparing(Comparator.comparingLong(RoomSummaryItem::lastActivityEpochMs).reversed())
                         .thenComparing(RoomSummaryItem::roomId))
                 .toList();
-        return new RoomBrowserResponse(rooms.size(), maxActiveRooms, rooms);
+        return new RoomBrowserResponse(rooms.size(), maxActiveRooms, rooms, nowMs);
     }
 
     public void closeRoom(String roomId, String seatToken) {
