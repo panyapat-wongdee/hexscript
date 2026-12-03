@@ -1,7 +1,9 @@
 "use client";
 
-import { Compass, Coins, Eye, Map as MapIcon, MapPin, Shield, Users } from "lucide-react";
+import { useState } from "react";
+import { Check, Compass, Coins, Copy, Eye, Map as MapIcon, MapPin, Navigation, Shield, Users } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { HexCoord } from "@/lib/hexGeometry";
 import type {
@@ -16,6 +18,17 @@ export interface TileInspectorProps {
   tiles: TileView[];
   players: PlayerSummaryView[];
   viewerSeat: number;
+  viewerCrewCoord?: HexCoord | null;
+}
+
+function hexOffsetDistance(r1: number, c1: number, r2: number, c2: number): number {
+  const q1 = c1;
+  const z1 = r1 - Math.floor((c1 + 1) / 2);
+  const x1 = -q1 - z1;
+  const q2 = c2;
+  const z2 = r2 - Math.floor((c2 + 1) / 2);
+  const x2 = -q2 - z2;
+  return Math.max(Math.abs(q1 - q2), Math.abs(z1 - z2), Math.abs(x1 - x2));
 }
 
 const TILE_TYPE_LABELS: Record<TileType, string> = {
@@ -52,7 +65,10 @@ export function TileInspector({
   tiles,
   players,
   viewerSeat,
+  viewerCrewCoord,
 }: TileInspectorProps) {
+  const [copied, setCopied] = useState(false);
+
   if (!selectedTile) {
     return (
       <Card className="border-border bg-card/90">
@@ -109,6 +125,32 @@ export function TileInspector({
           player.crewCol === selectedTile.col
       );
 
+  const viewerPlayer = players.find((p) => p.seatIndex === viewerSeat);
+  const resolvedCrewCoord: HexCoord | null =
+    viewerCrewCoord !== undefined
+      ? viewerCrewCoord
+      : viewerPlayer &&
+          viewerPlayer.crewRow !== null &&
+          viewerPlayer.crewCol !== null
+        ? { row: viewerPlayer.crewRow, col: viewerPlayer.crewCol }
+        : null;
+  const crewDist = resolvedCrewCoord
+    ? hexOffsetDistance(
+        resolvedCrewCoord.row,
+        resolvedCrewCoord.col,
+        selectedTile.row,
+        selectedTile.col
+      )
+    : null;
+  const relocateCost = crewDist !== null ? 5 * crewDist + 10 : null;
+
+  function handleCopyCoord() {
+    if (!selectedTile) return;
+    void navigator.clipboard?.writeText(`${selectedTile.row}, ${selectedTile.col}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1200);
+  }
+
   return (
     <Card className="border-border bg-card/90" data-testid="tile-inspector">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
@@ -116,9 +158,26 @@ export function TileInspector({
           <Compass className="h-4 w-4 text-primary" />
           Tile Inspector
         </CardTitle>
-        <Badge variant="outline" className="font-mono text-xs">
-          ({selectedTile.row}, {selectedTile.col})
-        </Badge>
+        <div className="flex items-center gap-1.5">
+          <Badge variant="outline" className="font-mono text-xs">
+            ({selectedTile.row}, {selectedTile.col})
+          </Badge>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6"
+            onClick={handleCopyCoord}
+            aria-label="Copy coordinates"
+            title="Copy (row, col)"
+          >
+            {copied ? (
+              <Check className="h-3 w-3 text-emerald-400" />
+            ) : (
+              <Copy className="h-3 w-3" />
+            )}
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-2.5 text-xs">
         <div className="flex items-center justify-between gap-2">
@@ -180,6 +239,21 @@ export function TileInspector({
               : tile.deposit.toLocaleString("en-US")}
           </span>
         </div>
+
+        {crewDist !== null && relocateCost !== null && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <Navigation className="h-3.5 w-3.5" />
+              Relocate Est.
+            </span>
+            <span
+              className="font-mono font-medium text-foreground"
+              data-testid="tile-relocate-estimate"
+            >
+              {crewDist} {crewDist === 1 ? "hex" : "hexes"} · {relocateCost} budget
+            </span>
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2">
           <span className="text-muted-foreground">City Crew</span>

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -12,7 +13,9 @@ import {
 } from "react";
 import { motion } from "motion/react";
 import {
+  Compass,
   Crosshair,
+  Grid3x3,
   Maximize2,
   Navigation,
   ZoomIn,
@@ -20,14 +23,20 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  HEX_DIRECTIONS,
   computeBoardMetrics,
   hexCenter,
   hexPolygonPoints,
+  stepHexCoord,
   type HexCoord,
 } from "@/lib/hexGeometry";
 import { cn } from "@/lib/utils";
 import type { TurnSimulationResult } from "@/lib/turnSimulator";
-import type { PlayerSummaryView, TileView } from "@/types/hexscript";
+import type {
+  PlaybackSpeed,
+  PlayerSummaryView,
+  TileView,
+} from "@/types/hexscript";
 
 export interface BoardVfxEffect {
   id: string;
@@ -50,11 +59,224 @@ export interface HexBoardProps {
   highlightedTile: HexCoord | null;
   onSelectTile: (coord: HexCoord) => void;
   vfxEffects?: BoardVfxEffect[];
+  playbackSpeed?: PlaybackSpeed;
   simulationPreview?: TurnSimulationResult | null;
   followAction?: boolean;
   onToggleFollowAction?: (next: boolean) => void;
   className?: string;
 }
+
+const SHOW_COORDS_KEY = "hexscript.board.showCoords";
+const SHOW_COMPASS_KEY = "hexscript.board.showCompass";
+
+function loadBoardFlag(key: string): boolean {
+  try {
+    if (typeof window !== "undefined" && typeof window.localStorage?.getItem === "function") {
+      return window.localStorage.getItem(key) === "true";
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return false;
+}
+
+function saveBoardFlag(key: string, value: boolean): void {
+  try {
+    if (typeof window !== "undefined" && typeof window.localStorage?.setItem === "function") {
+      window.localStorage.setItem(key, String(value));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+interface HexGeometryItem {
+  row: number;
+  col: number;
+  cx: number;
+  cy: number;
+  points: string;
+  centerOutlinePoints: string;
+  goldVeinOutlinePoints: string;
+  goldVeinDiamondPoints: string;
+}
+
+interface HexTileGridProps {
+  geometries: HexGeometryItem[];
+  tileMap: Map<string, TileView>;
+  viewerSeat: number;
+  selectedTile: HexCoord | null;
+  highlightedTile: HexCoord | null;
+  isDenseGrid: boolean;
+  onHoverCoord: (coord: HexCoord | null) => void;
+  onTileClick: (row: number, col: number) => void;
+  onTileKeyDown: (event: KeyboardEvent<SVGGElement>, row: number, col: number) => void;
+}
+
+const HexTileGrid = memo(function HexTileGrid({
+  geometries,
+  tileMap,
+  viewerSeat,
+  selectedTile,
+  highlightedTile,
+  isDenseGrid,
+  onHoverCoord,
+  onTileClick,
+  onTileKeyDown,
+}: HexTileGridProps) {
+  return (
+    <g data-testid="hex-tiles-layer">
+      {geometries.map((geom) => {
+        const { row, col, cx, cy } = geom;
+        const tile: TileView = tileMap.get(`${row},${col}`) ?? {
+          row,
+          col,
+          visibility: "FOG",
+          ownerSeat: null,
+          type: "HIDDEN",
+          deposit: null,
+        };
+        const palette = getTilePalette(tile, viewerSeat);
+        const {
+          isFog,
+          isOwned,
+          isEnemy,
+          isScouted,
+          isCityCenter,
+          terrain,
+          isObstacle,
+          isGoldVein,
+        } = classifyTile(tile, viewerSeat);
+        const isSelected =
+          selectedTile !== null &&
+          selectedTile.row === row &&
+          selectedTile.col === col;
+        const isHighlighted =
+          highlightedTile !== null &&
+          highlightedTile.row === row &&
+          highlightedTile.col === col;
+        const showDeposit =
+          !isFog &&
+          tile.deposit !== null &&
+          (isOwned || isEnemy || tile.deposit > 0);
+
+        return (
+          <g
+            key={`${row}-${col}`}
+            role="button"
+            tabIndex={0}
+            aria-label={buildTileAriaLabel(tile, viewerSeat)}
+            data-row={row}
+            data-col={col}
+            data-visibility={tile.visibility}
+            data-tile-type={tile.type}
+            data-terrain={terrain}
+            data-selected={isSelected ? "true" : undefined}
+            data-highlighted={isHighlighted ? "true" : undefined}
+            onMouseEnter={() => onHoverCoord({ row, col })}
+            onClick={() => onTileClick(row, col)}
+            onKeyDown={(event) => onTileKeyDown(event, row, col)}
+            className="cursor-pointer outline-none focus-visible:opacity-90"
+          >
+            <polygon
+              points={geom.points}
+              fill={palette.fill}
+              stroke={palette.stroke}
+              strokeWidth={palette.strokeWidth}
+              strokeDasharray={palette.strokeDasharray}
+            />
+
+            {isCityCenter && (
+              <>
+                <polygon
+                  points={geom.centerOutlinePoints}
+                  fill="none"
+                  stroke={isOwned ? "#5eead4" : "#fda4af"}
+                  strokeWidth={1.1}
+                  strokeOpacity={0.7}
+                  pointerEvents="none"
+                />
+                <path
+                  d={`M ${cx - 6} ${cy - 3} L ${cx - 7} ${cy - 10} L ${cx - 3} ${cy - 6} L ${cx} ${cy - 12} L ${cx + 3} ${cy - 6} L ${cx + 7} ${cy - 10} L ${cx + 6} ${cy - 3} Z`}
+                  fill={isOwned ? "#2dd4bf" : "#fb7185"}
+                  pointerEvents="none"
+                  data-testid={`city-center-${row}-${col}`}
+                />
+              </>
+            )}
+
+            {isScouted && (
+              <circle
+                cx={cx + BASE_HEX_SIZE * 0.42}
+                cy={cy - BASE_HEX_SIZE * 0.42}
+                r={2.4}
+                fill={isEnemy ? "#fb7185" : "#94a3b8"}
+                pointerEvents="none"
+                data-testid={`scouted-dot-${row}-${col}`}
+              />
+            )}
+
+            {isGoldVein && (
+              <g pointerEvents="none" data-testid={`gold-vein-glyph-${row}-${col}`}>
+                <polygon
+                  points={geom.goldVeinOutlinePoints}
+                  fill="none"
+                  stroke="#f59e0b"
+                  strokeOpacity={0.75}
+                  strokeWidth={1.15}
+                />
+                <polygon
+                  points={geom.goldVeinDiamondPoints}
+                  fill="#fbbf24"
+                />
+              </g>
+            )}
+
+            {isObstacle && (
+              <path
+                d={`M ${cx - 8} ${cy + 6} L ${cx - 3} ${cy - 4} L ${cx + 1} ${cy + 2} L ${cx + 4} ${cy - 6} L ${cx + 8} ${cy + 6} Z`}
+                fill="#475569"
+                stroke="#64748b"
+                strokeWidth={0.9}
+                pointerEvents="none"
+                data-testid={`obstacle-glyph-${row}-${col}`}
+              />
+            )}
+
+            {isFog && !isObstacle && (
+              <text
+                x={cx}
+                y={cy + 4}
+                textAnchor="middle"
+                fontSize={isDenseGrid ? 12 : 11}
+                fontWeight={600}
+                fill={palette.textColor}
+                pointerEvents="none"
+              >
+                ?
+              </text>
+            )}
+
+            {showDeposit && tile.deposit !== null && (
+              <text
+                x={cx}
+                y={isCityCenter ? cy + 11 : cy + 4}
+                textAnchor="middle"
+                fontSize={isDenseGrid ? 10 : 9.5}
+                fontWeight={600}
+                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                fill={palette.textColor}
+                pointerEvents="none"
+              >
+                {formatDepositLabel(tile.deposit)}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+});
 
 const BASE_HEX_SIZE = 28;
 const BOARD_PADDING = 16;
@@ -226,14 +448,21 @@ export function HexBoard({
   highlightedTile,
   onSelectTile,
   vfxEffects = [],
+  playbackSpeed = "X1",
   simulationPreview = null,
   followAction = true,
   onToggleFollowAction,
   className,
 }: HexBoardProps) {
   const [zoom, setZoom] = useState(1);
+  const [containerWidth, setContainerWidth] = useState(0);
   const [hoveredCoord, setHoveredCoord] = useState<HexCoord | null>(null);
+  const [showCoords, setShowCoords] = useState(() => loadBoardFlag(SHOW_COORDS_KEY));
+  const [showCompass, setShowCompass] = useState(() => loadBoardFlag(SHOW_COMPASS_KEY));
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartDistRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef(1);
   const dragStateRef = useRef<{
     active: boolean;
     pointerId: number | null;
@@ -256,24 +485,73 @@ export function HexBoard({
     if (!container) {
       return;
     }
+    const updateWidth = () => {
+      if (container.clientWidth > 0) {
+        setContainerWidth(container.clientWidth);
+      }
+    };
+    updateWidth();
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => updateWidth())
+        : null;
+    ro?.observe(container);
+
     const handleWheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaY) === 0) {
+      if ((!event.ctrlKey && !event.metaKey) || Math.abs(event.deltaY) === 0) {
         return;
       }
       event.preventDefault();
+      if (container.clientWidth > 0) {
+        setContainerWidth(container.clientWidth);
+      }
       const delta = event.deltaY < 0 ? 0.15 : -0.15;
-      setZoom((prev) =>
-        Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number((prev + delta).toFixed(2))))
-      );
+      const rect = container.getBoundingClientRect();
+      const pointerX = event.clientX - rect.left + container.scrollLeft;
+      const pointerY = event.clientY - rect.top + container.scrollTop;
+      setZoom((prev) => {
+        const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number((prev + delta).toFixed(2))));
+        if (next !== prev && prev > 0) {
+          const ratio = next / prev;
+          requestAnimationFrame(() => {
+            container.scrollLeft = Math.max(0, pointerX * ratio - (event.clientX - rect.left));
+            container.scrollTop = Math.max(0, pointerY * ratio - (event.clientY - rect.top));
+          });
+        }
+        return next;
+      });
     };
     container.addEventListener("wheel", handleWheel, { passive: false });
-    return () => container.removeEventListener("wheel", handleWheel);
+    return () => {
+      container.removeEventListener("wheel", handleWheel);
+      ro?.disconnect();
+    };
   }, []);
 
   const metrics = useMemo(
     () => computeBoardMetrics(rows, cols, BASE_HEX_SIZE, BOARD_PADDING),
     [rows, cols]
   );
+
+  const tileGeometries = useMemo<HexGeometryItem[]>(() => {
+    const items: HexGeometryItem[] = [];
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const { cx, cy } = hexCenter(row, col, BASE_HEX_SIZE, BOARD_PADDING);
+        items.push({
+          row,
+          col,
+          cx,
+          cy,
+          points: hexPolygonPoints(cx, cy, BASE_HEX_SIZE - 0.8),
+          centerOutlinePoints: hexPolygonPoints(cx, cy, BASE_HEX_SIZE * 0.72),
+          goldVeinOutlinePoints: hexPolygonPoints(cx, cy, BASE_HEX_SIZE * 0.82),
+          goldVeinDiamondPoints: `${cx - BASE_HEX_SIZE * 0.42},${cy - BASE_HEX_SIZE * 0.32} ${cx - BASE_HEX_SIZE * 0.34},${cy - BASE_HEX_SIZE * 0.44} ${cx - BASE_HEX_SIZE * 0.26},${cy - BASE_HEX_SIZE * 0.32} ${cx - BASE_HEX_SIZE * 0.34},${cy - BASE_HEX_SIZE * 0.2}`,
+        });
+      }
+    }
+    return items;
+  }, [rows, cols]);
 
   const tileMap = useMemo(() => {
     const map = new Map<string, TileView>();
@@ -306,11 +584,20 @@ export function HexBoard({
 
   const isDenseGrid = Math.max(rows, cols) >= 22;
 
+  function syncContainerWidth() {
+    const container = scrollContainerRef.current;
+    if (container && container.clientWidth > 0) {
+      setContainerWidth(container.clientWidth);
+    }
+  }
+
   function handleZoomIn() {
+    syncContainerWidth();
     setZoom((prev) => Math.min(MAX_ZOOM, Number((prev + ZOOM_STEP).toFixed(2))));
   }
 
   function handleZoomOut() {
+    syncContainerWidth();
     setZoom((prev) => Math.max(MIN_ZOOM, Number((prev - ZOOM_STEP).toFixed(2))));
   }
 
@@ -373,11 +660,24 @@ export function HexBoard({
     if (event.pointerType === "mouse" && event.button !== 0) {
       return;
     }
-    if (dragStateRef.current.active) {
-      return;
-    }
     const container = scrollContainerRef.current;
     if (!container) {
+      return;
+    }
+    if (event.pointerId !== undefined) {
+      activePointersRef.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+      if (activePointersRef.current.size === 2) {
+        const pts = Array.from(activePointersRef.current.values());
+        pinchStartDistRef.current = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        pinchStartZoomRef.current = zoom;
+        dragStateRef.current.active = false;
+        return;
+      }
+    }
+    if (dragStateRef.current.active) {
       return;
     }
     dragSuppressClickRef.current = false;
@@ -393,8 +693,29 @@ export function HexBoard({
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     const container = scrollContainerRef.current;
+    if (!container) {
+      return;
+    }
+    if (event.pointerId !== undefined && activePointersRef.current.has(event.pointerId)) {
+      activePointersRef.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+      if (activePointersRef.current.size === 2 && pinchStartDistRef.current) {
+        const pts = Array.from(activePointersRef.current.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const scale = dist / Math.max(1, pinchStartDistRef.current);
+        setZoom(
+          Math.min(
+            MAX_ZOOM,
+            Math.max(MIN_ZOOM, Number((pinchStartZoomRef.current * scale).toFixed(2)))
+          )
+        );
+        return;
+      }
+    }
     const drag = dragStateRef.current;
-    if (!container || !drag.active) {
+    if (!drag.active) {
       return;
     }
     if (drag.pointerId !== null && event.pointerId !== drag.pointerId) {
@@ -410,6 +731,12 @@ export function HexBoard({
   }
 
   function handlePointerUpOrCancel(event?: PointerEvent<HTMLDivElement>) {
+    if (event?.pointerId !== undefined) {
+      activePointersRef.current.delete(event.pointerId);
+      if (activePointersRef.current.size < 2) {
+        pinchStartDistRef.current = null;
+      }
+    }
     const drag = dragStateRef.current;
     if (event && drag.pointerId !== null && event.pointerId !== drag.pointerId) {
       return;
@@ -426,13 +753,16 @@ export function HexBoard({
     }
   }
 
-  function handleTileClick(row: number, col: number) {
-    if (dragSuppressClickRef.current) {
-      dragSuppressClickRef.current = false;
-      return;
-    }
-    onSelectTile({ row, col });
-  }
+  const handleTileClick = useCallback(
+    (row: number, col: number) => {
+      if (dragSuppressClickRef.current) {
+        dragSuppressClickRef.current = false;
+        return;
+      }
+      onSelectTile({ row, col });
+    },
+    [onSelectTile]
+  );
 
   const hoveredTile = useMemo(() => {
     if (!hoveredCoord) {
@@ -457,25 +787,36 @@ export function HexBoard({
       viewerPlayer.crewCol !== null
   );
 
-  function handleTileKeyDown(
-    event: KeyboardEvent<SVGGElement>,
-    row: number,
-    col: number
-  ) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      onSelectTile({ row, col });
-    }
-  }
+  const handleTileKeyDown = useCallback(
+    (event: KeyboardEvent<SVGGElement>, row: number, col: number) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        onSelectTile({ row, col });
+      }
+    },
+    [onSelectTile]
+  );
 
+  const fitBaseWidth = Math.max(metrics.width, containerWidth > 0 ? containerWidth : metrics.width);
+  const scaledWidth = Math.round(fitBaseWidth * zoom);
+  const scaledHeight = Math.round((scaledWidth / Math.max(1, metrics.width)) * metrics.height);
   const svgStyle =
-    zoom === 1
+    zoom === 1 && containerWidth === 0
       ? { width: "100%", height: "auto" }
       : {
-          width: `${Math.round(metrics.width * zoom)}px`,
-          height: `${Math.round(metrics.height * zoom)}px`,
-          minWidth: `${Math.round(metrics.width * zoom)}px`,
+          width: `${scaledWidth}px`,
+          height: `${scaledHeight}px`,
+          minWidth: `${scaledWidth}px`,
         };
+
+  const vfxDurationMs =
+    playbackSpeed === "INSTANT"
+      ? 0
+      : playbackSpeed === "X4"
+        ? 180
+        : playbackSpeed === "X2"
+          ? 350
+          : 650;
 
   return (
     <div
@@ -549,6 +890,36 @@ export function HexBoard({
           </Button>
           <Button
             type="button"
+            variant={showCoords ? "default" : "outline"}
+            size="sm"
+            aria-pressed={showCoords}
+            onClick={() => {
+              const next = !showCoords;
+              setShowCoords(next);
+              saveBoardFlag(SHOW_COORDS_KEY, next);
+            }}
+            aria-label="Coords"
+          >
+            <Grid3x3 className="h-3.5 w-3.5" />
+            <span>Coords</span>
+          </Button>
+          <Button
+            type="button"
+            variant={showCompass ? "default" : "outline"}
+            size="sm"
+            aria-pressed={showCompass}
+            onClick={() => {
+              const next = !showCompass;
+              setShowCompass(next);
+              saveBoardFlag(SHOW_COMPASS_KEY, next);
+            }}
+            aria-label="Compass"
+          >
+            <Compass className="h-3.5 w-3.5" />
+            <span>Compass</span>
+          </Button>
+          <Button
+            type="button"
             variant="secondary"
             size="sm"
             onClick={handleFit}
@@ -602,6 +973,7 @@ export function HexBoard({
         )}
       </div>
 
+      <div className="relative">
       <div
         ref={scrollContainerRef}
         onPointerDown={handlePointerDown}
@@ -627,172 +999,17 @@ export function HexBoard({
           data-zoom={zoom}
           className="mx-auto block select-none"
         >
-          <g data-testid="hex-tiles-layer">
-            {Array.from({ length: rows }, (_, row) =>
-              Array.from({ length: cols }, (_, col) => {
-                const tile: TileView = tileMap.get(`${row},${col}`) ?? {
-                  row,
-                  col,
-                  visibility: "FOG",
-                  ownerSeat: null,
-                  type: "HIDDEN",
-                  deposit: null,
-                };
-                const { cx, cy } = hexCenter(
-                  row,
-                  col,
-                  BASE_HEX_SIZE,
-                  BOARD_PADDING
-                );
-                const points = hexPolygonPoints(cx, cy, BASE_HEX_SIZE - 0.8);
-                const palette = getTilePalette(tile, viewerSeat);
-                const {
-                  isFog,
-                  isOwned,
-                  isEnemy,
-                  isScouted,
-                  isCityCenter,
-                  terrain,
-                  isObstacle,
-                  isGoldVein,
-                } = classifyTile(tile, viewerSeat);
-                const isSelected =
-                  selectedTile !== null &&
-                  selectedTile.row === row &&
-                  selectedTile.col === col;
-                const isHighlighted =
-                  highlightedTile !== null &&
-                  highlightedTile.row === row &&
-                  highlightedTile.col === col;
-                const showDeposit =
-                  !isFog &&
-                  tile.deposit !== null &&
-                  (isOwned || isEnemy || tile.deposit > 0);
-
-                return (
-                  <g
-                    key={`${row}-${col}`}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={buildTileAriaLabel(tile, viewerSeat)}
-                    data-row={row}
-                    data-col={col}
-                    data-visibility={tile.visibility}
-                    data-tile-type={tile.type}
-                    data-terrain={terrain}
-                    data-selected={isSelected ? "true" : undefined}
-                    data-highlighted={isHighlighted ? "true" : undefined}
-                    onMouseEnter={() => setHoveredCoord({ row, col })}
-                    onClick={() => handleTileClick(row, col)}
-                    onKeyDown={(event) => handleTileKeyDown(event, row, col)}
-                    className="cursor-pointer outline-none focus-visible:opacity-90"
-                  >
-                    <polygon
-                      points={points}
-                      fill={palette.fill}
-                      stroke={palette.stroke}
-                      strokeWidth={palette.strokeWidth}
-                      strokeDasharray={palette.strokeDasharray}
-                    />
-
-                    {isCityCenter && (
-                      <>
-                        <polygon
-                          points={hexPolygonPoints(
-                            cx,
-                            cy,
-                            BASE_HEX_SIZE * 0.72
-                          )}
-                          fill="none"
-                          stroke={isOwned ? "#5eead4" : "#fda4af"}
-                          strokeWidth={1.1}
-                          strokeOpacity={0.7}
-                          pointerEvents="none"
-                        />
-                        <path
-                          d={`M ${cx - 6} ${cy - 3} L ${cx - 7} ${cy - 10} L ${cx - 3} ${cy - 6} L ${cx} ${cy - 12} L ${cx + 3} ${cy - 6} L ${cx + 7} ${cy - 10} L ${cx + 6} ${cy - 3} Z`}
-                          fill={isOwned ? "#2dd4bf" : "#fb7185"}
-                          pointerEvents="none"
-                          data-testid={`city-center-${row}-${col}`}
-                        />
-                      </>
-                    )}
-
-                    {isScouted && (
-                      <circle
-                        cx={cx + BASE_HEX_SIZE * 0.42}
-                        cy={cy - BASE_HEX_SIZE * 0.42}
-                        r={2.4}
-                        fill={isEnemy ? "#fb7185" : "#94a3b8"}
-                        pointerEvents="none"
-                        data-testid={`scouted-dot-${row}-${col}`}
-                      />
-                    )}
-
-                    {isGoldVein && (
-                      <g pointerEvents="none" data-testid={`gold-vein-glyph-${row}-${col}`}>
-                        <polygon
-                          points={hexPolygonPoints(
-                            cx,
-                            cy,
-                            BASE_HEX_SIZE * 0.82
-                          )}
-                          fill="none"
-                          stroke="#f59e0b"
-                          strokeOpacity={0.75}
-                          strokeWidth={1.15}
-                        />
-                        <polygon
-                          points={`${cx - BASE_HEX_SIZE * 0.42},${cy - BASE_HEX_SIZE * 0.32} ${cx - BASE_HEX_SIZE * 0.34},${cy - BASE_HEX_SIZE * 0.44} ${cx - BASE_HEX_SIZE * 0.26},${cy - BASE_HEX_SIZE * 0.32} ${cx - BASE_HEX_SIZE * 0.34},${cy - BASE_HEX_SIZE * 0.2}`}
-                          fill="#fbbf24"
-                        />
-                      </g>
-                    )}
-
-                    {isObstacle && (
-                      <path
-                        d={`M ${cx - 8} ${cy + 6} L ${cx - 3} ${cy - 4} L ${cx + 1} ${cy + 2} L ${cx + 4} ${cy - 6} L ${cx + 8} ${cy + 6} Z`}
-                        fill="#475569"
-                        stroke="#64748b"
-                        strokeWidth={0.9}
-                        pointerEvents="none"
-                        data-testid={`obstacle-glyph-${row}-${col}`}
-                      />
-                    )}
-
-                    {isFog && !isObstacle && (
-                      <text
-                        x={cx}
-                        y={cy + 4}
-                        textAnchor="middle"
-                        fontSize={isDenseGrid ? 12 : 11}
-                        fontWeight={600}
-                        fill={palette.textColor}
-                        pointerEvents="none"
-                      >
-                        ?
-                      </text>
-                    )}
-
-                    {showDeposit && tile.deposit !== null && (
-                      <text
-                        x={cx}
-                        y={isCityCenter ? cy + 11 : cy + 4}
-                        textAnchor="middle"
-                        fontSize={isDenseGrid ? 10 : 9.5}
-                        fontWeight={600}
-                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                        fill={palette.textColor}
-                        pointerEvents="none"
-                      >
-                        {formatDepositLabel(tile.deposit)}
-                      </text>
-                    )}
-                  </g>
-                );
-              })
-            )}
-          </g>
+          <HexTileGrid
+            geometries={tileGeometries}
+            tileMap={tileMap}
+            viewerSeat={viewerSeat}
+            selectedTile={selectedTile}
+            highlightedTile={highlightedTile}
+            isDenseGrid={isDenseGrid}
+            onHoverCoord={setHoveredCoord}
+            onTileClick={handleTileClick}
+            onTileKeyDown={handleTileKeyDown}
+          />
 
           <g data-testid="hex-overlays-layer" pointerEvents="none">
             {highlightedTile && (
@@ -912,7 +1129,7 @@ export function HexBoard({
           </g>
 
           <g data-testid="hex-vfx-layer" pointerEvents="none">
-            {vfxEffects.map((effect) => {
+            {vfxDurationMs > 0 && vfxEffects.map((effect) => {
               const target = hexCenter(
                 effect.targetRow,
                 effect.targetCol,
@@ -951,6 +1168,7 @@ export function HexBoard({
                       strokeWidth={3}
                       strokeLinecap="round"
                       className="hex-vfx-beam"
+                      style={{ animationDuration: `${vfxDurationMs}ms` }}
                       data-testid={`vfx-shoot-${effect.id}`}
                     />
                   )}
@@ -964,6 +1182,7 @@ export function HexBoard({
                     stroke={ringColor}
                     strokeWidth={2.6}
                     className="hex-vfx-ring"
+                    style={{ animationDuration: `${vfxDurationMs}ms` }}
                   />
                   {effect.kind === "RELOCATE" && (
                     <polygon
@@ -987,6 +1206,7 @@ export function HexBoard({
                       fontWeight={700}
                       fill={ringColor}
                       className="hex-vfx-float"
+                      style={{ animationDuration: `${vfxDurationMs}ms` }}
                     >
                       {effect.label}
                     </text>
@@ -1150,48 +1370,113 @@ export function HexBoard({
               })}
             </g>
           )}
-        </svg>
+          {showCoords && (
+            <g data-testid="hex-coords-overlay" pointerEvents="none">
+              {tileGeometries.map((geom) => (
+                <text
+                  key={`coord-${geom.row}-${geom.col}`}
+                  x={geom.cx}
+                  y={geom.cy - BASE_HEX_SIZE * 0.45}
+                  textAnchor="middle"
+                  fontSize={7}
+                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                  fill="#94a3b8"
+                  fillOpacity={0.85}
+                >
+                  {geom.row},{geom.col}
+                </text>
+              ))}
+            </g>
+          )}
 
-        {hoveredTile && (
-          <div
-            data-testid="hex-hover-tooltip"
-            className="pointer-events-none sticky bottom-2 left-2 z-10 inline-flex items-center gap-2 rounded-md border border-border/80 bg-card/95 px-2.5 py-1 text-[11px] text-foreground shadow-md backdrop-blur-xs"
-          >
-            {(() => {
-              const info = classifyTile(hoveredTile, viewerSeat);
-              const terrainTag = info.isObstacle
-                ? " · Obstacle"
-                : info.isGoldVein
-                  ? " · Gold Vein (2×)"
-                  : "";
-              if (info.isFog) {
-                return (
-                  <span className="font-mono text-muted-foreground">
-                    ({hoveredTile.row}, {hoveredTile.col}) · Hidden in Fog
-                    {terrainTag}
-                  </span>
-                );
-              }
-              const ownerText = info.isOwned
-                ? "You"
-                : info.isEnemy
-                  ? "Enemy"
-                  : "Unclaimed";
-              const typeText = info.isCityCenter
-                ? "City Center"
-                : hoveredTile.type === "NEUTRAL"
-                  ? "Neutral"
-                  : "Territory";
+          {showCompass &&
+            viewerPlayer &&
+            viewerPlayer.crewRow !== null &&
+            viewerPlayer.crewCol !== null && (
+              <g data-testid="hex-compass-overlay" pointerEvents="none">
+                {HEX_DIRECTIONS.map((dir, idx) => {
+                  const adj = stepHexCoord(
+                    rows,
+                    cols,
+                    viewerPlayer.crewRow!,
+                    viewerPlayer.crewCol!,
+                    dir
+                  );
+                  if (!adj) return null;
+                  const pt = hexCenter(
+                    adj.row,
+                    adj.col,
+                    BASE_HEX_SIZE,
+                    BOARD_PADDING
+                  );
+                  return (
+                    <g key={`compass-${dir}`}>
+                      <circle
+                        cx={pt.cx}
+                        cy={pt.cy - BASE_HEX_SIZE * 0.46}
+                        r={7}
+                        fill="#0f172a"
+                        stroke="#38bdf8"
+                        strokeWidth={1}
+                      />
+                      <text
+                        x={pt.cx}
+                        y={pt.cy - BASE_HEX_SIZE * 0.46 + 2.5}
+                        textAnchor="middle"
+                        fontSize={8}
+                        fontWeight={700}
+                        fill="#38bdf8"
+                      >
+                        {idx + 1}
+                      </text>
+                    </g>
+                  );
+                })}
+              </g>
+            )}
+        </svg>
+      </div>
+
+      {hoveredTile && (
+        <div
+          data-testid="hex-hover-tooltip"
+          className="pointer-events-none absolute bottom-2 left-2 z-10 inline-flex items-center gap-2 rounded-md border border-border/80 bg-card/95 px-2.5 py-1 text-[11px] text-foreground shadow-md backdrop-blur-xs"
+        >
+          {(() => {
+            const info = classifyTile(hoveredTile, viewerSeat);
+            const terrainTag = info.isObstacle
+              ? " · Obstacle"
+              : info.isGoldVein
+                ? " · Gold Vein (2×)"
+                : "";
+            if (info.isFog) {
               return (
-                <span className="font-mono">
-                  ({hoveredTile.row}, {hoveredTile.col}) · {ownerText} ·{" "}
-                  {typeText} · Deposit {hoveredTile.deposit ?? 0}
+                <span className="font-mono text-muted-foreground">
+                  ({hoveredTile.row}, {hoveredTile.col}) · Hidden in Fog
                   {terrainTag}
                 </span>
               );
-            })()}
-          </div>
-        )}
+            }
+            const ownerText = info.isOwned
+              ? "You"
+              : info.isEnemy
+                ? "Enemy"
+                : "Unclaimed";
+            const typeText = info.isCityCenter
+              ? "City Center"
+              : hoveredTile.type === "NEUTRAL"
+                ? "Neutral"
+                : "Territory";
+            return (
+              <span className="font-mono">
+                ({hoveredTile.row}, {hoveredTile.col}) · {ownerText} ·{" "}
+                {typeText} · Deposit {hoveredTile.deposit ?? 0}
+                {terrainTag}
+              </span>
+            );
+          })()}
+        </div>
+      )}
       </div>
     </div>
   );

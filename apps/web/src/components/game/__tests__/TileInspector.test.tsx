@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TileInspector } from "@/components/game/TileInspector";
 import type { PlayerSummaryView, TileView } from "@/types/hexscript";
 
@@ -73,5 +73,38 @@ describe("TileInspector terrain telemetry", () => {
       />
     );
     expect(screen.getByText("Gold Vein (2× Interest)")).toBeInTheDocument();
+  });
+
+  it("displays hex distance, relocate cost from viewer crew, and copy coord button", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const tiles: TileView[] = [
+      {
+        row: 4,
+        col: 5,
+        visibility: "NEUTRAL",
+        ownerSeat: null,
+        type: "NEUTRAL",
+        deposit: 0,
+        terrain: "NORMAL",
+      },
+    ];
+    render(
+      <TileInspector
+        selectedTile={{ row: 4, col: 5 }}
+        tiles={tiles}
+        players={players}
+        viewerSeat={0}
+        viewerCrewCoord={{ row: 2, col: 5 }}
+      />
+    );
+
+    expect(screen.getByTestId("tile-relocate-estimate")).toHaveTextContent("2 hexes · 20 budget");
+    fireEvent.click(screen.getByRole("button", { name: /copy/i }));
+    expect(writeText).toHaveBeenCalledWith("4, 5");
   });
 });
