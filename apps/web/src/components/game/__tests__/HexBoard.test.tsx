@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HexBoard } from "@/components/game/HexBoard";
@@ -730,5 +730,102 @@ describe("TileInspector", () => {
     expect(screen.getByTestId("gold-vein-glyph-1-1")).toBeInTheDocument();
     expect(screen.getByText(/Gold Vein \(2× Interest\)/i)).toBeInTheDocument();
     expect(screen.getByText(/^Obstacle$/i)).toBeInTheDocument();
+  });
+
+  it("strictly increases SVG pixel width when zooming in from 100% to 125% on small 8x8 board", () => {
+    const tiles: TileView[] = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        tiles.push({
+          row: r,
+          col: c,
+          visibility: "NEUTRAL",
+          ownerSeat: null,
+          type: "NEUTRAL",
+          deposit: 0,
+        });
+      }
+    }
+
+    render(
+      <HexBoard
+        rows={8}
+        cols={8}
+        tiles={tiles}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    const container = screen.getByTestId("hex-board-scroll-container");
+    Object.defineProperty(container, "clientWidth", { value: 800, configurable: true });
+
+    const svg = screen.getByRole("img", { name: /HexScript 8 by 8 tactical board/i });
+    const zoomInBtn = screen.getByRole("button", { name: /zoom in/i });
+    fireEvent.click(zoomInBtn);
+
+    const widthPx = parseInt(svg.style.width, 10);
+    expect(widthPx).toBeGreaterThan(800);
+  });
+
+  it("allows plain wheel scrolling and only intercepts Ctrl/Meta+wheel for zoom", () => {
+    render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    const container = screen.getByTestId("hex-board-scroll-container");
+    const plainWheel = new WheelEvent("wheel", { deltaY: -100, cancelable: true });
+    container.dispatchEvent(plainWheel);
+    expect(plainWheel.defaultPrevented).toBe(false);
+    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("100%");
+
+    const ctrlWheel = new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, cancelable: true });
+    act(() => {
+      container.dispatchEvent(ctrlWheel);
+    });
+    expect(ctrlWheel.defaultPrevented).toBe(true);
+    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("115%");
+  });
+
+  it("toggles Coords and 6-direction Compass overlays", () => {
+    const interiorPlayers = buildPlayers().map((p) =>
+      p.seatIndex === 0 ? { ...p, crewRow: 1, crewCol: 1 } : p
+    );
+    render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={interiorPlayers}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /coords/i }));
+    expect(screen.getByTestId("hex-coords-overlay")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /compass/i }));
+    const compass = screen.getByTestId("hex-compass-overlay");
+    expect(compass).toBeInTheDocument();
+    expect(compass).toHaveTextContent("1");
+    expect(compass).toHaveTextContent("6");
   });
 });

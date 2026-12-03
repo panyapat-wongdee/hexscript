@@ -179,3 +179,12 @@
 .hex-vfx-float {
   animation: hexVfxFloat 650ms ease-out forwards;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .hex-vfx-ring,
+  .hex-vfx-beam,
+  .hex-vfx-float {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+}

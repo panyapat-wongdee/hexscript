@@ -505,6 +505,7 @@ function RoomContent({
               highlightedTile={highlightedTile}
               onSelectTile={onSelectTile}
               vfxEffects={vfxEffects}
+              playbackSpeed={room.speed}
               simulationPreview={activeSimulationPreview}
               followAction={followAction}
               onToggleFollowAction={onToggleFollowAction}
