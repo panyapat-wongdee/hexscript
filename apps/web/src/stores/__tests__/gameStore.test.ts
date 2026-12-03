@@ -358,7 +358,7 @@ describe("gameStore", () => {
     expect(created[0].options.roomId).toBe("AB12");
     expect(created[0].options.seatToken).toBe("seat-token-0");
     expect(created[0].activate).toHaveBeenCalledTimes(1);
-    expect(getRoom).toHaveBeenCalledWith("AB12", "seat-token-0");
+    expect(getRoom).toHaveBeenCalledWith("AB12", "seat-token-0", expect.any(AbortSignal));
 
     expect(store.getState().roomId).toBe("AB12");
     expect(store.getState().seatToken).toBe("seat-token-0");

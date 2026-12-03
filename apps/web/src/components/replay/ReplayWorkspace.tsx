@@ -13,6 +13,7 @@ import {
   decodeReplayFromHash,
   deleteMatchReplay,
   encodeReplayToHash,
+  isValidReplay,
   loadMatchReplayHistory,
   saveMatchReplay,
   type HexScriptReplayV1,
@@ -140,20 +141,23 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   }
 
   function handleImportFile(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const input = event.target;
+    const file = input.files?.[0];
+    input.value = "";
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as HexScriptReplayV1;
-        if (parsed.version !== "HexScriptReplayV1") {
+        const parsed = JSON.parse(String(reader.result)) as unknown;
+        if (!isValidReplay(parsed)) {
           setStatusMessage("Invalid replay JSON file.");
           return;
         }
         const next = saveMatchReplay(parsed);
         setHistory(next);
         setActiveReplay(parsed);
-        setCursor(parsed.events.length);
+        setCursor(0);
+        setPlaying(false);
         setStatusMessage(`Imported replay ${parsed.roomId}`);
       } catch {
         setStatusMessage("Failed to parse replay JSON.");

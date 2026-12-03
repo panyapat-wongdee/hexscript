@@ -265,14 +265,6 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
             <Badge variant="outline" className="font-mono text-sm tracking-widest">
               {normalizedRoomId}
             </Badge>
-            {roomId && (
-              <Link
-                href={`/replay?roomId=${encodeURIComponent(roomId)}`}
-                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-              >
-                Watch Replay
-              </Link>
-            )}
             <Link
               href="/"
               className={cn(

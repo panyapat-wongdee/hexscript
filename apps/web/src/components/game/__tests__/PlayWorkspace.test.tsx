@@ -2349,8 +2349,8 @@ describe("PlayWorkspace", () => {
     const editor = screen.getByLabelText(/hexscript code editor/i);
     fireEvent.change(editor, { target: { value: "move up\ndone" } });
 
-    await user.click(within(tabBar).getByRole("button", { name: /^intel$/i }));
-    await user.click(within(tabBar).getByRole("button", { name: /^code$/i }));
+    await user.click(within(tabBar).getByRole("tab", { name: /^intel$/i }));
+    await user.click(within(tabBar).getByRole("tab", { name: /^code$/i }));
 
     expect(screen.getByLabelText(/hexscript code editor/i)).toHaveValue("move up\ndone");
   });

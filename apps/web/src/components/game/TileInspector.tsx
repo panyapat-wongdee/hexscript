@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Compass, Coins, Copy, Eye, Map as MapIcon, MapPin, Navigation, Shield, Users } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -71,6 +71,15 @@ export function TileInspector({
   viewerCrewCoord,
 }: TileInspectorProps) {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!selectedTile) {
     return (
@@ -149,9 +158,14 @@ export function TileInspector({
 
   function handleCopyCoord() {
     if (!selectedTile) return;
-    void navigator.clipboard?.writeText(`${selectedTile.row}, ${selectedTile.col}`);
+    void navigator.clipboard
+      ?.writeText(`${selectedTile.row}, ${selectedTile.col}`)
+      .catch(() => {});
     setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = setTimeout(() => setCopied(false), 1200);
   }
 
   return (

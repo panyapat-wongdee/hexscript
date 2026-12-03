@@ -156,7 +156,8 @@ export async function joinRoom(
 
 export async function getRoom(
   roomId: string,
-  seatToken: string
+  seatToken: string,
+  signal?: AbortSignal
 ): Promise<RoomViewResponse> {
   const normalizedId = requireRoomId(roomId);
   const trimmedToken = seatToken.trim();
@@ -170,6 +171,7 @@ export async function getRoom(
       headers: {
         "X-Seat-Token": trimmedToken,
       },
+      signal,
     }
   );
 }
@@ -224,13 +226,17 @@ export async function continueVsBot(
   );
 }
 
-export async function validatePlan(script: string): Promise<SyntaxCheckResponse> {
+export async function validatePlan(
+  script: string,
+  signal?: AbortSignal
+): Promise<SyntaxCheckResponse> {
   return requestJson<SyntaxCheckResponse>("/api/plans/validate", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ script }),
+    signal,
   });
 }
 

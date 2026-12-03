@@ -307,7 +307,7 @@ describe("HexBoard", () => {
       900
     );
 
-    const svg = screen.getByRole("img", {
+    const svg = screen.getByRole("group", {
       name: /30 by 30 tactical board/i,
     });
     expect(svg).toHaveAttribute("data-zoom", "1");
@@ -764,7 +764,7 @@ describe("TileInspector", () => {
     const container = screen.getByTestId("hex-board-scroll-container");
     Object.defineProperty(container, "clientWidth", { value: 800, configurable: true });
 
-    const svg = screen.getByRole("img", { name: /HexScript 8 by 8 tactical board/i });
+    const svg = screen.getByRole("group", { name: /HexScript 8 by 8 tactical board/i });
     const zoomInBtn = screen.getByRole("button", { name: /zoom in/i });
     fireEvent.click(zoomInBtn);
 

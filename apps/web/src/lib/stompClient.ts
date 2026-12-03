@@ -241,10 +241,7 @@ export function createStompTransport(
     if (disposed || stompErrorActive) {
       return;
     }
-    options.onStatusChange(
-      hasConnected ? "reconnecting" : "error",
-      hasConnected ? undefined : "WebSocket connection failed"
-    );
+    options.onStatusChange("reconnecting");
   };
 
   client.onWebSocketClose = () => {
