@@ -147,7 +147,11 @@ export function PlaybackControls({
             disabled={!(playbackAllowed && phase === "EXECUTING" && paused && onStepPlayback)}
             onClick={onStepPlayback}
             aria-label="Step one action"
-            title="Step (+1 Action)"
+            title={
+              playbackAllowed && phase === "EXECUTING" && paused
+                ? "Step (+1 Action) [N]"
+                : "Pause playback to step one action at a time"
+            }
           >
             <StepForward className="h-3.5 w-3.5" />
             Step

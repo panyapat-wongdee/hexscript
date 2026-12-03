@@ -415,7 +415,7 @@ describe("PlayWorkspace", () => {
     expect(screen.getByTestId("header-room-code")).toHaveTextContent("AB12CD");
     expect(screen.getByText("1P vs Bot")).toBeInTheDocument();
     expect(screen.getByTestId("header-phase-badge")).toHaveTextContent(
-      "REVISION"
+      "Revision"
     );
     expect(screen.getByTestId("header-turn-counters")).toHaveTextContent(
       "Real Turn 3"
@@ -1543,7 +1543,7 @@ describe("PlayWorkspace", () => {
     await user.click(screen.getByRole("button", { name: /rematch \(keep room\)/i }));
     await waitFor(() => {
       expect(mockRematchRoom).toHaveBeenCalledWith("OVER99", "tok-over-0");
-      expect(screen.getByTestId("header-phase-badge")).toHaveTextContent("INIT_PLANNING");
+      expect(screen.getByTestId("header-phase-badge")).toHaveTextContent("Initial Planning");
     });
 
     unmount();
@@ -2274,5 +2274,53 @@ describe("PlayWorkspace", () => {
     });
 
     expect(screen.queryByRole("button", { name: /inspect board/i })).not.toBeInTheDocument();
+  });
+
+  it("displays Center HP bar in PlayerHudCards, filters ActionFeed, and formats phase labels", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "HUD01",
+      seatToken: "tok-hud",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+    const { store } = createHarness(
+      makeRoom({
+        roomId: "HUD01",
+        phase: "INIT_PLANNING",
+        tiles: [
+          { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 250 },
+          { row: 2, col: 2, visibility: "ENEMY", ownerSeat: 1, type: "CITY_CENTER", deposit: 100 },
+        ],
+        recentEvents: [
+          { turn: 1, seatIndex: 0, type: "MOVE", message: "Moved up", row: 0, col: 0, redacted: false, seq: 1 },
+          { turn: 1, seatIndex: 0, type: "SHOOT", message: "Shot enemy", row: 2, col: 2, redacted: false, seq: 2 },
+          { turn: 1, seatIndex: 0, type: "SCRIPT_ERROR", message: "Invalid step", row: null, col: null, redacted: false, seq: 3 },
+        ],
+      })
+    );
+
+    render(
+      <PlayWorkspace
+        roomId="HUD01"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    expect(await screen.findByTestId("header-phase-badge")).toHaveTextContent("Initial Planning");
+    expect(screen.getByTestId("player-hud-cards")).toHaveTextContent(/center hp/i);
+
+    // Filter ActionFeed by Combat
+    const feed = screen.getByTestId("action-feed");
+    await user.click(within(feed).getByRole("button", { name: /^combat$/i }));
+    expect(feed).toHaveTextContent("Shot enemy");
+    expect(feed).not.toHaveTextContent("Moved up");
+
+    // Filter ActionFeed by Errors
+    await user.click(within(feed).getByRole("button", { name: /^errors$/i }));
+    expect(feed).toHaveTextContent("Invalid step");
+    expect(feed).not.toHaveTextContent("Shot enemy");
   });
 });

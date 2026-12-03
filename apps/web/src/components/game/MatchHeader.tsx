@@ -71,11 +71,11 @@ export interface MatchHeaderProps {
 }
 
 const PHASE_LABELS: Record<TurnPhase, string> = {
-  LOBBY: "LOBBY",
-  INIT_PLANNING: "INIT_PLANNING",
-  REVISION: "REVISION",
-  EXECUTING: "EXECUTING",
-  GAME_OVER: "GAME_OVER",
+  LOBBY: "Waiting",
+  INIT_PLANNING: "Initial Planning",
+  REVISION: "Revision",
+  EXECUTING: "Executing",
+  GAME_OVER: "Game Over",
 };
 
 function phaseBadgeVariant(phase: TurnPhase): BadgeProps["variant"] {

@@ -1,7 +1,9 @@
 "use client";
 
-import { Activity, EyeOff, MapPin } from "lucide-react";
+import { useState } from "react";
+import { Activity, Copy, EyeOff, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { TileCoord } from "@/stores/gameStore";
 import { cn } from "@/lib/utils";
@@ -52,18 +54,66 @@ export function ActionFeed({
   viewerSeat,
   onFocusTile,
 }: ActionFeedProps) {
-  const newestFirst = [...events].reverse();
+  const [filter, setFilter] = useState<"ALL" | "COMBAT" | "ERRORS" | "LOGS">("ALL");
+  const filteredEvents = events.filter((ev) => {
+    if (filter === "COMBAT") return ev.type === "SHOOT" || ev.type === "DEFEAT";
+    if (filter === "ERRORS") return ev.type === "SCRIPT_ERROR";
+    if (filter === "LOGS") return ev.type === "LOG";
+    return true;
+  });
+  const newestFirst = [...filteredEvents].reverse();
 
   return (
     <Card className="border-border bg-card/90" data-testid="action-feed">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-        <CardTitle className="flex items-center gap-2 text-sm">
-          <Activity className="h-4 w-4 text-primary" />
-          Action Feed
-        </CardTitle>
-        <Badge variant="outline" className="font-mono text-[11px]">
-          {events.length} {events.length === 1 ? "event" : "events"}
-        </Badge>
+      <CardHeader className="space-y-2 pb-3">
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <Activity className="h-4 w-4 text-primary" />
+            Action Feed
+          </CardTitle>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6"
+              aria-label="Copy log"
+              title="Copy action log"
+              onClick={() => {
+                const text = events
+                  .map((e) => `[T${e.turn}] ${e.type}: ${e.message}`)
+                  .join("\n");
+                void navigator.clipboard?.writeText(text);
+              }}
+            >
+              <Copy className="h-3 w-3" />
+            </Button>
+            <Badge variant="outline" className="font-mono text-[11px]">
+              {events.length} {events.length === 1 ? "event" : "events"}
+            </Badge>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Action feed filter">
+          {(["ALL", "COMBAT", "ERRORS", "LOGS"] as const).map((tab) => (
+            <Button
+              key={tab}
+              type="button"
+              size="sm"
+              variant={filter === tab ? "default" : "outline"}
+              className="h-6 px-2 text-[10px]"
+              aria-pressed={filter === tab}
+              onClick={() => setFilter(tab)}
+            >
+              {tab === "ALL"
+                ? "All"
+                : tab === "COMBAT"
+                  ? "Combat"
+                  : tab === "ERRORS"
+                    ? "Errors"
+                    : "Logs"}
+            </Button>
+          ))}
+        </div>
       </CardHeader>
 
       <CardContent className="pt-0">

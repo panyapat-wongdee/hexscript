@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import { cn } from "@/lib/utils";
-import type { PlayerSummaryView, TurnPhase } from "@/types/hexscript";
+import type { PlayerSummaryView, TileView, TurnPhase } from "@/types/hexscript";
 
 export interface PlayerHudCardsProps {
   players: PlayerSummaryView[];
@@ -23,6 +23,9 @@ export interface PlayerHudCardsProps {
   activeSeatIndex: number;
   phase: TurnPhase;
   clockOffsetMs?: number;
+  tiles?: TileView[];
+  initCenterDeposit?: number;
+  onFocusTile?: (coord: { row: number; col: number }) => void;
 }
 
 export function PlayerHudCards({
@@ -31,6 +34,9 @@ export function PlayerHudCards({
   activeSeatIndex,
   phase,
   clockOffsetMs = 0,
+  tiles = [],
+  initCenterDeposit = 100,
+  onFocusTile,
 }: PlayerHudCardsProps) {
   const orderedPlayers = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
   const hasDisconnectCountdown =
@@ -173,10 +179,68 @@ export function PlayerHudCards({
                       <MapPin className="h-3.5 w-3.5" />
                       Center
                     </span>
-                    <span className="font-mono font-medium text-foreground">
-                      {centerLabel}
-                    </span>
+                    {onFocusTile &&
+                    player.cityCenterRow !== null &&
+                    player.cityCenterCol !== null ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onFocusTile({
+                            row: player.cityCenterRow!,
+                            col: player.cityCenterCol!,
+                          })
+                        }
+                        className="font-mono font-medium text-primary underline-offset-2 hover:underline"
+                        title="Focus City Center on board"
+                      >
+                        {centerLabel}
+                      </button>
+                    ) : (
+                      <span className="font-mono font-medium text-foreground">
+                        {centerLabel}
+                      </span>
+                    )}
                   </div>
+
+                  {(() => {
+                    const centerTile =
+                      player.cityCenterRow !== null && player.cityCenterCol !== null
+                        ? tiles.find(
+                            (t) =>
+                              t.row === player.cityCenterRow &&
+                              t.col === player.cityCenterCol
+                          )
+                        : undefined;
+                    const centerHp =
+                      centerTile && centerTile.visibility !== "FOG"
+                        ? centerTile.deposit
+                        : null;
+                    const pct =
+                      centerHp !== null && initCenterDeposit > 0
+                        ? Math.min(100, Math.max(0, Math.round((centerHp / initCenterDeposit) * 100)))
+                        : 0;
+                    return (
+                      <div className="col-span-2 space-y-1 rounded bg-background/60 px-2.5 py-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground">Center HP</span>
+                          <span className="font-mono font-semibold text-foreground">
+                            {centerHp !== null ? centerHp.toLocaleString("en-US") : "Hidden"}
+                          </span>
+                        </div>
+                        {centerHp !== null && (
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60">
+                            <div
+                              className={cn(
+                                "h-full rounded-full transition-all",
+                                pct > 50 ? "bg-emerald-400" : pct > 25 ? "bg-amber-400" : "bg-rose-400"
+                              )}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
                     <span className="text-muted-foreground">Plan</span>
