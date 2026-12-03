@@ -11,6 +11,9 @@ import java.util.Objects;
  */
 public final class PlanTokenizer {
 
+    public static final int MAX_SCRIPT_CHARS = 32_768;
+    public static final int MAX_TOKENS = 8_192;
+
     private static final Map<String, TokenType> KEYWORDS = Map.ofEntries(
             Map.entry("if", TokenType.IF),
             Map.entry("then", TokenType.THEN),
@@ -57,6 +60,9 @@ public final class PlanTokenizer {
 
     public PlanTokenizer(String source) {
         Objects.requireNonNull(source, "source must not be null");
+        if (source.length() > MAX_SCRIPT_CHARS) {
+            throw new LexicalError(1, 1, "Script exceeds maximum length of " + MAX_SCRIPT_CHARS + " characters");
+        }
         List<Token> scanned = new ArrayList<>();
         int pos = 0;
         int line = 1;
@@ -187,6 +193,11 @@ public final class PlanTokenizer {
             throw new LexicalError(line, col, "Unexpected character: '" + c + "'");
         }
 
+        if (scanned.size() > MAX_TOKENS) {
+            Token overflowTok = scanned.get(MAX_TOKENS);
+            throw new LexicalError(overflowTok.line(), overflowTok.column(),
+                    "Script exceeds maximum token limit (" + MAX_TOKENS + ")");
+        }
         this.tokens = List.copyOf(scanned);
         this.eofToken = new Token(TokenType.EOF, "", line, col);
     }

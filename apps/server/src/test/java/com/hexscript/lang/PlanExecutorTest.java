@@ -462,4 +462,20 @@ class PlanExecutorTest {
         assertEquals(15, logged.size()); // Context receives calls; GameEngine caps recorded LOG events at 10/turn
         assertEquals(List.of(PlanAction.done()), actions);
     }
+
+    @Test
+    void capsUserVariablesAt128PerSeatWithRuntimeError() throws SyntaxError {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 129; i++) {
+            sb.append("v").append(i).append(" = ").append(i).append('\n');
+        }
+        PlanProgram program = PlanParser.parse(sb.toString());
+        Map<String, Integer> vars = new HashMap<>();
+        PlanExecutor exec = program.newExecutor(vars, new StubGameContext());
+        List<PlanAction> actions = drain(exec);
+        assertEquals(List.of(), actions);
+        assertTrue(exec.runtimeError().isPresent());
+        assertTrue(exec.runtimeError().get().contains("Variable limit exceeded"));
+        assertEquals(128, vars.size());
+    }
 }
