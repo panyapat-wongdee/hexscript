@@ -137,3 +137,112 @@ export function decodeReplayFromHash(hash: string): HexScriptReplayV1 | null {
     return null;
   }
 }
+
+export interface ReplayFrameState {
+  tiles: TileView[];
+  players: PlayerSummaryView[];
+}
+
+export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: number): ReplayFrameState {
+  const tileMap = new Map<string, TileView>();
+  for (let r = 0; r < replay.config.rows; r++) {
+    for (let c = 0; c < replay.config.cols; c++) {
+      tileMap.set(`${r},${c}`, {
+        row: r,
+        col: c,
+        visibility: "NEUTRAL",
+        ownerSeat: null,
+        type: "NEUTRAL",
+        deposit: 0,
+        terrain: "NORMAL",
+      });
+    }
+  }
+
+  const initialCenters = new Map<number, { row: number; col: number }>();
+  for (const t of replay.initialTiles) {
+    tileMap.set(`${t.row},${t.col}`, { ...t });
+    if (t.type === "CITY_CENTER" && t.ownerSeat !== null) {
+      initialCenters.set(t.ownerSeat, { row: t.row, col: t.col });
+    }
+  }
+
+  const players: PlayerSummaryView[] = replay.players.map((p) => {
+    const center = initialCenters.get(p.seatIndex);
+    return {
+      ...p,
+      cityCenterRow: center ? center.row : p.cityCenterRow,
+      cityCenterCol: center ? center.col : p.cityCenterCol,
+      crewRow: center ? center.row : p.crewRow,
+      crewCol: center ? center.col : p.crewCol,
+    };
+  });
+
+  const limit = Math.max(0, Math.min(cursor, replay.events.length));
+  for (let i = 0; i < limit; i++) {
+    const ev = replay.events[i];
+    if (ev.row !== null && ev.col !== null) {
+      const key = `${ev.row},${ev.col}`;
+      const cur = tileMap.get(key);
+      if (cur) {
+        if (ev.tileOwnerAfter !== undefined && ev.tileOwnerAfter !== null) {
+          const nextOwner = ev.tileOwnerAfter >= 0 ? ev.tileOwnerAfter : null;
+          const nextType =
+            ev.tileTypeAfter === "CITY_CENTER" || ev.tileTypeAfter === "TERRITORY" || ev.tileTypeAfter === "NEUTRAL"
+              ? ev.tileTypeAfter
+              : nextOwner !== null
+                ? "TERRITORY"
+                : "NEUTRAL";
+          const nextVisibility = nextOwner === 0 ? "OWNED" : nextOwner !== null ? "ENEMY" : "NEUTRAL";
+          tileMap.set(key, {
+            ...cur,
+            ownerSeat: nextOwner,
+            visibility: nextVisibility,
+            type: nextType,
+            deposit: ev.tileDepositAfter !== undefined && ev.tileDepositAfter !== null ? ev.tileDepositAfter : cur.deposit,
+            terrain: ev.ruinClaimed ? "NORMAL" : cur.terrain,
+          });
+        } else if (ev.type === "INVEST" && cur.ownerSeat === null) {
+          // Legacy fallback for replays recorded before post-action delta fields
+          tileMap.set(key, {
+            ...cur,
+            ownerSeat: ev.seatIndex,
+            visibility: ev.seatIndex === 0 ? "OWNED" : "ENEMY",
+            type: "TERRITORY",
+          });
+        }
+      }
+    }
+
+    const actingPlayer = players.find((p) => p.seatIndex === ev.seatIndex);
+    if (actingPlayer) {
+      if (ev.crewRowAfter !== undefined && ev.crewRowAfter !== null && ev.crewColAfter !== undefined && ev.crewColAfter !== null) {
+        actingPlayer.crewRow = ev.crewRowAfter;
+        actingPlayer.crewCol = ev.crewColAfter;
+      } else if (ev.type === "MOVE" && ev.row !== null && ev.col !== null) {
+        actingPlayer.crewRow = ev.row;
+        actingPlayer.crewCol = ev.col;
+      }
+
+      if (ev.centerRowAfter !== undefined && ev.centerRowAfter !== null && ev.centerColAfter !== undefined && ev.centerColAfter !== null) {
+        // Demote previous CITY_CENTER owned by this seat to TERRITORY
+        for (const [k, t] of tileMap.entries()) {
+          if (
+            t.ownerSeat === ev.seatIndex &&
+            t.type === "CITY_CENTER" &&
+            (t.row !== ev.centerRowAfter || t.col !== ev.centerColAfter)
+          ) {
+            tileMap.set(k, { ...t, type: "TERRITORY" });
+          }
+        }
+        actingPlayer.cityCenterRow = ev.centerRowAfter;
+        actingPlayer.cityCenterCol = ev.centerColAfter;
+      }
+    }
+  }
+
+  return {
+    tiles: Array.from(tileMap.values()),
+    players,
+  };
+}

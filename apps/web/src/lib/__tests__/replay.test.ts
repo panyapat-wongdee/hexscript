@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  buildReplayFrameAtCursor,
   decodeReplayFromHash,
   encodeReplayToHash,
   loadMatchReplayHistory,
@@ -76,5 +77,104 @@ describe("replay storage and URL hash sharing", () => {
     const decoded = decodeReplayFromHash(hash);
     expect(decoded?.roomId).toBe("HASH1");
     expect(decoded?.events).toHaveLength(1);
+  });
+
+  it("reconstructs board tiles, deposits, relocate centers, and crew positions across replay events", () => {
+    const replay: HexScriptReplayV1 = {
+      version: "HexScriptReplayV1",
+      roomId: "RPLAY1",
+      mode: "ONE_PLAYER_BOT",
+      config: { ...DEFAULT_GAME_CONFIG, rows: 4, cols: 4 },
+      recordedAtEpochMs: 5_000,
+      winnerSeat: 0,
+      winReason: "CITY_CENTER_DESTROYED",
+      players: [
+        {
+          seatIndex: 0,
+          displayName: "Alice",
+          bot: false,
+          botDifficulty: null,
+          joined: true,
+          submittedInitialPlan: true,
+          autoPlay: false,
+          defeated: false,
+          budget: 500,
+          ownedRegionCount: 2,
+          cityCenterRow: 1,
+          cityCenterCol: 1,
+          crewRow: 1,
+          crewCol: 1,
+        },
+      ],
+      initialTiles: [
+        { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 100, terrain: "NORMAL" },
+        { row: 1, col: 1, visibility: "NEUTRAL", ownerSeat: null, type: "NEUTRAL", deposit: 0, terrain: "RUIN" },
+      ],
+      events: [
+        {
+          turn: 1,
+          seatIndex: 0,
+          type: "MOVE",
+          message: "Moved to (1,1) and claimed Ancient Ruin",
+          row: 1,
+          col: 1,
+          redacted: false,
+          seq: 1,
+          crewRowAfter: 1,
+          crewColAfter: 1,
+          ruinClaimed: true,
+          tileDepositAfter: 0,
+          tileOwnerAfter: -1,
+          tileTypeAfter: "NEUTRAL",
+        },
+        {
+          turn: 1,
+          seatIndex: 0,
+          type: "INVEST",
+          message: "Invested 50",
+          row: 1,
+          col: 1,
+          redacted: false,
+          seq: 2,
+          tileDepositAfter: 50,
+          tileOwnerAfter: 0,
+          tileTypeAfter: "TERRITORY",
+          crewRowAfter: 1,
+          crewColAfter: 1,
+        },
+        {
+          turn: 1,
+          seatIndex: 0,
+          type: "RELOCATE",
+          message: "Relocated City Center",
+          row: 1,
+          col: 1,
+          redacted: false,
+          seq: 3,
+          tileDepositAfter: 50,
+          tileOwnerAfter: 0,
+          tileTypeAfter: "CITY_CENTER",
+          crewRowAfter: 1,
+          crewColAfter: 1,
+          centerRowAfter: 1,
+          centerColAfter: 1,
+        },
+      ],
+      finalPlans: { "0": "done", "1": "done" },
+    };
+
+    const startFrame = buildReplayFrameAtCursor(replay, 0);
+    expect(startFrame.players[0].cityCenterRow).toBe(0);
+    expect(startFrame.players[0].crewRow).toBe(0);
+
+    const endFrame = buildReplayFrameAtCursor(replay, 3);
+    const oldCenter = endFrame.tiles.find((t) => t.row === 0 && t.col === 0);
+    const newCenter = endFrame.tiles.find((t) => t.row === 1 && t.col === 1);
+    expect(oldCenter?.type).toBe("TERRITORY");
+    expect(newCenter?.type).toBe("CITY_CENTER");
+    expect(newCenter?.deposit).toBe(50);
+    expect(newCenter?.terrain).toBe("NORMAL");
+    expect(endFrame.players[0].cityCenterRow).toBe(1);
+    expect(endFrame.players[0].crewRow).toBe(1);
   });
 });

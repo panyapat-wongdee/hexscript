@@ -1376,4 +1376,36 @@ class GameSessionTest {
         assertEquals(0, session.winnerSeat().orElseThrow());
         assertTrue(after.revokedTokens().contains("tok-1"));
     }
+
+    @Test
+    void replayAtGameOverRecordsPostActionTileAndCrewDeltas() {
+        GameSession session = GameSession.withSpawns(
+                "RPLY1",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(6, 6, 10_000, 100, true),
+                BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(4, 4)),
+                false
+        );
+        session.submitPlan(0, "move up\ninvest 40\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_300L);
+        }
+        session.resign(0, 1_400L);
+
+        var replay = session.replayAtGameOver(1_500L);
+        var investEv = replay.events().stream()
+                .filter(e -> e.seatIndex() == 0 && "INVEST".equals(e.type()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(40, investEv.tileDepositAfter());
+        assertEquals(0, investEv.tileOwnerAfter());
+        assertEquals("TERRITORY", investEv.tileTypeAfter());
+        assertEquals(1, investEv.crewRowAfter());
+        assertEquals(2, investEv.crewColAfter());
+    }
 }

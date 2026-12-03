@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fetchRoomReplay } from "@/lib/api";
 import {
+  buildReplayFrameAtCursor,
   decodeReplayFromHash,
   deleteMatchReplay,
   encodeReplayToHash,
@@ -16,66 +17,46 @@ import {
   saveMatchReplay,
   type HexScriptReplayV1,
 } from "@/lib/replay";
-import type { TileView } from "@/types/hexscript";
 
-function buildBoardAtEventIndex(replay: HexScriptReplayV1, cursor: number): TileView[] {
-  const tileMap = new Map<string, TileView>();
-  for (let r = 0; r < replay.config.rows; r++) {
-    for (let c = 0; c < replay.config.cols; c++) {
-      tileMap.set(`${r},${c}`, {
-        row: r,
-        col: c,
-        visibility: "NEUTRAL",
-        ownerSeat: null,
-        type: "NEUTRAL",
-        deposit: 0,
-        terrain: "NORMAL",
-      });
-    }
-  }
-  for (const t of replay.initialTiles) {
-    tileMap.set(`${t.row},${t.col}`, { ...t });
-  }
-  const limit = Math.min(cursor, replay.events.length);
-  for (let i = 0; i < limit; i++) {
-    const ev = replay.events[i];
-    if (ev.row !== null && ev.col !== null) {
-      const key = `${ev.row},${ev.col}`;
-      const cur = tileMap.get(key);
-      if (cur && ev.type === "INVEST" && cur.ownerSeat === null) {
-        tileMap.set(key, {
-          ...cur,
-          ownerSeat: ev.seatIndex,
-          visibility: ev.seatIndex === 0 ? "OWNED" : "ENEMY",
-          type: "TERRITORY",
-        });
-      }
-    }
-  }
-  return Array.from(tileMap.values());
-}
+const SPEED_DELAY_MS: Record<"X1" | "X2" | "X4", number> = {
+  X1: 350,
+  X2: 175,
+  X4: 80,
+};
 
 export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | null }) {
-  const [history, setHistory] = useState<HexScriptReplayV1[]>(() => {
-    const hashReplay = typeof window !== "undefined" ? decodeReplayFromHash(window.location.hash) : null;
-    if (hashReplay) {
-      return saveMatchReplay(hashReplay);
-    }
-    return loadMatchReplayHistory();
-  });
-  const [activeReplay, setActiveReplay] = useState<HexScriptReplayV1 | null>(() => {
-    const hashReplay = typeof window !== "undefined" ? decodeReplayFromHash(window.location.hash) : null;
-    if (hashReplay) return hashReplay;
-    const loaded = loadMatchReplayHistory();
-    if (initialRoomId) {
-      return loaded.find((r) => r.roomId.toUpperCase() === initialRoomId.toUpperCase()) ?? null;
-    }
-    return loaded[0] ?? null;
-  });
-  const [cursor, setCursor] = useState<number>(() => activeReplay?.events.length ?? 0);
+  const [history, setHistory] = useState<HexScriptReplayV1[]>([]);
+  const [activeReplay, setActiveReplay] = useState<HexScriptReplayV1 | null>(null);
+  const [cursor, setCursor] = useState<number>(0);
   const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<"X1" | "X2" | "X4">("X1");
   const [selectedTile, setSelectedTile] = useState<{ row: number; col: number } | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const hashReplay = typeof window !== "undefined" ? decodeReplayFromHash(window.location.hash) : null;
+    if (hashReplay) {
+      const next = saveMatchReplay(hashReplay);
+      setHistory(next);
+      setActiveReplay(hashReplay);
+      setCursor(0);
+      return;
+    }
+    const loaded = loadMatchReplayHistory();
+    setHistory(loaded);
+    if (initialRoomId) {
+      const matched = loaded.find((r) => r.roomId.toUpperCase() === initialRoomId.toUpperCase()) ?? null;
+      if (matched) {
+        setActiveReplay(matched);
+        setCursor(0);
+        return;
+      }
+    } else if (loaded[0]) {
+      setActiveReplay(loaded[0]);
+      setCursor(0);
+      return;
+    }
+  }, [initialRoomId]);
 
   useEffect(() => {
     if (!initialRoomId || activeReplay?.roomId.toUpperCase() === initialRoomId.toUpperCase()) {
@@ -88,7 +69,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         const next = saveMatchReplay(fetched);
         setHistory(next);
         setActiveReplay(fetched);
-        setCursor(fetched.events.length);
+        setCursor(0);
       })
       .catch(() => {
         if (!cancelled) {
@@ -110,12 +91,12 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         }
         return next;
       });
-    }, 350);
+    }, SPEED_DELAY_MS[speed]);
     return () => clearTimeout(timer);
-  }, [playing, cursor, activeReplay]);
+  }, [playing, cursor, activeReplay, speed]);
 
-  const currentTiles = useMemo(
-    () => (activeReplay ? buildBoardAtEventIndex(activeReplay, cursor) : []),
+  const frame = useMemo(
+    () => (activeReplay ? buildReplayFrameAtCursor(activeReplay, cursor) : { tiles: [], players: [] }),
     [activeReplay, cursor]
   );
 
@@ -236,7 +217,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                   className="flex-1 text-left"
                   onClick={() => {
                     setActiveReplay(item);
-                    setCursor(item.events.length);
+                    setCursor(0);
                     setPlaying(false);
                   }}
                 >
@@ -255,6 +236,8 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                     setHistory(next);
                     if (activeReplay?.roomId === item.roomId) {
                       setActiveReplay(next[0] ?? null);
+                      setCursor(0);
+                      setPlaying(false);
                     }
                   }}
                 >
@@ -272,8 +255,8 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 <HexBoard
                   rows={activeReplay.config.rows}
                   cols={activeReplay.config.cols}
-                  tiles={currentTiles}
-                  players={activeReplay.players}
+                  tiles={frame.tiles}
+                  players={frame.players}
                   viewerSeat={0}
                   activeSeatIndex={0}
                   selectedTile={selectedTile}
@@ -282,22 +265,45 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                   className="h-full"
                 />
               </div>
-              <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-card/60 px-3 py-2">
-                <Button variant="outline" size="icon" onClick={() => setCursor(0)} aria-label="Jump to start">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-card/60 px-3 py-2">
+                <Button variant="outline" size="icon" onClick={() => { setPlaying(false); setCursor(0); }} aria-label="Jump to start">
                   <SkipBack className="h-4 w-4" />
                 </Button>
-                <Button variant="default" size="sm" onClick={() => setPlaying((p) => !p)}>
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={() => {
+                    if (!playing && cursor >= activeReplay.events.length) {
+                      setCursor(0);
+                    }
+                    setPlaying((p) => !p);
+                  }}
+                >
                   {playing ? <Pause className="mr-1.5 h-3.5 w-3.5" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
                   {playing ? "Pause" : "Play"}
                 </Button>
                 <Button
                   variant="outline"
                   size="icon"
-                  onClick={() => setCursor(activeReplay.events.length)}
+                  onClick={() => { setPlaying(false); setCursor(activeReplay.events.length); }}
                   aria-label="Jump to end"
                 >
                   <SkipForward className="h-4 w-4" />
                 </Button>
+                <div className="flex items-center gap-1" role="group" aria-label="Playback speed">
+                  {(["X1", "X2", "X4"] as const).map((sp) => (
+                    <Button
+                      key={sp}
+                      type="button"
+                      variant={speed === sp ? "secondary" : "ghost"}
+                      size="sm"
+                      className="h-7 px-2 font-mono text-xs"
+                      onClick={() => setSpeed(sp)}
+                    >
+                      {sp}
+                    </Button>
+                  ))}
+                </div>
                 <input
                   type="range"
                   min={0}
@@ -322,7 +328,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         <div className="h-[520px]">
           <ActionFeed
             events={visibleEvents}
-            players={activeReplay?.players ?? []}
+            players={frame.players}
             viewerSeat={0}
             onFocusTile={setSelectedTile}
           />
