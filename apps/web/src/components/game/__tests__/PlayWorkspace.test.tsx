@@ -2224,4 +2224,55 @@ describe("PlayWorkspace", () => {
       await screen.findByRole("button", { name: /accept rematch/i })
     ).toBeInTheDocument();
   });
+
+  it("keeps GameOverOverlay dismissed when stateSeq increments at GAME_OVER", async () => {
+    const user = userEvent.setup();
+    saveSeatSession({
+      roomId: "GMD01",
+      seatToken: "tok-gmd",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Alice",
+    });
+    const { store } = createHarness(
+      makeRoom({
+        roomId: "GMD01",
+        mode: "TWO_PLAYER_ONLINE",
+        phase: "GAME_OVER",
+        winnerSeat: 0,
+        realTurn: 4,
+        stateSeq: 10,
+      })
+    );
+
+    render(
+      <PlayWorkspace
+        roomId="GMD01"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const dismissBtn = await screen.findByRole("button", { name: /inspect board/i });
+    await user.click(dismissBtn);
+
+    expect(screen.queryByRole("button", { name: /inspect board/i })).not.toBeInTheDocument();
+
+    // Spectator joins and increments stateSeq while still in GAME_OVER
+    act(() => {
+      store.getState().applySnapshot(
+        makeRoom({
+          roomId: "GMD01",
+          mode: "TWO_PLAYER_ONLINE",
+          phase: "GAME_OVER",
+          winnerSeat: 0,
+          realTurn: 4,
+          stateSeq: 11,
+          spectatorCount: 1,
+        })
+      );
+    });
+
+    expect(screen.queryByRole("button", { name: /inspect board/i })).not.toBeInTheDocument();
+  });
 });

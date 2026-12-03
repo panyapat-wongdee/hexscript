@@ -90,12 +90,16 @@ public final class GameSession {
 
     private static final class SpectatorEntry {
         final String displayName;
+        final long joinedAtEpochMs;
         boolean connected;
+        boolean wsConnected;
         Long disconnectDeadlineEpochMs;
 
-        SpectatorEntry(String displayName) {
+        SpectatorEntry(String displayName, long joinedAtEpochMs) {
             this.displayName = displayName;
+            this.joinedAtEpochMs = joinedAtEpochMs;
             this.connected = true;
+            this.wsConnected = false;
             this.disconnectDeadlineEpochMs = null;
         }
     }
@@ -678,6 +682,10 @@ public final class GameSession {
     }
 
     public SpectateRoomResponse addSpectator(String spectatorToken, String viewerName) {
+        return addSpectator(spectatorToken, viewerName, System.currentTimeMillis());
+    }
+
+    public SpectateRoomResponse addSpectator(String spectatorToken, String viewerName, long nowMs) {
         Objects.requireNonNull(spectatorToken, "spectatorToken must not be null");
         lock.lock();
         try {
@@ -689,9 +697,18 @@ public final class GameSession {
                         "Spectator limit reached (" + MAX_SPECTATORS_PER_ROOM + "/" + MAX_SPECTATORS_PER_ROOM + ")");
             }
             String resolvedName = (viewerName == null || viewerName.isBlank()) ? "Spectator" : viewerName.trim();
-            spectatorTokens.put(spectatorToken, new SpectatorEntry(resolvedName));
+            spectatorTokens.put(spectatorToken, new SpectatorEntry(resolvedName, nowMs));
             stateSeq++;
             return new SpectateRoomResponse(roomId, spectatorToken, SeatPrincipal.SPECTATOR_SEAT, mode, phase);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public int spectatorCount() {
+        lock.lock();
+        try {
+            return spectatorTokens.size();
         } finally {
             lock.unlock();
         }
@@ -1007,6 +1024,7 @@ public final class GameSession {
             if (seatIndex == SeatPrincipal.SPECTATOR_SEAT) {
                 SpectatorEntry entry = spectatorTokens.get(seatToken);
                 if (entry != null) {
+                    entry.wsConnected = true;
                     entry.connected = true;
                     entry.disconnectDeadlineEpochMs = null;
                 }
@@ -1068,6 +1086,10 @@ public final class GameSession {
     }
 
     public PresenceOutcome processPresenceAndTimeouts(long nowMs, long finishedTtlMs) {
+        return processPresenceAndTimeouts(nowMs, finishedTtlMs, 10_000L);
+    }
+
+    public PresenceOutcome processPresenceAndTimeouts(long nowMs, long finishedTtlMs, long spectatorGraceMs) {
         lock.lock();
         try {
             boolean stateChanged = false;
@@ -1077,7 +1099,11 @@ public final class GameSession {
             while (specIt.hasNext()) {
                 var entry = specIt.next();
                 SpectatorEntry spec = entry.getValue();
-                if (!spec.connected && spec.disconnectDeadlineEpochMs != null && nowMs >= spec.disconnectDeadlineEpochMs) {
+                boolean zombieExpired = !spec.wsConnected && spectatorGraceMs > 0
+                        && nowMs - spec.joinedAtEpochMs >= spectatorGraceMs;
+                boolean disconnectExpired = !spec.connected && spec.disconnectDeadlineEpochMs != null
+                        && nowMs >= spec.disconnectDeadlineEpochMs;
+                if (zombieExpired || disconnectExpired) {
                     revokedTokens.add(entry.getKey());
                     specIt.remove();
                     stateChanged = true;

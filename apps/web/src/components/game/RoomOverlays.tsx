@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   HexScriptApiError,
+  fetchRooms,
   joinRoom,
   normalizeRoomId,
   spectateRoom,
@@ -66,13 +67,56 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [wakeupOpen, setWakeupOpen] = useState(false);
   const [wakeupElapsedMs, setWakeupElapsedMs] = useState(0);
+  const [roomMeta, setRoomMeta] = useState<{
+    found: boolean;
+    joinDisabledReason: string | null;
+    spectateDisabledReason: string | null;
+  } | null>(null);
   const wakeupAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
+    fetchRooms(controller.signal)
+      .then((browser) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        const match = browser.rooms.find(
+          (r) => r.roomId.toUpperCase() === normalizedRoomId
+        );
+        if (!match) {
+          setRoomMeta({
+            found: false,
+            joinDisabledReason: null,
+            spectateDisabledReason: null,
+          });
+          return;
+        }
+        const joinDisabledReason =
+          match.phase === "GAME_OVER"
+            ? "Match already ended"
+            : match.playerCount >= match.maxPlayers
+              ? "Room is full"
+              : null;
+        const spectateDisabledReason = !match.allowSpectators
+          ? "Spectators disabled for this room"
+          : match.spectatorCount >= 3
+            ? "Spectator slots full (3/3)"
+            : null;
+        setRoomMeta({
+          found: true,
+          joinDisabledReason,
+          spectateDisabledReason,
+        });
+      })
+      .catch(() => {
+        // Non-blocking pre-check: fall back to server validation on submit.
+      });
     return () => {
+      controller.abort();
       wakeupAbortRef.current?.abort();
     };
-  }, []);
+  }, [normalizedRoomId]);
 
   async function handleSpectate() {
     setErrorMessage(null);
@@ -268,13 +312,15 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
               variant={spectatePreferred ? "outline" : "default"}
               className="w-full"
               size="lg"
-              disabled={submitting || spectating}
+              disabled={submitting || spectating || Boolean(roomMeta?.joinDisabledReason)}
             >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Joining Match...
                 </>
+              ) : roomMeta?.joinDisabledReason ? (
+                roomMeta.joinDisabledReason
               ) : (
                 <>
                   <LogIn className="h-4 w-4" />
@@ -288,7 +334,7 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
               variant={spectatePreferred ? "default" : "outline"}
               className="w-full"
               size="lg"
-              disabled={submitting || spectating}
+              disabled={submitting || spectating || Boolean(roomMeta?.spectateDisabledReason)}
               onClick={() => void handleSpectate()}
             >
               {spectating ? (
@@ -296,6 +342,8 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Connecting Spectator...
                 </>
+              ) : roomMeta?.spectateDisabledReason ? (
+                roomMeta.spectateDisabledReason
               ) : (
                 <>
                   <Eye className="h-4 w-4" />

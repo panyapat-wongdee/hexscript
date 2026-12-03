@@ -239,7 +239,7 @@ function RoomContent({
   onValidateDraft,
   onSubmitPlan,
 }: RoomContentProps) {
-  const [gameOverDismissedSeq, setGameOverDismissedSeq] = useState<number | null>(
+  const [gameOverDismissedKey, setGameOverDismissedKey] = useState<string | null>(
     null
   );
   const [simulationState, setSimulationState] = useState<{
@@ -256,8 +256,8 @@ function RoomContent({
     result: TurnSimulationResult;
   } | null>(null);
   const [simRandomSeed, setSimRandomSeed] = useState(0);
-  const currentSeq = room.stateSeq ?? 0;
-  const gameOverDismissed = gameOverDismissedSeq === currentSeq;
+  const currentGameOverKey = `${room.roomId}:${room.realTurn}:${room.winnerSeat ?? "draw"}`;
+  const gameOverDismissed = gameOverDismissedKey === currentGameOverKey;
 
   const isSpectator = room.viewerSeat < 0;
   const viewerPlayer = isSpectator
@@ -473,8 +473,8 @@ function RoomContent({
             winnerSeat={room.winnerSeat}
             viewerSeat={room.viewerSeat}
             dismissed={gameOverDismissed}
-            onDismiss={() => setGameOverDismissedSeq(currentSeq)}
-            onRestore={() => setGameOverDismissedSeq(null)}
+            onDismiss={() => setGameOverDismissedKey(currentGameOverKey)}
+            onRestore={() => setGameOverDismissedKey(null)}
             onCloseRoom={onCloseRoom}
             closingRoom={closingRoom}
             postMatchStats={room.postMatchStats ?? null}
@@ -546,9 +546,11 @@ function RoomContent({
                     Read-Only Spectator View
                   </div>
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    Watching live territory, crew positions, and combat telemetry.
-                    Construction plans and private script internals stay hidden
-                    until Game Over.
+                    {room.mode === "TWO_PLAYER_ONLINE" &&
+                    room.config.fogOfWar &&
+                    room.phase !== "GAME_OVER"
+                      ? "Fog of War Active — Full board reveals at Game Over."
+                      : "Watching live territory, crew positions, and combat telemetry. Construction plans and private script internals stay hidden until Game Over."}
                   </p>
                 </CardContent>
               </Card>
