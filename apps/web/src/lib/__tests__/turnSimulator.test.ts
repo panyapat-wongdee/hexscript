@@ -479,5 +479,14 @@ describe("turnSimulator", () => {
     });
     expect(res.finalVariables?.opp).toBe(0);
     expect(res.finalVariables?.nb).toBe(0);
+
+    // When fogOfWar is false, obstacle does not block radar rays (matches GameEngine)
+    const openRes = simulateTurnPreview({
+      room: { ...room, config: { ...room.config, fogOfWar: false }, tiles },
+      script: "opp = opponent\nnb = nearby up\ndone",
+      isDirtyDraft: true,
+    });
+    expect(openRes.finalVariables?.opp).toBe(21);
+    expect(openRes.finalVariables?.nb).toBe(202);
   });
 });

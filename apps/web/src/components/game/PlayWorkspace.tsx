@@ -699,13 +699,11 @@ function RoomContent({
                   ? onExecuteTurn
                   : onSubmitPlan
               }
-              disabled={
-                room.phase === "LOBBY" ||
-                room.phase === "EXECUTING" ||
-                (!canSubmitPlan && room.phase !== "REVISION")
-              }
+              disabled={!canSubmitPlan}
             >
-              {room.phase === "REVISION" && !isDirty ? "Execute Turn" : "Submit Plan"}
+              {room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat && !isDirty
+                ? "Execute Turn"
+                : "Submit Plan"}
             </Button>
           </div>
         )}

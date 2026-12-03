@@ -787,4 +787,20 @@ describe("LobbyClient", () => {
       expect(changeBtn).toHaveFocus();
     });
   });
+
+  it("displays an error alert when Quick Play fails", async () => {
+    const user = userEvent.setup();
+    savePlayerName("Alice");
+    vi.spyOn(api, "fetchRooms").mockResolvedValue({
+      activeCount: 0,
+      maxRooms: 3,
+      rooms: [],
+    });
+    vi.spyOn(api, "quickPlay").mockRejectedValueOnce(new Error("Room capacity reached"));
+
+    render(<LobbyClient />);
+    await user.click(screen.getByRole("button", { name: /quick play \(2p\)/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/room capacity reached/i);
+  });
 });

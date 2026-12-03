@@ -92,6 +92,7 @@ export interface TurnExecutionContext {
   variables: Map<string, number>;
   randomSeed: number;
   fogSafePreview: boolean;
+  fogOfWar?: boolean;
   defeatedSeats: Set<number>;
   steps: SimStep[];
   executedStatements: number;
@@ -388,6 +389,7 @@ export function simulateTurnPreview(
     variables: new Map<string, number>(Object.entries(room.myVariables ?? {})),
     randomSeed,
     fogSafePreview: true,
+    fogOfWar: Boolean(room.config.fogOfWar),
     defeatedSeats: new Set<number>(),
     steps: [],
     executedStatements: 0,
@@ -442,7 +444,7 @@ export function* stepHexScriptStatements(
         }
         rays[i] = next;
         const tile = ctx.tileMap.get(tileKey(next.row, next.col));
-        if (ctx.fogSafePreview && tile?.terrain === "OBSTACLE") {
+        if (ctx.fogOfWar && tile?.terrain === "OBSTACLE") {
           rays[i] = null;
           continue;
         }
@@ -464,7 +466,7 @@ export function* stepHexScriptStatements(
       if (!next) return 0;
       cur = next;
       const tile = ctx.tileMap.get(tileKey(cur.row, cur.col));
-      if (ctx.fogSafePreview && tile?.terrain === "OBSTACLE") {
+      if (ctx.fogOfWar && tile?.terrain === "OBSTACLE") {
         return 0;
       }
       if (isEnemyTile(tile, ctx.seatIndex, ctx.fogSafePreview)) {
