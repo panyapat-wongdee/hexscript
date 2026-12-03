@@ -62,8 +62,8 @@ const REFERENCE_SOLUTIONS: Record<string, string> = {
     "  } else if (opp) then {",
     "    move up",
     "  } else {",
-    "    if (canmove upright) then move upright",
-    "    else if (canmove up) then move up",
+    "    if (canmove up) then move up",
+    "    else if (canmove upright) then move upright",
     "    else if (canmove upleft) then move upleft",
     "    else if (canmove downright) then move downright",
     "    else {}",
@@ -113,8 +113,8 @@ const REFERENCE_SOLUTIONS: Record<string, string> = {
     "    else if (canmove down) then move down",
     "    else {}",
     "  } else {",
-    "    if (canmove upright) then move upright",
-    "    else if (canmove up) then move up",
+    "    if (canmove up) then move up",
+    "    else if (canmove upright) then move upright",
     "    else if (canmove upleft) then move upleft",
     "    else if (canmove downright) then move downright",
     "    else {}",
@@ -140,7 +140,7 @@ const REFERENCE_SOLUTIONS: Record<string, string> = {
   ].join("\n"),
 };
 
-describe("puzzleEngine & 5 curated missions", () => {
+describe("puzzleEngine & 10 curated missions", () => {
   let memoryStorage: Storage;
 
   beforeEach(() => {
@@ -153,7 +153,7 @@ describe("puzzleEngine & 5 curated missions", () => {
     vi.restoreAllMocks();
   });
 
-  it("provides 5 missions and solves every mission within maxTurns without calling fetch", () => {
+  it("provides 10 missions and solves every mission within maxTurns without calling fetch", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     expect(PUZZLE_MISSIONS).toHaveLength(10);
 
@@ -270,5 +270,26 @@ describe("puzzleEngine & 5 curated missions", () => {
     savePuzzleCompletion("mission-1-first-expansion", 1, true);
     const upgraded = loadPuzzleProgress();
     expect(upgraded["mission-1-first-expansion"].stars).toBe(3);
+  });
+
+  it("expands Fog-of-War vision to radius 3 when claiming a WATCHTOWER in Mission 9", () => {
+    const mission9 = PUZZLE_MISSIONS.find((m) => m.id === "mission-9-watchtower-recon")!;
+    let session = createPuzzleSession(mission9);
+    expect(toRoomViewResponse(session).tiles.find((t) => t.row === 1 && t.col === 3)?.visibility).toBe("FOG");
+
+    session = submitPuzzlePlan(session, "move up\ninvest 20\ndone");
+    session = stepPuzzleExecution(session);
+    session = stepPuzzleExecution(session);
+    expect(toRoomViewResponse(session).tiles.find((t) => t.row === 1 && t.col === 3)?.visibility).not.toBe("FOG");
+  });
+
+  it("keeps starter stubs for Missions 6-10 uncompleted and aligns 3-star ratings with star3MaxTurns", () => {
+    for (const m of PUZZLE_MISSIONS.filter((x) => x.order >= 6)) {
+      const result = runPuzzleToCompletion(createPuzzleSession(m), m.solutionOutline);
+      expect(result.outcome, `Starter stub for ${m.id} should not auto-win`).not.toBe("VICTORY");
+    }
+
+    savePuzzleCompletion("mission-6-forward-base", 3);
+    expect(loadPuzzleProgress()["mission-6-forward-base"]?.stars).toBe(3);
   });
 });

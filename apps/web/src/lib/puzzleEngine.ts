@@ -1,4 +1,4 @@
-import { HEX_DIRECTIONS, stepHexCoord, type HexCoord } from "@/lib/hexGeometry";
+import { HEX_DIRECTIONS, hexShortestDistance, stepHexCoord, type HexCoord } from "@/lib/hexGeometry";
 import { parseHexScript } from "@/lib/hexscriptValidator";
 import type { PuzzleEvaluationState, PuzzleMission } from "@/lib/puzzles";
 import {
@@ -146,7 +146,8 @@ function beginTurn(session: PuzzleSession, seatIndex: number): PuzzleSession {
     budget: activeSeat.budget,
     variables: activeSeat.variables,
     randomSeed: nextTotalTurn * 131 + seatIndex,
-    fogSafePreview: false,
+    fogSafePreview: Boolean(session.mission.fogOfWar),
+    fogOfWar: Boolean(session.mission.fogOfWar),
     defeatedSeats: new Set<number>(),
     steps: [],
     executedStatements: 0,
@@ -466,6 +467,15 @@ function computeVisionSet(session: PuzzleSession): Set<string> {
       vision.add(keyOf(tile.row, tile.col));
       for (const n of neighborsOf(rows, cols, tile.row, tile.col)) {
         vision.add(keyOf(n.row, n.col));
+      }
+      if (tile.terrain === "WATCHTOWER") {
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (hexShortestDistance(rows, cols, tile.row, tile.col, r, c) <= 3) {
+              vision.add(keyOf(r, c));
+            }
+          }
+        }
       }
     }
   }
