@@ -10,6 +10,5 @@ public record IfStmt(Expr condition, Statement thenBranch, Statement elseBranch,
     public IfStmt {
         Objects.requireNonNull(condition, "condition must not be null");
         Objects.requireNonNull(thenBranch, "thenBranch must not be null");
-        Objects.requireNonNull(elseBranch, "elseBranch must not be null");
     }
 }

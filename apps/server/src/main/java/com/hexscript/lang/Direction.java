@@ -42,4 +42,16 @@ public enum Direction {
         }
         return Optional.ofNullable(BY_KEYWORD.get(keyword));
     }
+
+    public static Optional<Direction> fromCode(int code) {
+        return switch (code) {
+            case 1 -> Optional.of(UP);
+            case 2 -> Optional.of(UP_RIGHT);
+            case 3 -> Optional.of(DOWN_RIGHT);
+            case 4 -> Optional.of(DOWN);
+            case 5 -> Optional.of(DOWN_LEFT);
+            case 6 -> Optional.of(UP_LEFT);
+            default -> Optional.empty();
+        };
+    }
 }

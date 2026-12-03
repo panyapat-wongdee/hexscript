@@ -38,6 +38,8 @@ public final class GameEngine {
         }
     }
 
+    private static final int MAX_LOG_EVENTS_PER_TURN = 10;
+
     private final GameConfig config;
     private final Territory territory;
     private final List<PlayerState> players;
@@ -48,6 +50,8 @@ public final class GameEngine {
     private int activeSeatIndex = 0;
     private boolean endedByTurnLimit = false;
     private Optional<Integer> resolvedWinnerSeat = Optional.empty();
+    private final List<TurnEvent> pendingLogEvents = new ArrayList<>();
+    private int logsThisTurn = 0;
 
     public GameEngine(GameConfig config, int playerCount) {
         this(config, playerCount, new Random());
@@ -231,6 +235,8 @@ public final class GameEngine {
         if (isGameOver()) {
             throw new IllegalStateException("Cannot start turn after game over");
         }
+        pendingLogEvents.clear();
+        logsThisTurn = 0;
         totalTurn++;
         if (totalTurn == 1) {
             realTurn = 1;
@@ -747,5 +753,74 @@ public final class GameEngine {
         public int canMove(Direction direction) {
             return computeCanMove(seatIndex, direction);
         }
+
+        @Override
+        public int terrainCode() {
+            PlayerState player = players.get(seatIndex);
+            if (player.isDefeated()) {
+                return 0;
+            }
+            CityCrew crew = player.crew();
+            return switch (territory.regionAt(crew.row(), crew.col()).terrain()) {
+                case NORMAL -> 0;
+                case GOLD_VEIN -> 1;
+                case OBSTACLE -> 2;
+            };
+        }
+
+        @Override
+        public int ownerCode() {
+            PlayerState player = players.get(seatIndex);
+            if (player.isDefeated()) {
+                return 0;
+            }
+            CityCrew crew = player.crew();
+            Region region = territory.regionAt(crew.row(), crew.col());
+            if (!region.isOwned()) {
+                return 0;
+            }
+            return region.isOwnedBy(seatIndex) ? 1 : 2;
+        }
+
+        @Override
+        public int centerDeposit() {
+            PlayerState player = players.get(seatIndex);
+            if (player.isDefeated()) {
+                return 0;
+            }
+            return territory.regionAt(player.centerRow(), player.centerCol()).depositInt();
+        }
+
+        @Override
+        public int ownedCount() {
+            PlayerState player = players.get(seatIndex);
+            if (player.isDefeated()) {
+                return 0;
+            }
+            return territory.ownedCoords(seatIndex).size();
+        }
+
+        @Override
+        public void log(int value, int line) {
+            if (logsThisTurn >= MAX_LOG_EVENTS_PER_TURN) {
+                return;
+            }
+            logsThisTurn++;
+            pendingLogEvents.add(TurnEvent.publicEvent(
+                    realTurn,
+                    seatIndex,
+                    TurnEvent.EventType.LOG,
+                    "Seat " + seatIndex + " [line " + line + "] log: " + value
+            ));
+        }
+    }
+
+    public List<TurnEvent> drainPendingLogEvents() {
+        if (pendingLogEvents.isEmpty()) {
+            return List.of();
+        }
+        List<TurnEvent> copy = List.copyOf(pendingLogEvents);
+        pendingLogEvents.clear();
+        return copy;
     }
 }

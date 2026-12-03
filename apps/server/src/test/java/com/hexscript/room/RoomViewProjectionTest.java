@@ -214,4 +214,34 @@ class RoomViewProjectionTest {
         assertTrue(finalSpec.tiles().stream().noneMatch(t -> "FOG".equals(t.visibility())));
         assertNotNull(finalSpec.players().get(0).budget());
     }
+
+    @Test
+    void redactsOpponentLogEventsAndCapsAtTenPerTurn() {
+        GameConfig config = new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000);
+        GameSession session = GameSession.withSpawns(
+                "LOG01",
+                GameMode.TWO_PLAYER_ONLINE,
+                config,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5)),
+                false
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, "i = 0\nwhile (i < 12) {\n log i\n i = i + 1\n}\ndone", 1_200L);
+        session.submitPlan(1, "done", 1_300L);
+        session.executeTurn(0, 1_400L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_500L);
+        }
+
+        RoomViewResponse seat0View = session.viewForSeat(0);
+        RoomViewResponse seat1View = session.viewForSeat(1);
+        long seat0Logs = seat0View.recentEvents().stream().filter(e -> "LOG".equals(e.type())).count();
+        long seat1Logs = seat1View.recentEvents().stream().filter(e -> "LOG".equals(e.type())).count();
+        assertEquals(10, seat0Logs);
+        assertEquals(0, seat1Logs);
+    }
 }

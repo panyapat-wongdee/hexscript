@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlanExecutorTest {
 
-    private static final class StubGameContext implements GameContext {
+    private static class StubGameContext implements GameContext {
         int rows = 20;
         int cols = 15;
         int curRow = 3;
@@ -393,5 +393,73 @@ class PlanExecutorTest {
         assertTrue(exec.isStepLimitReached());
         assertFalse(actions.isEmpty());
         assertEquals(PlanAction.done(), actions.get(actions.size() - 1));
+    }
+
+    @Test
+    void supportsOptionalElseAndUnaryMinusInV2() throws SyntaxError {
+        PlanProgram program = PlanParser.parse("""
+                x = -5
+                if (x < 0) then { x = -x }
+                invest x
+                done
+                """);
+        Map<String, Integer> vars = new HashMap<>();
+        PlanExecutor exec = program.newExecutor(vars, new StubGameContext());
+        List<PlanAction> actions = drain(exec);
+        assertEquals(5, vars.get("x"));
+        assertEquals(List.of(PlanAction.invest(5), PlanAction.done()), actions);
+    }
+
+    @Test
+    void supportsDynamicDirectionsAndSafeOutOfRangeNoOps() throws SyntaxError {
+        PlanProgram program = PlanParser.parse("""
+                d = 1
+                if (canmove(d)) then move(d)
+                a = nearby(0)
+                b = nearby(7)
+                move(0)
+                shoot(-1, 50)
+                done
+                """);
+        Map<String, Integer> vars = new HashMap<>();
+        PlanExecutor exec = program.newExecutor(vars, new StubGameContext());
+        List<PlanAction> actions = drain(exec);
+        assertEquals(0, vars.get("a"));
+        assertEquals(0, vars.get("b"));
+        assertEquals(List.of(PlanAction.move(Direction.UP), PlanAction.done()), actions);
+        assertTrue(exec.runtimeError().isEmpty());
+    }
+
+    @Test
+    void readsV2TerrainOwnerCenterDepositOwnedCountAndLogsMaxTenPerTurn() throws SyntaxError {
+        PlanProgram program = PlanParser.parse("""
+                t = terrain
+                o = owner
+                cd = centerdeposit
+                oc = ownedcount
+                i = 0
+                while (i < 15) {
+                  log i
+                  i = i + 1
+                }
+                done
+                """);
+        Map<String, Integer> vars = new HashMap<>();
+        List<String> logged = new java.util.ArrayList<>();
+        GameContext ctx = new StubGameContext() {
+            @Override public int terrainCode() { return 1; }
+            @Override public int ownerCode() { return 1; }
+            @Override public int centerDeposit() { return 250; }
+            @Override public int ownedCount() { return 4; }
+            @Override public void log(int value, int line) { logged.add(line + ":" + value); }
+        };
+        PlanExecutor exec = program.newExecutor(vars, ctx);
+        List<PlanAction> actions = drain(exec);
+        assertEquals(1, vars.get("t"));
+        assertEquals(1, vars.get("o"));
+        assertEquals(250, vars.get("cd"));
+        assertEquals(4, vars.get("oc"));
+        assertEquals(15, logged.size()); // Context receives calls; GameEngine caps recorded LOG events at 10/turn
+        assertEquals(List.of(PlanAction.done()), actions);
     }
 }

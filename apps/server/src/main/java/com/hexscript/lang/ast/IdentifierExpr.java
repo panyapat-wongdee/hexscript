@@ -21,7 +21,11 @@ public record IdentifierExpr(String name) implements Expr {
             Map.entry("random", GameContext::random),
             Map.entry("turn", GameContext::turn),
             Map.entry("centerrow", GameContext::centerRow),
-            Map.entry("centercol", GameContext::centerCol)
+            Map.entry("centercol", GameContext::centerCol),
+            Map.entry("terrain", GameContext::terrainCode),
+            Map.entry("owner", GameContext::ownerCode),
+            Map.entry("centerdeposit", GameContext::centerDeposit),
+            Map.entry("ownedcount", GameContext::ownedCount)
     );
 
     public IdentifierExpr {

@@ -14,6 +14,7 @@ public enum TokenType {
     INVEST,
     COLLECT,
     SHOOT,
+    LOG,
     OPPONENT,
     NEARBY,
     CANMOVE,
