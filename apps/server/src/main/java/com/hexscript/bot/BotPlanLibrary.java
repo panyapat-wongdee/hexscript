@@ -220,67 +220,93 @@ public final class BotPlanLibrary {
         if (personality == BotPersonality.BALANCED) {
             return SOURCES.get(difficulty);
         }
+        int maxSteps = switch (difficulty) {
+            case EASY -> 2;
+            case NORMAL -> 4;
+            case HARD -> 6;
+            case EXPERT -> 8;
+        };
         return switch (personality) {
             case RUSHER -> """
-                    if (deposit < maxdeposit / 4 && budget >= 25) then invest min(budget / 3, 40)
-                    opp = opponent
-                    if (opp > 19) then {
-                      d = opp % 10
-                      if (canmove(d)) then move(d)
-                    } else if (opp > 0) then {
-                      d = opp % 10
-                      dmg = min(budget - 1, (10 ^ (nearby(d) % 100)) * 2 + 20)
-                      if (dmg > 0) then shoot(d, dmg)
-                    } else {
-                      d = random % 6 + 1
-                      if (canmove(d)) then move(d)
+                    steps = 0
+                    while (steps < %d) {
+                      if (deposit < maxdeposit / 4 && budget >= 25) then invest min(budget / 3, 40)
+                      opp = opponent
+                      if (opp > 19) then {
+                        d = opp %% 10
+                        if (canmove(d)) then move(d)
+                      } else if (opp > 0) then {
+                        d = opp %% 10
+                        digits = nearby(d) %% 100
+                        if (digits > 6) then { digits = 6 }
+                        dmg = min(budget - 1, (10 ^ digits) * 2 + 20)
+                        if (dmg > 0) then shoot(d, dmg)
+                      } else {
+                        d = random %% 6 + 1
+                        if (canmove(d)) then move(d)
+                      }
+                      steps = steps + 1
                     }
-                    if (turn >= 5 && ownedcount >= 3 && budget >= 120) then relocate
+                    if (turn >= 5 && ownedcount >= 3 && owner == 1 && budget >= 120) then relocate
                     done
-                    """;
+                    """.formatted(maxSteps);
             case ECONOMIST -> """
-                    if (terrain == 1 && deposit < maxdeposit && budget >= 40) then invest min(budget / 2, 120)
-                    else if (deposit < 120 && budget >= 30) then invest min(budget / 3, 60)
-                    d = random % 6 + 1
-                    if (canmove(d)) then {
-                      move(d)
-                      if (owner == 0 && budget >= 30) then invest min(budget / 3, 50)
-                    }
-                    opp = opponent
-                    if (opp > 0 && opp < 20) then {
-                      od = opp % 10
-                      if (budget >= 40) then shoot(od, min(budget - 1, 35))
+                    steps = 0
+                    while (steps < %d) {
+                      if (terrain == 1 && deposit < maxdeposit && budget >= 40) then invest min(budget / 2, 120)
+                      else if (deposit < 120 && budget >= 30) then invest min(budget / 3, 60)
+                      d = random %% 6 + 1
+                      if (canmove(d)) then {
+                        move(d)
+                        if (owner == 0 && budget >= 30) then invest min(budget / 3, 50)
+                      }
+                      opp = opponent
+                      if (opp > 0 && opp < 20) then {
+                        od = opp %% 10
+                        if (budget >= 40) then shoot(od, min(budget - 1, 35))
+                      }
+                      steps = steps + 1
                     }
                     done
-                    """;
+                    """.formatted(maxSteps);
             case FORTRESS -> """
                     if (centerdeposit < maxdeposit && budget >= 50) then invest min(budget / 2, 100)
-                    d = random % 6 + 1
-                    if (canmove(d)) then {
-                      move(d)
-                      if ((terrain == 3 || owner == 0) && budget >= 30) then invest min(budget / 3, 60)
+                    steps = 0
+                    while (steps < %d) {
+                      d = random %% 6 + 1
+                      if (canmove(d)) then {
+                        move(d)
+                        if ((terrain == 3 || terrain == 4 || owner == 0) && budget >= 30) then invest min(budget / 3, 60)
+                      }
+                      opp = opponent
+                      if (opp > 0 && opp < 20 && budget >= 50) then shoot(opp %% 10, min(budget - 1, 45))
+                      steps = steps + 1
                     }
-                    opp = opponent
-                    if (opp > 0 && opp < 20 && budget >= 50) then shoot(opp % 10, min(budget - 1, 45))
                     done
-                    """;
+                    """.formatted(maxSteps);
             case HUNTER -> """
-                    opp = opponent
-                    if (opp > 19) then {
-                      d = opp % 10
-                      if (canmove(d)) then move(d)
-                      if (owner == 0 && budget >= 30) then invest min(budget / 4, 40)
-                    } else if (opp > 0) then {
-                      d = opp % 10
-                      dmg = min(budget - 1, (10 ^ (nearby(d) % 100)) * 3 + 30)
-                      if (dmg > 0) then shoot(d, dmg)
-                    } else {
-                      d = random % 6 + 1
-                      if (canmove(d)) then move(d)
+                    steps = 0
+                    while (steps < %d) {
+                      opp = opponent
+                      if (opp > 19) then {
+                        d = opp %% 10
+                        if (canmove(d)) then move(d)
+                        if (owner == 0 && budget >= 30) then invest min(budget / 4, 40)
+                      } else if (opp > 0) then {
+                        d = opp %% 10
+                        digits = nearby(d) %% 100
+                        if (digits > 6) then { digits = 6 }
+                        dmg = min(budget - 1, (10 ^ digits) * 3 + 30)
+                        if (dmg > 0) then shoot(d, dmg)
+                      } else {
+                        d = random %% 6 + 1
+                        if (canmove(d)) then move(d)
+                      }
+                      steps = steps + 1
                     }
-                    if (turn >= 4 && budget >= 150) then relocate
+                    if (turn >= 4 && owner == 1 && budget >= 150) then relocate
                     done
-                    """;
+                    """.formatted(maxSteps);
             case BALANCED -> SOURCES.get(difficulty);
         };
     }
@@ -341,6 +367,7 @@ public final class BotPlanLibrary {
                 sb.append("} else {\n");
             }
             sb.append("  digits = nearby ").append(dir).append(" % 100\n");
+            sb.append("  if (digits > 6) then { digits = 6 }\n");
             sb.append("  rawDmg = (10 ^ digits) * 3\n");
             sb.append("  dmg = min(budget - 100, rawDmg)\n");
             sb.append("  if (dmg > 0) then shoot ").append(dir).append(" dmg else ").append(fallback).append('\n');
