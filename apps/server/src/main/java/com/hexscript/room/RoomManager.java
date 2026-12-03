@@ -158,6 +158,7 @@ public class RoomManager {
                             mode,
                             config,
                             request.resolvedBotDifficulty(),
+                            request.resolvedBotPersonality(),
                             playerName,
                             seatToken,
                             nowMs,
