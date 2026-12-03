@@ -122,6 +122,22 @@ const REFERENCE_SOLUTIONS: Record<string, string> = {
     "}",
     "done",
   ].join("\n"),
+  "mission-6-forward-base": "move up\nmove up\nmove up\ninvest 30\nrelocate\ndone",
+  "mission-7-precision-strike": "steps = 0\nwhile (steps < 2) {\n  steps = steps + 1\n  opp = opponent\n  if (opp > 19) then move(opp % 10)\n  else if (opp > 0) then shoot(opp % 10, 90)\n}\ndone",
+  "mission-8-fortress-siege": "if (canmove(1)) then move(1)\nshoot(1, 200)\ndone",
+  "mission-9-watchtower-recon": "move up\ninvest 20\nmove up\nshoot up 90\ndone",
+  "mission-10-grandmaster-gauntlet": [
+    "steps = 0",
+    "while (steps < 14) {",
+    "  steps = steps + 1",
+    "  opp = opponent",
+    "  if (opp > 0 && opp < 20) then shoot(opp % 10, min(budget - 5, 220))",
+    "  else if (opp > 19 && canmove(opp % 10)) then move(opp % 10)",
+    "  else if (canmove(2)) then move(2)",
+    "  else if (canmove(1)) then move(1)",
+    "}",
+    "done",
+  ].join("\n"),
 };
 
 describe("puzzleEngine & 5 curated missions", () => {
@@ -139,7 +155,7 @@ describe("puzzleEngine & 5 curated missions", () => {
 
   it("provides 5 missions and solves every mission within maxTurns without calling fetch", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    expect(PUZZLE_MISSIONS).toHaveLength(5);
+    expect(PUZZLE_MISSIONS).toHaveLength(10);
 
     for (const mission of PUZZLE_MISSIONS) {
       const solution = REFERENCE_SOLUTIONS[mission.id];
@@ -204,7 +220,7 @@ describe("puzzleEngine & 5 curated missions", () => {
       solved: true,
       bestTurns: 1,
     });
-    expect(memoryStorage.getItem("hexscript.puzzles.v1")).toContain("mission-1-first-expansion");
+    expect(memoryStorage.getItem("hexscript.puzzles.v2")).toContain("mission-1-first-expansion");
   });
 
   it("hides bot executing line, preserves TURN_START/DONE unredacted, and fails Mission 4 immediately on obstacle hit", () => {
@@ -229,5 +245,30 @@ describe("puzzleEngine & 5 curated missions", () => {
       (e) => e.seatIndex === 1 && e.type === "TURN_START"
     );
     expect(botTurnStart?.redacted).toBe(false);
+  });
+
+  it("provides 10 missions with parTurns and 3-star rating + v1 storage migration", () => {
+    expect(PUZZLE_MISSIONS).toHaveLength(10);
+    for (const mission of PUZZLE_MISSIONS) {
+      expect(mission.parTurns).toBeGreaterThan(0);
+    }
+
+    memoryStorage.clear();
+    memoryStorage.setItem(
+      "hexscript.puzzles.v1",
+      JSON.stringify({
+        "mission-1-first-expansion": { solved: true, bestTurns: 2, updatedAt: 1000 },
+      })
+    );
+    const migrated = loadPuzzleProgress();
+    expect(migrated["mission-1-first-expansion"]).toMatchObject({
+      solved: true,
+      bestTurns: 2,
+      stars: 2,
+    });
+
+    savePuzzleCompletion("mission-1-first-expansion", 1, true);
+    const upgraded = loadPuzzleProgress();
+    expect(upgraded["mission-1-first-expansion"].stars).toBe(3);
   });
 });

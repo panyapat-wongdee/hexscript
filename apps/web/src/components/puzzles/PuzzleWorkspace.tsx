@@ -536,6 +536,7 @@ export function PuzzleWorkspace({
                   {entry?.solved && (
                     <span className="font-mono text-[10px] text-emerald-400">
                       Best: {entry.bestTurns} {entry.bestTurns === 1 ? "turn" : "turns"}
+                      {entry.stars ? ` · ${"★".repeat(entry.stars)}${"☆".repeat(3 - entry.stars)}` : ""}
                     </span>
                   )}
                 </button>

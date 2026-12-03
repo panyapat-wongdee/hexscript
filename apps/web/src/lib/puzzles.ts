@@ -2,10 +2,12 @@ import type { HexCoord } from "@/lib/hexGeometry";
 import type { TileTerrain } from "@/types/hexscript";
 
 export const PUZZLE_STORAGE_KEY = "hexscript.puzzles.v1";
+export const PUZZLE_STORAGE_KEY_V2 = "hexscript.puzzles.v2";
 
 export interface PuzzleProgressEntry {
   solved: boolean;
   bestTurns: number;
+  stars?: 1 | 2 | 3;
   updatedAt: number;
 }
 
@@ -34,6 +36,8 @@ export interface PuzzleMission {
   rows: number;
   cols: number;
   maxTurns: number;
+  parTurns: number;
+  star3Criteria?: string;
   fogOfWar: boolean;
   initBudget: number;
   initCenterDeposit: number;
@@ -62,6 +66,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     rows: 6,
     cols: 6,
     maxTurns: 5,
+    parTurns: 2,
     fogOfWar: false,
     initBudget: 200,
     initCenterDeposit: 50,
@@ -95,6 +100,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     rows: 7,
     cols: 7,
     maxTurns: 6,
+    parTurns: 4,
     fogOfWar: false,
     initBudget: 500,
     initCenterDeposit: 100,
@@ -128,6 +134,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     rows: 8,
     cols: 8,
     maxTurns: 6,
+    parTurns: 4,
     fogOfWar: true,
     initBudget: 600,
     initCenterDeposit: 100,
@@ -164,6 +171,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     rows: 8,
     cols: 8,
     maxTurns: 8,
+    parTurns: 4,
     fogOfWar: false,
     initBudget: 500,
     initCenterDeposit: 100,
@@ -207,6 +215,7 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     rows: 10,
     cols: 10,
     maxTurns: 25,
+    parTurns: 5,
     fogOfWar: true,
     initBudget: 2500,
     initCenterDeposit: 100,
@@ -263,36 +272,208 @@ export const PUZZLE_MISSIONS: readonly PuzzleMission[] = [
     ].join("\n"),
     checkVictory: (state) => state.seats[1]?.defeated === true,
   },
+  {
+    id: "mission-6-forward-base",
+    order: 6,
+    title: "Mission 6 — Forward Base",
+    subtitle: "Relocate & Territory · 8×8 · 6 Turns",
+    objectiveSummary:
+      "Expand north, claim a forward tile, and `relocate` your City Center to row < 4 within 6 turns.",
+    rows: 8,
+    cols: 8,
+    maxTurns: 6,
+    parTurns: 3,
+    star3Criteria: "Relocate within 3 turns",
+    fogOfWar: false,
+    initBudget: 400,
+    initCenterDeposit: 100,
+    interestPct: 5,
+    maxDeposit: 1_000_000,
+    seat0Spawn: { row: 6, col: 3 },
+    specialTiles: [{ row: 4, col: 3, terrain: "GOLD_VEIN" }],
+    hints: [
+      "Move `up` three times to reach (3, 3), `invest 30` to claim it, then `relocate` (cost: 5*dist + 10).",
+    ],
+    solutionOutline: "move up\nmove up\nmove up\ninvest 30\nrelocate\ndone",
+    checkVictory: (state) =>
+      state.tiles.some((t) => t.ownerSeat === 0 && t.isCityCenter && t.row < 4),
+  },
+  {
+    id: "mission-7-precision-strike",
+    order: 7,
+    title: "Mission 7 — Precision Strike",
+    subtitle: "HexScript v2 Dynamic Shoot · 6×6 · 5 Turns",
+    objectiveSummary:
+      "Use `opponent` and `shoot(d, amt)` to destroy Seat 1's City Center (deposit 80) within 5 turns.",
+    rows: 6,
+    cols: 6,
+    maxTurns: 5,
+    parTurns: 2,
+    star3Criteria: "Win within 2 turns",
+    fogOfWar: false,
+    initBudget: 350,
+    initCenterDeposit: 100,
+    interestPct: 5,
+    maxDeposit: 1_000_000,
+    seat0Spawn: { row: 4, col: 2 },
+    seat1Spawn: { row: 2, col: 2 },
+    seat1CenterDeposit: 80,
+    seat1Budget: 50,
+    specialTiles: [],
+    hints: [
+      "Read `opp = opponent`. If `opp > 19`, `move(opp % 10)`. If `opp > 0`, `shoot(opp % 10, 90)`!",
+    ],
+    solutionOutline: "opp = opponent\nif (opp > 19) then move(opp % 10)\nelse if (opp > 0) then shoot(opp % 10, 90)\ndone",
+    checkVictory: (state) => state.seats[1]?.defeated === true,
+  },
+  {
+    id: "mission-8-fortress-siege",
+    order: 8,
+    title: "Mission 8 — Fortress Siege",
+    subtitle: "Fortress Terrain (½ Dmg) · 6×6 · 6 Turns",
+    objectiveSummary:
+      "Enemy City Center stands on a FORTRESS (halves shoot damage). Breach its 100 deposit within 6 turns.",
+    rows: 6,
+    cols: 6,
+    maxTurns: 6,
+    parTurns: 3,
+    star3Criteria: "Win within 3 turns",
+    fogOfWar: false,
+    initBudget: 500,
+    initCenterDeposit: 100,
+    interestPct: 5,
+    maxDeposit: 1_000_000,
+    seat0Spawn: { row: 4, col: 2 },
+    seat1Spawn: { row: 2, col: 2 },
+    seat1CenterDeposit: 100,
+    seat1Budget: 50,
+    specialTiles: [{ row: 2, col: 2, terrain: "FORTRESS" }],
+    hints: [
+      "FORTRESS halves `shoot` damage, so fire `shoot(1, 200)` once adjacent to deal 100 effective damage!",
+    ],
+    solutionOutline: "if (canmove(1)) then move(1)\nshoot(1, 200)\ndone",
+    checkVictory: (state) => state.seats[1]?.defeated === true,
+  },
+  {
+    id: "mission-9-watchtower-recon",
+    order: 9,
+    title: "Mission 9 — Watchtower Recon",
+    subtitle: "Watchtower & Ruin in Fog · 8×8 · 6 Turns",
+    objectiveSummary:
+      "Claim the WATCHTOWER at (4, 3) to pierce Fog of War or loot the RUIN at (4, 4), then defeat Seat 1.",
+    rows: 8,
+    cols: 8,
+    maxTurns: 6,
+    parTurns: 3,
+    star3Criteria: "Win within 3 turns",
+    fogOfWar: true,
+    initBudget: 350,
+    initCenterDeposit: 100,
+    interestPct: 5,
+    maxDeposit: 1_000_000,
+    seat0Spawn: { row: 5, col: 3 },
+    seat1Spawn: { row: 2, col: 3 },
+    seat1CenterDeposit: 80,
+    seat1Budget: 50,
+    specialTiles: [
+      { row: 4, col: 3, terrain: "WATCHTOWER" },
+      { row: 4, col: 4, terrain: "RUIN" },
+    ],
+    hints: [
+      "Step `up` onto (4, 3) and `invest 20` to activate Watchtower vision, then advance `up` and `shoot up 90`.",
+    ],
+    solutionOutline: "move up\ninvest 20\nmove up\nshoot up 90\ndone",
+    checkVictory: (state) => state.seats[1]?.defeated === true,
+  },
+  {
+    id: "mission-10-grandmaster-gauntlet",
+    order: 10,
+    title: "Mission 10 — Grandmaster Gauntlet",
+    subtitle: "Full v2 Tactics vs Bot · 10×10 · 12 Turns",
+    objectiveSummary:
+      "Combine v2 dynamic routing, terrain awareness, and decisive combat to defeat the Gauntlet Bot within 12 turns.",
+    rows: 10,
+    cols: 10,
+    maxTurns: 12,
+    parTurns: 6,
+    star3Criteria: "Win within 6 turns",
+    fogOfWar: true,
+    initBudget: 3000,
+    initCenterDeposit: 150,
+    interestPct: 8,
+    maxDeposit: 1_000_000,
+    seat0Spawn: { row: 7, col: 2 },
+    seat1Spawn: { row: 2, col: 7 },
+    seat1CenterDeposit: 100,
+    seat1Budget: 800,
+    specialTiles: [
+      { row: 6, col: 3, terrain: "WATCHTOWER" },
+      { row: 5, col: 4, terrain: "RUIN" },
+      { row: 4, col: 4, terrain: "OBSTACLE" },
+      { row: 5, col: 5, terrain: "GOLD_VEIN" },
+      { row: 2, col: 7, terrain: "FORTRESS" },
+    ],
+    botPlan: [
+      "opp = opponent",
+      "if (opp > 0 && opp < 20) then shoot(opp % 10, min(budget - 5, 50))",
+      "else if (canmove(5)) then move(5)",
+      "done",
+    ].join("\n"),
+    hints: [
+      "Claim the Watchtower at (6, 3), loot the Ruin at (5, 4), and use `move(d)` / `shoot(d, amt)` to breach Seat 1's Fortress.",
+    ],
+    solutionOutline: "steps = 0\nwhile (steps < 6) {\n  steps = steps + 1\n  opp = opponent\n  if (opp > 0 && opp < 20) then shoot(opp % 10, min(budget - 5, 220))\n  else if (opp > 19 && canmove(opp % 10)) then move(opp % 10)\n  else if (canmove(2)) then move(2)\n  else if (canmove(1)) then move(1)\n}\ndone",
+    checkVictory: (state) => state.seats[1]?.defeated === true,
+  },
 ];
+
+function sanitizeProgressMap(parsed: unknown): PuzzleProgressMap {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {};
+  }
+  const clean: PuzzleProgressMap = {};
+  for (const [id, entry] of Object.entries(parsed)) {
+    if (
+      entry &&
+      typeof entry === "object" &&
+      !Array.isArray(entry) &&
+      (entry as PuzzleProgressEntry).solved === true &&
+      typeof (entry as PuzzleProgressEntry).bestTurns === "number" &&
+      Number.isFinite((entry as PuzzleProgressEntry).bestTurns) &&
+      (entry as PuzzleProgressEntry).bestTurns > 0
+    ) {
+      const e = entry as PuzzleProgressEntry;
+      const mission = PUZZLE_MISSIONS.find((m) => m.id === id);
+      const computedStars: 1 | 2 | 3 =
+        e.stars === 1 || e.stars === 2 || e.stars === 3
+          ? e.stars
+          : e.bestTurns <= (mission?.parTurns ?? 99)
+            ? 2
+            : 1;
+      clean[id] = { ...e, stars: computedStars };
+    }
+  }
+  return clean;
+}
 
 export function loadPuzzleProgress(): PuzzleProgressMap {
   if (typeof window === "undefined" || !window.localStorage) {
     return {};
   }
   try {
-    const raw = window.localStorage.getItem(PUZZLE_STORAGE_KEY);
-    if (!raw) {
+    const rawV2 = window.localStorage.getItem(PUZZLE_STORAGE_KEY_V2);
+    if (rawV2) {
+      return sanitizeProgressMap(JSON.parse(rawV2));
+    }
+    const rawV1 = window.localStorage.getItem(PUZZLE_STORAGE_KEY);
+    if (!rawV1) {
       return {};
     }
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return {};
+    const migrated = sanitizeProgressMap(JSON.parse(rawV1));
+    if (Object.keys(migrated).length > 0) {
+      window.localStorage.setItem(PUZZLE_STORAGE_KEY_V2, JSON.stringify(migrated));
     }
-    const clean: PuzzleProgressMap = {};
-    for (const [id, entry] of Object.entries(parsed)) {
-      if (
-        entry &&
-        typeof entry === "object" &&
-        !Array.isArray(entry) &&
-        (entry as PuzzleProgressEntry).solved === true &&
-        typeof (entry as PuzzleProgressEntry).bestTurns === "number" &&
-        Number.isFinite((entry as PuzzleProgressEntry).bestTurns) &&
-        (entry as PuzzleProgressEntry).bestTurns > 0
-      ) {
-        clean[id] = entry as PuzzleProgressEntry;
-      }
-    }
-    return clean;
+    return migrated;
   } catch {
     return {};
   }
@@ -300,23 +481,34 @@ export function loadPuzzleProgress(): PuzzleProgressMap {
 
 export function savePuzzleCompletion(
   missionId: string,
-  turnsUsed: number
+  turnsUsed: number,
+  star3Bonus = false
 ): PuzzleProgressMap {
   const current = loadPuzzleProgress();
   const prev = current[missionId];
   const bestTurns =
     prev && prev.bestTurns > 0 ? Math.min(prev.bestTurns, turnsUsed) : turnsUsed;
+  const mission = PUZZLE_MISSIONS.find((m) => m.id === missionId);
+  const par = mission?.parTurns ?? 99;
+  const earnedStars: 1 | 2 | 3 =
+    bestTurns <= par && (star3Bonus || bestTurns <= Math.max(1, Math.floor(par / 2)))
+      ? 3
+      : bestTurns <= par
+        ? 2
+        : 1;
+  const bestStars = Math.max(prev?.stars ?? 1, earnedStars) as 1 | 2 | 3;
   const next: PuzzleProgressMap = {
     ...current,
     [missionId]: {
       solved: true,
       bestTurns,
+      stars: bestStars,
       updatedAt: Date.now(),
     },
   };
   if (typeof window !== "undefined" && window.localStorage) {
     try {
-      window.localStorage.setItem(PUZZLE_STORAGE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(PUZZLE_STORAGE_KEY_V2, JSON.stringify(next));
     } catch {
       // ignore storage quota errors
     }

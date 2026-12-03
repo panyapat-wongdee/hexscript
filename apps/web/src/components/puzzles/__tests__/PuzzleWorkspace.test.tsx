@@ -110,7 +110,7 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     expect(screen.getByTestId("puzzle-outcome-banner")).toHaveTextContent(
       /victory/i
     );
-    expect(localStorage.getItem("hexscript.puzzles.v1")).toContain(
+    expect(localStorage.getItem("hexscript.puzzles.v2")).toContain(
       "mission-1-first-expansion"
     );
     expect(fetchSpy).not.toHaveBeenCalled();
