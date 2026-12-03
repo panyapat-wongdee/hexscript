@@ -394,9 +394,9 @@ class StompMultiRoomIntegrationTest {
         assertEquals(30, initial.cols());
         assertEquals(900, initial.tiles().size());
 
-        // Also verify a large Construction Plan (> 64 KB) + 900-tile snapshot round-trips cleanly over STOMP
-        String largePlan = "x = 1\n".repeat(12_000) + "done";
-        assertTrue(largePlan.length() > 65_536);
+        // Also verify a large Construction Plan (> 16 KB STOMP frame, within 32 KB script cap) + 900-tile snapshot round-trips cleanly
+        String largePlan = "# padding\n".repeat(2_000) + "done";
+        assertTrue(largePlan.length() > 16_384);
         seat0.send("/app/rooms/" + created.roomId() + "/plan", new PlanSubmitRequest(largePlan));
         RoomViewResponse revision = seat0.awaitState(v -> v.phase() == TurnPhase.REVISION, Duration.ofSeconds(5));
         assertEquals(900, revision.tiles().size());
@@ -585,7 +585,7 @@ class StompMultiRoomIntegrationTest {
         assertNotNull(view.players().get(view.viewerSeat()).budget());
         PlayerSummaryView opponent = view.players().get(opponentSeat);
         assertNull(opponent.budget());
-        assertTrue(opponent.ownedRegionCount() >= 1);
+        assertNull(opponent.ownedRegionCount());
         assertNull(opponent.cityCenterRow());
         assertNull(opponent.cityCenterCol());
         assertNull(opponent.crewRow());
@@ -606,11 +606,11 @@ class StompMultiRoomIntegrationTest {
                 .count();
         assertEquals(0, visibleOpponentTiles, "Distant opponent tiles must not be revealed outside vision");
 
-        List<TurnEventView> opponentInvestEvents = view.recentEvents().stream()
-                .filter(e -> e.seatIndex() == opponentSeat && "INVEST".equals(e.type()))
+        List<TurnEventView> opponentHiddenEvents = view.recentEvents().stream()
+                .filter(e -> e.seatIndex() == opponentSeat && "HIDDEN".equals(e.type()))
                 .toList();
-        assertFalse(opponentInvestEvents.isEmpty());
-        for (TurnEventView event : opponentInvestEvents) {
+        assertFalse(opponentHiddenEvents.isEmpty());
+        for (TurnEventView event : opponentHiddenEvents) {
             assertTrue(event.redacted());
             assertNull(event.row());
             assertNull(event.col());

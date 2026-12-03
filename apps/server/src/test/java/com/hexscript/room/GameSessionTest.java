@@ -295,9 +295,9 @@ class GameSessionTest {
         assertNull(view1.players().get(0).budget());
         assertNotNull(view1.players().get(1).budget());
 
-        // 4. Opponent position-sensitive events in fog have coordinates nulled and messages redacted
+        // 4. Opponent position-sensitive events in fog have coordinates nulled, type set to HIDDEN, and messages redacted
         List<TurnEventView> seat1MoveInvestEvents = view0.recentEvents().stream()
-                .filter(e -> e.seatIndex() == 1 && (e.type().equals("MOVE") || e.type().equals("INVEST")))
+                .filter(e -> e.seatIndex() == 1 && "HIDDEN".equals(e.type()))
                 .toList();
         assertEquals(2, seat1MoveInvestEvents.size());
         for (TurnEventView ev : seat1MoveInvestEvents) {
@@ -1342,5 +1342,38 @@ class GameSessionTest {
         var outcome = session.processPresenceAndTimeouts(11_500L, 60_000L, 10_000L);
         assertEquals(0, session.spectatorCount());
         assertTrue(outcome.revokedTokens().contains("spec-zombie"));
+    }
+
+    @Test
+    void zombieHumanSeatWithoutWebSocketTriggersForfeitAfterJoinGracePeriod() {
+        GameSession session = GameSession.withSpawns(
+                "ZMB02",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(8, 8, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(5, 5)),
+                true
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_050L);
+        session.markSeatConnected(0, "tok-0", 1_100L);
+        // Bob (seat 1) never connects via WS
+        session.submitPlan(0, "done", 1_200L);
+        session.submitPlan(1, "done", 1_300L);
+        assertEquals(TurnPhase.REVISION, session.phase());
+
+        // Before 90s join-WS grace expires, still REVISION
+        var before = session.processPresenceAndTimeouts(91_049L, 60_000L);
+        assertFalse(before.stateChanged());
+        assertEquals(TurnPhase.REVISION, session.phase());
+
+        // At 90s after join, Bob forfeits for never opening WebSocket
+        var after = session.processPresenceAndTimeouts(91_050L, 60_000L);
+        assertTrue(after.stateChanged());
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+        assertEquals(0, session.winnerSeat().orElseThrow());
+        assertTrue(after.revokedTokens().contains("tok-1"));
     }
 }

@@ -244,4 +244,50 @@ class RoomViewProjectionTest {
         assertEquals(10, seat0Logs);
         assertEquals(0, seat1Logs);
     }
+
+    @Test
+    void fogRedactsOpponentEventTypesToHiddenAndHidesOwnedRegionCountUntilGameOver() {
+        GameConfig fogConfig = new GameConfig(10, 10, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 6, 100, false, true, 0);
+        GameSession session = GameSession.withSpawns(
+                "FOGLK1",
+                GameMode.TWO_PLAYER_ONLINE,
+                fogConfig,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(8, 8)),
+                true
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, "done", 1_200L);
+        session.submitPlan(1, "invest 50\ndone", 1_300L);
+
+        session.executeTurn(0, 1_400L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_500L);
+        }
+        session.executeTurn(1, 1_600L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_700L);
+        }
+
+        // Seat 0 must not see Bob's exact action type or ownedRegionCount under Fog
+        RoomViewResponse seat0View = session.viewForSeat(0);
+        assertTrue(seat0View.recentEvents().stream().anyMatch(e -> e.redacted() && "HIDDEN".equals(e.type())));
+        assertNotNull(seat0View.players().get(0).ownedRegionCount());
+        assertNull(seat0View.players().get(1).ownedRegionCount());
+
+        // Spectator in 2P Fog match must see neither player's ownedRegionCount and redacted event type = HIDDEN
+        RoomViewResponse specView = session.viewForSeat(SeatPrincipal.SPECTATOR_SEAT);
+        assertNull(specView.players().get(0).ownedRegionCount());
+        assertNull(specView.players().get(1).ownedRegionCount());
+        assertTrue(specView.recentEvents().stream().anyMatch(e -> e.redacted() && "HIDDEN".equals(e.type())));
+
+        // On GAME_OVER, ownedRegionCount is revealed
+        session.resign(1, 1_800L);
+        RoomViewResponse finalSpec = session.viewForSeat(SeatPrincipal.SPECTATOR_SEAT);
+        assertNotNull(finalSpec.players().get(0).ownedRegionCount());
+        assertNotNull(finalSpec.players().get(1).ownedRegionCount());
+    }
 }

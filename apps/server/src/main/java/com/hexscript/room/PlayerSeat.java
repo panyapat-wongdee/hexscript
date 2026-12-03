@@ -34,6 +34,8 @@ public final class PlayerSeat {
     private boolean connected;
     private Long disconnectDeadlineEpochMs;
     private int consecutiveRevisionTimeouts;
+    private boolean wsConnected;
+    private long joinedAtEpochMs;
 
     private PlayerSeat(
             int seatIndex,
@@ -65,11 +67,18 @@ public final class PlayerSeat {
     }
 
     public static PlayerSeat humanJoined(int seatIndex, String displayName, String seatToken) {
+        return humanJoined(seatIndex, displayName, seatToken, 0L);
+    }
+
+    public static PlayerSeat humanJoined(int seatIndex, String displayName, String seatToken, long joinedAtEpochMs) {
         Objects.requireNonNull(seatToken, "seatToken must not be null");
         String resolvedName = (displayName == null || displayName.isBlank())
                 ? "Player " + (seatIndex + 1)
                 : displayName.trim();
-        return new PlayerSeat(seatIndex, false, null, null, resolvedName, seatToken, true, false, "", null, false, true);
+        PlayerSeat seat = new PlayerSeat(seatIndex, false, null, null, resolvedName, seatToken, true, false, "", null, false, true);
+        seat.wsConnected = false;
+        seat.joinedAtEpochMs = joinedAtEpochMs;
+        return seat;
     }
 
     public static PlayerSeat humanPending(int seatIndex) {
@@ -164,13 +173,27 @@ public final class PlayerSeat {
     }
 
     void markJoined(String displayName, String seatToken) {
+        markJoined(displayName, seatToken, 0L);
+    }
+
+    void markJoined(String displayName, String seatToken, long joinedAtEpochMs) {
         this.displayName = (displayName == null || displayName.isBlank())
                 ? "Player " + (seatIndex + 1)
                 : displayName.trim();
         this.seatToken = Objects.requireNonNull(seatToken, "seatToken must not be null");
         this.joined = true;
         this.connected = true;
+        this.wsConnected = false;
+        this.joinedAtEpochMs = joinedAtEpochMs;
         this.disconnectDeadlineEpochMs = null;
+    }
+
+    public boolean isWsConnected() {
+        return wsConnected;
+    }
+
+    public long joinedAtEpochMs() {
+        return joinedAtEpochMs;
     }
 
     public boolean isConnected() {
@@ -182,6 +205,7 @@ public final class PlayerSeat {
     }
 
     void markConnected() {
+        this.wsConnected = true;
         this.connected = true;
         this.disconnectDeadlineEpochMs = null;
     }

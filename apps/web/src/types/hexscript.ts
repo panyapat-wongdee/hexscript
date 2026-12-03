@@ -212,7 +212,7 @@ export interface PlayerSummaryView {
   autoPlay: boolean;
   defeated: boolean;
   budget: number | null;
-  ownedRegionCount: number;
+  ownedRegionCount: number | null;
   cityCenterRow: number | null;
   cityCenterCol: number | null;
   crewRow: number | null;
