@@ -46,6 +46,7 @@ import {
   HexScriptApiError,
   joinRoom,
   normalizeRoomId,
+  quickPlay,
   spectateRoom,
 } from "@/lib/api";
 import {
@@ -128,6 +129,25 @@ export function LobbyClient() {
 
   const [wakeupOpen, setWakeupOpen] = useState(false);
   const [wakeupElapsedMs, setWakeupElapsedMs] = useState(0);
+  const [joiningQuickPlay, setJoiningQuickPlay] = useState(false);
+
+  async function handleQuickPlay() {
+    if (!playerName || joiningQuickPlay) return;
+    setJoiningQuickPlay(true);
+    try {
+      const res = await runWithWakeupModal((signal) => quickPlay(playerName, signal));
+      saveSeatSession({
+        roomId: res.roomId,
+        seatToken: res.seatToken,
+        seatIndex: res.seatIndex,
+        mode: res.mode,
+        playerName,
+      });
+      router.push(`/play/${res.roomId}`);
+    } catch {
+      setJoiningQuickPlay(false);
+    }
+  }
   const wakeupAbortRef = useRef<AbortController | null>(null);
   const changeNameTriggerRef = useRef<HTMLButtonElement | null>(null);
   const nameModalDialogRef = useRef<HTMLDivElement | null>(null);
@@ -743,6 +763,20 @@ export function LobbyClient() {
               <Pencil className="h-3.5 w-3.5" />
             </Button>
           </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => void handleQuickPlay()}
+            disabled={joiningQuickPlay}
+          >
+            {joiningQuickPlay ? "Matching..." : "Quick Play (2P)"}
+          </Button>
+          <Link
+            href="/replay"
+            className={cn(buttonVariants({ variant: "outline" }))}
+          >
+            Replays
+          </Link>
           <Link
             href="/puzzles"
             className={cn(buttonVariants({ variant: "outline" }))}

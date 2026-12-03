@@ -612,4 +612,44 @@ class RoomRestControllerTest {
                 .andExpect(jsonPath("$.players[1].bot", is(true)))
                 .andExpect(jsonPath("$.players[1].botDifficulty", is("EXPERT")));
     }
+
+    @Test
+    void quickPlayJoinsOpenLobbyOrCreatesAndReplayAvailableOnlyAtGameOver() throws Exception {
+        // First Quick Play creates a 2P room in LOBBY
+        String createdJson = mockMvc.perform(post("/api/rooms/quick-play")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"playerName\":\"Alpha\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.seatIndex", is(0)))
+                .andExpect(jsonPath("$.mode", is("TWO_PLAYER_ONLINE")))
+                .andReturn().getResponse().getContentAsString();
+        String roomId = objectMapper.readTree(createdJson).get("roomId").asText();
+        String seat0Token = objectMapper.readTree(createdJson).get("seatToken").asText();
+
+        // Replay before GAME_OVER -> 409 Conflict
+        mockMvc.perform(get("/api/rooms/" + roomId + "/replay"))
+                .andExpect(status().isConflict());
+
+        // Second Quick Play joins the waiting room as Seat 1
+        String joinedJson = mockMvc.perform(post("/api/rooms/quick-play")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"playerName\":\"Beta\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roomId", is(roomId)))
+                .andExpect(jsonPath("$.seatIndex", is(1)))
+                .andReturn().getResponse().getContentAsString();
+        assertEquals(roomId, objectMapper.readTree(joinedJson).get("roomId").asText());
+
+        // Resign Seat 0 -> GAME_OVER -> Replay returns 200 HexScriptReplayV1
+        mockMvc.perform(post("/api/rooms/" + roomId + "/resign")
+                        .header("X-Seat-Token", seat0Token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/rooms/" + roomId + "/replay"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version", is("HexScriptReplayV1")))
+                .andExpect(jsonPath("$.roomId", is(roomId)))
+                .andExpect(jsonPath("$.winnerSeat", is(1)))
+                .andExpect(jsonPath("$.initialTiles").isArray());
+    }
 }

@@ -207,6 +207,42 @@ public class RoomManager {
         return response;
     }
 
+    public JoinRoomResponse quickPlay(String playerName) {
+        String resolvedName = (playerName == null || playerName.isBlank()) ? "Quick Player" : playerName.trim();
+        for (GameSession session : sessions.values()) {
+            if (session.mode() == GameMode.TWO_PLAYER_ONLINE
+                    && session.phase() == TurnPhase.LOBBY) {
+                try {
+                    return joinRoom(session.roomId(), resolvedName);
+                } catch (IllegalStateException ignored) {
+                    // Raced with another joiner; continue searching or create new room.
+                }
+            }
+        }
+        CreateRoomResponse created = createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE,
+                resolvedName,
+                null,
+                null,
+                true,
+                true,
+                null
+        ));
+        return new JoinRoomResponse(
+                created.roomId(),
+                created.seatToken(),
+                created.seatIndex(),
+                created.mode(),
+                created.phase()
+        );
+    }
+
+    public com.hexscript.api.dto.MatchReplayResponse getReplay(String roomId) {
+        GameSession session = findSession(roomId)
+                .orElseThrow(() -> new RoomNotFoundException("Room not found: " + roomId));
+        return session.replayAtGameOver(clock.millis());
+    }
+
     public GameSession convertLobbyToBot(String roomId, String seatToken, BotDifficulty difficulty) {
         AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
         auth.session().convertToBot(auth.principal().seatIndex(), difficulty, clock.millis());

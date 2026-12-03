@@ -24,6 +24,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   closeRoom,
   continueVsBot,
+  fetchRoomReplay,
   fillLobbyWithBot,
   HexScriptApiError,
   leaveSpectate,
@@ -44,6 +45,7 @@ import {
   saveSfxMuted,
   type SeatSession,
 } from "@/lib/storage";
+import { saveMatchReplay } from "@/lib/replay";
 import { cn } from "@/lib/utils";
 import type { StompConnectionStatus } from "@/lib/stompClient";
 import {
@@ -257,6 +259,20 @@ function RoomContent({
     result: TurnSimulationResult;
   } | null>(null);
   const [simRandomSeed, setSimRandomSeed] = useState(0);
+  const savedReplayRoomRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (room.phase !== "GAME_OVER" || savedReplayRoomRef.current === room.roomId) {
+      return;
+    }
+    savedReplayRoomRef.current = room.roomId;
+    void fetchRoomReplay(room.roomId)
+      .then((replay) => {
+        saveMatchReplay(replay);
+      })
+      .catch(() => {
+        // Ignore if replay endpoint unavailable in unit mocks or expired
+      });
+  }, [room.phase, room.roomId]);
   const currentGameOverKey = `${room.roomId}:${room.realTurn}:${room.winnerSeat ?? "draw"}`;
   const gameOverDismissed = gameOverDismissedKey === currentGameOverKey;
 
@@ -470,6 +486,7 @@ function RoomContent({
 
         {room.phase === "GAME_OVER" && (
           <GameOverOverlay
+            roomId={room.roomId}
             players={room.players}
             winnerSeat={room.winnerSeat}
             viewerSeat={room.viewerSeat}
