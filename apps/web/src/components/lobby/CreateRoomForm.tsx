@@ -348,9 +348,7 @@ export function CreateRoomForm({
     };
     setArchetype(presetId);
     setUnlimitedTimers(merged.unlimitedTimers);
-    if (preset.patch.enableTerrain !== undefined) {
-      setEnableTerrain(Boolean(preset.patch.enableTerrain));
-    }
+    setEnableTerrain(Boolean(merged.enableTerrain));
     setTerritoryWinPercent(merged.territoryWinPercent ?? 0);
     setNumericConfig({
       rows: String(merged.rows),

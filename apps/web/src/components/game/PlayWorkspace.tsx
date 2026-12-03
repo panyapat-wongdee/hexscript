@@ -359,12 +359,14 @@ function RoomContent({
       if (isSpectator) {
         return;
       }
+      const isSpace = event.code === "Space" || event.key === " ";
+      const isStepKey = event.key === "n" || event.key === "N";
       if (
         event.repeat ||
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
-        (event.code !== "Space" && event.key !== " ")
+        (!isSpace && !isStepKey)
       ) {
         return;
       }
@@ -375,6 +377,13 @@ function RoomContent({
           "input, textarea, select, button, [role='button'], [contenteditable='true'], .monaco-editor"
         )
       ) {
+        return;
+      }
+      if (isStepKey) {
+        if (canControlPlayback && room.paused) {
+          event.preventDefault();
+          onStepPlayback();
+        }
         return;
       }
       if (room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat) {
@@ -392,6 +401,7 @@ function RoomContent({
     isSpectator,
     onExecuteTurn,
     onSetPlayback,
+    onStepPlayback,
     room.activeSeatIndex,
     room.paused,
     room.phase,
@@ -527,9 +537,10 @@ function RoomContent({
             <Button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={mobileTab === tab.id}
               size="sm"
               variant={mobileTab === tab.id ? "default" : "ghost"}
-              aria-pressed={mobileTab === tab.id}
               onClick={() => setMobileTab(tab.id)}
             >
               {tab.label}
@@ -978,13 +989,21 @@ export function PlayWorkspace({
         playSfxCue(batchCue, sfxMutedRef.current);
       }
 
-      if (addedEffects.length > 0) {
+      const vfxDelayMs =
+        nextRoom.speed === "INSTANT"
+          ? 0
+          : nextRoom.speed === "X4"
+            ? 180
+            : nextRoom.speed === "X2"
+              ? 350
+              : 650;
+      if (addedEffects.length > 0 && vfxDelayMs > 0) {
         const addedIds = new Set(addedEffects.map((fx) => fx.id));
         setVfxEffects((prev) => [...prev, ...addedEffects]);
         const timerId = setTimeout(() => {
           timers.delete(timerId);
           setVfxEffects((prev) => prev.filter((fx) => !addedIds.has(fx.id)));
-        }, 650);
+        }, vfxDelayMs);
         timers.add(timerId);
       }
 

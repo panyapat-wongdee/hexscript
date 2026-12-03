@@ -25,7 +25,7 @@ export interface HexScriptReplayV1 {
   finalPlans: Record<string, string>;
 }
 
-function isValidReplay(value: unknown): value is HexScriptReplayV1 {
+export function isValidReplay(value: unknown): value is HexScriptReplayV1 {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -33,6 +33,15 @@ function isValidReplay(value: unknown): value is HexScriptReplayV1 {
   return (
     r.version === "HexScriptReplayV1" &&
     typeof r.roomId === "string" &&
+    typeof r.recordedAtEpochMs === "number" &&
+    Number.isFinite(r.recordedAtEpochMs) &&
+    Boolean(r.config) &&
+    typeof r.config === "object" &&
+    typeof r.config.rows === "number" &&
+    r.config.rows > 0 &&
+    typeof r.config.cols === "number" &&
+    r.config.cols > 0 &&
+    Array.isArray(r.players) &&
     Array.isArray(r.initialTiles) &&
     Array.isArray(r.events)
   );
@@ -70,10 +79,17 @@ export function saveMatchReplay(replay: HexScriptReplayV1): HexScriptReplayV1[] 
   }
 
   if (typeof window !== "undefined" && window.localStorage) {
-    try {
-      window.localStorage.setItem(REPLAY_STORAGE_KEY, serialized);
-    } catch {
-      // ignore storage quota errors
+    while (true) {
+      try {
+        window.localStorage.setItem(REPLAY_STORAGE_KEY, serialized);
+        break;
+      } catch {
+        if (next.length <= 1) {
+          break;
+        }
+        next.pop();
+        serialized = JSON.stringify(next);
+      }
     }
   }
   return next;

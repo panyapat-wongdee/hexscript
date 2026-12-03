@@ -177,4 +177,35 @@ describe("replay storage and URL hash sharing", () => {
     expect(endFrame.players[0].cityCenterRow).toBe(1);
     expect(endFrame.players[0].crewRow).toBe(1);
   });
+
+  it("rejects malformed replay payloads and retries saving by evicting older replays on QuotaExceededError", () => {
+    expect(decodeReplayFromHash(`#replay=${btoa(JSON.stringify({ version: "HexScriptReplayV1" }))}`)).toBeNull();
+
+    let failOnce = true;
+    const quotaStorage: Storage = {
+      ...createMemoryStorage(),
+      setItem(key: string, value: string) {
+        if (failOnce && JSON.parse(value).length > 1) {
+          failOnce = false;
+          throw new DOMException("Quota exceeded", "QuotaExceededError");
+        }
+        createMemoryStorage().setItem(key, value);
+      },
+    };
+    const storeMap = new Map<string, string>();
+    quotaStorage.getItem = (k) => storeMap.get(k) ?? null;
+    quotaStorage.setItem = (k, v) => {
+      if (failOnce && JSON.parse(v).length > 1) {
+        failOnce = false;
+        throw new DOMException("Quota exceeded", "QuotaExceededError");
+      }
+      storeMap.set(k, v);
+    };
+    vi.stubGlobal("window", { localStorage: quotaStorage });
+
+    saveMatchReplay(makeSampleReplay("OLD1", 1_000));
+    const afterRetry = saveMatchReplay(makeSampleReplay("NEW1", 2_000));
+    expect(afterRetry.some((r) => r.roomId === "NEW1")).toBe(true);
+    expect(JSON.parse(storeMap.get("hexscript.replays.v1") ?? "[]")).toHaveLength(1);
+  });
 });

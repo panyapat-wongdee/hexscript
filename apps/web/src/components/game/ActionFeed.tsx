@@ -83,7 +83,7 @@ export function ActionFeed({
                 const text = events
                   .map((e) => `[T${e.turn}] ${e.type}: ${e.message}`)
                   .join("\n");
-                void navigator.clipboard?.writeText(text);
+                void navigator.clipboard?.writeText(text).catch(() => {});
               }}
             >
               <Copy className="h-3 w-3" />

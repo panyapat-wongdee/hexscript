@@ -164,7 +164,9 @@ const HexTileGrid = memo(function HexTileGrid({
           <g
             key={`${row}-${col}`}
             role="button"
-            tabIndex={0}
+            tabIndex={
+              isSelected || (!selectedTile && row === 0 && col === 0) ? 0 : -1
+            }
             aria-label={buildTileAriaLabel(tile, viewerSeat)}
             data-row={row}
             data-col={col}
@@ -176,7 +178,7 @@ const HexTileGrid = memo(function HexTileGrid({
             onMouseEnter={() => onHoverCoord({ row, col })}
             onClick={() => onTileClick(row, col)}
             onKeyDown={(event) => onTileKeyDown(event, row, col)}
-            className="cursor-pointer outline-none focus-visible:opacity-90"
+            className="cursor-pointer outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
           >
             <polygon
               points={geom.points}
@@ -444,14 +446,20 @@ function buildTileAriaLabel(
     isEnemy,
     isScouted,
     isCityCenter,
-    isObstacle,
-    isGoldVein,
   } = classifyTile(tile, viewerSeat);
-  const terrainSuffix = isObstacle
-    ? ", Obstacle (Impassable)"
-    : isGoldVein
-      ? ", Gold Vein (2x Interest)"
-      : "";
+  const terrain = tile.terrain ?? "NORMAL";
+  const terrainSuffix =
+    terrain === "OBSTACLE"
+      ? ", Obstacle (Impassable)"
+      : terrain === "GOLD_VEIN"
+        ? ", Gold Vein (2x Interest)"
+        : terrain === "FORTRESS"
+          ? ", Fortress (Halves Shoot Damage)"
+          : terrain === "WATCHTOWER"
+            ? ", Watchtower (Radius 3 Vision)"
+            : terrain === "RUIN"
+              ? ", Ancient Ruin (+500 Bounty)"
+              : "";
 
   if (isFog) {
     return `Hex row ${tile.row}, col ${tile.col}, Fog of war, Hidden${terrainSuffix}`;
@@ -639,6 +647,11 @@ export function HexBoard({
 
   function handleFit() {
     setZoom(1);
+    const container = scrollContainerRef.current;
+    if (container) {
+      container.scrollLeft = 0;
+      container.scrollTop = 0;
+    }
   }
 
   const centerOnCoord = useCallback(
@@ -833,7 +846,7 @@ export function HexBoard({
     [onSelectTile]
   );
 
-  const fitBaseWidth = Math.max(metrics.width, containerWidth > 0 ? containerWidth : metrics.width);
+  const fitBaseWidth = containerWidth > 0 ? containerWidth : metrics.width;
   const scaledWidth = Math.round(fitBaseWidth * zoom);
   const scaledHeight = Math.round((scaledWidth / Math.max(1, metrics.width)) * metrics.height);
   const svgStyle =
@@ -1005,6 +1018,18 @@ export function HexBoard({
               <span className="h-3 w-3 rounded-xs border border-[#334155] bg-[#111318]" />
               Obstacle
             </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border border-[#3b82f6] bg-[#172554]" />
+              Fortress (½ Dmg)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border border-[#a855f7] bg-[#2e1065]" />
+              Watchtower (+Vision)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border border-[#eab308] bg-[#422006]" />
+              Ruin (+500)
+            </span>
           </>
         )}
       </div>
@@ -1021,14 +1046,11 @@ export function HexBoard({
           handlePointerUpOrCancel();
           setHoveredCoord(null);
         }}
-        className={cn(
-          "relative max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing",
-          zoom > 1 ? "touch-none" : "touch-pan-x touch-pan-y"
-        )}
+        className="relative max-h-[68vh] touch-none overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
         data-testid="hex-board-scroll-container"
       >
         <svg
-          role="img"
+          role="group"
           aria-label={`HexScript ${rows} by ${cols} tactical board`}
           viewBox={`0 0 ${metrics.width} ${metrics.height}`}
           style={svgStyle}

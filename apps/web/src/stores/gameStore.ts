@@ -239,6 +239,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       }
 
       if (isInitial || !state.isDirty || incomingPlan === state.draftPlan) {
+        clearLintTimer();
         if (incomingPlan !== "" && loadRoomDraft(snapshot.roomId) === incomingPlan) {
           clearRoomDraft(snapshot.roomId);
         }
@@ -492,7 +493,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
         try {
           const snapshot = await wakeup(
-            () => api.getRoom(normalizedRoomId, trimmedToken),
+            (signal) => api.getRoom(normalizedRoomId, trimmedToken, signal),
             {
               signal: wakeAbort.signal,
               onWakeStart: () => {

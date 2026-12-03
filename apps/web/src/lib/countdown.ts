@@ -23,10 +23,19 @@ export function useTickNow(active: boolean, clockOffsetMs = 0): number {
     if (!active) {
       return;
     }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setNowMs(Date.now());
+      }
+    });
     const id = setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
-    return () => clearInterval(id);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
   }, [active]);
 
   return nowMs + clockOffsetMs;
