@@ -6,5 +6,8 @@ package com.hexscript.engine;
 public enum Terrain {
     NORMAL,
     GOLD_VEIN,
-    OBSTACLE
+    OBSTACLE,
+    FORTRESS,
+    WATCHTOWER,
+    RUIN
 }

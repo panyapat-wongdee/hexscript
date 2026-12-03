@@ -50,6 +50,8 @@ public final class GameEngine {
     private int activeSeatIndex = 0;
     private boolean endedByTurnLimit = false;
     private Optional<Integer> resolvedWinnerSeat = Optional.empty();
+    private String winReason = null;
+    private final int[] territoryControlStreak;
     private final List<TurnEvent> pendingLogEvents = new ArrayList<>();
     private int logsThisTurn = 0;
 
@@ -103,6 +105,7 @@ public final class GameEngine {
             createdPlayers.add(player);
         }
         this.players = List.copyOf(createdPlayers);
+        this.territoryControlStreak = new int[spawns.size()];
     }
 
     private static List<HexGrid.Coord> generateSeparatedSpawns(GameConfig config, int playerCount, Random random) {
@@ -210,7 +213,7 @@ public final class GameEngine {
     }
 
     public Optional<Integer> winnerSeat() {
-        if (endedByTurnLimit) {
+        if (endedByTurnLimit || resolvedWinnerSeat.isPresent()) {
             return resolvedWinnerSeat;
         }
         PlayerState survivor = null;
@@ -245,10 +248,23 @@ public final class GameEngine {
             int previousSeat = activeSeatIndex;
             int nextSeat = nextAliveSeatFrom((previousSeat + 1) % players.size());
             if (nextSeat <= previousSeat) {
+                Optional<Integer> territoryWinner = evaluateTerritoryControlAtRoundEnd();
+                if (territoryWinner.isPresent()) {
+                    resolvedWinnerSeat = territoryWinner;
+                    winReason = "TERRITORY_CONTROL";
+                    int winner = territoryWinner.get();
+                    return TurnEvent.publicEvent(
+                            realTurn,
+                            winner,
+                            TurnEvent.EventType.VICTORY,
+                            "Seat " + winner + " won by Territory Control (" + config.territoryWinPercent() + "%+ for 2 rounds)"
+                    );
+                }
                 if (config.maxTurns() > 0 && realTurn >= config.maxTurns()) {
                     endedByTurnLimit = true;
                     resolvedWinnerSeat = resolveTurnLimitWinner();
                     if (resolvedWinnerSeat.isPresent()) {
+                        winReason = "TURN_LIMIT";
                         int winner = resolvedWinnerSeat.get();
                         return TurnEvent.publicEvent(
                                 realTurn,
@@ -257,6 +273,7 @@ public final class GameEngine {
                                 "Turn limit (" + config.maxTurns() + ") reached — Seat " + winner + " won by tie-breaker"
                         );
                     }
+                    winReason = "TURN_LIMIT";
                     return TurnEvent.publicEvent(
                             realTurn,
                             activeSeatIndex,
@@ -396,9 +413,18 @@ public final class GameEngine {
                     crew.row(), crew.col(), true));
         }
         crew.moveTo(dest.row(), dest.col());
+        boolean claimedRuin = false;
+        if (destRegion.terrain() == Terrain.RUIN) {
+            destRegion.setTerrain(Terrain.NORMAL);
+            active.receive(500);
+            claimedRuin = true;
+        }
+        String moveMsg = claimedRuin
+                ? "Moved " + dir.keyword() + " to (" + dest.row() + ", " + dest.col() + ") (+500 Ruin bounty)"
+                : "Moved " + dir.keyword() + " to (" + dest.row() + ", " + dest.col() + ")";
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.MOVE,
-                "Moved " + dir.keyword() + " to (" + dest.row() + ", " + dest.col() + ")",
+                moveMsg,
                 dest.row(), dest.col(), true));
     }
 
@@ -519,11 +545,14 @@ public final class GameEngine {
                     targetCoord.row(), targetCoord.col(), true),
                     new ActionMetrics(1, 0L, 0L, 0L));
         }
+        int effectiveDamage = target.terrain() == Terrain.FORTRESS && amount > 0
+                ? Math.max(1, amount / 2)
+                : amount;
         long beforeDeposit = target.depositInt();
-        long damageDealt = Math.min(amount, beforeDeposit);
+        long damageDealt = Math.min(effectiveDamage, beforeDeposit);
         ActionMetrics metrics = new ActionMetrics(1, damageDealt, 0L, 0L);
         boolean wasCityCenter = target.isCityCenter();
-        boolean lostRegion = target.applyAttack(amount);
+        boolean lostRegion = target.applyAttack(effectiveDamage);
         if (lostRegion && wasCityCenter) {
             return defeatSeat(oldOwner, oldOwner == active.seatIndex(),
                     "Seat " + active.seatIndex() + " destroyed Seat " + oldOwner + "'s City Center at ("
@@ -532,7 +561,8 @@ public final class GameEngine {
         }
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
-                "Shot (" + targetCoord.row() + ", " + targetCoord.col() + ") for " + amount,
+                "Shot (" + targetCoord.row() + ", " + targetCoord.col() + ") for " + effectiveDamage
+                        + (target.terrain() == Terrain.FORTRESS ? " (Fortress halved)" : ""),
                 targetCoord.row(), targetCoord.col(), true),
                 metrics);
     }
@@ -600,6 +630,8 @@ public final class GameEngine {
             rays[i] = origin;
         }
 
+        boolean fogActive = Boolean.TRUE.equals(config.fogOfWar());
+        Set<HexGrid.Coord> vision = fogActive ? computeVisionSet(seatIndex) : null;
         for (int distance = 1; ; distance++) {
             boolean anyActive = false;
             for (int i = 0; i < dirs.length; i++) {
@@ -612,10 +644,14 @@ public final class GameEngine {
                     rays[i] = null;
                     continue;
                 }
-                anyActive = true;
                 rays[i] = next.get();
                 Region region = territory.regionAt(rays[i].row(), rays[i].col());
-                if (region.isOwnedByOpponent(seatIndex)) {
+                if (fogActive && region.terrain() == Terrain.OBSTACLE) {
+                    rays[i] = null;
+                    continue;
+                }
+                anyActive = true;
+                if (region.isOwnedByOpponent(seatIndex) && (!fogActive || vision.contains(rays[i]))) {
                     return distance * 10 + dirs[i].code();
                 }
             }
@@ -631,6 +667,8 @@ public final class GameEngine {
         if (viewer.isDefeated()) {
             return 0;
         }
+        boolean fogActive = Boolean.TRUE.equals(config.fogOfWar());
+        Set<HexGrid.Coord> vision = fogActive ? computeVisionSet(seatIndex) : null;
         HexGrid.Coord current = viewer.crew().coord();
         for (int step = 1; ; step++) {
             Optional<HexGrid.Coord> next = HexGrid.step(
@@ -640,7 +678,10 @@ public final class GameEngine {
             }
             current = next.get();
             Region region = territory.regionAt(current.row(), current.col());
-            if (region.isOwnedByOpponent(seatIndex)) {
+            if (fogActive && region.terrain() == Terrain.OBSTACLE) {
+                return 0;
+            }
+            if (region.isOwnedByOpponent(seatIndex) && (!fogActive || vision.contains(current))) {
                 int digits = (int) Math.floor(Math.log10(Math.max(1.0, region.deposit())));
                 return 100 * step + digits;
             }
@@ -765,6 +806,9 @@ public final class GameEngine {
                 case NORMAL -> 0;
                 case GOLD_VEIN -> 1;
                 case OBSTACLE -> 2;
+                case FORTRESS -> 3;
+                case WATCHTOWER -> 4;
+                case RUIN -> 5;
             };
         }
 
@@ -822,5 +866,85 @@ public final class GameEngine {
         List<TurnEvent> copy = List.copyOf(pendingLogEvents);
         pendingLogEvents.clear();
         return copy;
+    }
+
+    public int territoryControlStreak(int seatIndex) {
+        return territoryControlStreak[seatIndex];
+    }
+
+    public String winReason() {
+        if (winReason != null) {
+            return winReason;
+        }
+        return winnerSeat().isPresent() ? "CITY_CENTER_DESTROYED" : null;
+    }
+
+    public Set<HexGrid.Coord> computeVisionSet(int viewerSeat) {
+        int rows = territory.rows();
+        int cols = territory.cols();
+        Set<HexGrid.Coord> vision = new HashSet<>();
+        List<HexGrid.Coord> owned = territory.ownedCoords(viewerSeat);
+        for (HexGrid.Coord coord : owned) {
+            vision.add(coord);
+            vision.addAll(HexGrid.neighbors(rows, cols, coord.row(), coord.col()));
+            if (territory.regionAt(coord.row(), coord.col()).terrain() == Terrain.WATCHTOWER) {
+                addRadius(vision, rows, cols, coord, 3);
+            }
+        }
+        PlayerState viewerState = players.get(viewerSeat);
+        if (!viewerState.isDefeated()) {
+            HexGrid.Coord crewCoord = viewerState.crew().coord();
+            vision.add(crewCoord);
+            vision.addAll(HexGrid.neighbors(rows, cols, crewCoord.row(), crewCoord.col()));
+        }
+        return vision;
+    }
+
+    private static void addRadius(Set<HexGrid.Coord> vision, int rows, int cols, HexGrid.Coord origin, int radius) {
+        Set<HexGrid.Coord> visited = new HashSet<>();
+        Set<HexGrid.Coord> frontier = new HashSet<>();
+        visited.add(origin);
+        frontier.add(origin);
+        for (int step = 0; step < radius && !frontier.isEmpty(); step++) {
+            Set<HexGrid.Coord> next = new HashSet<>();
+            for (HexGrid.Coord c : frontier) {
+                for (HexGrid.Coord n : HexGrid.neighbors(rows, cols, c.row(), c.col())) {
+                    vision.add(n);
+                    if (visited.add(n)) {
+                        next.add(n);
+                    }
+                }
+            }
+            frontier = next;
+        }
+    }
+
+    private Optional<Integer> evaluateTerritoryControlAtRoundEnd() {
+        int thresholdPct = config.territoryWinPercent();
+        if (thresholdPct <= 0 || realTurn < 6) {
+            return Optional.empty();
+        }
+        int nonObstacles = territory.countNonObstacleTiles();
+        if (nonObstacles <= 0) {
+            return Optional.empty();
+        }
+        Optional<Integer> winner = Optional.empty();
+        for (PlayerState player : players) {
+            int seat = player.seatIndex();
+            if (player.isDefeated()) {
+                territoryControlStreak[seat] = 0;
+                continue;
+            }
+            int owned = territory.ownedCoords(seat).size();
+            if (owned * 100 >= nonObstacles * thresholdPct) {
+                territoryControlStreak[seat]++;
+                if (territoryControlStreak[seat] >= 2) {
+                    winner = Optional.of(seat);
+                }
+            } else {
+                territoryControlStreak[seat] = 0;
+            }
+        }
+        return winner;
     }
 }

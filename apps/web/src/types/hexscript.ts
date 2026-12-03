@@ -68,6 +68,7 @@ export interface GameConfig {
   maxTurns?: number;
   enableTerrain?: boolean;
   fogOfWar?: boolean;
+  territoryWinPercent?: number;
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
@@ -86,6 +87,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   maxTurns: 100,
   enableTerrain: false,
   fogOfWar: false,
+  territoryWinPercent: 0,
 };
 
 export const GAME_CONFIG_LIMITS = {
@@ -147,6 +149,8 @@ export interface RoomSummaryItem {
   evictionReason?: string | null;
   serverNowEpochMs?: number;
   rematchReady?: boolean[];
+  winReason?: string | null;
+  territoryControlStreak?: number[];
 }
 
 export interface RoomBrowserResponse {
@@ -155,6 +159,8 @@ export interface RoomBrowserResponse {
   rooms: RoomSummaryItem[];
   serverNowEpochMs?: number;
   rematchReady?: boolean[];
+  winReason?: string | null;
+  territoryControlStreak?: number[];
 }
 
 export interface ApiErrorResponse {
@@ -221,7 +227,7 @@ export type TileVisibility =
 
 export type TileType = "CITY_CENTER" | "TERRITORY" | "NEUTRAL" | "HIDDEN";
 
-export type TileTerrain = "NORMAL" | "GOLD_VEIN" | "OBSTACLE";
+export type TileTerrain = "NORMAL" | "GOLD_VEIN" | "OBSTACLE" | "FORTRESS" | "WATCHTOWER" | "RUIN";
 
 export interface TileView {
   row: number;
@@ -278,6 +284,8 @@ export interface RoomViewResponse {
   evictionReason?: string | null;
   serverNowEpochMs?: number;
   rematchReady?: boolean[];
+  winReason?: string | null;
+  territoryControlStreak?: number[];
 }
 
 export interface RoomDeltaMessage {
@@ -308,6 +316,8 @@ export interface RoomDeltaMessage {
   allowSpectators?: boolean;
   serverNowEpochMs?: number;
   rematchReady?: boolean[];
+  winReason?: string | null;
+  territoryControlStreak?: number[];
 }
 
 export type RoomStateWireMessage = RoomViewResponse | RoomDeltaMessage;

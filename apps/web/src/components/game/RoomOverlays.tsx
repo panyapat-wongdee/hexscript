@@ -508,6 +508,7 @@ export interface GameOverOverlayProps {
   rematchReady?: boolean[];
   mode?: string;
   forfeitedByDisconnect?: boolean;
+  winReason?: string | null;
   canContinueVsBot?: boolean;
   continuingVsBot?: boolean;
   onContinueVsBot?: (difficulty: BotDifficulty) => void;
@@ -531,6 +532,7 @@ export function GameOverOverlay({
   rematchReady,
   mode,
   forfeitedByDisconnect = false,
+  winReason = null,
   canContinueVsBot = false,
   continuingVsBot = false,
   onContinueVsBot,
@@ -583,6 +585,11 @@ export function GameOverOverlay({
           : "Match Ended";
     } else if (forfeitedByDisconnect && winnerSeat === viewerSeat) {
       headline = "Victory by Forfeit — Opponent Disconnected";
+    } else if (winReason === "TERRITORY_CONTROL") {
+      headline =
+        winnerSeat === viewerSeat
+          ? "Victory by Territory Control!"
+          : "Defeat — Opponent Controlled Territory";
     } else {
       headline = winnerSeat === viewerSeat ? "Victory!" : "Defeat";
     }

@@ -47,8 +47,83 @@ public record RoomViewResponse(
         Long evictionDeadlineEpochMs,
         String evictionReason,
         long serverNowEpochMs,
-        List<Boolean> rematchReady
+        List<Boolean> rematchReady,
+        String winReason,
+        List<Integer> territoryControlStreak
 ) {
+    public RoomViewResponse(
+            String roomId,
+            GameMode mode,
+            TurnPhase phase,
+            int viewerSeat,
+            int realTurn,
+            int totalTurn,
+            int activeSeatIndex,
+            Integer winnerSeat,
+            boolean paused,
+            PlaybackSpeed speed,
+            boolean unlimitedTimers,
+            Long phaseDeadlineEpochMs,
+            int rows,
+            int cols,
+            GameConfig config,
+            String myPlan,
+            List<PlayerSummaryView> players,
+            List<TileView> tiles,
+            List<TurnEventView> recentEvents,
+            Map<String, Integer> myVariables,
+            Integer currentExecutingLine,
+            String kind,
+            long stateSeq,
+            MatchStatsSummary postMatchStats,
+            Map<Integer, String> revealedPlans,
+            boolean allowSpectators,
+            int spectatorCount,
+            boolean forfeitedByDisconnect,
+            boolean canContinueVsBot,
+            Long evictionDeadlineEpochMs,
+            String evictionReason,
+            long serverNowEpochMs,
+            List<Boolean> rematchReady
+    ) {
+        this(
+                roomId,
+                mode,
+                phase,
+                viewerSeat,
+                realTurn,
+                totalTurn,
+                activeSeatIndex,
+                winnerSeat,
+                paused,
+                speed,
+                unlimitedTimers,
+                phaseDeadlineEpochMs,
+                rows,
+                cols,
+                config,
+                myPlan,
+                players,
+                tiles,
+                recentEvents,
+                myVariables,
+                currentExecutingLine,
+                kind,
+                stateSeq,
+                postMatchStats,
+                revealedPlans,
+                allowSpectators,
+                spectatorCount,
+                forfeitedByDisconnect,
+                canContinueVsBot,
+                evictionDeadlineEpochMs,
+                evictionReason,
+                serverNowEpochMs,
+                rematchReady,
+                null,
+                List.of()
+        );
+    }
     public RoomViewResponse(
             String roomId,
             GameMode mode,
@@ -427,5 +502,6 @@ public record RoomViewResponse(
         myVariables = myVariables == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(myVariables));
         kind = (kind == null || kind.isBlank()) ? "SNAPSHOT" : kind;
         revealedPlans = revealedPlans == null ? null : Collections.unmodifiableMap(new TreeMap<>(revealedPlans));
+        territoryControlStreak = territoryControlStreak == null ? List.of() : List.copyOf(territoryControlStreak);
     }
 }

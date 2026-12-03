@@ -83,6 +83,10 @@ public final class Territory {
         return List.copyOf(coords);
     }
 
+    public int countNonObstacleTiles() {
+        return (rows * cols) - countTerrain(Terrain.OBSTACLE);
+    }
+
     public int countTerrain(Terrain terrain) {
         Objects.requireNonNull(terrain, "terrain must not be null");
         int count = 0;
@@ -167,10 +171,30 @@ public final class Territory {
                 boolean central = (Math.abs(dr) <= rows / 4.0) && (Math.abs(dc) <= cols / 4.0);
                 return central ? 0.0 : 1.0;
             }));
-            for (int i = 0; i < Math.min(targetGoldPairs, goldCandidates.size()); i++) {
+            int placedGold = Math.min(targetGoldPairs, goldCandidates.size());
+            for (int i = 0; i < placedGold; i++) {
                 CoordPair pair = goldCandidates.get(i);
                 regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.GOLD_VEIN);
                 regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.GOLD_VEIN);
+            }
+            int idx = placedGold;
+            int targetFortressPairs = Math.max(1, (int) Math.round((rows * cols * 0.04) / 2.0));
+            for (int i = 0; i < targetFortressPairs && idx < goldCandidates.size(); i++, idx++) {
+                CoordPair pair = goldCandidates.get(idx);
+                regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.FORTRESS);
+                regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.FORTRESS);
+            }
+            int targetWatchtowerPairs = Math.max(1, (int) Math.round((rows * cols * 0.03) / 2.0));
+            for (int i = 0; i < targetWatchtowerPairs && idx < goldCandidates.size(); i++, idx++) {
+                CoordPair pair = goldCandidates.get(idx);
+                regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.WATCHTOWER);
+                regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.WATCHTOWER);
+            }
+            int targetRuinPairs = Math.max(1, (int) Math.round((rows * cols * 0.03) / 2.0));
+            for (int i = 0; i < targetRuinPairs && idx < goldCandidates.size(); i++, idx++) {
+                CoordPair pair = goldCandidates.get(idx);
+                regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.RUIN);
+                regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.RUIN);
             }
         } else if (!pairs.isEmpty()) {
             CoordPair pair = pairs.get(0);
