@@ -2,6 +2,8 @@ export type GameMode = "ONE_PLAYER_BOT" | "TWO_PLAYER_ONLINE";
 
 export type BotDifficulty = "EASY" | "NORMAL" | "HARD" | "EXPERT";
 
+export type BotPersonality = "BALANCED" | "RUSHER" | "ECONOMIST" | "FORTRESS" | "HUNTER";
+
 export type TurnPhase =
   | "LOBBY"
   | "INIT_PLANNING"
@@ -174,6 +176,7 @@ export interface CreateRoomRequest {
   mode?: GameMode;
   playerName?: string;
   botDifficulty?: BotDifficulty | null;
+  botPersonality?: BotPersonality | null;
   config?: GameConfig;
   unlimitedTimers?: boolean | null;
   allowSpectators?: boolean | null;

@@ -1,6 +1,7 @@
 package com.hexscript.room;
 
 import com.hexscript.bot.BotDifficulty;
+import com.hexscript.bot.BotPersonality;
 import com.hexscript.bot.BotPlanLibrary;
 import com.hexscript.lang.PlanExecutor;
 import com.hexscript.lang.PlanProgram;
@@ -17,6 +18,8 @@ public final class PlayerSeat {
     private final int seatIndex;
     private final boolean bot;
     private final BotDifficulty botDifficulty;
+    private final BotPersonality botPersonality;
+    private int lastAdaptiveRevisionTurn = -10;
     private final Map<String, Integer> variables = new HashMap<>();
 
     private String displayName;
@@ -36,6 +39,7 @@ public final class PlayerSeat {
             int seatIndex,
             boolean bot,
             BotDifficulty botDifficulty,
+            BotPersonality botPersonality,
             String displayName,
             String seatToken,
             boolean joined,
@@ -48,6 +52,7 @@ public final class PlayerSeat {
         this.seatIndex = seatIndex;
         this.bot = bot;
         this.botDifficulty = botDifficulty;
+        this.botPersonality = botPersonality;
         this.displayName = displayName;
         this.seatToken = seatToken;
         this.joined = joined;
@@ -64,25 +69,31 @@ public final class PlayerSeat {
         String resolvedName = (displayName == null || displayName.isBlank())
                 ? "Player " + (seatIndex + 1)
                 : displayName.trim();
-        return new PlayerSeat(seatIndex, false, null, resolvedName, seatToken, true, false, "", null, false, true);
+        return new PlayerSeat(seatIndex, false, null, null, resolvedName, seatToken, true, false, "", null, false, true);
     }
 
     public static PlayerSeat humanPending(int seatIndex) {
-        return new PlayerSeat(seatIndex, false, null, null, null, false, false, "", null, false, false);
+        return new PlayerSeat(seatIndex, false, null, null, null, null, false, false, "", null, false, false);
     }
 
     public static PlayerSeat bot(int seatIndex, BotDifficulty difficulty) {
+        return bot(seatIndex, difficulty, BotPersonality.BALANCED);
+    }
+
+    public static PlayerSeat bot(int seatIndex, BotDifficulty difficulty, BotPersonality personality) {
         BotDifficulty resolved = difficulty != null ? difficulty : BotDifficulty.NORMAL;
+        BotPersonality resolvedPersonality = personality != null ? personality : BotPersonality.BALANCED;
         return new PlayerSeat(
                 seatIndex,
                 true,
                 resolved,
+                resolvedPersonality,
                 "HexBot (" + resolved.displayLabel() + ")",
                 null,
                 true,
                 true,
-                BotPlanLibrary.planSource(resolved),
-                BotPlanLibrary.planProgram(resolved),
+                BotPlanLibrary.planSource(resolved, resolvedPersonality),
+                BotPlanLibrary.planProgram(resolved, resolvedPersonality),
                 true,
                 true
         );
@@ -98,6 +109,18 @@ public final class PlayerSeat {
 
     public BotDifficulty botDifficulty() {
         return botDifficulty;
+    }
+
+    public BotPersonality botPersonality() {
+        return botPersonality;
+    }
+
+    public int lastAdaptiveRevisionTurn() {
+        return lastAdaptiveRevisionTurn;
+    }
+
+    public void setLastAdaptiveRevisionTurn(int turn) {
+        this.lastAdaptiveRevisionTurn = turn;
     }
 
     public String displayName() {

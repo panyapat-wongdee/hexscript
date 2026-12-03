@@ -32,6 +32,10 @@ public final class BotPlanLibrary {
 
     private static final Map<BotDifficulty, String> SOURCES = new EnumMap<>(BotDifficulty.class);
     private static final Map<BotDifficulty, PlanProgram> PROGRAMS = new EnumMap<>(BotDifficulty.class);
+    private static final Map<BotDifficulty, Map<BotPersonality, String>> PERSONALITY_SOURCES =
+            new EnumMap<>(BotDifficulty.class);
+    private static final Map<BotDifficulty, Map<BotPersonality, PlanProgram>> PERSONALITY_PROGRAMS =
+            new EnumMap<>(BotDifficulty.class);
 
     static {
         SOURCES.put(BotDifficulty.EASY, """
@@ -177,6 +181,15 @@ public final class BotPlanLibrary {
 
         for (BotDifficulty difficulty : BotDifficulty.values()) {
             PROGRAMS.put(difficulty, compileOrFail(difficulty.name(), SOURCES.get(difficulty)));
+            Map<BotPersonality, String> srcByPers = new EnumMap<>(BotPersonality.class);
+            Map<BotPersonality, PlanProgram> progByPers = new EnumMap<>(BotPersonality.class);
+            for (BotPersonality personality : BotPersonality.values()) {
+                String src = buildPersonalitySource(difficulty, personality);
+                srcByPers.put(personality, src);
+                progByPers.put(personality, compileOrFail(difficulty.name() + "_" + personality.name(), src));
+            }
+            PERSONALITY_SOURCES.put(difficulty, srcByPers);
+            PERSONALITY_PROGRAMS.put(difficulty, progByPers);
         }
     }
 
@@ -184,13 +197,92 @@ public final class BotPlanLibrary {
     }
 
     public static String planSource(BotDifficulty difficulty) {
-        Objects.requireNonNull(difficulty, "difficulty must not be null");
-        return SOURCES.get(difficulty);
+        return planSource(difficulty, BotPersonality.BALANCED);
     }
 
     public static PlanProgram planProgram(BotDifficulty difficulty) {
+        return planProgram(difficulty, BotPersonality.BALANCED);
+    }
+
+    public static String planSource(BotDifficulty difficulty, BotPersonality personality) {
         Objects.requireNonNull(difficulty, "difficulty must not be null");
-        return PROGRAMS.get(difficulty);
+        BotPersonality resolved = personality != null ? personality : BotPersonality.BALANCED;
+        return PERSONALITY_SOURCES.get(difficulty).get(resolved);
+    }
+
+    public static PlanProgram planProgram(BotDifficulty difficulty, BotPersonality personality) {
+        Objects.requireNonNull(difficulty, "difficulty must not be null");
+        BotPersonality resolved = personality != null ? personality : BotPersonality.BALANCED;
+        return PERSONALITY_PROGRAMS.get(difficulty).get(resolved);
+    }
+
+    private static String buildPersonalitySource(BotDifficulty difficulty, BotPersonality personality) {
+        if (personality == BotPersonality.BALANCED) {
+            return SOURCES.get(difficulty);
+        }
+        return switch (personality) {
+            case RUSHER -> """
+                    if (deposit < maxdeposit / 4 && budget >= 25) then invest min(budget / 3, 40)
+                    opp = opponent
+                    if (opp > 19) then {
+                      d = opp % 10
+                      if (canmove(d)) then move(d)
+                    } else if (opp > 0) then {
+                      d = opp % 10
+                      dmg = min(budget - 1, (10 ^ (nearby(d) % 100)) * 2 + 20)
+                      if (dmg > 0) then shoot(d, dmg)
+                    } else {
+                      d = random % 6 + 1
+                      if (canmove(d)) then move(d)
+                    }
+                    if (turn >= 5 && ownedcount >= 3 && budget >= 120) then relocate
+                    done
+                    """;
+            case ECONOMIST -> """
+                    if (terrain == 1 && deposit < maxdeposit && budget >= 40) then invest min(budget / 2, 120)
+                    else if (deposit < 120 && budget >= 30) then invest min(budget / 3, 60)
+                    d = random % 6 + 1
+                    if (canmove(d)) then {
+                      move(d)
+                      if (owner == 0 && budget >= 30) then invest min(budget / 3, 50)
+                    }
+                    opp = opponent
+                    if (opp > 0 && opp < 20) then {
+                      od = opp % 10
+                      if (budget >= 40) then shoot(od, min(budget - 1, 35))
+                    }
+                    done
+                    """;
+            case FORTRESS -> """
+                    if (centerdeposit < maxdeposit && budget >= 50) then invest min(budget / 2, 100)
+                    d = random % 6 + 1
+                    if (canmove(d)) then {
+                      move(d)
+                      if ((terrain == 3 || owner == 0) && budget >= 30) then invest min(budget / 3, 60)
+                    }
+                    opp = opponent
+                    if (opp > 0 && opp < 20 && budget >= 50) then shoot(opp % 10, min(budget - 1, 45))
+                    done
+                    """;
+            case HUNTER -> """
+                    opp = opponent
+                    if (opp > 19) then {
+                      d = opp % 10
+                      if (canmove(d)) then move(d)
+                      if (owner == 0 && budget >= 30) then invest min(budget / 4, 40)
+                    } else if (opp > 0) then {
+                      d = opp % 10
+                      dmg = min(budget - 1, (10 ^ (nearby(d) % 100)) * 3 + 30)
+                      if (dmg > 0) then shoot(d, dmg)
+                    } else {
+                      d = random % 6 + 1
+                      if (canmove(d)) then move(d)
+                    }
+                    if (turn >= 4 && budget >= 150) then relocate
+                    done
+                    """;
+            case BALANCED -> SOURCES.get(difficulty);
+        };
     }
 
     public static String fallbackPlanSource() {

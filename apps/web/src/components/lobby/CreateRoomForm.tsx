@@ -22,6 +22,7 @@ import { saveSeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import {
   type BotDifficulty,
+  type BotPersonality,
   DEFAULT_GAME_CONFIG,
   GAME_CONFIG_LIMITS,
   type GameConfig,
@@ -37,6 +38,17 @@ const BOT_DIFFICULTIES: readonly {
   { value: "NORMAL", label: "Normal", hint: "Balanced · Steady expansion & counter-strikes" },
   { value: "HARD", label: "Hard", hint: "Raider · Fast sweeps & aggressive shots" },
   { value: "EXPERT", label: "Expert", hint: "Tactical Hunter · Efficient economy & lethal finishers" },
+];
+
+const BOT_PERSONALITIES: readonly {
+  value: BotPersonality;
+  label: string;
+}[] = [
+  { value: "BALANCED", label: "Balanced" },
+  { value: "RUSHER", label: "Rusher" },
+  { value: "ECONOMIST", label: "Economist" },
+  { value: "FORTRESS", label: "Fortress" },
+  { value: "HUNTER", label: "Hunter" },
 ];
 
 type MatchArchetypeId = "quick_duel" | "standard" | "gold_rush_frontier" | "mega_map" | "custom";
@@ -292,6 +304,7 @@ export function CreateRoomForm({
   const [localPlayerName, setLocalPlayerName] = useState("Commander 1");
   const [mode, setMode] = useState<GameMode>("ONE_PLAYER_BOT");
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("NORMAL");
+  const [botPersonality, setBotPersonality] = useState<BotPersonality>("BALANCED");
   const [allowSpectators, setAllowSpectators] = useState(false);
   const [enableTerrain, setEnableTerrain] = useState(false);
   const [fogOfWar, setFogOfWar] = useState(false);
@@ -373,6 +386,7 @@ export function CreateRoomForm({
         mode,
         playerName: trimmedName,
         botDifficulty: mode === "ONE_PLAYER_BOT" ? botDifficulty : null,
+        botPersonality: mode === "ONE_PLAYER_BOT" ? botPersonality : null,
         unlimitedTimers,
         ...(mode === "TWO_PLAYER_ONLINE" ? { allowSpectators } : {}),
         config: {
@@ -529,6 +543,35 @@ export function CreateRoomForm({
                 </button>
               );
             })}
+          </div>
+          <div className="space-y-1.5 pt-2">
+            <Label htmlFor="bot-personality">Bot Personality</Label>
+            <div
+              id="bot-personality"
+              role="group"
+              aria-label="Bot Personality"
+              className="flex flex-wrap gap-1.5"
+            >
+              {BOT_PERSONALITIES.map((option) => {
+                const selected = botPersonality === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setBotPersonality(option.value)}
+                    className={cn(
+                      "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                      selected
+                        ? "border-primary bg-primary/15 text-foreground"
+                        : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

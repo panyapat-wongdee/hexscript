@@ -1,6 +1,7 @@
 package com.hexscript.api.dto;
 
 import com.hexscript.bot.BotDifficulty;
+import com.hexscript.bot.BotPersonality;
 import com.hexscript.engine.GameConfig;
 import com.hexscript.room.GameMode;
 
@@ -13,10 +14,11 @@ public record CreateRoomRequest(
         BotDifficulty botDifficulty,
         GameConfig config,
         Boolean unlimitedTimers,
-        Boolean allowSpectators
+        Boolean allowSpectators,
+        BotPersonality botPersonality
 ) {
     public CreateRoomRequest(GameMode mode, String playerName, BotDifficulty botDifficulty, GameConfig config) {
-        this(mode, playerName, botDifficulty, config, null, null);
+        this(mode, playerName, botDifficulty, config, null, null, null);
     }
 
     public CreateRoomRequest(
@@ -26,7 +28,18 @@ public record CreateRoomRequest(
             GameConfig config,
             Boolean unlimitedTimers
     ) {
-        this(mode, playerName, botDifficulty, config, unlimitedTimers, null);
+        this(mode, playerName, botDifficulty, config, unlimitedTimers, null, null);
+    }
+
+    public CreateRoomRequest(
+            GameMode mode,
+            String playerName,
+            BotDifficulty botDifficulty,
+            GameConfig config,
+            Boolean unlimitedTimers,
+            Boolean allowSpectators
+    ) {
+        this(mode, playerName, botDifficulty, config, unlimitedTimers, allowSpectators, null);
     }
 
     public GameMode resolvedMode() {
@@ -46,6 +59,10 @@ public record CreateRoomRequest(
 
     public BotDifficulty resolvedBotDifficulty() {
         return botDifficulty != null ? botDifficulty : BotDifficulty.NORMAL;
+    }
+
+    public BotPersonality resolvedBotPersonality() {
+        return botPersonality != null ? botPersonality : BotPersonality.BALANCED;
     }
 
     public GameConfig resolvedConfig() {

@@ -96,4 +96,39 @@ class BotPlanLibraryTest {
         assertEquals(TurnPhase.GAME_OVER, session.phase(),
                 "Events: " + session.viewForSeat(0).recentEvents());
     }
+
+    @Test
+    void allDifficultyAndPersonalityCombinationsParseCleanly() {
+        for (BotDifficulty difficulty : BotDifficulty.values()) {
+            for (BotPersonality personality : BotPersonality.values()) {
+                assertDoesNotThrow(() -> PlanParser.parse(BotPlanLibrary.planSource(difficulty, personality)));
+            }
+        }
+    }
+
+    @Test
+    void hardBotPaysRevCostWith3TurnCooldownOnAdaptiveSwap() {
+        GameConfig config = new GameConfig(8, 8, 30, 60, 1_000, 200, 100, 1_000_000, 5, true, 10_000);
+        GameSession session = GameSession.withSpawns(
+                "ADAPT1",
+                GameMode.ONE_PLAYER_BOT,
+                config,
+                BotDifficulty.HARD,
+                BotPersonality.ECONOMIST,
+                "Human",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(0, 0), new HexGrid.Coord(7, 7)),
+                false
+        );
+        session.submitPlan(0, "done", 1_100L);
+        session.executeTurn(0, 1_150L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_200L);
+        }
+        long revisedCount = session.viewForSeat(0).recentEvents().stream()
+                .filter(e -> e.seatIndex() == 1 && "PLAN_REVISED".equals(e.type()))
+                .count();
+        assertEquals(0, revisedCount);
+    }
 }

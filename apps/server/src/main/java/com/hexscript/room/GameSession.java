@@ -7,6 +7,7 @@ import com.hexscript.api.dto.RoomSummaryItem;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.SpectateRoomResponse;
 import com.hexscript.bot.BotDifficulty;
+import com.hexscript.bot.BotPersonality;
 import com.hexscript.bot.BotPlanLibrary;
 import com.hexscript.engine.GameConfig;
 import com.hexscript.engine.GameEngine;
@@ -155,7 +156,23 @@ public final class GameSession {
             long nowMs,
             boolean allowSpectators
     ) {
-        this(roomId, mode, config, botDifficulty, seat0Name, seat0Token, nowMs, new GameEngine(config, 2, new Random()), allowSpectators);
+        this(roomId, mode, config, botDifficulty, BotPersonality.BALANCED, seat0Name, seat0Token, nowMs,
+                new GameEngine(config, 2, new Random()), allowSpectators);
+    }
+
+    public GameSession(
+            String roomId,
+            GameMode mode,
+            GameConfig config,
+            BotDifficulty botDifficulty,
+            BotPersonality botPersonality,
+            String seat0Name,
+            String seat0Token,
+            long nowMs,
+            boolean allowSpectators
+    ) {
+        this(roomId, mode, config, botDifficulty, botPersonality, seat0Name, seat0Token, nowMs,
+                new GameEngine(config, 2, new Random()), allowSpectators);
     }
 
     public static GameSession withSpawns(
@@ -182,11 +199,28 @@ public final class GameSession {
             List<HexGrid.Coord> spawns,
             boolean allowSpectators
     ) {
+        return withSpawns(roomId, mode, config, botDifficulty, BotPersonality.BALANCED,
+                seat0Name, seat0Token, nowMs, spawns, allowSpectators);
+    }
+
+    public static GameSession withSpawns(
+            String roomId,
+            GameMode mode,
+            GameConfig config,
+            BotDifficulty botDifficulty,
+            BotPersonality botPersonality,
+            String seat0Name,
+            String seat0Token,
+            long nowMs,
+            List<HexGrid.Coord> spawns,
+            boolean allowSpectators
+    ) {
         return new GameSession(
                 roomId,
                 mode,
                 config,
                 botDifficulty,
+                botPersonality,
                 seat0Name,
                 seat0Token,
                 nowMs,
@@ -200,6 +234,7 @@ public final class GameSession {
             GameMode mode,
             GameConfig config,
             BotDifficulty botDifficulty,
+            BotPersonality botPersonality,
             String seat0Name,
             String seat0Token,
             long nowMs,
@@ -219,7 +254,7 @@ public final class GameSession {
         this.seats[0] = PlayerSeat.humanJoined(0, seat0Name, seat0Token);
 
         if (mode == GameMode.ONE_PLAYER_BOT) {
-            this.seats[1] = PlayerSeat.bot(1, botDifficulty);
+            this.seats[1] = PlayerSeat.bot(1, botDifficulty, botPersonality);
             this.phase = TurnPhase.INIT_PLANNING;
             this.phaseDeadlineEpochMs = config.unlimitedTimers()
                     ? null
@@ -1383,6 +1418,7 @@ public final class GameSession {
     private void startExecutingActiveSeatLocked(long nowMs) {
         int activeIdx = engine.activeSeatIndex();
         PlayerSeat activeSeat = seats[activeIdx];
+        maybeAdaptBotPlanLocked(activeIdx, activeSeat);
         activeSeat.setLastExecutedLine(null);
         activeSeat.setActiveExecutor(activeSeat.compiledPlan().newExecutor(
                 activeSeat.mutableVariables(),
@@ -1396,6 +1432,49 @@ public final class GameSession {
         if (seats[0].isAutoPlay()) {
             ownerLastActivityEpochMs = nowMs;
         }
+    }
+
+    private void maybeAdaptBotPlanLocked(int activeIdx, PlayerSeat activeSeat) {
+        if (!activeSeat.isBot()) {
+            return;
+        }
+        BotDifficulty diff = activeSeat.botDifficulty();
+        if (diff != BotDifficulty.HARD && diff != BotDifficulty.EXPERT) {
+            return;
+        }
+        int turn = engine.realTurn();
+        if (turn - activeSeat.lastAdaptiveRevisionTurn() < 3) {
+            return;
+        }
+        var botState = engine.player(activeIdx);
+        if (botState.isDefeated() || botState.budget() < config.revCost()) {
+            return;
+        }
+        int centerDeposit = engine.territory().regionAt(botState.centerRow(), botState.centerCol()).depositInt();
+        BotPersonality target = null;
+        if (centerDeposit < config.initCenterDeposit() / 2) {
+            target = BotPersonality.FORTRESS;
+        } else if (botState.budget() >= config.initBudget() * 3) {
+            target = BotPersonality.HUNTER;
+        }
+        if (target == null) {
+            return;
+        }
+        String newSource = BotPlanLibrary.planSource(diff, target);
+        if (newSource.equals(activeSeat.planSource())) {
+            return;
+        }
+        if (!engine.spendRevisionCost(activeIdx)) {
+            return;
+        }
+        activeSeat.setPlan(newSource, BotPlanLibrary.planProgram(diff, target));
+        activeSeat.setLastAdaptiveRevisionTurn(turn);
+        recordEventLocked(TurnEvent.publicEvent(
+                turn,
+                activeIdx,
+                TurnEvent.EventType.PLAN_REVISED,
+                "Bot adapted to " + target.name() + " (paid " + config.revCost() + ")"
+        ));
     }
 
     private PlayerSeat requireHumanJoinedSeat(int seatIndex) {
