@@ -23,6 +23,7 @@ export const HEXSCRIPT_ACTIONS = [
   "invest",
   "collect",
   "shoot",
+  "log",
 ] as const;
 
 export const HEXSCRIPT_DIRECTIONS = [
@@ -47,6 +48,10 @@ export const HEXSCRIPT_BUILTIN_VARS = [
   "turn",
   "centerrow",
   "centercol",
+  "terrain",
+  "owner",
+  "centerdeposit",
+  "ownedcount",
 ] as const;
 
 export const HEXSCRIPT_LANGUAGE_CONFIGURATION: Monaco.languages.LanguageConfiguration =
@@ -286,9 +291,17 @@ export const HEXSCRIPT_COMPLETION_ITEMS: readonly HexScriptCompletionDescriptor[
       label: "shoot",
       kind: "Function",
       insertText: "shoot ",
-      detail: "Action: shoot <dir> <expr> (cost: 1 + power)",
+      detail: "Action: shoot <dir> <expr> or shoot(<dirExpr>, <expr>) (cost: 1 + power)",
       documentation:
         "Fires at the adjacent hex in <dir> with power <expr>, reducing enemy deposit or destroying an enemy City Center.",
+    },
+    {
+      label: "log",
+      kind: "Function",
+      insertText: "log ",
+      detail: "Debug: log <expr> (0 cost, max 10/turn)",
+      documentation:
+        "Logs an integer value to your private Action Feed for debugging (invisible to opponents).",
     },
 
     // Directions
@@ -422,6 +435,34 @@ export const HEXSCRIPT_COMPLETION_ITEMS: readonly HexScriptCompletionDescriptor[
       insertText: "centercol",
       detail: "Built-in read-only (0-based)",
       documentation: "0-based column coordinate of your City Center.",
+    },
+    {
+      label: "terrain",
+      kind: "Variable",
+      insertText: "terrain",
+      detail: "Built-in read-only (v2)",
+      documentation: "Terrain code at current crew tile: 0=NORMAL, 1=GOLD_VEIN, 2=OBSTACLE, 3=FORTRESS, 4=WATCHTOWER, 5=RUIN.",
+    },
+    {
+      label: "owner",
+      kind: "Variable",
+      insertText: "owner",
+      detail: "Built-in read-only (v2)",
+      documentation: "Owner code at current crew tile: 0=unowned, 1=you, 2=enemy.",
+    },
+    {
+      label: "centerdeposit",
+      kind: "Variable",
+      insertText: "centerdeposit",
+      detail: "Built-in read-only (v2)",
+      documentation: "Current deposit (HP) of your own City Center.",
+    },
+    {
+      label: "ownedcount",
+      kind: "Variable",
+      insertText: "ownedcount",
+      detail: "Built-in read-only (v2)",
+      documentation: "Total number of tiles you currently own.",
     },
   ];
 

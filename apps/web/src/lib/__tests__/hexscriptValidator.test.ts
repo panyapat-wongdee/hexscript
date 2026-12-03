@@ -35,13 +35,8 @@ describe("hexscriptValidator", () => {
     ]);
   });
 
-  it("rejects if without else, invalid directions, unary minus, integer overflow, and reserved assignment", () => {
-    expect(validateHexScript("if (1) then move up")).toEqual([
-      expect.objectContaining({
-        line: 1,
-        message: expect.stringContaining("else"),
-      }),
-    ]);
+  it("rejects invalid directions, integer overflow, and reserved assignment, while allowing optional else and unary minus", () => {
+    expect(validateHexScript("if (1) then move up")).toEqual([]);
 
     expect(validateHexScript("move north")).toEqual([
       expect.objectContaining({
@@ -50,12 +45,7 @@ describe("hexscriptValidator", () => {
       }),
     ]);
 
-    expect(validateHexScript("x = -1")).toEqual([
-      expect.objectContaining({
-        line: 1,
-        message: expect.stringContaining("Unexpected"),
-      }),
-    ]);
+    expect(validateHexScript("x = -1")).toEqual([]);
 
     expect(validateHexScript("x = 99999999999999")).toEqual([
       expect.objectContaining({
@@ -148,5 +138,21 @@ describe("hexscriptValidator", () => {
     expect(errors[0].severity).toBe("error");
     expect(errors[0].column).toBe(6);
     expect(errors[0].endColumn).toBe(6 + "invalidDir".length);
+  });
+
+  it("validates HexScript v2 dynamic directions, log statements, and v2 built-in variables", () => {
+    const validV2 = `
+      d = 1
+      if (canmove(d) && terrain >= 0 && owner >= 0 && centerdeposit > 0 && ownedcount >= 1) then move(d)
+      shoot(d + 1, 50)
+      x = -nearby(d)
+      log x
+      done
+    `;
+    expect(validateHexScript(validV2)).toEqual([]);
+
+    const readOnlyWarnings = validateHexScript("terrain = 1\nowner = 2\ncenterdeposit = 3\nownedcount = 4\ndone");
+    expect(readOnlyWarnings).toHaveLength(4);
+    expect(readOnlyWarnings.every((d) => d.severity === "warning")).toBe(true);
   });
 });

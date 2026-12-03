@@ -35,6 +35,7 @@ export type HexTokenType =
   | "INVEST"
   | "COLLECT"
   | "SHOOT"
+  | "LOG"
   | "OPPONENT"
   | "NEARBY"
   | "CANMOVE"
@@ -64,8 +65,9 @@ export type HexMathFunc = "MIN" | "MAX" | "ABS";
 export type HexExpr =
   | { type: "number"; value: number }
   | { type: "identifier"; name: string }
-  | { type: "info"; kind: "OPPONENT" | "NEARBY" | "CANMOVE"; direction?: HexDirection }
+  | { type: "info"; kind: "OPPONENT" | "NEARBY" | "CANMOVE"; direction?: HexDirection; directionExpr?: HexExpr }
   | { type: "unaryNot"; operand: HexExpr }
+  | { type: "unaryMinus"; operand: HexExpr }
   | { type: "mathFunc"; func: HexMathFunc; first: HexExpr; second?: HexExpr }
   | { type: "binary"; op: HexBinaryOp; left: HexExpr; right: HexExpr }
   | { type: "compare"; op: HexCompareOp; left: HexExpr; right: HexExpr }
@@ -77,15 +79,17 @@ export type HexStatement =
       type: "if";
       condition: HexExpr;
       thenBranch: HexStatement;
-      elseBranch: HexStatement;
+      elseBranch?: HexStatement;
       line: number;
     }
   | { type: "while"; condition: HexExpr; body: HexStatement; line: number }
   | { type: "assign"; name: string; value: HexExpr; line: number }
+  | { type: "log"; expr: HexExpr; line: number }
   | {
       type: "action";
       action: "DONE" | "RELOCATE" | "MOVE" | "INVEST" | "COLLECT" | "SHOOT";
       direction?: HexDirection;
+      directionExpr?: HexExpr;
       expr?: HexExpr;
       line: number;
     };
@@ -117,6 +121,7 @@ const KEYWORDS: Record<string, HexTokenType> = {
   invest: "INVEST",
   collect: "COLLECT",
   shoot: "SHOOT",
+  log: "LOG",
   opponent: "OPPONENT",
   nearby: "NEARBY",
   canmove: "CANMOVE",
@@ -396,6 +401,10 @@ class HexParser {
         case "COLLECT":
         case "SHOOT":
           return this.parseCommandStatement();
+        case "LOG": {
+          const logTok = this.advance();
+          return { type: "log", expr: this.parseExpression(), line: logTok.line };
+        }
         case "IDENTIFIER":
           return this.parseAssignmentStatement();
         default:
@@ -427,8 +436,11 @@ class HexParser {
     this.consume("RPAREN", "Expected ')' after condition");
     this.consume("THEN", "Expected 'then' after if condition");
     const thenBranch = this.parseStatement();
-    this.consume("ELSE", "Expected 'else' branch for if statement");
-    const elseBranch = this.parseStatement();
+    let elseBranch: HexStatement | undefined;
+    if (this.peek().type === "ELSE") {
+      this.advance();
+      elseBranch = this.parseStatement();
+    }
     return {
       type: "if",
       condition,
@@ -460,6 +472,22 @@ class HexParser {
       case "RELOCATE":
         return { type: "action", action: "RELOCATE", line: token.line };
       case "MOVE":
+        if (this.peek().type === "LPAREN") {
+          this.advance();
+          this.enterDepth();
+          try {
+            const directionExpr = this.parseExpression();
+            this.consume("RPAREN", "Expected ')' after move direction expression");
+            return {
+              type: "action",
+              action: "MOVE",
+              directionExpr,
+              line: token.line,
+            };
+          } finally {
+            this.exitDepth();
+          }
+        }
         return {
           type: "action",
           action: "MOVE",
@@ -481,6 +509,25 @@ class HexParser {
           line: token.line,
         };
       case "SHOOT": {
+        if (this.peek().type === "LPAREN") {
+          this.advance();
+          this.enterDepth();
+          try {
+            const directionExpr = this.parseExpression();
+            this.consume("COMMA", "Expected ',' after shoot direction expression");
+            const expr = this.parseExpression();
+            this.consume("RPAREN", "Expected ')' after shoot arguments");
+            return {
+              type: "action",
+              action: "SHOOT",
+              directionExpr,
+              expr,
+              line: token.line,
+            };
+          } finally {
+            this.exitDepth();
+          }
+        }
         const direction = this.parseDirection();
         const expr = this.parseExpression();
         return {
@@ -592,6 +639,15 @@ class HexParser {
         this.exitDepth();
       }
     }
+    if (this.peek().type === "MINUS") {
+      this.advance();
+      this.enterDepth();
+      try {
+        return { type: "unaryMinus", operand: this.parseUnaryExpr() };
+      } finally {
+        this.exitDepth();
+      }
+    }
     return this.parseFactor();
   }
 
@@ -632,9 +688,31 @@ class HexParser {
         return { type: "info", kind: "OPPONENT" };
       case "NEARBY":
         this.advance();
+        if (this.peek().type === "LPAREN") {
+          this.advance();
+          this.enterDepth();
+          try {
+            const directionExpr = this.parseExpression();
+            this.consume("RPAREN", "Expected ')' after nearby direction expression");
+            return { type: "info", kind: "NEARBY", directionExpr };
+          } finally {
+            this.exitDepth();
+          }
+        }
         return { type: "info", kind: "NEARBY", direction: this.parseDirection() };
       case "CANMOVE":
         this.advance();
+        if (this.peek().type === "LPAREN") {
+          this.advance();
+          this.enterDepth();
+          try {
+            const directionExpr = this.parseExpression();
+            this.consume("RPAREN", "Expected ')' after canmove direction expression");
+            return { type: "info", kind: "CANMOVE", directionExpr };
+          } finally {
+            this.exitDepth();
+          }
+        }
         return { type: "info", kind: "CANMOVE", direction: this.parseDirection() };
       case "MIN":
       case "MAX": {

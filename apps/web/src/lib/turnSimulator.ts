@@ -33,7 +33,7 @@ export type SimEstimateMode =
 export interface SimStep {
   index: number;
   line: number;
-  action: "MOVE" | "INVEST" | "COLLECT" | "SHOOT" | "RELOCATE" | "DONE";
+  action: "MOVE" | "INVEST" | "COLLECT" | "SHOOT" | "RELOCATE" | "LOG" | "DONE";
   direction?: HexDirection;
   amount?: number;
   from: HexCoord;
@@ -130,7 +130,15 @@ const SPECIAL_READONLY_VARS = new Set([
   "turn",
   "centerrow",
   "centercol",
+  "terrain",
+  "owner",
+  "centerdeposit",
+  "ownedcount",
 ]);
+
+function directionFromCode(code: number): HexDirection | null {
+  return DIRECTIONS_ORDERED.find((entry) => entry.code === code)?.dir ?? null;
+}
 
 const DIRECTIONS_ORDERED: readonly { dir: HexDirection; code: number }[] = [
   { dir: "up", code: 1 },
@@ -513,17 +521,51 @@ export function* stepHexScriptStatements(
             return ctx.centerCoord.row;
           case "centercol":
             return ctx.centerCoord.col;
+          case "terrain": {
+            const tile = ctx.tileMap.get(tileKey(ctx.crewCoord.row, ctx.crewCoord.col));
+            if (!tile) return 0;
+            if (tile.terrain === "GOLD_VEIN") return 1;
+            if (tile.terrain === "OBSTACLE") return 2;
+            return 0;
+          }
+          case "owner": {
+            const tile = ctx.tileMap.get(tileKey(ctx.crewCoord.row, ctx.crewCoord.col));
+            if (!tile || tile.ownerSeat == null) return 0;
+            return tile.ownerSeat === ctx.seatIndex ? 1 : 2;
+          }
+          case "centerdeposit": {
+            const centerTile = ctx.tileMap.get(tileKey(ctx.centerCoord.row, ctx.centerCoord.col));
+            return centerTile ? Math.trunc(centerTile.deposit) : 0;
+          }
+          case "ownedcount": {
+            let count = 0;
+            for (const tile of ctx.tileMap.values()) {
+              if (tile.ownerSeat === ctx.seatIndex) {
+                count++;
+              }
+            }
+            return count;
+          }
           default:
             return ctx.variables.get(expr.name) ?? 0;
         }
       }
-      case "info":
+      case "info": {
         if (expr.kind === "OPPONENT") return computeOpponent();
-        if (expr.kind === "NEARBY" && expr.direction) return computeNearby(expr.direction);
-        if (expr.kind === "CANMOVE" && expr.direction) return computeCanMove(expr.direction);
+        const dir =
+          expr.direction ??
+          (expr.directionExpr ? directionFromCode(evalExpr(expr.directionExpr)) : null);
+        if (!dir) return 0;
+        if (expr.kind === "NEARBY") return computeNearby(dir);
+        if (expr.kind === "CANMOVE") return computeCanMove(dir);
         return 0;
+      }
       case "unaryNot":
         return evalExpr(expr.operand) <= 0 ? 1 : 0;
+      case "unaryMinus": {
+        const val = evalExpr(expr.operand);
+        return val === INT32_MIN ? INT32_MAX : -val;
+      }
       case "mathFunc": {
         const a = evalExpr(expr.first);
         if (expr.func === "MIN") {
@@ -669,7 +711,38 @@ export function* stepHexScriptStatements(
         ctx.executedStatements++;
         try {
           const cond = evalExpr(stmt.condition);
-          yield* executeStatement(cond > 0 ? stmt.thenBranch : stmt.elseBranch);
+          const branch = cond > 0 ? stmt.thenBranch : stmt.elseBranch;
+          if (branch) {
+            yield* executeStatement(branch);
+          }
+        } catch (err) {
+          ctx.runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
+          ctx.turnEnded = true;
+        }
+        return;
+      }
+
+      case "log": {
+        segmentStatements++;
+        ctx.executedStatements++;
+        try {
+          const val = evalExpr(stmt.expr);
+          const existingLogs = ctx.steps.filter((s) => s.action === "LOG").length;
+          if (existingLogs < 10) {
+            const step: SimStep = {
+              index: ctx.steps.length + 1,
+              line: stmt.line,
+              action: "LOG",
+              amount: val,
+              from: { ...ctx.crewCoord },
+              to: { ...ctx.crewCoord },
+              budgetAfter: Math.trunc(ctx.budget),
+              outcome: "EXECUTED",
+              note: `Log: ${val}`,
+            };
+            ctx.steps.push(step);
+            yield step;
+          }
         } catch (err) {
           ctx.runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
           ctx.turnEnded = true;
@@ -786,12 +859,25 @@ export function* stepHexScriptStatements(
           return;
         }
 
-        if (stmt.action === "MOVE" && stmt.direction) {
+        if (stmt.action === "MOVE" && (stmt.direction || stmt.directionExpr)) {
+          let moveDir: HexDirection | null = stmt.direction ?? null;
+          if (!moveDir && stmt.directionExpr) {
+            try {
+              moveDir = directionFromCode(evalExpr(stmt.directionExpr));
+            } catch (err) {
+              ctx.runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
+              ctx.turnEnded = true;
+              return;
+            }
+          }
+          if (!moveDir) {
+            return;
+          }
           if (!chargeFee()) {
             ctx.turnEnded = true;
             yield makeStep({
               action: "MOVE",
-              direction: stmt.direction,
+              direction: moveDir,
               to: from,
               outcome: "INSUFFICIENT_BUDGET",
               note: "Ended turn (budget < 1 for move)",
@@ -803,15 +889,15 @@ export function* stepHexScriptStatements(
             ctx.cols,
             from.row,
             from.col,
-            stmt.direction
+            moveDir
           );
           if (!next) {
             yield makeStep({
               action: "MOVE",
-              direction: stmt.direction,
+              direction: moveDir,
               to: from,
               outcome: "BLOCKED",
-              note: `Move ${stmt.direction} blocked by grid boundary`,
+              note: `Move ${moveDir} blocked by grid boundary`,
             });
             return;
           }
@@ -819,20 +905,20 @@ export function* stepHexScriptStatements(
           if (destTile?.terrain === "OBSTACLE") {
             yield makeStep({
               action: "MOVE",
-              direction: stmt.direction,
+              direction: moveDir,
               to: from,
               outcome: "BLOCKED",
-              note: `Move ${stmt.direction} blocked by obstacle at (${next.row}, ${next.col})`,
+              note: `Move ${moveDir} blocked by obstacle at (${next.row}, ${next.col})`,
             });
             return;
           }
           if (isEnemyTile(destTile, ctx.seatIndex, ctx.fogSafePreview)) {
             yield makeStep({
               action: "MOVE",
-              direction: stmt.direction,
+              direction: moveDir,
               to: from,
               outcome: "BLOCKED",
-              note: `Move ${stmt.direction} blocked by opponent region`,
+              note: `Move ${moveDir} blocked by opponent region`,
             });
             return;
           }
@@ -840,12 +926,12 @@ export function* stepHexScriptStatements(
           const isFog = ctx.fogSafePreview && (!destTile || destTile.visibility === "FOG");
           yield makeStep({
             action: "MOVE",
-            direction: stmt.direction,
+            direction: moveDir,
             to: next,
             outcome: isFog ? "UNCONFIRMED_FOG" : "EXECUTED",
             note: isFog
-              ? `Move ${stmt.direction} to (${next.row}, ${next.col}) (unconfirmed: FOG)`
-              : `Move ${stmt.direction} to (${next.row}, ${next.col})`,
+              ? `Move ${moveDir} to (${next.row}, ${next.col}) (unconfirmed: FOG)`
+              : `Move ${moveDir} to (${next.row}, ${next.col})`,
           });
           return;
         }
@@ -1001,7 +1087,20 @@ export function* stepHexScriptStatements(
           return;
         }
 
-        if (stmt.action === "SHOOT" && stmt.direction && stmt.expr) {
+        if (stmt.action === "SHOOT" && (stmt.direction || stmt.directionExpr) && stmt.expr) {
+          let shootDir: HexDirection | null = stmt.direction ?? null;
+          if (!shootDir && stmt.directionExpr) {
+            try {
+              shootDir = directionFromCode(evalExpr(stmt.directionExpr));
+            } catch (err) {
+              ctx.runtimeError = `Line ${stmt.line}: ${err instanceof Error ? err.message : "Evaluation error"}`;
+              ctx.turnEnded = true;
+              return;
+            }
+          }
+          if (!shootDir) {
+            return;
+          }
           let amount: number;
           try {
             amount = evalExpr(stmt.expr);
@@ -1014,7 +1113,7 @@ export function* stepHexScriptStatements(
             ctx.turnEnded = true;
             yield makeStep({
               action: "SHOOT",
-              direction: stmt.direction,
+              direction: shootDir,
               amount,
               to: from,
               outcome: "INSUFFICIENT_BUDGET",
@@ -1025,12 +1124,12 @@ export function* stepHexScriptStatements(
           if (amount <= 0 || Math.trunc(ctx.budget) < amount) {
             yield makeStep({
               action: "SHOOT",
-              direction: stmt.direction,
+              direction: shootDir,
               amount,
               to: from,
               outcome:
                 amount <= 0 ? "SKIPPED" : "INSUFFICIENT_BUDGET",
-              note: `Shoot ${stmt.direction} ${amount} skipped`,
+              note: `Shoot ${shootDir} ${amount} skipped`,
             });
             return;
           }
@@ -1040,16 +1139,16 @@ export function* stepHexScriptStatements(
             ctx.cols,
             from.row,
             from.col,
-            stmt.direction
+            shootDir
           );
           if (!target) {
             yield makeStep({
               action: "SHOOT",
-              direction: stmt.direction,
+              direction: shootDir,
               amount,
               to: from,
               outcome: "EXECUTED",
-              note: `Shot ${stmt.direction} missed off-grid`,
+              note: `Shot ${shootDir} missed off-grid`,
             });
             return;
           }
@@ -1057,7 +1156,7 @@ export function* stepHexScriptStatements(
           if (targetTile?.terrain === "OBSTACLE") {
             yield makeStep({
               action: "SHOOT",
-              direction: stmt.direction,
+              direction: shootDir,
               amount,
               to: target,
               outcome: "EXECUTED",
@@ -1090,11 +1189,11 @@ export function* stepHexScriptStatements(
           }
           yield makeStep({
             action: "SHOOT",
-            direction: stmt.direction,
+            direction: shootDir,
             amount,
             to: target,
             outcome: "EXECUTED",
-            note: `Shoot ${stmt.direction} ${amount} at (${target.row}, ${target.col})`,
+            note: `Shoot ${shootDir} ${amount} at (${target.row}, ${target.col})`,
           });
         }
       }

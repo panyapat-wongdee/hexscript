@@ -73,6 +73,7 @@ describe("hexscriptLanguage", () => {
       "invest",
       "collect",
       "shoot",
+      "log",
     ]);
     expect(HEXSCRIPT_DIRECTIONS).toEqual([
       "up",
@@ -95,6 +96,10 @@ describe("hexscriptLanguage", () => {
       "turn",
       "centerrow",
       "centercol",
+      "terrain",
+      "owner",
+      "centerdeposit",
+      "ownedcount",
     ]);
   });
 

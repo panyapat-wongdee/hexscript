@@ -19,9 +19,9 @@ HexScript players control their **City Crew** indirectly by writing a **Construc
 Plan           := Statement+
 Statement      := Block | IfStatement | WhileStatement | Command
 Block          := "{" Statement* "}"
-IfStatement    := "if" "(" Expr ")" "then" Statement "else" Statement
+IfStatement    := "if" "(" Expr ")" "then" Statement ("else" Statement)?
 WhileStatement := "while" "(" Expr ")" Statement
-Command        := Action | Assignment
+Command        := Action | Assignment | "log" Expr
 Assignment     := Identifier "=" Expr
 ```
 
@@ -39,11 +39,12 @@ Hexagonal movement and targeting support 6 directions (`1`–`6`):
 ### Actions
 | Action | Syntax | Cost | Behavior |
 | --- | --- | --- | --- |
-| **Move** | `move <dir>` | `1` budget | Moves the City Crew one hex tile in `<dir>`. Blocked by map edges, opponent-owned tiles, or `OBSTACLE` terrain (the `1`-budget fee is still charged). |
+| **Move** | `move <dir>` / `move(<expr>)` | `1` budget | Moves the City Crew one hex tile in `<dir>` (or direction code `1..6`; out-of-range codes are safe 0-cost no-ops). Blocked by map edges, opponent-owned tiles, or `OBSTACLE` terrain (the `1`-budget fee is still charged). |
 | **Invest** | `invest <expr>` | `1 + amount` | Deposits `<expr>` from player budget into the current tile (claims neutral tiles up to `maxdeposit`). |
 | **Collect** | `collect <expr>` | `1` budget | Withdraws `<expr>` from the current owned tile's deposit into player budget. |
-| **Shoot** | `shoot <dir> <expr>` | `1 + power` | Attacks the adjacent tile in `<dir>` with power `<expr>`, reducing its deposit / defeating a City Center. `OBSTACLE` tiles absorb the shot without refund. |
+| **Shoot** | `shoot <dir> <expr>` / `shoot(<dirExpr>, <expr>)` | `1 + power` | Attacks the adjacent tile in `<dir>` (or direction code `1..6`; out-of-range codes are safe 0-cost no-ops) with power `<expr>`, reducing its deposit / defeating a City Center. `OBSTACLE` tiles absorb the shot without refund. |
 | **Relocate** | `relocate` | `5 * dist + 10` | Moves the player's City Center to the City Crew's current owned position; fails and ends the turn if unowned or unaffordable. |
+| **Log** | `log <expr>` | `0` | Emits a private `LOG` event (max `10` per turn) visible only to the script owner. |
 | **Done** | `done` | `0` | Ends execution for the current turn immediately. |
 
 ### Terrain Types (when `enableTerrain` is enabled)
@@ -67,11 +68,16 @@ Hexagonal movement and targeting support 6 directions (`1`–`6`):
 | `random` | Non-negative pseudo-random integer |
 | `turn` | Current 1-based match round (`0` before first turn) |
 | `centerrow`, `centercol` | Current 0-based coordinates of your City Center |
+| `terrain` | Terrain code at current crew tile (`0`=NORMAL, `1`=GOLD_VEIN, `2`=OBSTACLE, `3`=FORTRESS, `4`=WATCHTOWER, `5`=RUIN) |
+| `owner` | Owner code at current crew tile (`0`=unowned, `1`=you, `2`=enemy) |
+| `centerdeposit` | Current deposit (HP) of your City Center |
+| `ownedcount` | Total number of tiles you currently own |
 
 ### Info Expressions & Math Helpers
 - `opponent`: Encodes distance and direction to the closest opponent-owned region as `10 * distance + dirCode` (`dirCode` in `1..6`; returns `0` if none exists). Evaluated on true board state during server execution (client dry-run preview treats `FOG` tiles safely as non-enemy).
-- `nearby <dir>`: Inspects the nearest **opponent-owned** region along ray `<dir>` and returns `100 * distance + floor(log10(max(1, deposit)))` (returns `0` if none exists along that ray).
-- `canmove <dir>`: Returns `1` if stepping 1 hex in `<dir>` is in-bounds, not an `OBSTACLE`, and not owned by an opponent; otherwise `0`.
+- `nearby <dir>` / `nearby(<expr>)`: Inspects the nearest **opponent-owned** region along ray `<dir>` and returns `100 * distance + floor(log10(max(1, deposit)))` (returns `0` if none exists along that ray).
+- `canmove <dir>` / `canmove(<expr>)`: Returns `1` if stepping 1 hex in `<dir>` is in-bounds, not an `OBSTACLE`, and not owned by an opponent; otherwise `0`.
+- Prefix `-<expr>`: Unary negation (`-Integer.MIN_VALUE` saturates to `Integer.MAX_VALUE`).
 - `min(a, b)`, `max(a, b)`, `abs(a)`: 32-bit integer math helpers (`abs(Integer.MIN_VALUE)` throws `EvalError`).
 
 ---
