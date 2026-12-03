@@ -48,9 +48,16 @@ Hexagonal movement and targeting support 6 directions (`1`–`6`):
 | **Done** | `done` | `0` | Ends execution for the current turn immediately. |
 
 ### Terrain Types (when `enableTerrain` is enabled)
-- **`NORMAL`:** Standard hex tile with baseline compound interest.
-- **`GOLD_VEIN`:** Doubles the effective compound interest rate (`2x`) on that tile.
-- **`OBSTACLE`:** Impassable mountain tile (`canmove <dir>` returns `0`, `move` is blocked after paying the `1`-budget fee, and `shoot` is absorbed without damage). Radar queries (`opponent`, `nearby`) see past obstacles.
+- **`NORMAL` (`0`):** Standard hex tile with baseline compound interest.
+- **`GOLD_VEIN` (`1`):** Doubles the effective compound interest rate (`2x`) on that tile.
+- **`OBSTACLE` (`2`):** Impassable mountain tile (`canmove <dir>` returns `0`, `move` is blocked after paying the `1`-budget fee, and `shoot` is absorbed without damage). When `fogOfWar` is enabled, radar queries (`opponent`, `nearby`) stop at obstacles; when `fogOfWar` is disabled, radar sees past obstacles.
+- **`FORTRESS` (`3`):** Halves incoming `shoot` damage (`max(1, amount / 2)`).
+- **`WATCHTOWER` (`4`):** Expands Fog-of-War vision to hex distance `<= 3` around the owned watchtower.
+- **`RUIN` (`5`):** Grants a one-time `+500` budget bounty to the first player whose City Crew steps onto it, then reverts to `NORMAL`.
+
+### Territory Control & Script Safety Limits
+- **Territory Control Win:** When `territoryWinPercent` (`50..90`) is configured, owning at least that percentage of non-obstacle tiles at the end of `2` consecutive full rounds starting from `turn >= 6` wins the match (`TERRITORY_CONTROL`).
+- **Safety Limits:** Scripts are capped at `32,768` characters, `8,192` tokens, `128` chained binary operators, `256` AST nesting depth, and `128` distinct user variables per seat.
 
 ---
 
@@ -86,7 +93,7 @@ Hexagonal movement and targeting support 6 directions (`1`–`6`):
 
 1. `( Expr )`, `min(a, b)`, `max(a, b)`, `abs(a)` — Grouping & math functions
 2. `^` — Exponentiation (right-associative)
-3. `!` — Logical NOT (`1` if `<= 0`, else `0`)
+3. `!`, `-` — Logical NOT (`1` if `<= 0`, else `0`) and unary negation (`-expr`)
 4. `*`, `/`, `%` — Multiplication, integer division, modulo (left-associative)
 5. `+`, `-` — Addition, subtraction (left-associative)
 6. `<`, `<=`, `>`, `>=` — Relational comparisons (`1` or `0`)
