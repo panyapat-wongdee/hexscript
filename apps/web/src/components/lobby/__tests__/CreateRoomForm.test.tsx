@@ -86,4 +86,20 @@ describe("CreateRoomForm Phase 3 toggles", () => {
       })
     );
   });
+
+  it("caps maxStatementsPerTurn at 50000 and marks Custom archetype when Phase 3 toggles change", () => {
+    render(<CreateRoomForm playerName="Commander" />);
+    expect(screen.queryByText("Custom")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("switch", {
+        name: /map terrain \(gold veins & obstacles\)/i,
+      })
+    );
+    expect(screen.getByText("Custom")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /match rules/i }));
+    const maxStmtInput = screen.getByLabelText(/max statements \/ turn/i);
+    expect(maxStmtInput).toHaveAttribute("max", "50000");
+  });
 });

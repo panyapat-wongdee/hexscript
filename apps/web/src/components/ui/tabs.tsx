@@ -90,12 +90,50 @@ export function TabsTrigger({
   value,
   className,
   onClick,
+  onKeyDown,
   ...props
 }: TabsTriggerProps) {
   const ctx = useTabsContext("TabsTrigger");
   const isSelected = ctx.value === value;
   const triggerId = `${ctx.baseId}-tab-${value}`;
   const panelId = `${ctx.baseId}-panel-${value}`;
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+    onKeyDown?.(event);
+    if (event.defaultPrevented) {
+      return;
+    }
+    const list = event.currentTarget.closest('[role="tablist"]');
+    if (!list) {
+      return;
+    }
+    const tabs = Array.from(
+      list.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)')
+    );
+    const curIndex = tabs.indexOf(event.currentTarget);
+    if (curIndex < 0 || tabs.length === 0) {
+      return;
+    }
+    let nextIndex = -1;
+    if (event.key === "ArrowRight") {
+      nextIndex = (curIndex + 1) % tabs.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (curIndex - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = tabs.length - 1;
+    }
+    if (nextIndex >= 0) {
+      event.preventDefault();
+      const target = tabs[nextIndex]!;
+      const nextVal = target.getAttribute("data-value");
+      if (nextVal !== null) {
+        ctx.onValueChange(nextVal);
+      }
+      target.focus();
+    }
+  }
 
   return (
     <button
@@ -104,11 +142,14 @@ export function TabsTrigger({
       role="tab"
       aria-selected={isSelected}
       aria-controls={panelId}
+      tabIndex={isSelected ? 0 : -1}
+      data-value={value}
       data-state={isSelected ? "active" : "inactive"}
       onClick={(event) => {
         ctx.onValueChange(value);
         onClick?.(event);
       }}
+      onKeyDown={handleKeyDown}
       className={cn(
         "inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
         isSelected

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LobbyClient } from "@/components/lobby/LobbyClient";
@@ -734,5 +734,56 @@ describe("LobbyClient", () => {
       await vi.advanceTimersByTimeAsync(36_000);
     });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("traps focus in Change Name modal, supports ArrowRight tab switching, and prunes stale Resume Recent Match", async () => {
+    const user = userEvent.setup();
+    savePlayerName("Alpha");
+    saveSeatSession({
+      roomId: "OLD999",
+      seatToken: "tok-old",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alpha",
+    });
+
+    vi.spyOn(api, "fetchRooms").mockResolvedValue({
+      activeCount: 0,
+      maxRooms: 3,
+      rooms: [],
+    });
+
+    render(<LobbyClient />);
+
+    // Once server confirms 0 active rooms, stale Resume Recent Match disappears
+    await waitFor(() => {
+      expect(screen.queryByText(/resume recent match/i)).not.toBeInTheDocument();
+    });
+
+    // Keyboard ArrowRight switches tablist between Create Room and Join Room
+    const createTab = screen.getByRole("tab", { name: /create room/i });
+    const joinTab = screen.getByRole("tab", { name: /join room/i });
+    expect(createTab).toHaveAttribute("tabIndex", "0");
+    expect(joinTab).toHaveAttribute("tabIndex", "-1");
+    createTab.focus();
+    fireEvent.keyDown(createTab, { key: "ArrowRight" });
+    expect(joinTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(joinTab);
+
+    // Open Change Name modal, verify focus trap & restoration on Escape
+    const changeBtn = screen.getByRole("button", { name: /change name/i });
+    await user.click(changeBtn);
+    const dialog = screen.getByRole("dialog", { name: /change player name/i });
+    expect(dialog).toBeInTheDocument();
+
+    const saveBtn = screen.getByRole("button", { name: /save name/i });
+    saveBtn.focus();
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(changeBtn).toHaveFocus();
+    });
   });
 });

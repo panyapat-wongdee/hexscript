@@ -209,10 +209,11 @@ function validateAndBuildConfig(
   }
   if (
     maxStatementsPerTurn === null ||
-    maxStatementsPerTurn < GAME_CONFIG_LIMITS.minStatementsPerTurn
+    maxStatementsPerTurn < GAME_CONFIG_LIMITS.minStatementsPerTurn ||
+    maxStatementsPerTurn > GAME_CONFIG_LIMITS.maxStatementsPerTurn
   ) {
     return {
-      error: `Max statements per turn must be at least ${GAME_CONFIG_LIMITS.minStatementsPerTurn}.`,
+      error: `Max statements per turn must be between ${GAME_CONFIG_LIMITS.minStatementsPerTurn} and ${GAME_CONFIG_LIMITS.maxStatementsPerTurn}.`,
     };
   }
   const maxCornerDist = maxCornerHexDistance(rows, cols);
@@ -413,7 +414,7 @@ export function CreateRoomForm({
             </span>
           )}
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {MATCH_ARCHETYPES.map((preset) => {
             const selected = archetype === preset.id;
             return (
@@ -441,7 +442,7 @@ export function CreateRoomForm({
 
       <div className="space-y-2">
         <Label>Match Mode</Label>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <button
             type="button"
             aria-pressed={mode === "ONE_PLAYER_BOT"}
@@ -480,7 +481,7 @@ export function CreateRoomForm({
             id="bot-difficulty"
             role="group"
             aria-label="Bot Difficulty"
-            className="grid grid-cols-2 gap-2"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2"
           >
             {BOT_DIFFICULTIES.map((option) => {
               const selected = botDifficulty === option.value;
@@ -520,7 +521,10 @@ export function CreateRoomForm({
             id="fog-of-war-switch"
             aria-label="Fog of War (Practice)"
             checked={fogOfWar}
-            onCheckedChange={setFogOfWar}
+            onCheckedChange={(checked) => {
+              setArchetype("custom");
+              setFogOfWar(checked);
+            }}
           />
         </div>
       )}
@@ -555,7 +559,10 @@ export function CreateRoomForm({
           id="enable-terrain-switch"
           aria-label="Map Terrain (Gold Veins & Obstacles)"
           checked={enableTerrain}
-          onCheckedChange={setEnableTerrain}
+          onCheckedChange={(checked) => {
+            setArchetype("custom");
+            setEnableTerrain(checked);
+          }}
         />
       </div>
 
@@ -721,6 +728,7 @@ export function CreateRoomForm({
                 id="config-max-statements"
                 type="number"
                 min={GAME_CONFIG_LIMITS.minStatementsPerTurn}
+                max={GAME_CONFIG_LIMITS.maxStatementsPerTurn}
                 value={numericConfig.maxStatementsPerTurn}
                 onChange={(e) =>
                   updateField("maxStatementsPerTurn", e.target.value)

@@ -235,7 +235,7 @@ export function RoomBrowser({
             htmlFor="room-browser-callsign"
             className="text-xs font-medium text-muted-foreground"
           >
-            Join Callsign
+            Player / Spectator Name
           </Label>
           <Input
             id="room-browser-callsign"
@@ -336,10 +336,11 @@ export function RoomBrowser({
                           className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono text-[11px] text-amber-200"
                         >
                           <Clock className="h-3 w-3" />
-                          Closes in{" "}
-                          {formatRemainingMs(
-                            room.evictionDeadlineEpochMs - nowMs
-                          )}
+                          {room.evictionDeadlineEpochMs - nowMs <= 0
+                            ? "Closing..."
+                            : `Closes in ${formatRemainingMs(
+                                room.evictionDeadlineEpochMs - nowMs
+                              )}`}
                         </Badge>
                       )}
                     </div>
