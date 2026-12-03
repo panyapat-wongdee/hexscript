@@ -57,6 +57,7 @@ public class RoomManager {
     private final long spectatorGraceMs;
     private final long abandonedRoomGraceMs;
     private volatile Runnable onRoomCreatedListener;
+    private volatile RoomBroadcaster roomBroadcaster;
 
     @Autowired
     public RoomManager(
@@ -348,6 +349,16 @@ public class RoomManager {
         return new RoomBrowserResponse(rooms.size(), maxActiveRooms, rooms, nowMs);
     }
 
+    @Autowired(required = false)
+    public void setRoomBroadcaster(RoomBroadcaster roomBroadcaster) {
+        this.roomBroadcaster = roomBroadcaster;
+    }
+
+    public com.hexscript.api.dto.RoomViewResponse projectSession(AuthorizedSession auth) {
+        Objects.requireNonNull(auth, "auth must not be null");
+        return auth.session().viewForSeat(auth.principal().seatIndex(), idleTtlMs, finishedTtlMs, clock.millis());
+    }
+
     public void closeRoom(String roomId, String seatToken) {
         AuthorizedSession auth = getAuthorizedSession(roomId, seatToken);
         boolean isSoleHumanInBotMode = auth.session().mode() == GameMode.ONE_PLAYER_BOT
@@ -358,6 +369,10 @@ public class RoomManager {
         String targetRoomId = auth.session().roomId();
         synchronized (roomCreationLock) {
             sessions.computeIfPresent(targetRoomId, (id, session) -> {
+                RoomBroadcaster broadcaster = this.roomBroadcaster;
+                if (broadcaster != null) {
+                    broadcaster.broadcastRoomClosed(session, "ROOM_CLOSED", "Room closed by host.");
+                }
                 for (String token : session.seatTokens()) {
                     seatTokens.remove(token);
                 }
@@ -376,6 +391,10 @@ public class RoomManager {
             boolean[] removed = new boolean[1];
             sessions.computeIfPresent(roomId, (id, session) -> {
                 if (session.isEvictable(nowMs, customIdleTtlMs, customFinishedTtlMs)) {
+                    RoomBroadcaster broadcaster = this.roomBroadcaster;
+                    if (broadcaster != null) {
+                        broadcaster.broadcastRoomClosed(session, "ROOM_EXPIRED", "Room expired due to inactivity or completion.");
+                    }
                     for (String token : session.seatTokens()) {
                         seatTokens.remove(token);
                     }

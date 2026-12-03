@@ -348,8 +348,8 @@ public final class GameSession {
                     finishedEpochMs,
                     allowSpectators,
                     spectatorTokens.size(),
-                    evictionDeadlineLocked(idleTtlMs, finishedTtlMs),
-                    evictionReasonLocked(idleTtlMs, finishedTtlMs)
+                    evictionDeadlineLocked(idleTtlMs, finishedTtlMs, ownerLastActivityEpochMs),
+                    evictionReasonLocked(idleTtlMs, finishedTtlMs, ownerLastActivityEpochMs)
             );
         } finally {
             lock.unlock();
@@ -377,7 +377,7 @@ public final class GameSession {
     public Long evictionDeadlineEpochMs(long idleTtlMs, long finishedTtlMs) {
         lock.lock();
         try {
-            return evictionDeadlineLocked(idleTtlMs, finishedTtlMs);
+            return evictionDeadlineLocked(idleTtlMs, finishedTtlMs, ownerLastActivityEpochMs);
         } finally {
             lock.unlock();
         }
@@ -386,28 +386,34 @@ public final class GameSession {
     public String evictionReason(long idleTtlMs, long finishedTtlMs) {
         lock.lock();
         try {
-            return evictionReasonLocked(idleTtlMs, finishedTtlMs);
+            return evictionReasonLocked(idleTtlMs, finishedTtlMs, ownerLastActivityEpochMs);
         } finally {
             lock.unlock();
         }
     }
 
-    private Long evictionDeadlineLocked(long idleTtlMs, long finishedTtlMs) {
+    private Long evictionDeadlineLocked(long idleTtlMs, long finishedTtlMs, long nowMs) {
         if (abandonedDeadlineEpochMs != null) {
             return abandonedDeadlineEpochMs;
         }
         if (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null) {
             return finishedEpochMs + finishedTtlMs;
         }
+        if (idleTtlMs > 0 && (ownerLastActivityEpochMs + idleTtlMs) - nowMs < 120_000L) {
+            return ownerLastActivityEpochMs + idleTtlMs;
+        }
         return null;
     }
 
-    private String evictionReasonLocked(long idleTtlMs, long finishedTtlMs) {
+    private String evictionReasonLocked(long idleTtlMs, long finishedTtlMs, long nowMs) {
         if (abandonedDeadlineEpochMs != null) {
             return "ABANDONED";
         }
         if (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null) {
             return "GAME_OVER";
+        }
+        if (idleTtlMs > 0 && (ownerLastActivityEpochMs + idleTtlMs) - nowMs < 120_000L) {
+            return "IDLE";
         }
         return null;
     }
@@ -923,8 +929,8 @@ public final class GameSession {
                     forfeitWinnerSeat,
                     forfeitedByDisconnect,
                     canContinueVsBot,
-                    evictionDeadlineLocked(idleTtlMs, finishedTtlMs),
-                    evictionReasonLocked(idleTtlMs, finishedTtlMs),
+                    evictionDeadlineLocked(idleTtlMs, finishedTtlMs, nowMs),
+                    evictionReasonLocked(idleTtlMs, finishedTtlMs, nowMs),
                     nowMs
             );
         } finally {
@@ -1147,6 +1153,9 @@ public final class GameSession {
         }
         lastTickEpochMs = nowMs;
         lastActivityEpochMs = nowMs;
+        if (seats[0].isAutoPlay()) {
+            ownerLastActivityEpochMs = nowMs;
+        }
 
         if (speed == PlaybackSpeed.INSTANT) {
             int startingTotalTurn = engine.totalTurn();
@@ -1292,6 +1301,9 @@ public final class GameSession {
         phaseDeadlineEpochMs = null;
         lastTickEpochMs = nowMs;
         lastActivityEpochMs = nowMs;
+        if (seats[0].isAutoPlay()) {
+            ownerLastActivityEpochMs = nowMs;
+        }
     }
 
     private PlayerSeat requireHumanJoinedSeat(int seatIndex) {

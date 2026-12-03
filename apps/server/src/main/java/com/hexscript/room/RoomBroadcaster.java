@@ -118,6 +118,17 @@ public class RoomBroadcaster {
         }
     }
 
+    public void broadcastRoomClosed(GameSession session, String code, String message) {
+        if (session == null) {
+            return;
+        }
+        ApiErrorResponse payload = ApiErrorResponse.of(410, code, message);
+        for (SeatPrincipal principal : session.allViewerPrincipals()) {
+            messagingTemplate.convertAndSendToUser(principal.seatToken(), USER_ERROR_QUEUE, payload);
+        }
+        clearRoomBaselines(session.roomId());
+    }
+
     public void retainActiveRooms(Set<String> activeRoomIds) {
         if (activeRoomIds == null || activeRoomIds.isEmpty()) {
             lastSnapshotsByPrincipal.clear();
