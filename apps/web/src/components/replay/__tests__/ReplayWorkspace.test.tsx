@@ -167,4 +167,34 @@ describe("ReplayWorkspace", () => {
     // Playback should remain paused (Play button still visible, not Pause)
     expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
   });
+
+  it("disables Play on 0-event replays, pauses on timeline scrub, and resets selectedTile on replay switch", async () => {
+    const emptyReplay = { ...makeReplay(), roomId: "EMPTY0", events: [] };
+    const biggerReplay = {
+      ...makeReplay(),
+      roomId: "BIG01",
+      config: { ...makeReplay().config, rows: 6, cols: 6 },
+    };
+    saveMatchReplay(emptyReplay);
+    saveMatchReplay(biggerReplay);
+    render(<ReplayWorkspace />);
+
+    // BIG01 is newest -> select a tile, start playing, then scrub range input
+    const tile55 = await screen.findByRole("button", { name: /Hex row 5, col 5/i });
+    fireEvent.click(tile55);
+    expect(screen.getByTestId("tile-inspector")).toHaveTextContent("(5, 5)");
+
+    const playBtn = screen.getByRole("button", { name: "Play" });
+    fireEvent.click(playBtn);
+    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+
+    const scrubber = screen.getByRole("slider", { name: "Replay timeline" });
+    fireEvent.change(scrubber, { target: { value: "1" } });
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+
+    // Switch to EMPTY0 (4x4, 0 events): selectedTile resets and Play is disabled
+    fireEvent.click(screen.getByRole("button", { name: /^EMPTY0\b/i }));
+    expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
+    expect(screen.queryByText("(5, 5)")).not.toBeInTheDocument();
+  });
 });

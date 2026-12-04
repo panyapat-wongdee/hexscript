@@ -148,6 +148,7 @@ function useIsClient(): boolean {
 
 interface RoomContentProps {
   room: RoomViewResponse;
+  seatToken?: string | null;
   connectionStatus: StompConnectionStatus;
   fatalSessionError: boolean;
   errorBanner: ErrorBanner | null;
@@ -198,6 +199,7 @@ interface RoomContentProps {
 
 function RoomContent({
   room,
+  seatToken,
   connectionStatus,
   fatalSessionError,
   errorBanner,
@@ -245,6 +247,13 @@ function RoomContent({
   const [gameOverDismissedKey, setGameOverDismissedKey] = useState<string | null>(
     null
   );
+  const [prevPhaseForDismiss, setPrevPhaseForDismiss] = useState(room.phase);
+  if (prevPhaseForDismiss !== room.phase) {
+    setPrevPhaseForDismiss(room.phase);
+    if (room.phase !== "GAME_OVER" && gameOverDismissedKey !== null) {
+      setGameOverDismissedKey(null);
+    }
+  }
   const [mobileTab, setMobileTab] = useState<"board" | "code" | "intel">("board");
   const [simulationState, setSimulationState] = useState<{
     draft: string;
@@ -263,18 +272,22 @@ function RoomContent({
   const currentGameOverKey = `${room.roomId}:${room.realTurn}:${room.winnerSeat ?? "draw"}`;
   const savedReplayKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (room.phase !== "GAME_OVER" || savedReplayKeyRef.current === currentGameOverKey) {
+    if (room.phase !== "GAME_OVER") {
+      savedReplayKeyRef.current = null;
+      return;
+    }
+    if (savedReplayKeyRef.current === currentGameOverKey) {
       return;
     }
     savedReplayKeyRef.current = currentGameOverKey;
-    void fetchRoomReplay(room.roomId)
+    void fetchRoomReplay(room.roomId, undefined, seatToken ?? undefined)
       .then((replay) => {
         saveMatchReplay(replay);
       })
       .catch(() => {
         // Ignore if replay endpoint unavailable in unit mocks or expired
       });
-  }, [room.phase, room.roomId, currentGameOverKey]);
+  }, [room.phase, room.roomId, currentGameOverKey, seatToken]);
   const gameOverDismissed = gameOverDismissedKey === currentGameOverKey;
 
   const isSpectator = room.viewerSeat < 0;
@@ -1371,6 +1384,7 @@ export function PlayWorkspace({
     <RoomContent
       key={normalizedRoomId}
       room={room}
+      seatToken={activeToken}
       connectionStatus={connectionStatus}
       fatalSessionError={fatalSessionError}
       errorBanner={visibleErrorBanner}

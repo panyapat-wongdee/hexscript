@@ -193,22 +193,24 @@ function validateAndBuildConfig(
       error: `Columns must be an integer between ${GAME_CONFIG_LIMITS.minGridSize} and ${GAME_CONFIG_LIMITS.maxGridSize}.`,
     };
   }
+  const minTimerSeconds = unlimitedTimers ? GAME_CONFIG_LIMITS.minInitPlanSeconds : 1;
+  const minRevTimerSeconds = unlimitedTimers ? GAME_CONFIG_LIMITS.minPlanRevSeconds : 1;
   if (
     initPlanSeconds === null ||
-    initPlanSeconds < GAME_CONFIG_LIMITS.minInitPlanSeconds ||
+    initPlanSeconds < minTimerSeconds ||
     initPlanSeconds > GAME_CONFIG_LIMITS.maxInitPlanSeconds
   ) {
     return {
-      error: `Initial plan seconds must be between ${GAME_CONFIG_LIMITS.minInitPlanSeconds} and ${GAME_CONFIG_LIMITS.maxInitPlanSeconds}.`,
+      error: `Initial plan seconds must be between ${minTimerSeconds} and ${GAME_CONFIG_LIMITS.maxInitPlanSeconds}.`,
     };
   }
   if (
     planRevSeconds === null ||
-    planRevSeconds < GAME_CONFIG_LIMITS.minPlanRevSeconds ||
+    planRevSeconds < minRevTimerSeconds ||
     planRevSeconds > GAME_CONFIG_LIMITS.maxPlanRevSeconds
   ) {
     return {
-      error: `Plan revision seconds must be between ${GAME_CONFIG_LIMITS.minPlanRevSeconds} and ${GAME_CONFIG_LIMITS.maxPlanRevSeconds}.`,
+      error: `Plan revision seconds must be between ${minRevTimerSeconds} and ${GAME_CONFIG_LIMITS.maxPlanRevSeconds}.`,
     };
   }
   if (
@@ -694,7 +696,7 @@ export function CreateRoomForm({
               <Input
                 id="config-init-plan-seconds"
                 type="number"
-                min={GAME_CONFIG_LIMITS.minInitPlanSeconds}
+                min={1}
                 value={numericConfig.initPlanSeconds}
                 onChange={(e) => updateField("initPlanSeconds", e.target.value)}
               />
@@ -706,7 +708,7 @@ export function CreateRoomForm({
               <Input
                 id="config-plan-rev-seconds"
                 type="number"
-                min={GAME_CONFIG_LIMITS.minPlanRevSeconds}
+                min={1}
                 value={numericConfig.planRevSeconds}
                 onChange={(e) => updateField("planRevSeconds", e.target.value)}
               />

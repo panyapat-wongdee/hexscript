@@ -351,7 +351,7 @@ export function tokenizeHexScript(source: string): HexToken[] {
           throw new HexSyntaxError(`Unexpected character: '${ch}'`, tokenLine, tokenCol);
         }
     }
-    if (tokens.length >= MAX_TOKENS) {
+    if (tokens.length > MAX_TOKENS) {
       throw new HexSyntaxError(
         `Plan exceeds maximum token count (${MAX_TOKENS})`,
         tokenLine,
@@ -360,8 +360,7 @@ export function tokenizeHexScript(source: string): HexToken[] {
     }
   }
 
-  // Note: token push limit is enforced inside tokenizeHexScript via pushToken()
-  if (tokens.length >= MAX_TOKENS) {
+  if (tokens.length > MAX_TOKENS) {
     throw new HexSyntaxError(`Plan exceeds maximum token count (${MAX_TOKENS})`, line, column);
   }
   tokens.push({ type: "EOF", lexeme: "", line, column });

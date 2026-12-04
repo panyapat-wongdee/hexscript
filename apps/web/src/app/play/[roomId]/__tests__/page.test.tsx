@@ -21,8 +21,11 @@ describe("/play/[roomId] page", () => {
 
   it("calls notFound() on malformed URI roomId and handles metadata safely", async () => {
     const meta = await generateMetadata({ params: Promise.resolve({ roomId: "%E0%A4%A" }) });
-    expect(meta.title).toBe("Match — HexScript");
+    expect(meta.title).toBe("Match");
     expect(meta.robots).toEqual({ index: false, follow: false });
+
+    const validMeta = await generateMetadata({ params: Promise.resolve({ roomId: "ab12cd" }) });
+    expect(validMeta.title).toBe("Match AB12CD");
 
     await expect(
       PlayRoomPage({ params: Promise.resolve({ roomId: "%E0%A4%A" }) })

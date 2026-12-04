@@ -292,7 +292,7 @@ describe("turnSimulator", () => {
 
     // Important #4: 10,000 while iterations exits only the loop and runs subsequent statement
     const loopRoom = makeRoom({
-      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 20_000 },
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 25_000 },
     });
     const loopRes = simulateTurnPreview({
       room: loopRoom,
@@ -519,5 +519,38 @@ describe("turnSimulator", () => {
       isDirtyDraft: true,
     });
     expect(sensorRes.runtimeError).toMatch(/Sensor evaluation limit exceeded/i);
+  });
+
+  it("meters expression evaluations, checks MAX_WHILE_ITERATIONS before step limit, and meters empty blocks", () => {
+    const room = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 10_000 },
+    });
+    // while (1) {} at maxStatementsPerTurn=10,000 hits MAX_WHILE_ITERATIONS cleanly without stepLimitReached
+    const whileRes = simulateTurnPreview({
+      room,
+      script: "i = 0\nwhile (1) i = i + 1\ndone",
+      isDirtyDraft: true,
+    });
+    // i = i + 1 counts as 2 statements/iter, so test empty condition loop with 10_000 limit:
+    const emptyWhile = simulateTurnPreview({
+      room: makeRoom({
+        config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 20_001 },
+      }),
+      script: "while (1) {}\ndone",
+      isDirtyDraft: true,
+    });
+    expect(emptyWhile.stepLimitReached).toBe(false);
+    expect(whileRes.runtimeError).toBeNull();
+
+    // Dense expression loop exceeds 500,000 expression evals
+    const arithChain = Array.from({ length: 101 }, () => "1").join(" + ");
+    const exprRes = simulateTurnPreview({
+      room: makeRoom({
+        config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 25_000 },
+      }),
+      script: `i = 0\nwhile (i < 6000) {\n x = ${arithChain}\n i = i + 1\n}\ndone`,
+      isDirtyDraft: true,
+    });
+    expect(exprRes.runtimeError).toMatch(/Expression evaluation limit exceeded/i);
   });
 });

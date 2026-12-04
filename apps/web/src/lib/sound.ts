@@ -104,6 +104,10 @@ function scheduleTone(
   delaySec = 0,
   peakGain = 0.06
 ): void {
+  const volume = getSfxVolume();
+  if (volume <= 0) {
+    return;
+  }
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   const startAt = ctx.currentTime + delaySec;
@@ -113,7 +117,7 @@ function scheduleTone(
   osc.frequency.setValueAtTime(startFreq, startAt);
   osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), endAt);
 
-  const scaledGain = Math.max(0.001, peakGain * getSfxVolume());
+  const scaledGain = Math.max(0.001, peakGain * volume);
   gain.gain.setValueAtTime(scaledGain, startAt);
   gain.gain.exponentialRampToValueAtTime(0.001, endAt);
 

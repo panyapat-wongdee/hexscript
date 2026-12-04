@@ -160,16 +160,21 @@ export function TileInspector({
     : null;
   const relocateCost = centerDist !== null ? 5 * centerDist + 10 : null;
 
-  function handleCopyCoord() {
+  async function handleCopyCoord() {
     if (!selectedTile) return;
-    void navigator.clipboard
-      ?.writeText(`${selectedTile.row}, ${selectedTile.col}`)
-      .catch(() => {});
-    setCopied(true);
-    if (copyTimerRef.current) {
-      clearTimeout(copyTimerRef.current);
+    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+      return;
     }
-    copyTimerRef.current = setTimeout(() => setCopied(false), 1200);
+    try {
+      await navigator.clipboard.writeText(`${selectedTile.row}, ${selectedTile.col}`);
+      setCopied(true);
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1200);
+    } catch {
+      setCopied(false);
+    }
   }
 
   return (

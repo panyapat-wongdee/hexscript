@@ -624,7 +624,10 @@ export function HexBoard({
 
   const visibleCrews = useMemo(() => {
     const active = players.filter(
-      (player) => player.crewRow !== null && player.crewCol !== null
+      (player) =>
+        !player.defeated &&
+        player.crewRow !== null &&
+        player.crewCol !== null
     );
     const counts = new Map<string, number>();
     for (const crew of active) {
@@ -802,6 +805,9 @@ export function HexBoard({
       if (activePointersRef.current.size < 2) {
         pinchStartDistRef.current = null;
       }
+    } else {
+      activePointersRef.current.clear();
+      pinchStartDistRef.current = null;
     }
     const drag = dragStateRef.current;
     if (event && drag.pointerId !== null && event.pointerId !== drag.pointerId) {
@@ -1093,8 +1099,8 @@ export function HexBoard({
         onPointerUp={handlePointerUpOrCancel}
         onPointerCancel={handlePointerUpOrCancel}
         onClickCapture={handleClickCapture}
-        onPointerLeave={() => {
-          handlePointerUpOrCancel();
+        onPointerLeave={(event) => {
+          handlePointerUpOrCancel(event);
           setHoveredCoord(null);
         }}
         className="relative max-h-[68vh] touch-none overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"

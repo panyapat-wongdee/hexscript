@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -13,6 +12,7 @@ import {
   Target,
 } from "lucide-react";
 import { GuideSidebar } from "@/components/how-to-play/GuideSidebar";
+import { WalkthroughGallery } from "@/components/how-to-play/WalkthroughGallery";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -161,49 +161,6 @@ const OPERATOR_PRECEDENCE = [
   { level: "7", ops: "==  !=", notes: "Equality comparisons (1 or 0)" },
   { level: "8", ops: "&&", notes: "Short-circuit logical AND" },
   { level: "9 (Lowest)", ops: "||", notes: "Short-circuit logical OR" },
-] as const;
-
-const SCREENSHOTS = [
-  {
-    src: "/howToPlay/main.png",
-    title: "Arena Entry",
-    caption: "Choose 1P vs Bot or 2P Online from the lobby.",
-  },
-  {
-    src: "/howToPlay/configuration.png",
-    title: "Match Rules",
-    caption: "Customize map size, starting budget, interest, and turn timers.",
-  },
-  {
-    src: "/howToPlay/constructionPlanP1.png",
-    title: "Player 1 Setup",
-    caption: "Write Player 1's opening script before Turn 1 begins.",
-  },
-  {
-    src: "/howToPlay/constructionPlanP2.png",
-    title: "Player 2 Setup",
-    caption: "Private script editor for Player 2 with live error checks.",
-  },
-  {
-    src: "/howToPlay/editPlan.png",
-    title: "Turn Revision",
-    caption: "Update your strategy mid-game using presets and diagnostics.",
-  },
-  {
-    src: "/howToPlay/territory.png",
-    title: "Hex Territory Map",
-    caption: "View owned tiles, deposits, City Centers, and your City Crew.",
-  },
-  {
-    src: "/howToPlay/betweenTurn.png",
-    title: "Live Combat & Feed",
-    caption: "Watch moves, investments, and attacks unfold in real time.",
-  },
-  {
-    src: "/howToPlay/finish.png",
-    title: "Victory Screen",
-    caption: "Match summary once an enemy City Center falls.",
-  },
 ] as const;
 
 const EXAMPLE_PLAN = `t = t + 1  # track turn number
@@ -737,31 +694,10 @@ Assignment     := Identifier "=" Expr`}
               <div className="flex items-center gap-2">
                 <ImageIcon className="h-5 w-5 text-primary" />
                 <h2 className="text-xl font-semibold tracking-tight">
-                  6. Visual Match Walkthrough
+                  6. Interactive Match Walkthrough
                 </h2>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {SCREENSHOTS.map((shot) => (
-                  <Card key={shot.src} className="overflow-hidden bg-card/85">
-                    <div className="relative aspect-video w-full border-b border-border bg-background/80">
-                      <Image
-                        src={shot.src}
-                        alt={shot.title}
-                        fill
-                        className="object-cover"
-                      />
-                    </div>
-                    <CardHeader className="p-4 pb-1">
-                      <CardTitle className="text-sm">{shot.title}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 pt-1">
-                      <p className="text-xs text-muted-foreground">
-                        {shot.caption}
-                      </p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
+              <WalkthroughGallery />
             </section>
           </div>
         </div>

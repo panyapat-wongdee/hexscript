@@ -145,7 +145,7 @@ export function PuzzleWorkspace({
   );
 
   const commitAndSetSession = useCallback(
-    (next: PuzzleSession): PuzzleSession => {
+    (next: PuzzleSession, options?: { suppressVfx?: boolean }): PuzzleSession => {
       const prev = sessionRef.current;
       const appended =
         next.events.length > prev.events.length
@@ -188,6 +188,7 @@ export function PuzzleWorkspace({
             setHighlightedTile({ row: ev.row, col: ev.col });
           }
           if (
+            !options?.suppressVfx &&
             !skipped &&
             (ev.type === "SHOOT" ||
               ev.type === "INVEST" ||
@@ -208,6 +209,12 @@ export function PuzzleWorkspace({
             });
           }
         }
+      }
+
+      if (next.outcome === "VICTORY" && prev.outcome !== "VICTORY") {
+        pickCue("victory", 7);
+      } else if (next.outcome === "FAILED" && prev.outcome !== "FAILED") {
+        pickCue("defeat", 7);
       }
 
       if (batchCue !== null) {
@@ -272,6 +279,13 @@ export function PuzzleWorkspace({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
+      const isInteractiveTarget =
+        target instanceof Element &&
+        Boolean(
+          target.closest(
+            "input, textarea, select, button, a, [role='button'], [contenteditable='true'], .monaco-editor"
+          )
+        );
       const isEditing =
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
@@ -287,7 +301,14 @@ export function PuzzleWorkspace({
         return;
       }
 
-      if (isEditing) {
+      if (
+        isEditing ||
+        isInteractiveTarget ||
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
         return;
       }
 
@@ -336,7 +357,7 @@ export function PuzzleWorkspace({
     setSimulationPreview(null);
     setValidationNotice(null);
     const fresh = createPuzzleSession(mission);
-    commitAndSetSession(runPuzzleToCompletion(fresh, draftPlan));
+    commitAndSetSession(runPuzzleToCompletion(fresh, draftPlan), { suppressVfx: true });
   }
 
   function handlePlayPause() {

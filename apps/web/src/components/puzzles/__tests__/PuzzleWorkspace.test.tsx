@@ -233,4 +233,18 @@ describe("PuzzleWorkspace (/puzzles)", () => {
       screen.getByRole("button", { name: /Mission 2 — Compound Harvest/i })
     ).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("does not hijack Space key when a button or hex tile has focus", () => {
+    render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
+
+    const resetBtn = screen.getByRole("button", { name: /reset/i });
+    resetBtn.focus();
+    fireEvent.keyDown(resetBtn, { key: " ", code: "Space" });
+    expect(screen.queryByRole("button", { name: /pause/i })).not.toBeInTheDocument();
+
+    const tile = screen.getByRole("button", { name: /Hex row 1, col 1/i });
+    tile.focus();
+    fireEvent.keyDown(tile, { key: " ", code: "Space" });
+    expect(screen.queryByRole("button", { name: /pause/i })).not.toBeInTheDocument();
+  });
 });
