@@ -9,6 +9,7 @@ import com.hexscript.api.dto.TurnEventView;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -29,9 +30,18 @@ public class RoomBroadcaster {
     private final SimpMessagingTemplate messagingTemplate;
     private final ConcurrentHashMap<String, RoomViewResponse> lastSnapshotsByPrincipal = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Object> roomLocks = new ConcurrentHashMap<>();
+    private volatile long idleTtlMs = 600_000L;
+    private volatile long finishedTtlMs = 60_000L;
+    private volatile Clock clock = Clock.systemUTC();
 
     public RoomBroadcaster(SimpMessagingTemplate messagingTemplate) {
         this.messagingTemplate = Objects.requireNonNull(messagingTemplate, "messagingTemplate must not be null");
+    }
+
+    public void configureLifecycle(long idleTtlMs, long finishedTtlMs, Clock clock) {
+        this.idleTtlMs = idleTtlMs;
+        this.finishedTtlMs = finishedTtlMs;
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
     public void broadcastRoomState(GameSession session) {
@@ -47,7 +57,7 @@ public class RoomBroadcaster {
         Object roomLock = roomLocks.computeIfAbsent(session.roomId(), ignored -> new Object());
         synchronized (roomLock) {
             for (SeatPrincipal principal : session.allViewerPrincipals()) {
-                RoomViewResponse next = RoomViewProjection.project(session, principal.seatIndex());
+                RoomViewResponse next = session.viewForSeat(principal.seatIndex(), idleTtlMs, finishedTtlMs, clock.millis());
                 RoomViewResponse prev = lastSnapshotsByPrincipal.get(principal.getName());
                 if (prev != null
                         && prev.roomId().equals(next.roomId())
@@ -74,7 +84,7 @@ public class RoomBroadcaster {
         Objects.requireNonNull(principal, "principal must not be null");
         Object roomLock = roomLocks.computeIfAbsent(session.roomId(), ignored -> new Object());
         synchronized (roomLock) {
-            RoomViewResponse view = RoomViewProjection.project(session, principal.seatIndex());
+            RoomViewResponse view = session.viewForSeat(principal.seatIndex(), idleTtlMs, finishedTtlMs, clock.millis());
             RoomViewResponse prev = lastSnapshotsByPrincipal.get(principal.getName());
             if (prev != null
                     && prev.roomId().equals(view.roomId())

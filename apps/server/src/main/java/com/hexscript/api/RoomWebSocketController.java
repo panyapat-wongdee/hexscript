@@ -28,6 +28,7 @@ import java.security.Principal;
 import java.time.Clock;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * STOMP WebSocket message handlers for live plan submission, turn execution, playback, and sync.
@@ -35,9 +36,25 @@ import java.util.Objects;
 @Controller
 public class RoomWebSocketController {
 
+    private static final long STOMP_RATE_WINDOW_MS = 10_000L;
+    private static final int PLAN_LIMIT_PER_WINDOW = 15;
+    private static final int SYNC_LIMIT_PER_WINDOW = 10;
+    private static final int PLAYBACK_LIMIT_PER_WINDOW = 30;
+    private static final int MAX_RATE_BUCKETS = 1_024;
+
+    private static final class StompWindowCounter {
+        long windowStartMs;
+        int count;
+
+        StompWindowCounter(long windowStartMs) {
+            this.windowStartMs = windowStartMs;
+        }
+    }
+
     private final RoomManager roomManager;
     private final RoomBroadcaster broadcaster;
     private final Clock clock;
+    private final ConcurrentHashMap<String, StompWindowCounter> rateBuckets = new ConcurrentHashMap<>();
 
     @Autowired
     public RoomWebSocketController(RoomManager roomManager, RoomBroadcaster broadcaster) {
@@ -57,6 +74,7 @@ public class RoomWebSocketController {
             Principal principal
     ) {
         RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        enforceStompRateLimit(auth.principal(), "plan", PLAN_LIMIT_PER_WINDOW);
         String script = request != null ? request.script() : null;
         auth.session().submitPlan(auth.principal().seatIndex(), script, clock.millis());
         broadcaster.broadcastRoomState(auth.session());
@@ -76,6 +94,7 @@ public class RoomWebSocketController {
             Principal principal
     ) {
         RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        enforceStompRateLimit(auth.principal(), "playback", PLAYBACK_LIMIT_PER_WINDOW);
         if (request == null) {
             throw new IllegalArgumentException("Auto-play payload is required");
         }
@@ -90,6 +109,7 @@ public class RoomWebSocketController {
             Principal principal
     ) {
         RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        enforceStompRateLimit(auth.principal(), "playback", PLAYBACK_LIMIT_PER_WINDOW);
         if (request == null) {
             throw new IllegalArgumentException("Playback payload is required");
         }
@@ -100,6 +120,7 @@ public class RoomWebSocketController {
     @MessageMapping("/rooms/{roomId}/playback/step")
     public void stepPlayback(@DestinationVariable String roomId, Principal principal) {
         RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        enforceStompRateLimit(auth.principal(), "playback", PLAYBACK_LIMIT_PER_WINDOW);
         auth.session().stepSinglePlayback(auth.principal().seatIndex(), clock.millis());
         broadcaster.broadcastRoomTick(auth.session());
     }
@@ -107,6 +128,7 @@ public class RoomWebSocketController {
     @MessageMapping("/rooms/{roomId}/sync")
     public void syncRoom(@DestinationVariable String roomId, Principal principal) {
         RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        enforceStompRateLimit(auth.principal(), "sync", SYNC_LIMIT_PER_WINDOW);
         broadcaster.sendStateToSeat(auth.session(), auth.principal());
     }
 
@@ -167,5 +189,24 @@ public class RoomWebSocketController {
             throw new RoomAccessDeniedException("Seat token is not authorized for room " + normalizedRoomId);
         }
         return roomManager.getAuthorizedSession(normalizedRoomId, seatPrincipal.seatToken());
+    }
+
+    private void enforceStompRateLimit(SeatPrincipal principal, String bucket, int maxPerWindow) {
+        long nowMs = clock.millis();
+        if (rateBuckets.size() >= MAX_RATE_BUCKETS) {
+            rateBuckets.entrySet().removeIf(entry -> nowMs - entry.getValue().windowStartMs >= STOMP_RATE_WINDOW_MS);
+        }
+        String key = principal.seatToken() + ":" + bucket;
+        StompWindowCounter counter = rateBuckets.computeIfAbsent(key, ignored -> new StompWindowCounter(nowMs));
+        synchronized (counter) {
+            if (nowMs - counter.windowStartMs >= STOMP_RATE_WINDOW_MS) {
+                counter.windowStartMs = nowMs;
+                counter.count = 0;
+            }
+            counter.count++;
+            if (counter.count > maxPerWindow) {
+                throw new IllegalRoomStateException("RATE_LIMITED", "Too many STOMP " + bucket + " requests; slow down");
+            }
+        }
     }
 }

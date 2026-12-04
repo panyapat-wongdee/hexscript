@@ -23,6 +23,8 @@ public final class PlanExecutor {
 
     private static final int MAX_WHILE_ITERATIONS = 10_000;
     private static final long MAX_TOTAL_TURN_STATEMENTS_CEILING = 250_000L;
+    private static final int MAX_SENSOR_EVALS_PER_ACTION = 50_000;
+    private static final long MAX_TOTAL_TURN_SENSOR_EVALS = 250_000L;
 
     private sealed interface Frame permits BlockFrame, WhileFrame {
     }
@@ -52,6 +54,8 @@ public final class PlanExecutor {
     private final Deque<Frame> stack = new ArrayDeque<>();
 
     private long totalStatementsThisTurn;
+    private int sensorEvalsThisAction;
+    private long totalSensorEvalsThisTurn;
     private boolean finished;
     private boolean stepLimitReached;
     private String runtimeError;
@@ -60,7 +64,7 @@ public final class PlanExecutor {
     public PlanExecutor(PlanProgram program, Map<String, Integer> variables, GameContext ctx, int maxStepsPerTurn) {
         Objects.requireNonNull(program, "program must not be null");
         this.variables = Objects.requireNonNull(variables, "variables must not be null");
-        this.ctx = Objects.requireNonNull(ctx, "ctx must not be null");
+        this.ctx = new MeteredGameContext(Objects.requireNonNull(ctx, "ctx must not be null"));
         if (maxStepsPerTurn <= 0) {
             throw new IllegalArgumentException("maxStepsPerTurn must be positive");
         }
@@ -86,6 +90,7 @@ public final class PlanExecutor {
             return Optional.empty();
         }
         int stepsEvaluatedThisTurn = 0;
+        sensorEvalsThisAction = 0;
         try {
             while (!stack.isEmpty()) {
                 Frame top = stack.peek();
@@ -200,5 +205,41 @@ public final class PlanExecutor {
 
     public int currentLine() {
         return currentLine;
+    }
+
+    private void recordSensorEval() {
+        if (++sensorEvalsThisAction > MAX_SENSOR_EVALS_PER_ACTION
+                || ++totalSensorEvalsThisTurn > MAX_TOTAL_TURN_SENSOR_EVALS) {
+            throw new EvalError("Sensor evaluation limit exceeded (max " + MAX_SENSOR_EVALS_PER_ACTION + ")");
+        }
+    }
+
+    private final class MeteredGameContext implements GameContext {
+        private final GameContext delegate;
+
+        MeteredGameContext(GameContext delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override public int rows() { return delegate.rows(); }
+        @Override public int cols() { return delegate.cols(); }
+        @Override public int curRow() { return delegate.curRow(); }
+        @Override public int curCol() { return delegate.curCol(); }
+        @Override public int budget() { return delegate.budget(); }
+        @Override public int deposit() { return delegate.deposit(); }
+        @Override public int interest() { return delegate.interest(); }
+        @Override public int maxDeposit() { return delegate.maxDeposit(); }
+        @Override public int random() { recordSensorEval(); return delegate.random(); }
+        @Override public int opponent() { recordSensorEval(); return delegate.opponent(); }
+        @Override public int nearby(Direction direction) { recordSensorEval(); return delegate.nearby(direction); }
+        @Override public int turn() { return delegate.turn(); }
+        @Override public int centerRow() { return delegate.centerRow(); }
+        @Override public int centerCol() { return delegate.centerCol(); }
+        @Override public int canMove(Direction direction) { recordSensorEval(); return delegate.canMove(direction); }
+        @Override public int terrainCode() { return delegate.terrainCode(); }
+        @Override public int ownerCode() { return delegate.ownerCode(); }
+        @Override public int centerDeposit() { return delegate.centerDeposit(); }
+        @Override public int ownedCount() { return delegate.ownedCount(); }
+        @Override public void log(int value, int line) { delegate.log(value, line); }
     }
 }

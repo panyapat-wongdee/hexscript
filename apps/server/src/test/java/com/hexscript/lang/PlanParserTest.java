@@ -240,7 +240,7 @@ class PlanParserTest {
 
     @Test
     void rejectsExcessiveNestingDepthDeterministicallyWithSyntaxError() throws SyntaxError {
-        assertEquals(1, PlanParser.parseExpression("(".repeat(50) + "1" + ")".repeat(50)).eval(Map.of(), null));
+        assertEquals(1, PlanParser.parseExpression("(".repeat(25) + "1" + ")".repeat(25)).eval(Map.of(), null));
 
         String deepParens = "(".repeat(300) + "1" + ")".repeat(300);
         SyntaxError exprErr = assertThrows(SyntaxError.class, () -> PlanParser.parseExpression(deepParens));
@@ -321,5 +321,8 @@ class PlanParserTest {
 
         String longChain = "x = 1" + " + 1".repeat(500); // > 128 chained binary ops
         assertThrows(SyntaxError.class, () -> PlanParser.parse(longChain));
+
+        String deepParens = "x = " + "(".repeat(40) + "1" + ")".repeat(40); // > MAX_AST_DEPTH (32)
+        assertThrows(SyntaxError.class, () -> PlanParser.parse(deepParens));
     }
 }

@@ -725,6 +725,7 @@ class GameSessionTest {
                 1_000L,
                 List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
         );
+        lobbySession.markSeatConnected(0, "secret-tok-0", 1_100L);
 
         assertNull(lobbySession.finishedEpochMs());
         RoomSummaryItem lobbySummary = lobbySession.summaryView();
@@ -1396,7 +1397,9 @@ class GameSessionTest {
             session.stepExecution(1_300L);
         }
         if (session.phase() != TurnPhase.GAME_OVER) {
+            if (session.phase() != TurnPhase.GAME_OVER) {
             session.resign(0, 1_400L);
+        }
         }
 
         var replay = session.replayAtGameOver(1_500L);
@@ -1409,5 +1412,70 @@ class GameSessionTest {
         assertEquals("TERRITORY", investEv.tileTypeAfter());
         assertEquals(1, investEv.crewRowAfter());
         assertEquals(2, investEv.crewColAfter());
+    }
+
+    @Test
+    void unconnectedRoomIsEvictableAfterNinetySecondsAndGuestJoinClearsHostAbandonment() {
+        GameSession botSession = GameSession.withSpawns(
+                "ZMB101",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(6, 6, 10_000, 100, true),
+                BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(4, 4)),
+                false
+        );
+        assertNull(botSession.evictionReason(600_000L, 60_000L));
+        assertFalse(botSession.isEvictable(90_999L, 600_000L, 60_000L));
+        assertTrue(botSession.isEvictable(91_000L, 600_000L, 60_000L));
+
+        GameSession lobby = GameSession.withSpawns(
+                "ZMB102",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(6, 6, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(4, 4)),
+                false
+        );
+        lobby.markSeatConnected(0, "tok-0", 1_500L);
+        lobby.markSeatDisconnected(0, "tok-0", 2_000L, 60_000L, 10_000L, 120_000L);
+        assertEquals("ABANDONED", lobby.evictionReason(600_000L, 60_000L));
+
+        lobby.joinSecondPlayer("Bob", "tok-1", 3_000L);
+        assertNull(lobby.evictionReason(600_000L, 60_000L));
+        assertFalse(lobby.isEvictable(125_000L, 600_000L, 60_000L));
+    }
+
+    @Test
+    void replayAtGameOverSetsRuinClaimedWhenBountyCollected() {
+        GameConfig terrainCfg = new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 1, 100, true, false, 0);
+        GameSession session = GameSession.withSpawns(
+                "RUIN01",
+                GameMode.ONE_PLAYER_BOT,
+                terrainCfg,
+                BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5)),
+                false
+        );
+        var upCoord = HexGrid.step(6, 6, 2, 2, com.hexscript.lang.Direction.UP).orElseThrow();
+        session.engine().territory().regionAt(upCoord.row(), upCoord.col()).setTerrain(com.hexscript.engine.Terrain.RUIN);
+        session.submitPlan(0, "move up\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_300L);
+        }
+        if (session.phase() != TurnPhase.GAME_OVER) {
+            session.resign(0, 1_400L);
+        }
+        var replay = session.replayAtGameOver(1_500L);
+        assertTrue(replay.events().stream().anyMatch(e -> "MOVE".equals(e.type()) && Boolean.TRUE.equals(e.ruinClaimed())));
     }
 }

@@ -131,7 +131,7 @@ public class TurnScheduler {
 
     private static TaskScheduler createDefaultTaskScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setPoolSize(1);
+        scheduler.setPoolSize(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors())));
         scheduler.setThreadNamePrefix("hexscript-turn-");
         scheduler.setDaemon(true);
         scheduler.initialize();

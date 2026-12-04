@@ -27,7 +27,7 @@ import java.util.List;
 public final class PlanParser {
 
     private static final String EMPTY_PLAN_MESSAGE = "Construction plan cannot be empty";
-    private static final int MAX_AST_DEPTH = 256;
+    private static final int MAX_AST_DEPTH = 32;
     private static final int MAX_BINARY_CHAIN = 128;
 
     private PlanParser() {

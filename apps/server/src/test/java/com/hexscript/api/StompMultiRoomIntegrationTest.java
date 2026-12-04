@@ -430,13 +430,20 @@ class StompMultiRoomIntegrationTest {
         seat0.awaitState(v -> v.phase() == TurnPhase.REVISION, Duration.ofSeconds(5));
         seat0.send("/app/rooms/" + created.roomId() + "/turn/execute", "{}");
 
-        // Spectator in 2P Fog match sees HIDDEN events and null ownedRegionCount
+        // Opted-in spectator in 2P Fog match sees open-observer telemetry while Seat 1 sees HIDDEN events
         RoomViewResponse specActive = spectator.awaitState(
+                v -> v.recentEvents().stream().anyMatch(e -> !e.redacted() && "INVEST".equals(e.type())),
+                Duration.ofSeconds(5)
+        );
+        assertNotNull(specActive.players().get(0).ownedRegionCount());
+        assertNotNull(specActive.players().get(1).ownedRegionCount());
+
+        RoomViewResponse seat1Active = seat1.awaitState(
                 v -> v.recentEvents().stream().anyMatch(e -> e.redacted() && "HIDDEN".equals(e.type())),
                 Duration.ofSeconds(5)
         );
-        assertNull(specActive.players().get(0).ownedRegionCount());
-        assertNull(specActive.players().get(1).ownedRegionCount());
+        assertNull(seat1Active.players().get(0).ownedRegionCount());
+        assertNotNull(seat1Active.players().get(1).ownedRegionCount());
 
         // Seat 1 resigns via REST -> GAME_OVER with winReason SURRENDER
         restClient().post()

@@ -206,4 +206,16 @@ class RoomWebSocketControllerTest {
         verify(messagingTemplate, times(1)).convertAndSendToUser(eq(roomA.seatToken()), eq("/queue/state"), any());
         verify(messagingTemplate, times(1)).convertAndSendToUser(eq(roomASeat1.seatToken()), eq("/queue/state"), any());
     }
+
+    @Test
+    void syncEndpointEnforcesPerSeatStompRateLimit() {
+        for (int i = 0; i < 10; i++) {
+            controller.syncRoom(roomA.roomId(), seat0Principal);
+        }
+        IllegalRoomStateException ex = assertThrows(
+                IllegalRoomStateException.class,
+                () -> controller.syncRoom(roomA.roomId(), seat0Principal)
+        );
+        assertEquals("RATE_LIMITED", ex.errorCode());
+    }
 }

@@ -106,6 +106,8 @@ public final class GameSession {
         }
     }
 
+    private static final long UNCONNECTED_JOIN_GRACE_MS = 90_000L;
+
     private final ReentrantLock lock = new ReentrantLock();
     private final String roomId;
     private GameMode mode;
@@ -404,9 +406,22 @@ public final class GameSession {
         }
     }
 
+    private boolean isUnconnectedZombieLocked(long nowMs) {
+        return !seats[0].isWsConnected()
+                && seats[0].joinedAtEpochMs() > 0
+                && abandonedDeadlineEpochMs == null
+                && !seats[0].hasSubmittedInitialPlan()
+                && !seats[0].isAutoPlay()
+                && !(mode == GameMode.TWO_PLAYER_ONLINE && seats[1].isJoined())
+                && nowMs - seats[0].joinedAtEpochMs() >= UNCONNECTED_JOIN_GRACE_MS;
+    }
+
     public boolean isEvictable(long nowMs, long idleTtlMs, long finishedTtlMs) {
         lock.lock();
         try {
+            if (isUnconnectedZombieLocked(nowMs)) {
+                return true;
+            }
             if (abandonedDeadlineEpochMs != null && nowMs >= abandonedDeadlineEpochMs) {
                 return true;
             }
@@ -444,6 +459,14 @@ public final class GameSession {
         if (abandonedDeadlineEpochMs != null) {
             return abandonedDeadlineEpochMs;
         }
+        if (!seats[0].isWsConnected()
+                && seats[0].joinedAtEpochMs() > 0
+                && !seats[0].hasSubmittedInitialPlan()
+                && !seats[0].isAutoPlay()
+                && !(mode == GameMode.TWO_PLAYER_ONLINE && seats[1].isJoined())
+                && nowMs - seats[0].joinedAtEpochMs() >= 30_000L) {
+            return seats[0].joinedAtEpochMs() + UNCONNECTED_JOIN_GRACE_MS;
+        }
         if (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null) {
             return finishedEpochMs + finishedTtlMs;
         }
@@ -456,6 +479,14 @@ public final class GameSession {
     private String evictionReasonLocked(long idleTtlMs, long finishedTtlMs, long nowMs) {
         if (abandonedDeadlineEpochMs != null) {
             return "ABANDONED";
+        }
+        if (!seats[0].isWsConnected()
+                && seats[0].joinedAtEpochMs() > 0
+                && !seats[0].hasSubmittedInitialPlan()
+                && !seats[0].isAutoPlay()
+                && !(mode == GameMode.TWO_PLAYER_ONLINE && seats[1].isJoined())
+                && nowMs - seats[0].joinedAtEpochMs() >= 30_000L) {
+            return "UNCONNECTED";
         }
         if (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null) {
             return "GAME_OVER";
@@ -595,6 +626,7 @@ public final class GameSession {
                 throw new RoomJoinException("Room " + roomId + " is already full");
             }
             seats[1].markJoined(playerName, seat1Token, nowMs);
+            abandonedDeadlineEpochMs = null;
             phase = TurnPhase.INIT_PLANNING;
             phaseDeadlineEpochMs = config.unlimitedTimers()
                     ? null
@@ -935,7 +967,7 @@ public final class GameSession {
             if (phase != TurnPhase.EXECUTING || !paused) {
                 throw new IllegalRoomStateException("Playback must be paused during EXECUTING to step");
             }
-            stepSingleActionLocked(nowMs);
+            stepSingleActionLocked(nowMs, true);
             this.lastTickEpochMs = nowMs;
             this.lastActivityEpochMs = nowMs;
             if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
@@ -1317,17 +1349,18 @@ public final class GameSession {
             int maxSteps = config.maxStatementsPerTurn();
             int steps = 0;
             while (phase == TurnPhase.EXECUTING && engine.totalTurn() == startingTotalTurn && steps < maxSteps) {
-                stepSingleActionLocked(nowMs);
+                stepSingleActionLocked(nowMs, false);
                 steps++;
             }
+            observePeakStatsLocked();
         } else {
-            stepSingleActionLocked(nowMs);
+            stepSingleActionLocked(nowMs, true);
         }
         stateSeq++;
         return true;
     }
 
-    private void stepSingleActionLocked(long nowMs) {
+    private void stepSingleActionLocked(long nowMs, boolean observePeaks) {
         int activeIdx = engine.activeSeatIndex();
         PlayerSeat activeSeat = seats[activeIdx];
         PlanExecutor executor = activeSeat.activeExecutor();
@@ -1364,7 +1397,9 @@ public final class GameSession {
         PlanAction action = nextOpt.get();
         GameEngine.ActionOutcome outcome = engine.executeAction(action);
         matchStats[activeIdx].record(outcome.metrics());
-        observePeakStatsLocked();
+        if (observePeaks) {
+            observePeakStatsLocked();
+        }
         if (executor.isStepLimitReached()) {
             recordEventLocked(TurnEvent.publicEvent(
                     engine.realTurn(),
@@ -1590,7 +1625,7 @@ public final class GameSession {
             }
             Boolean ruinClaimed = (event.type() == TurnEvent.EventType.MOVE
                     && event.message() != null
-                    && event.message().contains("Ancient Ruin"))
+                    && (event.message().contains("Ruin bounty") || event.message().contains("Ancient Ruin")))
                     ? Boolean.TRUE
                     : null;
             replayEvents.add(new com.hexscript.api.dto.TurnEventView(

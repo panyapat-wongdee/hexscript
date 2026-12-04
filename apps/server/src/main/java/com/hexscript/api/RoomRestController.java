@@ -106,10 +106,11 @@ public class RoomRestController {
             @RequestHeader("X-Seat-Token") String seatToken,
             @RequestBody(required = false) BotFillRequest request
     ) {
+        RoomManager.AuthorizedSession auth = roomManager.getAuthorizedSession(roomId, seatToken);
         BotDifficulty difficulty = request != null ? request.resolvedBotDifficulty() : BotDifficulty.NORMAL;
         GameSession session = roomManager.convertLobbyToBot(roomId, seatToken, difficulty);
         broadcaster.broadcastRoomState(session);
-        return ResponseEntity.ok(RoomViewProjection.project(session, 0));
+        return ResponseEntity.ok(roomManager.projectSession(auth));
     }
 
     @PostMapping("/rooms/{roomId}/continue-bot")
@@ -123,7 +124,7 @@ public class RoomRestController {
         GameSession session = roomManager.continueVsBot(roomId, seatToken, difficulty);
         broadcaster.clearRoomBaselines(session.roomId());
         broadcaster.broadcastRoomState(session);
-        return ResponseEntity.ok(RoomViewProjection.project(session, auth.principal().seatIndex()));
+        return ResponseEntity.ok(roomManager.projectSession(auth));
     }
 
     @PostMapping("/rooms/{roomId}/rematch")

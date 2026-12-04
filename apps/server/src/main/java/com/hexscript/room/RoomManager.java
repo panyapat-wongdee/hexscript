@@ -212,7 +212,8 @@ public class RoomManager {
         String resolvedName = (playerName == null || playerName.isBlank()) ? "Quick Player" : playerName.trim();
         for (GameSession session : sessions.values()) {
             if (session.mode() == GameMode.TWO_PLAYER_ONLINE
-                    && session.phase() == TurnPhase.LOBBY) {
+                    && session.phase() == TurnPhase.LOBBY
+                    && !session.summaryView().allowSpectators()) {
                 try {
                     return joinRoom(session.roomId(), resolvedName);
                 } catch (RoomJoinException | RoomNotFoundException | IllegalRoomStateException | IllegalStateException ignored) {
@@ -220,13 +221,32 @@ public class RoomManager {
                 }
             }
         }
+        GameConfig defaults = GameConfig.defaults(true);
+        GameConfig quickPlayConfig = new GameConfig(
+                defaults.rows(),
+                defaults.cols(),
+                defaults.initPlanSeconds(),
+                defaults.planRevSeconds(),
+                defaults.initBudget(),
+                defaults.initCenterDeposit(),
+                defaults.revCost(),
+                defaults.maxDeposit(),
+                defaults.interestPct(),
+                defaults.unlimitedTimers(),
+                defaults.maxStatementsPerTurn(),
+                defaults.minSpawnDistance(),
+                defaults.maxTurns(),
+                true,
+                true,
+                defaults.territoryWinPercent()
+        );
         CreateRoomResponse created = createRoom(new CreateRoomRequest(
                 GameMode.TWO_PLAYER_ONLINE,
                 resolvedName,
                 null,
-                null,
+                quickPlayConfig,
                 true,
-                true,
+                false,
                 null
         ));
         return new JoinRoomResponse(
@@ -395,6 +415,9 @@ public class RoomManager {
 
     public void setRoomBroadcaster(RoomBroadcaster roomBroadcaster) {
         this.roomBroadcaster = roomBroadcaster;
+        if (roomBroadcaster != null) {
+            roomBroadcaster.configureLifecycle(idleTtlMs, finishedTtlMs, clock);
+        }
     }
 
     public com.hexscript.api.dto.RoomViewResponse projectSession(AuthorizedSession auth) {
