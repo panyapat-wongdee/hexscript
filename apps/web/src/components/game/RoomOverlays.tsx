@@ -536,7 +536,6 @@ export function GameOverOverlay({
   rematching = false,
   rematchReady,
   mode,
-  fogOfWar = false,
   forfeitedByDisconnect = false,
   winReason = null,
   canContinueVsBot = false,
@@ -826,7 +825,7 @@ export function GameOverOverlay({
                 {rematchLabel}
               </Button>
             )}
-            {roomId && !(forfeitedByDisconnect && fogOfWar) && (
+            {roomId && !forfeitedByDisconnect && (
               <Link
                 href={`/replay?roomId=${encodeURIComponent(roomId)}`}
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }))}

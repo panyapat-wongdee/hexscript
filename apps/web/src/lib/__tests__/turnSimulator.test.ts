@@ -571,4 +571,43 @@ describe("turnSimulator", () => {
     expect(res.steps[0].amount).toBe(0);
     expect(res.endBudget).toBe(base.players[0].budget! - 1); // 1-budget fee only
   });
+
+  it("steps random deterministically within 0..998 and does not charge empty {} blocks", () => {
+    const base = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 10 },
+      realTurn: 1,
+    });
+    const randRes = simulateTurnPreview({
+      room: base,
+      script: "a = random\nb = random\nc = random\ndone",
+      isDirtyDraft: true,
+      randomSeedValue: 42,
+    });
+    expect(randRes.finalVariables?.a).toBe(42);
+    expect(randRes.finalVariables?.b).not.toBe(42);
+    expect(randRes.finalVariables?.c).not.toBe(randRes.finalVariables?.b);
+    for (const v of [randRes.finalVariables?.a, randRes.finalVariables?.b, randRes.finalVariables?.c]) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(999);
+    }
+
+    const outOfRangeSeed = simulateTurnPreview({
+      room: base,
+      script: "a = random\ndone",
+      isDirtyDraft: true,
+      randomSeedValue: 1500,
+    });
+    expect(outOfRangeSeed.finalVariables?.a).toBeLessThan(999);
+
+    const emptyBlockRes = simulateTurnPreview({
+      room: makeRoom({
+        config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 15 },
+        realTurn: 1,
+      }),
+      script: "i = 0\nwhile (i < 4) {\n  i = i + 1\n  if (1) then { }\n}\ndone",
+      isDirtyDraft: true,
+    });
+    // 1 (i=0) + 5 (while checks) + 4 (i=i+1) + 4 (if) + 1 (done) = 15; empty {} must not burn extra statements
+    expect(emptyBlockRes.stepLimitReached).toBe(false);
+  });
 });

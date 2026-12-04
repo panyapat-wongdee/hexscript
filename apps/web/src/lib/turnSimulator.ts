@@ -75,6 +75,7 @@ export interface SimTile {
   isCityCenter: boolean;
   deposit: number;
   terrain: TileTerrain;
+  initialTerrain?: TileTerrain;
 }
 
 export interface TurnExecutionContext {
@@ -91,6 +92,8 @@ export interface TurnExecutionContext {
   budget: number;
   variables: Map<string, number>;
   randomSeed: number;
+  randomCalls?: number;
+  randomState?: number;
   fogSafePreview: boolean;
   fogOfWar?: boolean;
   defeatedSeats: Set<number>;
@@ -114,9 +117,24 @@ class SimEvalError extends Error {
   }
 }
 
+export const RANDOM_BOUND = 999;
 const INT32_MIN = -2_147_483_648;
 const INT32_MAX = 2_147_483_647;
 const MAX_WHILE_ITERATIONS = 10_000;
+
+function nextSimRandom(ctx: TurnExecutionContext): number {
+  const calls = ctx.randomCalls ?? 0;
+  ctx.randomCalls = calls + 1;
+  if (calls === 0) {
+    const first = ((Math.trunc(ctx.randomSeed) % RANDOM_BOUND) + RANDOM_BOUND) % RANDOM_BOUND;
+    ctx.randomState = (Math.trunc(ctx.randomSeed) ^ 0x9e3779b9) >>> 0;
+    return first;
+  }
+  let s = (ctx.randomState ?? 0x9e3779b9) >>> 0;
+  s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+  ctx.randomState = s;
+  return s % RANDOM_BOUND;
+}
 
 const SPECIAL_READONLY_VARS = new Set([
   "rows",
@@ -575,7 +593,7 @@ export function* stepHexScriptStatements(
             return ctx.maxDeposit;
           case "random":
             recordSensorEval();
-            return ctx.randomSeed;
+            return nextSimRandom(ctx);
           case "turn":
             return ctx.turn;
           case "centerrow":
@@ -798,8 +816,6 @@ export function* stepHexScriptStatements(
     switch (stmt.type) {
       case "block":
         if (stmt.statements.length === 0) {
-          segmentStatements++;
-          ctx.executedStatements++;
           return;
         }
         for (const inner of stmt.statements) {

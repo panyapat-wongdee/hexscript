@@ -276,7 +276,7 @@ function RoomContent({
       savedReplayKeyRef.current = null;
       return;
     }
-    if (room.forfeitedByDisconnect && room.config.fogOfWar) {
+    if (room.forfeitedByDisconnect) {
       return;
     }
     if (savedReplayKeyRef.current === currentGameOverKey) {
@@ -290,7 +290,7 @@ function RoomContent({
       .catch(() => {
         // Ignore if replay endpoint unavailable in unit mocks or expired
       });
-  }, [room.phase, room.roomId, room.forfeitedByDisconnect, room.config.fogOfWar, currentGameOverKey, seatToken]);
+  }, [room.phase, room.roomId, room.forfeitedByDisconnect, currentGameOverKey, seatToken]);
   const gameOverDismissed = gameOverDismissedKey === currentGameOverKey;
 
   const isSpectator = room.viewerSeat < 0;
@@ -750,7 +750,6 @@ function RoomContent({
             <Button
               type="button"
               size="sm"
-              aria-label="Quick Submit"
               onClick={
                 room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat && !isDirty
                   ? onExecuteTurn
@@ -800,6 +799,13 @@ export function PlayWorkspace({
   const prevCrewBySeatRef = useRef<Map<number, TileCoord>>(new Map());
   const vfxIdRef = useRef(0);
   const vfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const activeRoomIdRef = useRef(normalizedRoomId);
+  useEffect(() => {
+    activeRoomIdRef.current = normalizedRoomId;
+    return () => {
+      activeRoomIdRef.current = "";
+    };
+  }, [normalizedRoomId]);
 
   useEffect(() => {
     sfxMutedRef.current = sfxMuted;
@@ -1170,7 +1176,9 @@ export function PlayWorkspace({
     setCloseError(null);
     try {
       const updated = await resignRoom(normalizedRoomId, activeToken);
-      applySnapshot(updated);
+      if (activeRoomIdRef.current === updated.roomId) {
+        applySnapshot(updated);
+      }
     } catch (error) {
       setCloseError({
         code: error instanceof HexScriptApiError ? error.code : "RESIGN_FAILED",
@@ -1190,7 +1198,9 @@ export function PlayWorkspace({
     setRematchError(null);
     try {
       const updated = await rematchRoom(normalizedRoomId, activeToken);
-      applySnapshot(updated);
+      if (activeRoomIdRef.current === updated.roomId) {
+        applySnapshot(updated);
+      }
     } catch (error) {
       setRematchError({
         code: error instanceof HexScriptApiError ? error.code : "REMATCH_FAILED",
@@ -1218,7 +1228,9 @@ export function PlayWorkspace({
           mode: updated.mode,
         });
       }
-      applySnapshot(updated);
+      if (activeRoomIdRef.current === updated.roomId) {
+        applySnapshot(updated);
+      }
     } catch (error) {
       setBotFillError({
         code: error instanceof HexScriptApiError ? error.code : "BOT_FILL_FAILED",
@@ -1248,7 +1260,9 @@ export function PlayWorkspace({
           mode: updated.mode,
         });
       }
-      applySnapshot(updated);
+      if (activeRoomIdRef.current === updated.roomId) {
+        applySnapshot(updated);
+      }
     } catch (error) {
       setBotFillError({
         code:

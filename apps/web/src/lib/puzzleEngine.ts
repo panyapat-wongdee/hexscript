@@ -145,7 +145,7 @@ function beginTurn(session: PuzzleSession, seatIndex: number): PuzzleSession {
     centerCoord: { ...activeSeat.centerCoord },
     budget: activeSeat.budget,
     variables: activeSeat.variables,
-    randomSeed: nextTotalTurn * 131 + seatIndex,
+    randomSeed: ((nextTotalTurn * 131 + seatIndex) % 999 + 999) % 999,
     fogSafePreview: false,
     fogOfWar: Boolean(session.mission.fogOfWar),
     defeatedSeats: new Set<number>(),
@@ -199,6 +199,7 @@ export function createPuzzleSession(mission: PuzzleMission): PuzzleSession {
         isCityCenter: false,
         deposit: 0,
         terrain: "NORMAL",
+        initialTerrain: "NORMAL",
       });
     }
   }
@@ -206,6 +207,7 @@ export function createPuzzleSession(mission: PuzzleMission): PuzzleSession {
     const tile = tiles.get(keyOf(spec.row, spec.col));
     if (tile) {
       tile.terrain = spec.terrain;
+      tile.initialTerrain = spec.terrain;
     }
   }
 
@@ -555,7 +557,7 @@ export function toRoomViewResponse(session: PuzzleSession): RoomViewResponse {
           ownerSeat: null,
           type: "HIDDEN",
           deposit: null,
-          terrain: tile.terrain,
+          terrain: tile.initialTerrain ?? tile.terrain,
         });
       }
     }
@@ -581,7 +583,7 @@ export function toRoomViewResponse(session: PuzzleSession): RoomViewResponse {
       autoPlay: false,
       defeated: seat.defeated,
       budget: unrestricted ? seat.budget : null,
-      ownedRegionCount: ownedCount,
+      ownedRegionCount: unrestricted ? ownedCount : null,
       cityCenterRow: showCenter ? seat.centerCoord.row : null,
       cityCenterCol: showCenter ? seat.centerCoord.col : null,
       crewRow: showCrew ? seat.crewCoord.row : null,

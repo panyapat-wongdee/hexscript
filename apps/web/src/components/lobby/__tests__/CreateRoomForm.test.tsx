@@ -165,5 +165,11 @@ describe("CreateRoomForm Phase 3 toggles", () => {
     fireEvent.change(territoryInput, { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: /launch match/i }));
     expect(await screen.findByText(/territory win threshold must be 0/i)).toBeInTheDocument();
+
+    // Clearing field must stay "" instead of snapping to "0"
+    fireEvent.change(territoryInput, { target: { value: "" } });
+    expect(territoryInput.value).toBe("");
+    fireEvent.change(territoryInput, { target: { value: "65" } });
+    expect(territoryInput.value).toBe("65");
   });
 });

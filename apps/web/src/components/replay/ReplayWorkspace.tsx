@@ -382,13 +382,13 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                   ))}
                 </div>
               )}
-              <div className="h-[460px] rounded-lg border border-border/70 bg-card/40 p-2">
+              <div className="h-[460px] overflow-hidden rounded-lg border border-border/70 bg-card/40 p-2">
                 <HexBoard
                   rows={activeReplay.config.rows}
                   cols={activeReplay.config.cols}
                   tiles={frame.tiles}
                   players={frame.players}
-                  viewerSeat={0}
+                  viewerSeat={-1}
                   activeSeatIndex={cursor > 0 ? (activeReplay.events[cursor - 1]?.seatIndex ?? 0) : 0}
                   selectedTile={selectedTile}
                   onSelectTile={setSelectedTile}
@@ -483,13 +483,13 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
             selectedTile={selectedTile}
             tiles={frame.tiles}
             players={frame.players}
-            viewerSeat={0}
+            viewerSeat={-1}
           />
           <div className="min-h-0 flex-1">
             <ActionFeed
               events={visibleEvents}
               players={frame.players}
-              viewerSeat={0}
+              viewerSeat={-1}
               onFocusTile={setSelectedTile}
             />
           </div>

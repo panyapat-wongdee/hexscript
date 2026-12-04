@@ -141,4 +141,30 @@ describe("createStompTransport", () => {
 
     expect(client.activate).toHaveBeenCalledTimes(1);
   });
+
+  it("classifies recoverable rate-limit and transient STOMP errors separately from fatal auth errors", async () => {
+    const { createStompTransport } = await import("../stompClient");
+    const payloads: unknown[] = [];
+
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "room-1",
+      seatToken: "token-1",
+      onState: vi.fn(),
+      onErrorPayload: (p) => payloads.push(p),
+      onStatusChange: vi.fn(),
+    });
+
+    transport.activate();
+    const client = clientInstances[0];
+    client.onStompError?.({ headers: { message: "STOMP send rate limit exceeded; please slow down." }, body: "" });
+    client.onStompError?.({ headers: { message: "Missing or invalid X-Seat-Token" }, body: "" });
+    client.onStompError?.({ headers: { message: "Temporary broker hiccup" }, body: "" });
+
+    expect(payloads).toEqual([
+      { status: 429, error: "RATE_LIMITED", message: "STOMP send rate limit exceeded; please slow down.", diagnostics: [] },
+      { status: 403, error: "ACCESS_DENIED", message: "Missing or invalid X-Seat-Token", diagnostics: [] },
+      { status: 503, error: "STOMP_TRANSIENT_ERROR", message: "Temporary broker hiccup", diagnostics: [] },
+    ]);
+  });
 });

@@ -281,7 +281,7 @@ describe("createStompTransport", () => {
     );
     expect(onErrorPayload).toHaveBeenCalledWith({
       status: 403,
-      error: "STOMP_ERROR",
+      error: "ACCESS_DENIED",
       message: "Missing or invalid X-Seat-Token",
       diagnostics: [],
     });
@@ -1031,7 +1031,7 @@ describe("gameStore", () => {
     created[0].simulateConnect();
     created[0].emitErrorPayload({
       status: 403,
-      error: "STOMP_ERROR",
+      error: "ACCESS_DENIED",
       message: "Invalid or expired token",
       diagnostics: [],
     });
@@ -1421,5 +1421,58 @@ describe("gameStore", () => {
     await store.getState().reconnectRoom();
     expect(capturedSignal?.aborted).toBe(true);
     expect(store.getState().validating).toBe(false);
+  });
+
+  it("keeps fatalSessionError false on RATE_LIMITED / STOMP_TRANSIENT_ERROR and preloads starter script on LOBBY -> INIT_PLANNING", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const lobbySnapshot = makeRoomSnapshot({
+      roomId: "HOST2P",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "LOBBY",
+      myPlan: "",
+      viewerSeat: 0,
+      stateSeq: 1,
+    });
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(lobbySnapshot),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("HOST2P", "tok-0");
+    expect(store.getState().draftPlan).toBe("");
+
+    // Transition LOBBY -> INIT_PLANNING with empty myPlan should preload starter script
+    store.getState().applySnapshot({
+      ...lobbySnapshot,
+      phase: "INIT_PLANNING",
+      stateSeq: 2,
+    });
+    expect(store.getState().draftPlan.length).toBeGreaterThan(0);
+    expect(store.getState().isDirty).toBe(true);
+
+    // Cross-room snapshot must be ignored
+    store.getState().applySnapshot({
+      ...lobbySnapshot,
+      roomId: "OTHER1",
+      phase: "GAME_OVER",
+      stateSeq: 99,
+    });
+    expect(store.getState().room?.roomId).toBe("HOST2P");
+
+    // Recoverable STOMP error must keep fatalSessionError === false
+    const transport = created[created.length - 1]!;
+    transport.options.onErrorPayload({
+      status: 429,
+      error: "RATE_LIMITED",
+      message: "Too many frames",
+      diagnostics: [],
+    });
+    expect(store.getState().fatalSessionError).toBe(false);
+    expect(store.getState().errorBanner?.code).toBe("RATE_LIMITED");
   });
 });

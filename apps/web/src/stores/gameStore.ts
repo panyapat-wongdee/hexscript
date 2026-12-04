@@ -37,8 +37,10 @@ const FATAL_ROOM_ERROR_CODES = new Set([
   "ROOM_CLOSED",
   "ROOM_EXPIRED",
   "ACCESS_DENIED",
+  "ROOM_ACCESS_DENIED",
+  "INVALID_SEAT_TOKEN",
+  "UNAUTHORIZED",
   "SERVER_RESTARTING",
-  "STOMP_ERROR",
 ]);
 
 export function isFatalRoomErrorCode(code?: string): boolean {
@@ -179,6 +181,9 @@ export function createGameStore(deps: GameStoreDeps = {}) {
   return create<GameStore>((set, get) => {
     function applyRoomSnapshot(snapshot: RoomViewResponse) {
       const state = get();
+      if (state.roomId && state.roomId !== snapshot.roomId) {
+        return;
+      }
       if (
         state.room &&
         state.room.roomId === snapshot.roomId &&
@@ -211,12 +216,21 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           }
         : {};
 
-      if (isInitial && snapshot.viewerSeat >= 0) {
+      const shouldPrefillStarter =
+        snapshot.viewerSeat >= 0 &&
+        (isInitial ||
+          (snapshot.phase === "INIT_PLANNING" &&
+            incomingPlan === "" &&
+            !state.isDirty &&
+            state.draftPlan === ""));
+
+      if (shouldPrefillStarter) {
         const savedDraft = loadRoomDraft(snapshot.roomId);
         if (savedDraft !== null && savedDraft.length > 0 && savedDraft !== incomingPlan) {
           set({
             ...newMatchResetPatch,
             ...clockOffsetPatch,
+            roomId: state.roomId ?? snapshot.roomId,
             room: snapshot,
             draftPlan: savedDraft,
             isDirty: true,
@@ -229,6 +243,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           set({
             ...newMatchResetPatch,
             ...clockOffsetPatch,
+            roomId: state.roomId ?? snapshot.roomId,
             room: snapshot,
             draftPlan: DEFAULT_STARTER_SCRIPT,
             isDirty: true,
