@@ -28,14 +28,15 @@ Steps:
 4. Leave `PORT` unset so Render injects its dynamic `PORT` environment variable, which Spring Boot binds via `server.port=${PORT:8080}`. Set `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true` when running behind a reverse proxy (Render, Cloud Run, Nginx) so per-IP rate limiting reads `X-Forwarded-For` right-to-left; leave it `false` for direct exposure.
 5. Wait for `/api/health` to return `{"status":"UP","service":"hexscript-server","activeRooms":0}` and copy your service URL (for example `https://hexscript-server.onrender.com`).
 
-> **Free plan tuning & cold-start UX:** `render.yaml` and `apps/server/Dockerfile` configure `JAVA_OPTS` (`-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -Xss256k`), Spring Boot AppCDS (`app.jsa`), Tomcat compression/thread caps, and a **3-room limit** (`1m` `GAME_OVER` / `10m` idle eviction) to stay safely inside Render Free (`512 MB RAM / 0.1 CPU`). Because Render Free spins down after 15 minutes of inactivity without consuming hours via background pings, the Vercel UI detects cold starts on demand and displays a `"Waking up HexScript Server..."` loader polling `/api/health` until ready (~30–60s).
+> **Free plan tuning & cold-start UX:** `render.yaml` and `apps/server/Dockerfile` configure `JAVA_OPTS` (`-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k`), Spring Boot AppCDS (`app.jsa`), Tomcat compression/thread caps, and a **3-room limit** (`1m` `GAME_OVER` / `10m` idle eviction) to stay safely inside Render Free (`512 MB RAM / 0.1 CPU`). Because Render Free spins down after 15 minutes of inactivity without consuming hours via background pings, the Vercel UI detects cold starts on demand and displays a `"Waking up HexScript Server..."` loader polling `/api/health` until ready (~30–60s).
 
 ### Option B: Railway
 
 1. Create a new Railway project from this GitHub repository and add a service pointing to **Root Directory:** `apps/server` (or Dockerfile path `apps/server/Dockerfile` with context `apps/server`).
 2. Railway automatically builds using `apps/server/Dockerfile` and injects `PORT`.
-3. Add environment variable:
+3. Add environment variables:
    - `CORS_ALLOWED_ORIGINS=https://<your-vercel-domain>`
+   - `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true` (required behind Railway's edge proxy so per-IP rate limits do not collapse to the proxy IP)
 4. Configure the healthcheck path as `/api/health` and generate a public domain (`https://<your-service>.up.railway.app`).
 
 ### Option C: Fly.io
@@ -45,9 +46,9 @@ Steps:
    cd apps/server
    fly launch --no-deploy
    ```
-2. From `apps/server`, set your CORS secret, deploy, and ensure a single machine/instance is used for in-memory room state:
+2. From `apps/server`, set your CORS and proxy secrets, deploy, and ensure a single machine/instance is used for in-memory room state:
    ```bash
-   fly secrets set CORS_ALLOWED_ORIGINS="https://<your-vercel-domain>"
+   fly secrets set CORS_ALLOWED_ORIGINS="https://<your-vercel-domain>" HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS="true"
    fly deploy
    fly scale count 1
    ```
@@ -65,7 +66,7 @@ Steps:
    - `NEXT_PUBLIC_WS_URL` = `wss://<your-backend-domain>/ws` (must use `wss://` over HTTPS, e.g. `wss://hexscript-server.onrender.com/ws`)
 5. Deploy and copy your assigned Vercel URL (e.g. `https://hexscript.vercel.app`).
 
-> **Important:** `NEXT_PUBLIC_*` variables are inlined into the Next.js client bundle at build time. If you change `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_WS_URL`, trigger a fresh Vercel deployment.
+> **Important:** `NEXT_PUBLIC_*` variables are inlined into the Next.js client bundle and its `Content-Security-Policy` `connect-src` allowlist at build time. Always supply both `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` in cloud production builds, and trigger a fresh Vercel deployment whenever either changes.
 
 ---
 
@@ -124,14 +125,34 @@ docker compose up --build -d
 - Backend REST & Health: `http://localhost:8080/api/health`
 - WebSocket endpoint: `ws://localhost:8080/ws`
 
-For a custom host or domain behind a reverse proxy, supply the build-time frontend URLs and runtime CORS origin:
+For a custom host or domain behind a reverse proxy, supply the build-time frontend URLs, runtime CORS origin, and reverse-proxy header trust:
 
 ```bash
 NEXT_PUBLIC_API_URL=https://api.example.com \
 NEXT_PUBLIC_WS_URL=wss://api.example.com/ws \
 CORS_ALLOWED_ORIGINS=https://play.example.com \
+HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true \
 docker compose up --build -d
 ```
+
+---
+
+## 6. Backend Environment Variables Reference (`apps/server/.env.example`)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | HTTP/WebSocket bind port (`server.port`) |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated allowed origins/patterns for `/api/**` and `/ws` |
+| `HEXSCRIPT_MAX_ROOMS` | `3` | Hard cap on concurrent in-memory match rooms |
+| `HEXSCRIPT_IDLE_TTL_MS` | `600000` | Idle room eviction TTL (10 minutes) |
+| `HEXSCRIPT_FINISHED_TTL_MS` | `60000` | Post-`GAME_OVER` room eviction TTL (1 minute) |
+| `HEXSCRIPT_PLAYER_DISCONNECT_GRACE_MS` | `60000` | Disconnect grace before forfeit in 2P matches |
+| `HEXSCRIPT_SPECTATOR_GRACE_MS` | `10000` | Silent grace before purging disconnected spectators |
+| `HEXSCRIPT_ABANDONED_ROOM_GRACE_MS` | `60000` | Grace before evicting rooms where all humans disconnected |
+| `HEXSCRIPT_RATE_LIMIT_ENABLED` | `true` | Enables per-IP HTTP rate limiting (`RateLimitFilter`) |
+| `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS` | `false` | Set `true` behind trusted reverse proxies (Render, Cloud Run, Railway, Fly.io, Nginx) |
+| `HEXSCRIPT_LOG_FORMAT` | `text` | Log output format (`text` for local dev, `ecs` for Cloud Run structured JSON) |
+| `JAVA_OPTS` | See Dockerfile | JVM heap/GC/stack tuning (`-XX:+ExitOnOutOfMemoryError -Xss256k`) |
 
 To inspect logs or tear down the stack:
 

@@ -158,9 +158,7 @@ HexScript is ready for split Cloud deployment (**Vercel** for `apps/web` + **Ren
 - [Architecture Overview](docs/architecture.md)
 - [Cloud & Docker Deployment Guide](docs/deployment.md)
 - [Construction Plan Language Specification](docs/language-spec.md)
-- [Portfolio Transformation Design Spec](docs/superpowers/specs/2026-11-25-upbeat-portfolio-design.md)
-- [Phase 4 Gameplay, IDE Debugger & Bot Polish Spec](docs/superpowers/specs/2026-11-27-phase4-ide-vfx-bots-design.md)
-- [Phase 5 Rematch, Delta WS Sync, Spectator Mode & Emotes Spec](docs/superpowers/specs/2026-11-27-phase5-rematch-delta-spectate-design.md)
+- [Shared Java ↔ TypeScript DSL Parity Corpus](docs/parity/hexscript-corpus.json)
 
 ---
 

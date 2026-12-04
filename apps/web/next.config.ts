@@ -37,6 +37,8 @@ function buildContentSecurityPolicy(): string {
     connectOrigins.add("ws://localhost:*");
     connectOrigins.add("ws://127.0.0.1:*");
   } else if (!apiOrigin && !wsOrigin) {
+    connectOrigins.add("http://localhost:8080");
+    connectOrigins.add("ws://localhost:8080");
     connectOrigins.add("https:");
     connectOrigins.add("wss:");
   }
@@ -47,6 +49,7 @@ function buildContentSecurityPolicy(): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
+    "object-src 'none'",
     "worker-src 'self' blob:",
     `connect-src ${Array.from(connectOrigins).join(" ")}`,
     "frame-ancestors 'none'",
@@ -57,25 +60,32 @@ function buildContentSecurityPolicy(): string {
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  poweredByHeader: false,
   reactStrictMode: true,
   images: {
     unoptimized: true,
   },
   async headers() {
+    const securityHeaders = [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+      {
+        key: "Content-Security-Policy",
+        value: buildContentSecurityPolicy(),
+      },
+    ];
+    if (process.env.NODE_ENV === "production") {
+      securityHeaders.push({
+        key: "Strict-Transport-Security",
+        value: "max-age=63072000; includeSubDomains",
+      });
+    }
     return [
       {
         source: "/(.*)",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
-          {
-            key: "Content-Security-Policy",
-            value: buildContentSecurityPolicy(),
-          },
-        ],
+        headers: securityHeaders,
       },
     ];
   },
