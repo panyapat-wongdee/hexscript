@@ -1,15 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { resolveSiteUrl } from "@/lib/siteUrl";
 import "./globals.css";
-
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hexscript.vercel.app";
 
 export const viewport: Viewport = {
   themeColor: "#090d14",
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
+  metadataBase: resolveSiteUrl(),
   title: {
     default: "HexScript",
     template: "%s | HexScript",

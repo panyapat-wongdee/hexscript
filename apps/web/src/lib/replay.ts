@@ -42,6 +42,7 @@ export function isValidReplay(value: unknown): value is HexScriptReplayV1 {
     r.version !== "HexScriptReplayV1" ||
     typeof r.roomId !== "string" ||
     r.roomId.length === 0 ||
+    (r.mode !== "ONE_PLAYER_BOT" && r.mode !== "TWO_PLAYER_ONLINE") ||
     typeof r.recordedAtEpochMs !== "number" ||
     !Number.isFinite(r.recordedAtEpochMs) ||
     !isPlainObject(r.config) ||
@@ -84,7 +85,10 @@ export function isValidReplay(value: unknown): value is HexScriptReplayV1 {
     if (
       !isPlainObject(player) ||
       typeof player.seatIndex !== "number" ||
-      !Number.isInteger(player.seatIndex)
+      !Number.isInteger(player.seatIndex) ||
+      (player.displayName !== null &&
+        player.displayName !== undefined &&
+        typeof player.displayName !== "string")
     ) {
       return false;
     }
@@ -94,8 +98,15 @@ export function isValidReplay(value: unknown): value is HexScriptReplayV1 {
       !isPlainObject(tile) ||
       typeof tile.row !== "number" ||
       !Number.isInteger(tile.row) ||
+      tile.row < 0 ||
+      tile.row >= rows ||
       typeof tile.col !== "number" ||
-      !Number.isInteger(tile.col)
+      !Number.isInteger(tile.col) ||
+      tile.col < 0 ||
+      tile.col >= cols ||
+      (tile.deposit !== null &&
+        tile.deposit !== undefined &&
+        (typeof tile.deposit !== "number" || !Number.isFinite(tile.deposit)))
     ) {
       return false;
     }
@@ -104,12 +115,29 @@ export function isValidReplay(value: unknown): value is HexScriptReplayV1 {
     if (
       !isPlainObject(ev) ||
       typeof ev.type !== "string" ||
+      typeof ev.message !== "string" ||
       typeof ev.turn !== "number" ||
       !Number.isFinite(ev.turn) ||
       typeof ev.seatIndex !== "number" ||
-      !Number.isFinite(ev.seatIndex)
+      !Number.isFinite(ev.seatIndex) ||
+      (ev.row !== null &&
+        ev.row !== undefined &&
+        (typeof ev.row !== "number" || !Number.isInteger(ev.row))) ||
+      (ev.col !== null &&
+        ev.col !== undefined &&
+        (typeof ev.col !== "number" || !Number.isInteger(ev.col)))
     ) {
       return false;
+    }
+  }
+  if (r.finalPlans !== undefined && r.finalPlans !== null) {
+    if (!isPlainObject(r.finalPlans)) {
+      return false;
+    }
+    for (const val of Object.values(r.finalPlans)) {
+      if (typeof val !== "string") {
+        return false;
+      }
     }
   }
   return true;

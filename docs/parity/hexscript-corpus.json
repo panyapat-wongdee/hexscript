@@ -122,6 +122,54 @@
       "repeatCount": 6000,
       "suffix": "",
       "expectedValid": false
+    },
+    {
+      "name": "depth_blocks_31_plus_assign_valid",
+      "prefix": "",
+      "repeatTerm": "{ ",
+      "repeatCount": 31,
+      "suffix": "x = 1 } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }",
+      "expectedValid": true
+    },
+    {
+      "name": "depth_blocks_32_plus_assign_invalid",
+      "prefix": "",
+      "repeatTerm": "{ ",
+      "repeatCount": 32,
+      "suffix": "x = 1 } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }",
+      "expectedValid": false
+    },
+    {
+      "name": "depth_parens_31_valid",
+      "prefix": "x = ",
+      "repeatTerm": "(",
+      "repeatCount": 31,
+      "suffix": "1)))))))))))))))))))))))))))))))",
+      "expectedValid": true
+    },
+    {
+      "name": "depth_parens_32_invalid",
+      "prefix": "x = ",
+      "repeatTerm": "(",
+      "repeatCount": 32,
+      "suffix": "1))))))))))))))))))))))))))))))))",
+      "expectedValid": false
+    },
+    {
+      "name": "depth_unary_32_invalid",
+      "prefix": "x = ",
+      "repeatTerm": "-",
+      "repeatCount": 32,
+      "suffix": "1",
+      "expectedValid": false
+    },
+    {
+      "name": "depth_power_32_invalid",
+      "prefix": "x = ",
+      "repeatTerm": "2 ^ ",
+      "repeatCount": 32,
+      "suffix": "1",
+      "expectedValid": false
     }
   ]
 }

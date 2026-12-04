@@ -428,4 +428,32 @@ describe("replay storage and URL hash sharing", () => {
     expect(normalTile.deposit!).toBeGreaterThan(100);
     expect(goldTile.deposit!).toBeGreaterThan(normalTile.deposit!);
   });
+
+  it("rejects crafted non-string event messages, invalid finalPlans, invalid mode, and out-of-bounds initialTiles", () => {
+    const valid = {
+      version: "HexScriptReplayV1",
+      roomId: "SAFE1",
+      mode: "ONE_PLAYER_BOT",
+      config: { ...DEFAULT_GAME_CONFIG, rows: 4, cols: 4 },
+      recordedAtEpochMs: 1_000,
+      winnerSeat: 0,
+      winReason: "TURN_LIMIT",
+      players: [
+        { seatIndex: 0, displayName: "Alice" },
+      ],
+      initialTiles: [
+        { row: 0, col: 0, deposit: 100 },
+      ],
+      events: [
+        { turn: 1, seatIndex: 0, type: "MOVE", message: "Moved", row: 0, col: 1 },
+      ],
+      finalPlans: { "0": "done" },
+    };
+    expect(isValidReplay(valid)).toBe(true);
+    expect(isValidReplay({ ...valid, mode: "BOGUS" })).toBe(false);
+    expect(isValidReplay({ ...valid, initialTiles: [{ row: 99, col: 0, deposit: 100 }] })).toBe(false);
+    expect(isValidReplay({ ...valid, players: [{ seatIndex: 0, displayName: {} }] })).toBe(false);
+    expect(isValidReplay({ ...valid, events: [{ turn: 1, seatIndex: 0, type: "MOVE", message: {}, row: 0, col: 1 }] })).toBe(false);
+    expect(isValidReplay({ ...valid, finalPlans: { "0": {} } })).toBe(false);
+  });
 });

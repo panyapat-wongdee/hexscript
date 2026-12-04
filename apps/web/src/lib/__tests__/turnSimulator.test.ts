@@ -490,10 +490,10 @@ describe("turnSimulator", () => {
     expect(openRes.finalVariables?.nb).toBe(202);
   });
 
-  it("uses integer deposit truncation for INVEST, bounds invalid dynamic direction loops, and meters sensors", () => {
+  it("uses Math.floor(maxDeposit - deposit) for INVEST, bounds invalid dynamic direction loops, and meters sensors", () => {
     const room = makeRoom();
     const tiles = room.tiles.map((t) =>
-      t.row === 2 && t.col === 2 ? { ...t, deposit: 999.4 } : t
+      t.row === 2 && t.col === 2 ? { ...t, deposit: 998.4 } : t
     );
     const res = simulateTurnPreview({
       room: { ...room, config: { ...room.config, maxDeposit: 1000 }, tiles },
@@ -552,5 +552,23 @@ describe("turnSimulator", () => {
       isDirtyDraft: true,
     });
     expect(exprRes.runtimeError).toMatch(/Expression evaluation limit exceeded/i);
+  });
+
+  it("uses Math.floor(maxDeposit - deposit) for fractional deposits matching GameEngine", () => {
+    const base = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxDeposit: 1000, interestPct: 5 },
+      realTurn: 1,
+    });
+    const fractionalTiles = base.tiles.map((t) =>
+      t.row === 2 && t.col === 2 ? { ...t, deposit: 999.7 } : t
+    );
+    const res = simulateTurnPreview({
+      room: { ...base, tiles: fractionalTiles },
+      script: "invest 10\ndone",
+      isDirtyDraft: true,
+    });
+    expect(res.steps[0].outcome).toBe("SKIPPED");
+    expect(res.steps[0].amount).toBe(0);
+    expect(res.endBudget).toBe(base.players[0].budget! - 1); // 1-budget fee only
   });
 });

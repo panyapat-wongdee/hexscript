@@ -2071,16 +2071,15 @@ describe("PlayWorkspace", () => {
       screen.queryByTestId("hex-sim-preview-layer")
     ).not.toBeInTheDocument();
 
-    // Simulate again in REVISION, then change Rand seed -> stale preview clears
+    // Simulate again in REVISION, then change Rand seed -> preview updates live without unmounting input
     await user.click(screen.getByRole("button", { name: /^simulate$/i }));
     expect(screen.getByTestId("hex-sim-preview-layer")).toBeInTheDocument();
 
     const randInput = screen.getByLabelText(/simulation random seed/i);
     await user.clear(randInput);
     await user.type(randInput, "7");
-    expect(
-      screen.queryByTestId("hex-sim-preview-layer")
-    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("hex-sim-preview-layer")).toBeInTheDocument();
+    expect(screen.getByLabelText(/simulation random seed/i)).toHaveValue(7);
   });
 
   it("passes distinct crewDeposit and centerDeposit telemetry and offers Clear Local Seat on fatal error with loaded room", async () => {
@@ -2471,5 +2470,92 @@ describe("PlayWorkspace", () => {
       expect(mockFetchRoomReplay).toHaveBeenCalledTimes(2);
     });
     expect(screen.queryByTestId("game-over-collapsed")).not.toBeInTheDocument();
+  });
+
+  it("updates Dry-Run Simulator preview live when changing Rand seed without unmounting input", async () => {
+    const base = makeRoom({
+      roomId: "LIVE01",
+      mode: "ONE_PLAYER_BOT",
+      phase: "INIT_PLANNING",
+      realTurn: 0,
+      viewerSeat: 0,
+    });
+    const { store } = createHarness(base);
+    saveSeatSession({
+      roomId: "LIVE01",
+      seatToken: "tok-live",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Commander 1",
+    });
+
+    render(<PlayWorkspace roomId="LIVE01" store={store} skipLocalMonacoBootstrap />);
+
+    const simBtn = await screen.findByRole("button", { name: /^simulate$/i });
+    fireEvent.click(simBtn);
+
+    const seedInput = await screen.findByLabelText("Simulation random seed");
+    expect(seedInput).toHaveValue(0);
+
+    fireEvent.change(seedInput, { target: { value: "42" } });
+    expect(screen.getByLabelText("Simulation random seed")).toHaveValue(42);
+    expect(screen.getByTestId("hex-sim-preview-layer")).toBeInTheDocument();
+  });
+
+  it("skips replay auto-save, hides Watch Replay, and renders ? regions on Fog disconnect forfeit", async () => {
+    mockFetchRoomReplay.mockReset();
+    const base = makeRoom({
+      roomId: "FOGFF1",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "GAME_OVER",
+      realTurn: 4,
+      winnerSeat: 0,
+      forfeitedByDisconnect: true,
+      canContinueVsBot: true,
+      config: { ...DEFAULT_GAME_CONFIG, fogOfWar: true },
+      players: [
+        makeRoom().players[0],
+        { ...makeRoom().players[1], ownedRegionCount: null },
+      ],
+    });
+    const { store } = createHarness(base);
+    saveSeatSession({
+      roomId: "FOGFF1",
+      seatToken: "tok-fog",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Commander 1",
+    });
+
+    render(<PlayWorkspace roomId="FOGFF1" store={store} skipLocalMonacoBootstrap />);
+
+    const overlay = await screen.findByTestId("game-over-overlay");
+    expect(overlay).toHaveTextContent("? regions");
+    expect(screen.queryByRole("link", { name: /watch replay/i })).not.toBeInTheDocument();
+    expect(mockFetchRoomReplay).not.toHaveBeenCalled();
+  });
+
+  it("displays Territory Control streak alert badge in PlayerHudCards when a seat holds 1/2 rounds", async () => {
+    const base = makeRoom({
+      roomId: "CTRL01",
+      mode: "ONE_PLAYER_BOT",
+      phase: "REVISION",
+      realTurn: 6,
+      viewerSeat: 0,
+      config: { ...DEFAULT_GAME_CONFIG, territoryWinPercent: 65 },
+      territoryControlStreak: [1, 0],
+    });
+    const { store } = createHarness(base);
+    saveSeatSession({
+      roomId: "CTRL01",
+      seatToken: "tok-ctrl",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Commander 1",
+    });
+
+    render(<PlayWorkspace roomId="CTRL01" store={store} skipLocalMonacoBootstrap />);
+
+    expect(await screen.findByText("Control 1/2")).toBeInTheDocument();
   });
 });

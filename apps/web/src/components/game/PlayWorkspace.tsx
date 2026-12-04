@@ -276,6 +276,9 @@ function RoomContent({
       savedReplayKeyRef.current = null;
       return;
     }
+    if (room.forfeitedByDisconnect && room.config.fogOfWar) {
+      return;
+    }
     if (savedReplayKeyRef.current === currentGameOverKey) {
       return;
     }
@@ -287,7 +290,7 @@ function RoomContent({
       .catch(() => {
         // Ignore if replay endpoint unavailable in unit mocks or expired
       });
-  }, [room.phase, room.roomId, currentGameOverKey, seatToken]);
+  }, [room.phase, room.roomId, room.forfeitedByDisconnect, room.config.fogOfWar, currentGameOverKey, seatToken]);
   const gameOverDismissed = gameOverDismissedKey === currentGameOverKey;
 
   const isSpectator = room.viewerSeat < 0;
@@ -312,12 +315,12 @@ function RoomContent({
       ? simulationState.result
       : null;
 
-  const handleSimulate = () => {
+  const runSimulation = (seed: number) => {
     const result = simulateTurnPreview({
       room,
       script: draftPlan,
       isDirtyDraft: isDirty,
-      randomSeedValue: simRandomSeed,
+      randomSeedValue: seed,
     });
     setSimulationState({
       draft: draftPlan,
@@ -329,9 +332,20 @@ function RoomContent({
       viewerBudget: viewerPlayer?.budget ?? null,
       centerRow: viewerPlayer?.cityCenterRow ?? null,
       centerCol: viewerPlayer?.cityCenterCol ?? null,
-      seed: simRandomSeed,
+      seed,
       result,
     });
+  };
+
+  const handleSimulate = () => {
+    runSimulation(simRandomSeed);
+  };
+
+  const handleChangeSimRandomSeed = (nextSeed: number) => {
+    setSimRandomSeed(nextSeed);
+    if (activeSimulationPreview !== null) {
+      runSimulation(nextSeed);
+    }
   };
 
   const crewTile =
@@ -525,6 +539,7 @@ function RoomContent({
             rematching={rematching}
             rematchReady={room.rematchReady}
             mode={room.mode}
+            fogOfWar={room.config.fogOfWar}
             forfeitedByDisconnect={room.forfeitedByDisconnect ?? false}
             winReason={room.winReason ?? null}
             canContinueVsBot={room.canContinueVsBot ?? false}
@@ -614,6 +629,8 @@ function RoomContent({
                 clockOffsetMs={clockOffsetMs}
                 tiles={room.tiles}
                 initCenterDeposit={room.config.initCenterDeposit}
+                territoryControlStreak={room.territoryControlStreak}
+                territoryControlPercent={room.config.territoryWinPercent}
                 onFocusTile={onFocusTile}
               />
             </div>
@@ -696,7 +713,7 @@ function RoomContent({
                   onClearSimulation={() => setSimulationState(null)}
                   onSelectSimStep={(step) => onFocusTile(step.to)}
                   randomSeedValue={simRandomSeed}
-                  onChangeRandomSeed={setSimRandomSeed}
+                  onChangeRandomSeed={handleChangeSimRandomSeed}
                   viewerTelemetry={
                     viewerPlayer
                       ? {

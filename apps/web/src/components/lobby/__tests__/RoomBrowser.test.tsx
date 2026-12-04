@@ -447,4 +447,48 @@ describe("RoomBrowser", () => {
     expect(screen.getByRole("link", { name: /resume botsp1/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /close botsp1/i })).not.toBeInTheDocument();
   });
+
+  it("hides Spectate button for ONE_PLAYER_BOT rooms when allowSpectators is false", () => {
+    render(
+      <RoomBrowser
+        browser={{
+          activeCount: 1,
+          maxRooms: 3,
+          rooms: [
+            {
+              roomId: "FOGBOT",
+              mode: "ONE_PLAYER_BOT",
+              phase: "INIT_PLANNING",
+              hostName: "Alice",
+              guestName: "HexBot (Normal)",
+              botDifficulty: "NORMAL",
+              joinedPlayers: 2,
+              maxPlayers: 2,
+              rows: 10,
+              cols: 10,
+              realTurn: 0,
+              lastActivityEpochMs: Date.now(),
+              finishedEpochMs: null,
+              allowSpectators: false,
+              spectatorCount: 0,
+            },
+          ],
+        }}
+        loading={false}
+        waking={false}
+        error={null}
+        savedSessions={{}}
+        busyRoomId={null}
+        defaultPlayerName="Watcher"
+        onRefresh={vi.fn()}
+        onJoinRoom={vi.fn()}
+        onCloseRoom={vi.fn()}
+        onSpectateRoom={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /spectate fogbot/i })
+    ).not.toBeInTheDocument();
+  });
 });
