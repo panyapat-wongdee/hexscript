@@ -69,8 +69,7 @@ public final class RoomViewProjection {
 
         GameConfig config = engine.config();
         Territory territory = engine.territory();
-        boolean revealEndgame = phase == TurnPhase.GAME_OVER
-                && !(forfeitedByDisconnect && Boolean.TRUE.equals(config.fogOfWar()));
+        boolean revealEndgame = phase == TurnPhase.GAME_OVER && !forfeitedByDisconnect;
         boolean openObserver = revealEndgame
                 || (spectator
                         ? allowSpectators
@@ -94,7 +93,7 @@ public final class RoomViewProjection {
                 ? lastLine
                 : null;
 
-        MatchStatsSummary finalStats = (phase == TurnPhase.GAME_OVER) ? postMatchStats : null;
+        MatchStatsSummary finalStats = revealEndgame ? postMatchStats : null;
         Map<Integer, String> revealedPlans = null;
         if (revealEndgame) {
             Map<Integer, String> plans = new TreeMap<>();

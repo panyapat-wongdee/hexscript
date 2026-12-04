@@ -1527,6 +1527,8 @@ class GameSessionTest {
 
         RoomViewResponse forfeitView = duelSession.viewForSeat(0);
         assertNull(forfeitView.revealedPlans());
+        assertNull(forfeitView.postMatchStats());
+        assertThrows(IllegalStateException.class, () -> duelSession.replayAtGameOver(62_500L));
         var bobCenterTile = forfeitView.tiles().stream()
                 .filter(t -> t.row() == 6 && t.col() == 6)
                 .findFirst().orElseThrow();
@@ -1646,5 +1648,67 @@ class GameSessionTest {
             session.stepExecution(1_500L);
         }
         assertEquals(TurnPhase.REVISION, session.phase());
+    }
+
+    @Test
+    void defaultTwoPlayerOnlineDisconnectForfeitSuppressesPlansStatsAndReplay() {
+        GameConfig clearCfg = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100_000, 5, true, 10_000, 4, 100, false, false, 0);
+        GameSession duel = GameSession.withSpawns(
+                "FORFCLR", GameMode.TWO_PLAYER_ONLINE, clearCfg, null,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6)), true
+        );
+        duel.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        duel.submitPlan(0, "done", 1_200L);
+        duel.submitPlan(1, "invest 15\ndone", 1_300L);
+        duel.markSeatDisconnected(1, "tok-1", 2_000L, 60_000L, 10_000L, 60_000L);
+        duel.processPresenceAndTimeouts(62_000L, 60_000L);
+
+        assertEquals(TurnPhase.GAME_OVER, duel.phase());
+        RoomViewResponse forfeitView = duel.viewForSeat(0);
+        assertNull(forfeitView.revealedPlans());
+        assertNull(forfeitView.postMatchStats());
+        assertThrows(IllegalStateException.class, () -> duel.replayAtGameOver(62_500L));
+    }
+
+    @Test
+    void rematchClearsStaleAbandonedDeadlineAndInstantCapturesIntraTurnPeak() {
+        GameConfig cfg = new GameConfig(6, 6, 30, 60, 1_000, 1_000, 50, 100_000, 5, true, 10_000, 2, 100, false, false, 0);
+        GameSession session = GameSession.withSpawns(
+                "REMAT1", GameMode.ONE_PLAYER_BOT, cfg, BotDifficulty.EASY,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(4, 4))
+        );
+        session.setPlayback(0, null, com.hexscript.room.PlaybackSpeed.INSTANT, 1_050L);
+        session.submitPlan(0, "collect 500\ninvest 400\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_300L);
+        }
+        session.resign(0, 1_400L);
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+        RoomViewResponse endView = session.viewForSeat(0);
+        assertTrue(endView.postMatchStats().players().get(0).peakBudget() >= 1_400);
+
+        // Simulate WS disconnect while on GAME_OVER, setting abandonedDeadlineEpochMs, then REST rematch
+        session.markSeatDisconnected(0, "tok-0", 1_500L, 60_000L, 10_000L, 60_000L);
+        session.rematch(0, 1_600L);
+        assertEquals(TurnPhase.INIT_PLANNING, session.phase());
+        // Must NOT be evicted when 60s abandoned deadline passes (abandonedDeadlineEpochMs was cleared)
+        assertFalse(session.isEvictable(70_000L, 600_000L, 60_000L));
+    }
+
+    @Test
+    void botDoesNotTriviallyAdaptToHunterWhenInitBudgetIsZero() {
+        GameConfig zeroBudgetCfg = new GameConfig(8, 8, 30, 60, 0, 100, 0, 100_000, 5, true, 10_000, 2, 100, false, false, 0);
+        GameSession session = GameSession.withSpawns(
+                "BOTZ0", GameMode.ONE_PLAYER_BOT, zeroBudgetCfg, BotDifficulty.HARD, com.hexscript.bot.BotPersonality.BALANCED,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6)), true
+        );
+        session.submitPlan(0, "done", 1_100L);
+        session.executeTurn(0, 1_200L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_300L);
+        }
+        assertFalse(session.viewForSeat(0).recentEvents().stream()
+                .anyMatch(e -> e.message().contains("Bot adapted to HUNTER")));
     }
 }

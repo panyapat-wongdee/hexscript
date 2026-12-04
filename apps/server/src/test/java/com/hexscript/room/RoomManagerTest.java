@@ -737,4 +737,20 @@ class RoomManagerTest {
         assertTrue(manager.findSession(room.roomId()).isEmpty());
         assertTrue(manager.resolveSeat(room.seatToken()).isEmpty());
     }
+
+    @Test
+    void spectateRoomRejectsAndEvictsExpiredRoom() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+        CreateRoomResponse room = manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Host", BotDifficulty.NORMAL, GameConfig.defaults(true), true, true));
+        SeatPrincipal host = new SeatPrincipal(room.roomId(), 0, room.seatToken());
+        manager.onPrincipalConnected(host, clock.millis());
+        clock.advanceMillis(1_000L);
+        manager.onPrincipalDisconnected(host, clock.millis());
+
+        clock.advanceMillis(61_000L);
+        assertThrows(RoomNotFoundException.class, () -> manager.spectateRoom(room.roomId(), "LateSpec"));
+        assertTrue(manager.findSession(room.roomId()).isEmpty());
+    }
 }

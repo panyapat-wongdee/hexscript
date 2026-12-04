@@ -35,6 +35,8 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
     private static final long SEND_RATE_WINDOW_MS = 10_000L;
     private static final int MAX_SEND_FRAMES_PER_WINDOW = 60;
     private static final int MAX_SEND_RATE_BUCKETS = 4_096;
+    static final int MAX_SUBSCRIPTIONS_PER_SESSION = 8;
+    private static final int MAX_TRACKED_SESSIONS = 1_024;
 
     private record SendRateWindow(long windowStartMs, int count) {
     }
@@ -42,6 +44,7 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
     private final RoomManager roomManager;
     private final Clock clock;
     private final ConcurrentHashMap<String, SendRateWindow> sendRateBuckets = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, java.util.Set<String>> sessionSubscriptions = new ConcurrentHashMap<>();
 
     @Autowired
     public SeatTokenChannelInterceptor(RoomManager roomManager) {
@@ -64,6 +67,14 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
             case CONNECT, STOMP -> authenticateConnect(message, accessor);
             case SUBSCRIBE -> {
                 authorizeSubscribe(accessor);
+                yield message;
+            }
+            case UNSUBSCRIBE -> {
+                handleUnsubscribe(accessor);
+                yield message;
+            }
+            case DISCONNECT -> {
+                clearSession(accessor.getSessionId());
                 yield message;
             }
             case SEND -> {
@@ -94,18 +105,56 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
         if (destination == null || destination.isBlank()) {
             throw new RoomAccessDeniedException("Missing STOMP subscription destination");
         }
-        if (USER_QUEUE_STATE.equals(destination)
+        boolean allowedDestination = USER_QUEUE_STATE.equals(destination)
                 || USER_QUEUE_ERRORS.equals(destination)
-                || USER_QUEUE_EMOTES.equals(destination)) {
-            return;
-        }
-        if (destination.startsWith(TOPIC_ROOMS_PREFIX)) {
+                || USER_QUEUE_EMOTES.equals(destination);
+        if (!allowedDestination && destination.startsWith(TOPIC_ROOMS_PREFIX)) {
             String targetRoomId = extractRoomIdSegment(destination, TOPIC_ROOMS_PREFIX);
-            if (!targetRoomId.isEmpty() && targetRoomId.equals(principal.roomId())) {
-                return;
+            allowedDestination = !targetRoomId.isEmpty() && targetRoomId.equals(principal.roomId());
+        }
+        if (!allowedDestination) {
+            throw new RoomAccessDeniedException("Unauthorized STOMP subscription destination: " + destination);
+        }
+        enforcePreDeserializationSendRateLimit(principal.seatToken());
+        String sessionId = accessor.getSessionId();
+        if (sessionId != null && !sessionId.isBlank()) {
+            String subId = accessor.getSubscriptionId();
+            String trackedId = (subId != null && !subId.isBlank()) ? subId : destination;
+            if (sessionSubscriptions.size() >= MAX_TRACKED_SESSIONS && !sessionSubscriptions.containsKey(sessionId)) {
+                sessionSubscriptions.clear();
+            }
+            boolean[] capExceeded = new boolean[1];
+            sessionSubscriptions.compute(sessionId, (id, existing) -> {
+                java.util.Set<String> ids = existing != null ? existing : ConcurrentHashMap.newKeySet();
+                if (!ids.contains(trackedId) && ids.size() >= MAX_SUBSCRIPTIONS_PER_SESSION) {
+                    capExceeded[0] = true;
+                    return ids;
+                }
+                ids.add(trackedId);
+                return ids;
+            });
+            if (capExceeded[0]) {
+                throw new RoomAccessDeniedException("Maximum STOMP subscriptions per session exceeded");
             }
         }
-        throw new RoomAccessDeniedException("Unauthorized STOMP subscription destination: " + destination);
+    }
+
+    private void handleUnsubscribe(StompHeaderAccessor accessor) {
+        String sessionId = accessor.getSessionId();
+        String subId = accessor.getSubscriptionId();
+        if (sessionId == null || sessionId.isBlank() || subId == null || subId.isBlank()) {
+            return;
+        }
+        sessionSubscriptions.computeIfPresent(sessionId, (id, ids) -> {
+            ids.remove(subId);
+            return ids.isEmpty() ? null : ids;
+        });
+    }
+
+    public void clearSession(String sessionId) {
+        if (sessionId != null && !sessionId.isBlank()) {
+            sessionSubscriptions.remove(sessionId);
+        }
     }
 
     private void authorizeSend(StompHeaderAccessor accessor) {

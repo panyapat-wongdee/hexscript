@@ -382,14 +382,31 @@ public class RoomManager {
         String normalizedRoomId = normalizeRoomId(roomId);
         String resolvedViewerName = request != null ? request.resolvedViewerName() : "Spectator";
         String spectatorToken = generateUniqueSeatToken();
+        long nowMs = clock.millis();
         AtomicReference<SpectateRoomResponse> responseRef = new AtomicReference<>();
+        AtomicReference<GameSession> evictedRef = new AtomicReference<>();
 
         sessions.computeIfPresent(normalizedRoomId, (id, session) -> {
-            SpectateRoomResponse response = session.addSpectator(spectatorToken, resolvedViewerName, clock.millis());
+            if (session.isEvictable(nowMs, idleTtlMs, finishedTtlMs)) {
+                for (String token : session.seatTokens()) {
+                    seatTokens.remove(token);
+                }
+                evictedRef.set(session);
+                return null;
+            }
+            SpectateRoomResponse response = session.addSpectator(spectatorToken, resolvedViewerName, nowMs);
             seatTokens.put(spectatorToken, new SeatPrincipal(id, SeatPrincipal.SPECTATOR_SEAT, spectatorToken));
             responseRef.set(response);
             return session;
         });
+
+        GameSession evicted = evictedRef.get();
+        if (evicted != null) {
+            RoomBroadcaster broadcaster = this.roomBroadcaster;
+            if (broadcaster != null) {
+                broadcaster.broadcastRoomClosed(evicted, "ROOM_EXPIRED", "Room expired due to inactivity or completion.");
+            }
+        }
 
         SpectateRoomResponse response = responseRef.get();
         if (response == null) {

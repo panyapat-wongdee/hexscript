@@ -1,6 +1,8 @@
 package com.hexscript.api;
 
 import com.hexscript.api.dto.ApiErrorResponse;
+import com.hexscript.config.RequestBodySizeLimitFilter;
+import com.hexscript.config.RequestPayloadTooLargeException;
 import com.hexscript.room.IllegalRoomStateException;
 import com.hexscript.room.InvalidPlanException;
 import com.hexscript.room.RoomAccessDeniedException;
@@ -73,8 +75,18 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex.getMessage());
     }
 
+    @ExceptionHandler(RequestPayloadTooLargeException.class)
+    public ResponseEntity<ApiErrorResponse> handlePayloadTooLarge(RequestPayloadTooLargeException ex) {
+        return build(HttpStatus.valueOf(413), "PAYLOAD_TOO_LARGE",
+                "Request payload exceeds maximum allowed size.");
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handleUnreadableJson(HttpMessageNotReadableException ex) {
+        if (RequestBodySizeLimitFilter.hasPayloadTooLargeCause(ex)) {
+            return build(HttpStatus.valueOf(413), "PAYLOAD_TOO_LARGE",
+                    "Request payload exceeds maximum allowed size.");
+        }
         log.debug("Unreadable JSON request payload", ex);
         return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Malformed JSON request payload");
     }
@@ -102,6 +114,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex) {
+        if (RequestBodySizeLimitFilter.hasPayloadTooLargeCause(ex)) {
+            return build(HttpStatus.valueOf(413), "PAYLOAD_TOO_LARGE",
+                    "Request payload exceeds maximum allowed size.");
+        }
         log.error("Unhandled REST controller exception", ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Internal server error");
     }

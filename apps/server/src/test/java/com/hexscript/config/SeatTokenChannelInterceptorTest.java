@@ -173,6 +173,40 @@ class SeatTokenChannelInterceptorTest {
                 () -> sendFrame(StompCommand.SEND, "/app/rooms/" + roomA.roomId() + "/sync", principalA));
     }
 
+    @Test
+    void rejectsExcessiveSubscriptionsPerSessionAndFreesOnUnsubscribeAndDisconnect() {
+        SeatPrincipal principalA = new SeatPrincipal(roomA.roomId(), 0, roomA.seatToken());
+        for (int i = 0; i < SeatTokenChannelInterceptor.MAX_SUBSCRIPTIONS_PER_SESSION; i++) {
+            sendSubscribeFrame("sess-1", "sub-" + i, "/user/queue/state", principalA);
+        }
+        assertThrows(RoomAccessDeniedException.class,
+                () -> sendSubscribeFrame("sess-1", "sub-overflow", "/user/queue/state", principalA));
+
+        StompHeaderAccessor unsub = StompHeaderAccessor.create(StompCommand.UNSUBSCRIBE);
+        unsub.setSessionId("sess-1");
+        unsub.setSubscriptionId("sub-0");
+        unsub.setUser(principalA);
+        interceptor.preSend(MessageBuilder.createMessage(new byte[0], unsub.getMessageHeaders()), channel);
+
+        sendSubscribeFrame("sess-1", "sub-replacement", "/user/queue/state", principalA);
+
+        StompHeaderAccessor disc = StompHeaderAccessor.create(StompCommand.DISCONNECT);
+        disc.setSessionId("sess-1");
+        disc.setUser(principalA);
+        interceptor.preSend(MessageBuilder.createMessage(new byte[0], disc.getMessageHeaders()), channel);
+
+        sendSubscribeFrame("sess-1", "sub-fresh", "/user/queue/state", principalA);
+    }
+
+    private void sendSubscribeFrame(String sessionId, String subId, String destination, SeatPrincipal principal) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setSessionId(sessionId);
+        accessor.setSubscriptionId(subId);
+        accessor.setDestination(destination);
+        accessor.setUser(principal);
+        interceptor.preSend(MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()), channel);
+    }
+
     private void assertSameMessageReturned(StompCommand command, String destination, SeatPrincipal principal) {
         Message<byte[]> msg = buildFrame(command, destination, principal);
         assertSame(msg, interceptor.preSend(msg, channel));

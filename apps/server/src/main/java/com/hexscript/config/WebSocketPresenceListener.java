@@ -28,6 +28,7 @@ public class WebSocketPresenceListener {
     private final RoomManager roomManager;
     private final RoomBroadcaster broadcaster;
     private final Clock clock;
+    private SeatTokenChannelInterceptor seatTokenChannelInterceptor;
     private final Object presenceLock = new Object();
     private final ConcurrentHashMap<String, Set<String>> activeSessionsByToken = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, SeatPrincipal> principalByWsSessionId = new ConcurrentHashMap<>();
@@ -44,6 +45,11 @@ public class WebSocketPresenceListener {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
+    @Autowired(required = false)
+    public void setSeatTokenChannelInterceptor(SeatTokenChannelInterceptor seatTokenChannelInterceptor) {
+        this.seatTokenChannelInterceptor = seatTokenChannelInterceptor;
+    }
+
     @EventListener
     public void onSessionConnected(SessionConnectedEvent event) {
         StompHeaderAccessor accessor = StompHeaderAccessor.wrap(event.getMessage());
@@ -53,6 +59,9 @@ public class WebSocketPresenceListener {
             return;
         }
         boolean[] stateChanged = new boolean[1];
+        if (seatTokenChannelInterceptor != null) {
+            seatTokenChannelInterceptor.clearSession(wsSessionId);
+        }
         long nowMs = clock.millis();
         synchronized (presenceLock) {
             if (disconnectedTombstones.remove(wsSessionId) != null) {
@@ -79,6 +88,9 @@ public class WebSocketPresenceListener {
         String wsSessionId = event.getSessionId() != null ? event.getSessionId() : accessor.getSessionId();
         if (wsSessionId == null) {
             return;
+        }
+        if (seatTokenChannelInterceptor != null) {
+            seatTokenChannelInterceptor.clearSession(wsSessionId);
         }
         long nowMs = clock.millis();
         SeatPrincipal principal;
