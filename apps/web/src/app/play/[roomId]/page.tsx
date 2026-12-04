@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: PlayRoomPageProps): Promise<M
   const { roomId } = await params;
   const safeRoomId = safeDecodeRoomId(roomId);
   return {
-    title: safeRoomId ? `Match ${safeRoomId} — HexScript` : "Match — HexScript",
+    title: safeRoomId ? `Match ${safeRoomId}` : "Match",
     robots: { index: false, follow: false },
   };
 }

@@ -57,7 +57,8 @@ function renderRoomAction(
 
   if (savedSession) {
     const canClose =
-      savedSession.seatIndex === 0 || room.mode === "ONE_PLAYER_BOT";
+      savedSession.seatIndex === 0 ||
+      (room.mode === "ONE_PLAYER_BOT" && savedSession.seatIndex >= 0);
     return (
       <div className="flex flex-wrap items-center gap-2">
         <Link

@@ -544,6 +544,7 @@ export function* stepHexScriptStatements(
       case "number":
         return expr.value;
       case "identifier": {
+        recordExprEval();
         switch (expr.name) {
           case "rows":
             return ctx.rows;
@@ -615,6 +616,7 @@ export function* stepHexScriptStatements(
         }
       }
       case "info": {
+        recordExprEval();
         if (expr.kind === "OPPONENT") {
           recordSensorEval();
           return computeOpponent();
@@ -634,8 +636,10 @@ export function* stepHexScriptStatements(
         return 0;
       }
       case "unaryNot":
+        recordExprEval();
         return evalExpr(expr.operand) <= 0 ? 1 : 0;
       case "unaryMinus": {
+        recordExprEval();
         const val = evalExpr(expr.operand);
         if (val === INT32_MIN) {
           throw new SimEvalError("Integer overflow in unary minus");
@@ -643,6 +647,7 @@ export function* stepHexScriptStatements(
         return -val;
       }
       case "mathFunc": {
+        recordExprEval();
         const a = evalExpr(expr.first);
         if (expr.func === "MIN") {
           return Math.min(a, evalExpr(expr.second!));
@@ -656,6 +661,7 @@ export function* stepHexScriptStatements(
         return Math.abs(a);
       }
       case "logical": {
+        recordExprEval();
         const lv = evalExpr(expr.left);
         if (expr.op === "AND") {
           if (lv <= 0) return 0;
@@ -665,6 +671,7 @@ export function* stepHexScriptStatements(
         return evalExpr(expr.right) > 0 ? 1 : 0;
       }
       case "compare": {
+        recordExprEval();
         const lv = evalExpr(expr.left);
         const rv = evalExpr(expr.right);
         let ok = false;
@@ -691,6 +698,7 @@ export function* stepHexScriptStatements(
         return ok ? 1 : 0;
       }
       case "binary": {
+        recordExprEval();
         const lv = evalExpr(expr.left);
         const rv = evalExpr(expr.right);
         switch (expr.op) {
@@ -727,8 +735,12 @@ export function* stepHexScriptStatements(
   let segmentStatements = 0;
   let sensorEvalsThisAction = 0;
   let totalSensorEvalsThisTurn = 0;
+  let exprEvalsThisAction = 0;
+  let totalExprEvalsThisTurn = 0;
   const MAX_SENSOR_EVALS_PER_ACTION = 50_000;
   const MAX_TOTAL_TURN_SENSOR_EVALS = 250_000;
+  const MAX_EXPR_EVALS_PER_ACTION = 500_000;
+  const MAX_TOTAL_TURN_EXPR_EVALS = 2_500_000;
   const recordSensorEval = () => {
     sensorEvalsThisAction += 1;
     totalSensorEvalsThisTurn += 1;
@@ -737,6 +749,16 @@ export function* stepHexScriptStatements(
     }
     if (totalSensorEvalsThisTurn > MAX_TOTAL_TURN_SENSOR_EVALS) {
       throw new SimEvalError(`Sensor evaluation limit exceeded (max ${MAX_TOTAL_TURN_SENSOR_EVALS} per turn)`);
+    }
+  };
+  const recordExprEval = () => {
+    exprEvalsThisAction += 1;
+    totalExprEvalsThisTurn += 1;
+    if (exprEvalsThisAction > MAX_EXPR_EVALS_PER_ACTION) {
+      throw new SimEvalError(`Expression evaluation limit exceeded (max ${MAX_EXPR_EVALS_PER_ACTION})`);
+    }
+    if (totalExprEvalsThisTurn > MAX_TOTAL_TURN_EXPR_EVALS) {
+      throw new SimEvalError(`Expression evaluation limit exceeded (max ${MAX_TOTAL_TURN_EXPR_EVALS} per turn)`);
     }
   };
   const maxTurnStatements = Math.max(
@@ -775,6 +797,11 @@ export function* stepHexScriptStatements(
 
     switch (stmt.type) {
       case "block":
+        if (stmt.statements.length === 0) {
+          segmentStatements++;
+          ctx.executedStatements++;
+          return;
+        }
         for (const inner of stmt.statements) {
           yield* executeStatement(inner);
           if (ctx.turnEnded || ctx.runtimeError !== null) break;
@@ -846,14 +873,14 @@ export function* stepHexScriptStatements(
       case "while": {
         let iterations = 0;
         while (!ctx.turnEnded && ctx.runtimeError === null) {
+          if (iterations >= MAX_WHILE_ITERATIONS) {
+            return;
+          }
           if (
             segmentStatements >= ctx.maxStatementsPerTurn ||
             ctx.executedStatements >= maxTurnStatements
           ) {
             yield* triggerStepLimit(stmt.line);
-            return;
-          }
-          if (iterations >= MAX_WHILE_ITERATIONS) {
             return;
           }
           segmentStatements++;
@@ -884,6 +911,7 @@ export function* stepHexScriptStatements(
         ): SimStep => {
           segmentStatements = 0;
           sensorEvalsThisAction = 0;
+          exprEvalsThisAction = 0;
           const step: SimStep = {
             index: ctx.steps.length + 1,
             line: stmt.line,

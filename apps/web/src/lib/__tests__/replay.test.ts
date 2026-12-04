@@ -6,6 +6,7 @@ import {
   deleteMatchReplay,
   encodeReplayToHash,
   encodeReplayToHashAsync,
+  isValidReplay,
   loadMatchReplayHistory,
   saveMatchReplay,
   type HexScriptReplayV1,
@@ -380,5 +381,51 @@ describe("replay storage and URL hash sharing", () => {
 
     // Oversized hash string rejected cleanly
     expect(await decodeReplayFromHashAsync(`#replay2=${"A".repeat(40_000)}`)).toBeNull();
+  });
+
+  it("rejects crafted replays with oversized/non-integer dimensions, null events, or missing winnerSeat", () => {
+    const base = makeSampleReplay("SAFE01", 10_000);
+    expect(isValidReplay(base)).toBe(true);
+    expect(isValidReplay({ ...base, config: { ...base.config, rows: 10_000, cols: 10_000 } })).toBe(false);
+    expect(isValidReplay({ ...base, config: { ...base.config, rows: Number.POSITIVE_INFINITY } })).toBe(false);
+    expect(isValidReplay({ ...base, config: { ...base.config, cols: 4.5 } })).toBe(false);
+    expect(isValidReplay({ ...base, events: [null] })).toBe(false);
+    expect(isValidReplay({ ...base, winnerSeat: undefined })).toBe(false);
+    expect(isValidReplay({ ...base, players: Array.from({ length: 9 }, () => base.players[0]) })).toBe(false);
+  });
+
+  it("accrues compound interest on untouched owned tiles during TURN_START events", () => {
+    const replay: HexScriptReplayV1 = {
+      version: "HexScriptReplayV1",
+      roomId: "INT01",
+      mode: "ONE_PLAYER_BOT",
+      config: { ...DEFAULT_GAME_CONFIG, rows: 4, cols: 4, interestPct: 20, maxDeposit: 1_000 },
+      recordedAtEpochMs: 15_000,
+      winnerSeat: 0,
+      winReason: "TURN_LIMIT",
+      players: [
+        {
+          seatIndex: 0, displayName: "Alice", bot: false, botDifficulty: null,
+          joined: true, submittedInitialPlan: true, autoPlay: false, defeated: false,
+          budget: 100, ownedRegionCount: 2, cityCenterRow: 0, cityCenterCol: 0, crewRow: 0, crewCol: 0,
+        },
+      ],
+      initialTiles: [
+        { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 100, terrain: "NORMAL" },
+        { row: 0, col: 1, visibility: "OWNED", ownerSeat: 0, type: "TERRITORY", deposit: 100, terrain: "GOLD_VEIN" },
+      ],
+      events: [
+        { turn: 1, seatIndex: 0, type: "TURN_START", message: "Turn 1", row: null, col: null, redacted: false, seq: 1 },
+        { turn: 2, seatIndex: 0, type: "TURN_START", message: "Turn 2", row: null, col: null, redacted: false, seq: 2 },
+        { turn: 3, seatIndex: 0, type: "TURN_START", message: "Turn 3", row: null, col: null, redacted: false, seq: 3 },
+      ],
+      finalPlans: { "0": "done" },
+    };
+
+    const frame = buildReplayFrameAtCursor(replay, 3);
+    const normalTile = frame.tiles.find((t) => t.row === 0 && t.col === 0)!;
+    const goldTile = frame.tiles.find((t) => t.row === 0 && t.col === 1)!;
+    expect(normalTile.deposit!).toBeGreaterThan(100);
+    expect(goldTile.deposit!).toBeGreaterThan(normalTile.deposit!);
   });
 });

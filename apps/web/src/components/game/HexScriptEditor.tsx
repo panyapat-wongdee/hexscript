@@ -34,6 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import {
   HEXSCRIPT_LANGUAGE_ID,
   HEXSCRIPT_THEME_ID,
@@ -566,7 +567,7 @@ export function HexScriptEditor({
                 variant="outline"
                 size="sm"
                 onClick={onSimulate}
-                disabled={effectiveReadOnly}
+                disabled={effectiveReadOnly || phase === "LOBBY" || phase === "EXECUTING"}
               >
                 <FlaskConical className="h-3.5 w-3.5" />
                 Simulate
@@ -940,29 +941,62 @@ export function HexScriptEditor({
             </div>
           ) : (
             <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-medium text-destructive">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>
-                  {diagnostics.length}{" "}
-                  {diagnostics.length === 1 ? "syntax issue" : "syntax issues"}
-                </span>
-              </div>
+              {(() => {
+                const errorCount = diagnostics.filter((d) => d.severity !== "warning").length;
+                const warningCount = diagnostics.length - errorCount;
+                return (
+                  <div
+                    className={cn(
+                      "flex items-center gap-2 text-xs font-medium",
+                      errorCount > 0 ? "text-destructive" : "text-amber-300"
+                    )}
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    <span>
+                      {errorCount > 0 && (
+                        <>
+                          {errorCount} {errorCount === 1 ? "syntax issue" : "syntax issues"}
+                        </>
+                      )}
+                      {errorCount > 0 && warningCount > 0 && " · "}
+                      {warningCount > 0 && (
+                        <>
+                          {warningCount} {warningCount === 1 ? "warning" : "warnings"}
+                        </>
+                      )}
+                    </span>
+                  </div>
+                );
+              })()}
               <ul className="max-h-32 space-y-1 overflow-y-auto">
-                {diagnostics.map((diagnostic, index) => (
-                  <li key={`${diagnostic.line}:${diagnostic.column}:${index}`}>
-                    <button
-                      type="button"
-                      onClick={() => handleDiagnosticJump(diagnostic)}
-                      className="flex w-full items-start gap-2 rounded px-2 py-1 text-left font-mono text-xs text-rose-300 transition-colors hover:bg-destructive/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <span className="shrink-0 font-semibold text-rose-400">
-                        Line {diagnostic.line}:{diagnostic.column}
-                      </span>
-                      <span className="text-muted-foreground">—</span>
-                      <span className="text-foreground">{diagnostic.message}</span>
-                    </button>
-                  </li>
-                ))}
+                {diagnostics.map((diagnostic, index) => {
+                  const isWarning = diagnostic.severity === "warning";
+                  return (
+                    <li key={`${diagnostic.line}:${diagnostic.column}:${index}`}>
+                      <button
+                        type="button"
+                        onClick={() => handleDiagnosticJump(diagnostic)}
+                        className={cn(
+                          "flex w-full items-start gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          isWarning
+                            ? "text-amber-200 hover:bg-amber-500/15"
+                            : "text-rose-300 hover:bg-destructive/15"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "shrink-0 font-semibold",
+                            isWarning ? "text-amber-400" : "text-rose-400"
+                          )}
+                        >
+                          {isWarning ? "Warn" : "Line"} {diagnostic.line}:{diagnostic.column}
+                        </span>
+                        <span className="text-muted-foreground">—</span>
+                        <span className="text-foreground">{diagnostic.message}</span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

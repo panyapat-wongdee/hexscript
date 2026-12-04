@@ -177,5 +177,14 @@ describe("hexscriptValidator", () => {
     expect(diagnostics[0].message).toContain("8192");
 
     expect(() => parseHexScript("x = 1\n".repeat(6_000))).toThrow(/32,768/);
+
+    // Exactly 8,192 non-EOF tokens must pass; 8,193 must fail (parity with Java PlanTokenizer)
+    // "done " repeated 8,192 times -> 40,960 chars (> 32KB), so use "x=1\n" (4 chars, 3 tokens) * 2730 + "done done" = 8,192 tokens, 10,929 chars
+    const exact8192 = `${"a=1\n".repeat(2730)}done done`;
+    expect(validateHexScript(exact8192)).toEqual([]);
+    const exact8193 = `${"a=1\n".repeat(2730)}done done done`;
+    const over8193 = validateHexScript(exact8193);
+    expect(over8193.length).toBeGreaterThan(0);
+    expect(over8193[0].message).toContain("8192");
   });
 });

@@ -525,7 +525,21 @@ export function LobbyClient() {
   }
 
   if (!isClient) {
-    return null;
+    return (
+      <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-6 text-center">
+        <div className="h-32 w-32 rounded-2xl border border-primary/30 bg-card/90 p-2 shadow-lg sm:h-36 sm:w-36" />
+        <div className="space-y-2">
+          <h1 className="text-4xl font-bold tracking-tight text-foreground">
+            HexScript
+          </h1>
+          <p className="max-w-lg text-sm leading-relaxed text-muted-foreground">
+            Write tactical scripts to command your City Crew, claim hex
+            territory, and outsmart rivals in real time.
+          </p>
+        </div>
+        <div className="h-44 w-full max-w-lg animate-pulse rounded-xl border border-border/70 bg-card/60" />
+      </div>
+    );
   }
 
   if (!playerName) {

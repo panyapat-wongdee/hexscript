@@ -1,28 +1,6 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import HowToPlayPage from "@/app/how-to-play/page";
-
-vi.mock("next/image", () => ({
-  default: function MockImage(props: {
-    src: string;
-    alt: string;
-    width?: number;
-    height?: number;
-    fill?: boolean;
-    className?: string;
-  }) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={props.src}
-        alt={props.alt}
-        width={props.width}
-        height={props.height}
-        className={props.className}
-      />
-    );
-  },
-}));
 
 describe("HowToPlayPage", () => {
   it("renders lifecycle phases, Fog-of-War rules, and Back to Lobby link", () => {
@@ -110,24 +88,21 @@ describe("HowToPlayPage", () => {
     expect(text).not.toContain("6-digit");
   });
 
-  it("renders all 8 visual guide screenshots from /howToPlay/", () => {
-    render(<HowToPlayPage />);
+  it("renders interactive HexScript walkthrough cards with zero legacy UPBEAT screenshots", () => {
+    const { container } = render(<HowToPlayPage />);
 
-    const expectedSrcs = [
-      "/howToPlay/main.png",
-      "/howToPlay/configuration.png",
-      "/howToPlay/constructionPlanP1.png",
-      "/howToPlay/constructionPlanP2.png",
-      "/howToPlay/editPlan.png",
-      "/howToPlay/territory.png",
-      "/howToPlay/betweenTurn.png",
-      "/howToPlay/finish.png",
-    ];
+    expect(screen.getByTestId("walkthrough-gallery")).toBeInTheDocument();
+    expect(screen.getByTestId("walkthrough-diagram-lobby")).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain("/howToPlay/");
 
-    const images = screen.getAllByRole("img");
-    const srcs = images.map((img) => img.getAttribute("src"));
-    for (const expectedSrc of expectedSrcs) {
-      expect(srcs).toContain(expectedSrc);
-    }
+    // Click Step 4 (Tactical Hex Board & Terrain) and verify SVG diagram switches
+    const boardBtn = screen.getByRole("button", { name: /Tactical Hex Board/i });
+    fireEvent.click(boardBtn);
+    expect(boardBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("walkthrough-diagram-board")).toBeInTheDocument();
+
+    // Next button advances to Step 5 (Live Execution & Action Feed)
+    fireEvent.click(screen.getByRole("button", { name: /next walkthrough step/i }));
+    expect(screen.getByTestId("walkthrough-diagram-execution")).toBeInTheDocument();
   });
 });

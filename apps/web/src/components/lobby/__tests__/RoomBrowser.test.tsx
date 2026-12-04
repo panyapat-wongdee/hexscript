@@ -396,4 +396,55 @@ describe("RoomBrowser", () => {
 
     expect(screen.getByRole("button", { name: /close bot99/i })).toBeInTheDocument();
   });
+
+  it("hides Close Room button for spectator sessions on ONE_PLAYER_BOT rooms", () => {
+    render(
+      <RoomBrowser
+        browser={{
+          activeCount: 1,
+          maxRooms: 3,
+          rooms: [
+            {
+              roomId: "BOTSP1",
+              mode: "ONE_PLAYER_BOT",
+              phase: "EXECUTING",
+              hostName: "Alice",
+              guestName: "HexBot (Normal)",
+              botDifficulty: "NORMAL",
+              joinedPlayers: 2,
+              maxPlayers: 2,
+              rows: 10,
+              cols: 10,
+              realTurn: 2,
+              lastActivityEpochMs: Date.now(),
+              finishedEpochMs: null,
+              allowSpectators: true,
+              spectatorCount: 1,
+            },
+          ],
+        }}
+        loading={false}
+        waking={false}
+        error={null}
+        savedSessions={{
+          BOTSP1: {
+            roomId: "BOTSP1",
+            seatToken: "spec-tok",
+            seatIndex: -1,
+            mode: "ONE_PLAYER_BOT",
+            playerName: "Watcher",
+            savedAt: Date.now(),
+          },
+        }}
+        busyRoomId={null}
+        defaultPlayerName="Watcher"
+        onRefresh={vi.fn()}
+        onJoinRoom={vi.fn()}
+        onCloseRoom={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("link", { name: /resume botsp1/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /close botsp1/i })).not.toBeInTheDocument();
+  });
 });

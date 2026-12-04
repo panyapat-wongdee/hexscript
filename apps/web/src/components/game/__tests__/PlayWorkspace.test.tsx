@@ -15,6 +15,9 @@ const mockSpectateRoom = vi.fn();
 const mockLeaveSpectate = vi.fn();
 const mockRematchRoom = vi.fn();
 const mockContinueVsBot = vi.fn();
+const mockFetchRoomReplay = vi.fn<(...args: unknown[]) => Promise<unknown>>(() =>
+  Promise.reject(new Error("replay not mocked"))
+);
 const mockPush = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -34,6 +37,7 @@ vi.mock("@/lib/api", async () => {
     leaveSpectate: (...args: unknown[]) => mockLeaveSpectate(...args),
     rematchRoom: (...args: unknown[]) => mockRematchRoom(...args),
     continueVsBot: (...args: unknown[]) => mockContinueVsBot(...args),
+    fetchRoomReplay: (...args: unknown[]) => mockFetchRoomReplay(...args),
   };
 });
 
@@ -2386,5 +2390,86 @@ describe("PlayWorkspace", () => {
     const panel = await screen.findByTestId("spectator-readonly-panel");
     expect(panel).toHaveTextContent(/Open Observer/i);
     expect(panel).not.toHaveTextContent(/Full board reveals at Game Over/i);
+  });
+
+  it("passes seatToken when auto-saving replay on GAME_OVER and re-saves after rematch ending on the same turn", async () => {
+    mockFetchRoomReplay.mockReset();
+    mockFetchRoomReplay.mockResolvedValue({
+      version: "HexScriptReplayV1",
+      roomId: "QPLAY1",
+      mode: "TWO_PLAYER_ONLINE",
+      config: DEFAULT_GAME_CONFIG,
+      recordedAtEpochMs: 1000,
+      winnerSeat: 0,
+      winReason: "SURRENDER",
+      players: [],
+      initialTiles: [],
+      events: [],
+      finalPlans: {},
+    });
+    saveSeatSession({
+      roomId: "QPLAY1",
+      seatToken: "secret-qp-token",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Alice",
+    });
+    const base = makeRoom({
+      roomId: "QPLAY1",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "GAME_OVER",
+      realTurn: 3,
+      winnerSeat: 0,
+      viewerSeat: 0,
+      allowSpectators: false,
+    });
+    const { store, emitState } = createHarness(base);
+
+    render(
+      <PlayWorkspace
+        roomId="QPLAY1"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    await waitFor(() => {
+      expect(mockFetchRoomReplay).toHaveBeenCalledTimes(1);
+    });
+    expect(mockFetchRoomReplay).toHaveBeenLastCalledWith(
+      "QPLAY1",
+      undefined,
+      "secret-qp-token"
+    );
+
+    // Dismiss Game Over overlay, start rematch (INIT_PLANNING), then finish again at realTurn=3, winnerSeat=0
+    const inspectBtn = await screen.findByRole("button", { name: /inspect board/i });
+    fireEvent.click(inspectBtn);
+    expect(screen.getByTestId("game-over-collapsed")).toBeInTheDocument();
+
+    const baseSeq = base.stateSeq ?? 1;
+    act(() => {
+      emitState({
+        ...base,
+        phase: "INIT_PLANNING",
+        realTurn: 0,
+        winnerSeat: null,
+        stateSeq: baseSeq + 1,
+      });
+    });
+    act(() => {
+      emitState({
+        ...base,
+        phase: "GAME_OVER",
+        realTurn: 3,
+        winnerSeat: 0,
+        stateSeq: baseSeq + 2,
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockFetchRoomReplay).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByTestId("game-over-collapsed")).not.toBeInTheDocument();
   });
 });

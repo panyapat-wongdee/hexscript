@@ -392,9 +392,11 @@ export function WaitingOpponentBanner({
 
   async function handleCopy() {
     try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(inviteLink);
+      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+        setCopied(false);
+        return;
       }
+      await navigator.clipboard.writeText(inviteLink);
       setCopied(true);
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
@@ -601,9 +603,11 @@ export function GameOverOverlay({
 
   async function handleCopyScript(seatIndex: number, script: string) {
     try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(script);
+      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+        setCopiedSeat(null);
+        return;
       }
+      await navigator.clipboard.writeText(script);
       setCopiedSeat(seatIndex);
       if (copyResetTimerRef.current !== null) {
         clearTimeout(copyResetTimerRef.current);

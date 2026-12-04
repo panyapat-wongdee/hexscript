@@ -63,6 +63,9 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         setHistory(next);
         setActiveReplay(hashReplay);
         setCursor(0);
+        setPlaying(false);
+        setSelectedTile(null);
+        setShowFinalPlans(false);
         return;
       }
       const loaded = loadMatchReplayHistory();
@@ -137,14 +140,16 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
 
   useEffect(() => {
     if (!playing || !activeReplay) return;
+    if (cursor >= activeReplay.events.length) {
+      const stopTimer = setTimeout(() => setPlaying(false), 0);
+      return () => clearTimeout(stopTimer);
+    }
     const timer = setTimeout(() => {
-      setCursor((c) => {
-        const next = Math.min(activeReplay.events.length, c + 1);
-        if (next >= activeReplay.events.length) {
-          setPlaying(false);
-        }
-        return next;
-      });
+      const next = Math.min(activeReplay.events.length, cursor + 1);
+      setCursor(next);
+      if (next >= activeReplay.events.length) {
+        setPlaying(false);
+      }
     }, SPEED_DELAY_MS[speed]);
     return () => clearTimeout(timer);
   }, [playing, cursor, activeReplay, speed]);
@@ -206,6 +211,8 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         setActiveReplay(parsed);
         setCursor(0);
         setPlaying(false);
+        setSelectedTile(null);
+        setShowFinalPlans(false);
         setStatusMessage(`Imported replay ${parsed.roomId}`);
       } catch {
         setStatusMessage("Failed to parse replay JSON.");
@@ -274,6 +281,8 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                     setActiveReplay(item);
                     setCursor(0);
                     setPlaying(false);
+                    setSelectedTile(null);
+                    setShowFinalPlans(false);
                   }}
                 >
                   <div className="font-mono font-semibold">{item.roomId}</div>
@@ -293,6 +302,8 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                       setActiveReplay(next[0] ?? null);
                       setCursor(0);
                       setPlaying(false);
+                      setSelectedTile(null);
+                      setShowFinalPlans(false);
                     }
                   }}
                 >
@@ -312,7 +323,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                   <Badge variant="outline">
                     {activeReplay.mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"}
                   </Badge>
-                  {activeReplay.winnerSeat !== null && (
+                  {activeReplay.winnerSeat != null && (
                     <Badge variant="secondary">
                       Winner: Seat {activeReplay.winnerSeat + 1}
                     </Badge>
@@ -376,7 +387,9 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 <Button
                   variant="default"
                   size="sm"
+                  disabled={activeReplay.events.length === 0}
                   onClick={() => {
+                    if (activeReplay.events.length === 0) return;
                     if (!playing && cursor >= activeReplay.events.length) {
                       setCursor(0);
                     }
@@ -422,7 +435,10 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                   min={0}
                   max={activeReplay.events.length}
                   value={cursor}
-                  onChange={(e) => setCursor(Number(e.target.value))}
+                  onChange={(e) => {
+                    setPlaying(false);
+                    setCursor(Number(e.target.value));
+                  }}
                   className="flex-1"
                   aria-label="Replay timeline"
                 />

@@ -14,7 +14,16 @@ export default async function ReplayPage({
 }) {
   const params = await searchParams;
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-background px-4">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
+            <p className="text-sm text-muted-foreground">Loading Replay Theater…</p>
+          </div>
+        </main>
+      }
+    >
       <ReplayWorkspace initialRoomId={params.roomId ?? null} />
     </Suspense>
   );

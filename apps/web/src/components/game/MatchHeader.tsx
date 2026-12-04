@@ -215,7 +215,9 @@ export function MatchHeader({
 }: MatchHeaderProps) {
   const isSpectator = viewerSeat < 0;
   const [copied, setCopied] = useState(false);
-  const [confirmingResign, setConfirmingResign] = useState(false);
+  const [confirmingResignKey, setConfirmingResignKey] = useState<string | null>(null);
+  const resignContextKey = `${roomId}:${realTurn}:${phase}`;
+  const confirmingResign = confirmingResignKey === resignContextKey;
   const [emoteCooldownActive, setEmoteCooldownActive] = useState(false);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const emoteCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -265,9 +267,11 @@ export function MatchHeader({
     const inviteUrl = `${origin}/play/${roomId}`;
 
     try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(inviteUrl);
+      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+        setCopied(false);
+        return;
       }
+      await navigator.clipboard.writeText(inviteUrl);
       setCopied(true);
       if (copyResetTimerRef.current !== null) {
         clearTimeout(copyResetTimerRef.current);
@@ -507,7 +511,7 @@ export function MatchHeader({
                 size="sm"
                 className="h-8 gap-1 px-2.5 text-xs"
                 onClick={() => {
-                  setConfirmingResign(false);
+                  setConfirmingResignKey(null);
                   onResign();
                 }}
                 disabled={resigning}
@@ -520,7 +524,7 @@ export function MatchHeader({
                 variant="outline"
                 size="sm"
                 className="h-8 px-2 text-xs"
-                onClick={() => setConfirmingResign(false)}
+                onClick={() => setConfirmingResignKey(null)}
                 disabled={resigning}
               >
                 Cancel
@@ -532,7 +536,7 @@ export function MatchHeader({
               variant="outline"
               size="sm"
               className="h-8 border-rose-500/40 px-2.5 text-xs text-rose-300 hover:bg-rose-500/15"
-              onClick={() => setConfirmingResign(true)}
+              onClick={() => setConfirmingResignKey(resignContextKey)}
               disabled={resigning}
             >
               Resign

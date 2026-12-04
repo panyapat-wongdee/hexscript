@@ -1,15 +1,19 @@
-import type {
-  GameConfig,
-  GameMode,
-  PlayerSummaryView,
-  TileView,
-  TurnEventView,
+import {
+  GAME_CONFIG_LIMITS,
+  type GameConfig,
+  type GameMode,
+  type PlayerSummaryView,
+  type TileView,
+  type TurnEventView,
 } from "@/types/hexscript";
+import { computeInterestRate } from "@/lib/turnSimulator";
 
 export const REPLAY_STORAGE_KEY = "hexscript.replays.v1";
 const MAX_REPLAY_COUNT = 20;
 const MAX_REPLAY_BYTES = 2 * 1024 * 1024;
 const MAX_SHARE_HASH_CHARS = 8192;
+const MAX_REPLAY_PLAYERS = 8;
+const MAX_REPLAY_EVENTS = 25_000;
 
 export interface HexScriptReplayV1 {
   version: "HexScriptReplayV1";
@@ -25,26 +29,90 @@ export interface HexScriptReplayV1 {
   finalPlans: Record<string, string>;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
 export function isValidReplay(value: unknown): value is HexScriptReplayV1 {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     return false;
   }
   const r = value as Partial<HexScriptReplayV1>;
-  return (
-    r.version === "HexScriptReplayV1" &&
-    typeof r.roomId === "string" &&
-    typeof r.recordedAtEpochMs === "number" &&
-    Number.isFinite(r.recordedAtEpochMs) &&
-    Boolean(r.config) &&
-    typeof r.config === "object" &&
-    typeof r.config.rows === "number" &&
-    r.config.rows > 0 &&
-    typeof r.config.cols === "number" &&
-    r.config.cols > 0 &&
-    Array.isArray(r.players) &&
-    Array.isArray(r.initialTiles) &&
-    Array.isArray(r.events)
-  );
+  if (
+    r.version !== "HexScriptReplayV1" ||
+    typeof r.roomId !== "string" ||
+    r.roomId.length === 0 ||
+    typeof r.recordedAtEpochMs !== "number" ||
+    !Number.isFinite(r.recordedAtEpochMs) ||
+    !isPlainObject(r.config) ||
+    !Array.isArray(r.players) ||
+    !Array.isArray(r.initialTiles) ||
+    !Array.isArray(r.events)
+  ) {
+    return false;
+  }
+  const rows = r.config.rows;
+  const cols = r.config.cols;
+  if (
+    typeof rows !== "number" ||
+    !Number.isInteger(rows) ||
+    rows < 1 ||
+    rows > GAME_CONFIG_LIMITS.maxGridSize ||
+    typeof cols !== "number" ||
+    !Number.isInteger(cols) ||
+    cols < 1 ||
+    cols > GAME_CONFIG_LIMITS.maxGridSize
+  ) {
+    return false;
+  }
+  if (
+    r.winnerSeat !== null &&
+    (typeof r.winnerSeat !== "number" ||
+      !Number.isInteger(r.winnerSeat) ||
+      r.winnerSeat < 0)
+  ) {
+    return false;
+  }
+  if (
+    r.players.length > MAX_REPLAY_PLAYERS ||
+    r.initialTiles.length > rows * cols ||
+    r.events.length > MAX_REPLAY_EVENTS
+  ) {
+    return false;
+  }
+  for (const player of r.players) {
+    if (
+      !isPlainObject(player) ||
+      typeof player.seatIndex !== "number" ||
+      !Number.isInteger(player.seatIndex)
+    ) {
+      return false;
+    }
+  }
+  for (const tile of r.initialTiles) {
+    if (
+      !isPlainObject(tile) ||
+      typeof tile.row !== "number" ||
+      !Number.isInteger(tile.row) ||
+      typeof tile.col !== "number" ||
+      !Number.isInteger(tile.col)
+    ) {
+      return false;
+    }
+  }
+  for (const ev of r.events) {
+    if (
+      !isPlainObject(ev) ||
+      typeof ev.type !== "string" ||
+      typeof ev.turn !== "number" ||
+      !Number.isFinite(ev.turn) ||
+      typeof ev.seatIndex !== "number" ||
+      !Number.isFinite(ev.seatIndex)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function loadMatchReplayHistory(): HexScriptReplayV1[] {
@@ -267,9 +335,11 @@ export interface ReplayFrameState {
 
 export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: number): ReplayFrameState {
   const tileMap = new Map<string, TileView>();
+  const exactDepositMap = new Map<string, number>();
   for (let r = 0; r < replay.config.rows; r++) {
     for (let c = 0; c < replay.config.cols; c++) {
-      tileMap.set(`${r},${c}`, {
+      const key = `${r},${c}`;
+      tileMap.set(key, {
         row: r,
         col: c,
         visibility: "NEUTRAL",
@@ -278,12 +348,15 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
         deposit: 0,
         terrain: "NORMAL",
       });
+      exactDepositMap.set(key, 0);
     }
   }
 
   const initialCenters = new Map<number, { row: number; col: number }>();
   for (const t of replay.initialTiles) {
-    tileMap.set(`${t.row},${t.col}`, { ...t });
+    const key = `${t.row},${t.col}`;
+    tileMap.set(key, { ...t });
+    exactDepositMap.set(key, t.deposit ?? 0);
     if (t.type === "CITY_CENTER" && t.ownerSeat !== null) {
       initialCenters.set(t.ownerSeat, { row: t.row, col: t.col });
     }
@@ -301,9 +374,36 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
     };
   });
 
+  const interestPct =
+    typeof replay.config.interestPct === "number" && Number.isFinite(replay.config.interestPct)
+      ? replay.config.interestPct
+      : 0;
+  const maxDeposit =
+    typeof replay.config.maxDeposit === "number" && Number.isFinite(replay.config.maxDeposit)
+      ? replay.config.maxDeposit
+      : Number.MAX_SAFE_INTEGER;
+
   const limit = Math.max(0, Math.min(cursor, replay.events.length));
   for (let i = 0; i < limit; i++) {
     const ev = replay.events[i];
+    if (ev.type === "TURN_START" && ev.seatIndex >= 0 && ev.turn >= 1) {
+      for (const [k, t] of tileMap.entries()) {
+        if (t.ownerSeat === ev.seatIndex) {
+          const curExact = exactDepositMap.get(k) ?? t.deposit ?? 0;
+          if (curExact >= 1) {
+            const rate = computeInterestRate(
+              curExact,
+              interestPct,
+              ev.turn,
+              t.terrain ?? "NORMAL"
+            );
+            const nextExact = Math.min(maxDeposit, curExact + (curExact * rate) / 100);
+            exactDepositMap.set(k, nextExact);
+            tileMap.set(k, { ...t, deposit: Math.trunc(nextExact) });
+          }
+        }
+      }
+    }
     const defeatedSeatBefore =
       ev.type === "DEFEAT"
         ? ev.row !== null && ev.col !== null
@@ -325,12 +425,17 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
                 ? "TERRITORY"
                 : "NEUTRAL";
           const nextVisibility = nextOwner === 0 ? "OWNED" : nextOwner !== null ? "ENEMY" : "NEUTRAL";
+          const nextDeposit =
+            ev.tileDepositAfter !== undefined && ev.tileDepositAfter !== null
+              ? ev.tileDepositAfter
+              : cur.deposit;
+          exactDepositMap.set(key, nextDeposit ?? 0);
           tileMap.set(key, {
             ...cur,
             ownerSeat: nextOwner,
             visibility: nextVisibility,
             type: nextType,
-            deposit: ev.tileDepositAfter !== undefined && ev.tileDepositAfter !== null ? ev.tileDepositAfter : cur.deposit,
+            deposit: nextDeposit,
             terrain: ev.ruinClaimed ? "NORMAL" : cur.terrain,
           });
         } else if (ev.type === "INVEST" && cur.ownerSeat === null) {
@@ -374,6 +479,7 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
     if (ev.type === "DEFEAT" && defeatedSeatBefore !== null) {
       for (const [k, t] of tileMap.entries()) {
         if (t.ownerSeat === defeatedSeatBefore) {
+          exactDepositMap.set(k, 0);
           tileMap.set(k, {
             ...t,
             ownerSeat: null,

@@ -849,4 +849,34 @@ describe("TileInspector", () => {
     expect(container.innerHTML).toContain("border-[#67e8f9]");
     expect(container.innerHTML).toContain("border-[#d8b4fe]");
   });
+
+  it("hides defeated player crew markers and clears active pointers on pointerLeave", () => {
+    const players = buildPlayers().map((p) =>
+      p.seatIndex === 1 ? { ...p, defeated: true } : p
+    );
+    const { container } = render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={buildSample4x4Tiles()}
+        players={players}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+    expect(container.querySelector('[data-testid="crew-marker-0"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="crew-marker-1"]')).toBeNull();
+
+    const scrollEl = screen.getByTestId("hex-board-scroll-container");
+    fireEvent.pointerDown(scrollEl, { pointerId: 1, button: 0, clientX: 50, clientY: 50 });
+    fireEvent.pointerLeave(scrollEl, { pointerId: 1, clientX: 200, clientY: 200 });
+    // Next single-finger pointerDown with a new pointerId must NOT activate pinch-zoom
+    fireEvent.pointerDown(scrollEl, { pointerId: 2, button: 0, clientX: 60, clientY: 60 });
+    fireEvent.pointerMove(scrollEl, { pointerId: 2, clientX: 80, clientY: 80 });
+    fireEvent.pointerUp(scrollEl, { pointerId: 2, clientX: 80, clientY: 80 });
+    expect(screen.getByText("100%")).toBeInTheDocument();
+  });
 });

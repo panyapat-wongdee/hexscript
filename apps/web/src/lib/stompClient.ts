@@ -98,6 +98,7 @@ export function createStompTransport(
   const normalizedRoomId = normalizeRoomId(options.roomId);
   const maxReconnectAttempts = options.maxReconnectAttempts ?? 5;
   let disposed = false;
+  let manualReconnectPending = false;
   let hasConnected = false;
   let stompErrorActive = false;
   let reconnectAttempts = 0;
@@ -238,14 +239,14 @@ export function createStompTransport(
   };
 
   client.onWebSocketError = () => {
-    if (disposed || stompErrorActive) {
+    if (disposed || manualReconnectPending || stompErrorActive) {
       return;
     }
     options.onStatusChange("reconnecting");
   };
 
   client.onWebSocketClose = () => {
-    if (disposed || stompErrorActive) {
+    if (disposed || manualReconnectPending || stompErrorActive) {
       return;
     }
     reconnectAttempts += 1;
@@ -296,11 +297,14 @@ export function createStompTransport(
 
     reconnect() {
       disposed = false;
+      manualReconnectPending = true;
       stompErrorActive = false;
       reconnectAttempts = 0;
       clearReconnectTimer();
+      clearSubscriptions();
       options.onStatusChange("connecting");
       void client.deactivate().finally(() => {
+        manualReconnectPending = false;
         if (!disposed) {
           client.activate();
         }
@@ -308,6 +312,7 @@ export function createStompTransport(
     },
 
     deactivate() {
+      manualReconnectPending = false;
       if (disposed) {
         return;
       }
