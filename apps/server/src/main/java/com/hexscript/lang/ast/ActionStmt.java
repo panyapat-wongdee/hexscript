@@ -41,8 +41,12 @@ public record ActionStmt(PlanAction.Type type, Direction direction, Expr directi
             case INVEST -> Optional.of(PlanAction.invest(valueExpr.eval(variables, ctx)));
             case COLLECT -> Optional.of(PlanAction.collect(valueExpr.eval(variables, ctx)));
             case SHOOT -> {
+                Optional<Direction> dirOpt = resolveDirection(variables, ctx);
+                if (dirOpt.isEmpty()) {
+                    yield Optional.empty();
+                }
                 int amount = valueExpr.eval(variables, ctx);
-                yield resolveDirection(variables, ctx).map(dir -> PlanAction.shoot(dir, amount));
+                yield Optional.of(PlanAction.shoot(dirOpt.get(), amount));
             }
         };
     }

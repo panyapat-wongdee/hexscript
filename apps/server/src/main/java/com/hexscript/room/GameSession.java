@@ -122,6 +122,7 @@ public final class GameSession {
     private final long[] lastEmoteEpochMs = { Long.MIN_VALUE / 2, Long.MIN_VALUE / 2 };
 
     private boolean allowSpectators;
+    private volatile boolean quickPlayLobby;
     private TurnPhase phase;
     private boolean paused;
     private PlaybackSpeed speed = PlaybackSpeed.X1;
@@ -129,6 +130,7 @@ public final class GameSession {
     private long nextEventSeq = 1L;
     private long lastActivityEpochMs;
     private long ownerLastActivityEpochMs;
+    private long lastObservedEpochMs;
     private Long phaseDeadlineEpochMs;
     private Long finishedEpochMs;
     private long lastTickEpochMs;
@@ -253,7 +255,8 @@ public final class GameSession {
         if (engine.playerCount() != 2) {
             throw new IllegalArgumentException("GameSession requires exactly 2 seats");
         }
-        this.allowSpectators = (mode == GameMode.ONE_PLAYER_BOT) || allowSpectators;
+        this.allowSpectators = (mode == GameMode.ONE_PLAYER_BOT && !Boolean.TRUE.equals(config.fogOfWar()))
+                || allowSpectators;
 
         this.seats = new PlayerSeat[2];
         this.seats[0] = PlayerSeat.humanJoined(0, seat0Name, seat0Token, nowMs);
@@ -273,6 +276,7 @@ public final class GameSession {
 
         this.lastActivityEpochMs = nowMs;
         this.ownerLastActivityEpochMs = nowMs;
+        this.lastObservedEpochMs = nowMs;
         this.lastTickEpochMs = nowMs;
         resetMatchStatsLocked();
     }
@@ -437,10 +441,27 @@ public final class GameSession {
         }
     }
 
+    public boolean isQuickPlayLobby() {
+        return quickPlayLobby;
+    }
+
+    void markQuickPlayLobby() {
+        this.quickPlayLobby = true;
+    }
+
     public Long evictionDeadlineEpochMs(long idleTtlMs, long finishedTtlMs) {
         lock.lock();
         try {
-            return evictionDeadlineLocked(idleTtlMs, finishedTtlMs, ownerLastActivityEpochMs);
+            return evictionDeadlineLocked(idleTtlMs, finishedTtlMs, lastObservedEpochMs);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public Long evictionDeadlineEpochMs(long idleTtlMs, long finishedTtlMs, long nowMs) {
+        lock.lock();
+        try {
+            return evictionDeadlineLocked(idleTtlMs, finishedTtlMs, nowMs);
         } finally {
             lock.unlock();
         }
@@ -449,7 +470,16 @@ public final class GameSession {
     public String evictionReason(long idleTtlMs, long finishedTtlMs) {
         lock.lock();
         try {
-            return evictionReasonLocked(idleTtlMs, finishedTtlMs, ownerLastActivityEpochMs);
+            return evictionReasonLocked(idleTtlMs, finishedTtlMs, lastObservedEpochMs);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public String evictionReason(long idleTtlMs, long finishedTtlMs, long nowMs) {
+        lock.lock();
+        try {
+            return evictionReasonLocked(idleTtlMs, finishedTtlMs, nowMs);
         } finally {
             lock.unlock();
         }
@@ -1181,6 +1211,7 @@ public final class GameSession {
     public PresenceOutcome processPresenceAndTimeouts(long nowMs, long finishedTtlMs, long spectatorGraceMs) {
         lock.lock();
         try {
+            lastObservedEpochMs = Math.max(lastObservedEpochMs, nowMs);
             boolean stateChanged = false;
             List<String> revokedTokens = new ArrayList<>();
 
@@ -1217,6 +1248,10 @@ public final class GameSession {
                     if (disconnectExpired || zombieJoinExpired) {
                         if (expiredSeat == null) {
                             expiredSeat = seat;
+                        } else if (seat.isWsConnected() != expiredSeat.isWsConnected()) {
+                            if (!seat.isWsConnected()) {
+                                expiredSeat = seat;
+                            }
                         } else if (seat.disconnectDeadlineEpochMs() != null
                                 && (expiredSeat.disconnectDeadlineEpochMs() == null
                                 || seat.disconnectDeadlineEpochMs() < expiredSeat.disconnectDeadlineEpochMs())) {
@@ -1340,7 +1375,7 @@ public final class GameSession {
         }
         lastTickEpochMs = nowMs;
         lastActivityEpochMs = nowMs;
-        if (seats[0].isAutoPlay()) {
+        if (hasHumanAutoPlayLocked()) {
             ownerLastActivityEpochMs = nowMs;
         }
 
@@ -1375,7 +1410,7 @@ public final class GameSession {
         }
         if (nextOpt.isEmpty()) {
             activeSeat.setLastExecutedLine(null);
-            executor.runtimeError().ifPresent(err -> recordEventLocked(TurnEvent.publicEvent(
+            executor.runtimeError().ifPresent(err -> recordEventLocked(TurnEvent.privateEvent(
                     engine.realTurn(),
                     activeIdx,
                     TurnEvent.EventType.SCRIPT_ERROR,
@@ -1401,7 +1436,7 @@ public final class GameSession {
             observePeakStatsLocked();
         }
         if (executor.isStepLimitReached()) {
-            recordEventLocked(TurnEvent.publicEvent(
+            recordEventLocked(TurnEvent.privateEvent(
                     engine.realTurn(),
                     activeIdx,
                     TurnEvent.EventType.SCRIPT_ERROR,
@@ -1495,9 +1530,18 @@ public final class GameSession {
         phaseDeadlineEpochMs = null;
         lastTickEpochMs = nowMs;
         lastActivityEpochMs = nowMs;
-        if (seats[0].isAutoPlay()) {
+        if (hasHumanAutoPlayLocked()) {
             ownerLastActivityEpochMs = nowMs;
         }
+    }
+
+    private boolean hasHumanAutoPlayLocked() {
+        for (PlayerSeat seat : seats) {
+            if (!seat.isBot() && seat.isJoined() && seat.isAutoPlay()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void maybeAdaptBotPlanLocked(int activeIdx, PlayerSeat activeSeat) {
@@ -1535,12 +1579,10 @@ public final class GameSession {
         }
         activeSeat.setPlan(newSource, BotPlanLibrary.planProgram(diff, target));
         activeSeat.setLastAdaptiveRevisionTurn(turn);
-        recordEventLocked(TurnEvent.publicEvent(
-                turn,
-                activeIdx,
-                TurnEvent.EventType.PLAN_REVISED,
-                "Bot adapted to " + target.name() + " (paid " + config.revCost() + ")"
-        ));
+        String adaptationMessage = "Bot adapted to " + target.name() + " (paid " + config.revCost() + ")";
+        recordEventLocked(Boolean.TRUE.equals(config.fogOfWar())
+                ? TurnEvent.privateEvent(turn, activeIdx, TurnEvent.EventType.PLAN_REVISED, adaptationMessage)
+                : TurnEvent.publicEvent(turn, activeIdx, TurnEvent.EventType.PLAN_REVISED, adaptationMessage));
     }
 
     private PlayerSeat requireHumanJoinedSeat(int seatIndex) {
@@ -1646,6 +1688,15 @@ public final class GameSession {
                     centerColAfter,
                     ruinClaimed
             ));
+        }
+    }
+
+    public boolean isPublicReplayAccessible() {
+        lock.lock();
+        try {
+            return allowSpectators && !forfeitedByDisconnect;
+        } finally {
+            lock.unlock();
         }
     }
 

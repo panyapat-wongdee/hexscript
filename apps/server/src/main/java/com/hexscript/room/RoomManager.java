@@ -213,6 +213,7 @@ public class RoomManager {
         for (GameSession session : sessions.values()) {
             if (session.mode() == GameMode.TWO_PLAYER_ONLINE
                     && session.phase() == TurnPhase.LOBBY
+                    && session.isQuickPlayLobby()
                     && !session.summaryView().allowSpectators()) {
                 try {
                     return joinRoom(session.roomId(), resolvedName);
@@ -249,6 +250,7 @@ public class RoomManager {
                 false,
                 null
         ));
+        findSession(created.roomId()).ifPresent(GameSession::markQuickPlayLobby);
         return new JoinRoomResponse(
                 created.roomId(),
                 created.seatToken(),
@@ -259,8 +261,23 @@ public class RoomManager {
     }
 
     public com.hexscript.api.dto.MatchReplayResponse getReplay(String roomId) {
+        return getReplay(roomId, null);
+    }
+
+    public com.hexscript.api.dto.MatchReplayResponse getReplay(String roomId, String seatToken) {
         GameSession session = findSession(roomId)
                 .orElseThrow(() -> new RoomNotFoundException("Room not found: " + roomId));
+        if (seatToken != null && !seatToken.isBlank()) {
+            SeatPrincipal principal = resolveSeat(seatToken)
+                    .filter(p -> p.roomId().equals(session.roomId()))
+                    .orElseThrow(() -> new RoomAccessDeniedException("Invalid or unauthorized seat token for replay"));
+            if (principal.roomId().equals(session.roomId())) {
+                return session.replayAtGameOver(clock.millis());
+            }
+        }
+        if (!session.isPublicReplayAccessible()) {
+            throw new RoomAccessDeniedException("Replay requires a valid seat token for this room");
+        }
         return session.replayAtGameOver(clock.millis());
     }
 
@@ -310,8 +327,12 @@ public class RoomManager {
             return false;
         }
         GameSession.PresenceOutcome outcome = session.processPresenceAndTimeouts(nowMs, finishedTtlMs, spectatorGraceMs);
+        RoomBroadcaster rb = roomBroadcaster;
         for (String revokedToken : outcome.revokedTokens()) {
             seatTokens.remove(revokedToken);
+            if (rb != null) {
+                rb.clearPrincipalBaseline(revokedToken);
+            }
         }
         return outcome.stateChanged();
     }

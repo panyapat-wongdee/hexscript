@@ -91,9 +91,12 @@ public class RoomRestController {
     }
 
     @GetMapping("/rooms/{roomId}/replay")
-    public ResponseEntity<?> getReplay(@PathVariable String roomId) {
+    public ResponseEntity<?> getReplay(
+            @PathVariable String roomId,
+            @RequestHeader(value = "X-Seat-Token", required = false) String seatToken
+    ) {
         try {
-            return ResponseEntity.ok(roomManager.getReplay(roomId));
+            return ResponseEntity.ok(roomManager.getReplay(roomId, seatToken));
         } catch (IllegalStateException ex) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(ApiErrorResponse.of(HttpStatus.CONFLICT.value(), "REPLAY_NOT_READY", ex.getMessage()));

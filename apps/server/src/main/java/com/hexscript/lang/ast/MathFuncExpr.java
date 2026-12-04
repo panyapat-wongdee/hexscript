@@ -27,6 +27,9 @@ public record MathFuncExpr(Func func, Expr first, Expr second) implements Expr {
         if (variables == null) {
             throw new IllegalArgumentException("variables must not be null");
         }
+        if (ctx != null) {
+            ctx.recordExprEval();
+        }
         int a = first.eval(variables, ctx);
         return switch (func) {
             case MIN -> Math.min(a, second.eval(variables, ctx));

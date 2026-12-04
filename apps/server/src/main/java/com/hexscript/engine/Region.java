@@ -15,9 +15,16 @@ public final class Region {
     private final double interestPct;
 
     private Terrain terrain = Terrain.NORMAL;
+    private Terrain initialTerrain = Terrain.NORMAL;
     private int ownerSeat = UNOWNED;
     private double deposit = 0.0;
     private boolean cityCenter = false;
+    private OwnerChangeListener ownerChangeListener;
+
+    @FunctionalInterface
+    public interface OwnerChangeListener {
+        void onOwnerChanged(int previousSeat, int newSeat);
+    }
 
     public Region(int row, int col, int maxDeposit, int interestPct) {
         this.row = row;
@@ -50,8 +57,20 @@ public final class Region {
         return (int) deposit;
     }
 
+    public void setOwnerChangeListener(OwnerChangeListener listener) {
+        this.ownerChangeListener = listener;
+    }
+
     public Terrain terrain() {
         return terrain;
+    }
+
+    public Terrain initialTerrain() {
+        return initialTerrain;
+    }
+
+    public void setInitialTerrain(Terrain terrain) {
+        setTerrain(terrain);
     }
 
     public void setTerrain(Terrain terrain) {
@@ -60,6 +79,11 @@ public final class Region {
             throw new IllegalStateException("Cannot convert owned region (" + row + ", " + col + ") to obstacle");
         }
         this.terrain = resolved;
+        this.initialTerrain = resolved;
+    }
+
+    public void consumeRuin() {
+        this.terrain = Terrain.NORMAL;
     }
 
     public boolean isCityCenter() {
@@ -82,9 +106,11 @@ public final class Region {
         if (terrain == Terrain.OBSTACLE) {
             throw new IllegalStateException("Cannot initialize city center on obstacle (" + row + ", " + col + ")");
         }
+        int prev = this.ownerSeat;
         this.ownerSeat = seatIndex;
         this.cityCenter = true;
         this.deposit = Math.min(maxDeposit, Math.max(0.0, initDeposit));
+        notifyOwnerChanged(prev, this.ownerSeat);
     }
 
     public void setCityCenter(boolean cityCenter) {
@@ -99,8 +125,10 @@ public final class Region {
             return;
         }
         if (this.ownerSeat == UNOWNED) {
+            int prev = this.ownerSeat;
             this.ownerSeat = seatIndex;
             this.cityCenter = false;
+            notifyOwnerChanged(prev, this.ownerSeat);
         }
         this.deposit = Math.min(maxDeposit, this.deposit + amount);
     }
@@ -133,9 +161,17 @@ public final class Region {
     }
 
     public void clearOwner() {
+        int prev = this.ownerSeat;
         this.ownerSeat = UNOWNED;
         this.deposit = 0.0;
         this.cityCenter = false;
+        notifyOwnerChanged(prev, this.ownerSeat);
+    }
+
+    private void notifyOwnerChanged(int prev, int next) {
+        if (prev != next && ownerChangeListener != null) {
+            ownerChangeListener.onOwnerChanged(prev, next);
+        }
     }
 
     /**

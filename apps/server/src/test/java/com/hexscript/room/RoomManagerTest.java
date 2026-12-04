@@ -654,4 +654,45 @@ class RoomManagerTest {
         assertThrows(IllegalArgumentException.class, () -> new GameConfig(
                 10, 10, 30, 60, 2_000_000, 100, 100, 1_000_000, 5, true, 10_000));
     }
+
+    @Test
+    void quickPlayDoesNotJoinCustomNonQuickPlayLobby() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock, 10, 600_000L, 60_000L);
+
+        // Custom 2P room with allowSpectators=false and fogOfWar=false should NOT be hijacked by quickPlay
+        GameConfig customCfg = new GameConfig(6, 6, 30, 60, 1000, 100, 50, 10_000, 5, true, 10_000, 2, 50, false, false, 0);
+        CreateRoomResponse custom = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "CustomHost", null, customCfg, false));
+
+        JoinRoomResponse qp1 = manager.quickPlay("QP1");
+        assertNotEquals(custom.roomId(), qp1.roomId());
+        assertEquals(0, qp1.seatIndex());
+
+        JoinRoomResponse qp2 = manager.quickPlay("QP2");
+        assertEquals(qp1.roomId(), qp2.roomId());
+        assertEquals(1, qp2.seatIndex());
+    }
+
+    @Test
+    void concurrentQuickPlayAndCreateRoomRespectCapacityAndNoDoubleJoin() throws Exception {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock, 8, 600_000L, 60_000L);
+        int threads = 8;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        java.util.List<java.util.concurrent.Future<JoinRoomResponse>> futures = new java.util.ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            final int idx = i;
+            futures.add(pool.submit(() -> manager.quickPlay("Player" + idx)));
+        }
+        java.util.Map<String, Integer> seatCounts = new java.util.HashMap<>();
+        for (var f : futures) {
+            JoinRoomResponse res = f.get();
+            seatCounts.merge(res.roomId(), 1, Integer::sum);
+        }
+        pool.shutdown();
+        for (int count : seatCounts.values()) {
+            assertTrue(count >= 1 && count <= 2);
+        }
+    }
 }

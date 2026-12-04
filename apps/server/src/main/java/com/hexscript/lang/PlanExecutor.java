@@ -25,6 +25,8 @@ public final class PlanExecutor {
     private static final long MAX_TOTAL_TURN_STATEMENTS_CEILING = 250_000L;
     private static final int MAX_SENSOR_EVALS_PER_ACTION = 50_000;
     private static final long MAX_TOTAL_TURN_SENSOR_EVALS = 250_000L;
+    private static final int MAX_EXPR_EVALS_PER_ACTION = 500_000;
+    private static final long MAX_TOTAL_TURN_EXPR_EVALS = 2_500_000L;
 
     private sealed interface Frame permits BlockFrame, WhileFrame {
     }
@@ -56,6 +58,8 @@ public final class PlanExecutor {
     private long totalStatementsThisTurn;
     private int sensorEvalsThisAction;
     private long totalSensorEvalsThisTurn;
+    private int exprEvalsThisAction;
+    private long totalExprEvalsThisTurn;
     private boolean finished;
     private boolean stepLimitReached;
     private String runtimeError;
@@ -91,6 +95,7 @@ public final class PlanExecutor {
         }
         int stepsEvaluatedThisTurn = 0;
         sensorEvalsThisAction = 0;
+        exprEvalsThisAction = 0;
         try {
             while (!stack.isEmpty()) {
                 Frame top = stack.peek();
@@ -208,9 +213,20 @@ public final class PlanExecutor {
     }
 
     private void recordSensorEval() {
-        if (++sensorEvalsThisAction > MAX_SENSOR_EVALS_PER_ACTION
-                || ++totalSensorEvalsThisTurn > MAX_TOTAL_TURN_SENSOR_EVALS) {
+        if (++sensorEvalsThisAction > MAX_SENSOR_EVALS_PER_ACTION) {
             throw new EvalError("Sensor evaluation limit exceeded (max " + MAX_SENSOR_EVALS_PER_ACTION + ")");
+        }
+        if (++totalSensorEvalsThisTurn > MAX_TOTAL_TURN_SENSOR_EVALS) {
+            throw new EvalError("Sensor evaluation limit exceeded (max " + MAX_TOTAL_TURN_SENSOR_EVALS + " per turn)");
+        }
+    }
+
+    private void recordExprEvalInternal() {
+        if (++exprEvalsThisAction > MAX_EXPR_EVALS_PER_ACTION) {
+            throw new EvalError("Expression evaluation limit exceeded (max " + MAX_EXPR_EVALS_PER_ACTION + ")");
+        }
+        if (++totalExprEvalsThisTurn > MAX_TOTAL_TURN_EXPR_EVALS) {
+            throw new EvalError("Expression evaluation limit exceeded (max " + MAX_TOTAL_TURN_EXPR_EVALS + " per turn)");
         }
     }
 
@@ -239,7 +255,8 @@ public final class PlanExecutor {
         @Override public int terrainCode() { return delegate.terrainCode(); }
         @Override public int ownerCode() { return delegate.ownerCode(); }
         @Override public int centerDeposit() { return delegate.centerDeposit(); }
-        @Override public int ownedCount() { return delegate.ownedCount(); }
+        @Override public int ownedCount() { recordSensorEval(); return delegate.ownedCount(); }
         @Override public void log(int value, int line) { delegate.log(value, line); }
+        @Override public void recordExprEval() { recordExprEvalInternal(); }
     }
 }

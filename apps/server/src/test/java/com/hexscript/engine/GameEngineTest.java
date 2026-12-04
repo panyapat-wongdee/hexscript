@@ -778,4 +778,54 @@ class GameEngineTest {
         assertTrue(added > 0.0);
         assertTrue(gold.deposit() > 200.0);
     }
+
+    @Test
+    void territoryCountOwnedMatchesOwnedCoordsAcrossClaimClearDefeat() {
+        GameConfig config = new GameConfig(6, 6, 300, 1800, 1000, 100, 100, 10_000, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        Territory territory = engine.territory();
+        assertEquals(1, territory.countOwned(0));
+        assertEquals(territory.ownedCoords(0).size(), territory.countOwned(0));
+
+        engine.startTurn();
+        engine.executeAction(PlanAction.move(Direction.UP));
+        engine.executeAction(PlanAction.invest(50));
+        assertEquals(2, territory.countOwned(0));
+        assertEquals(territory.ownedCoords(0).size(), territory.countOwned(0));
+
+        territory.clearRegionsOwnedBy(0);
+        assertEquals(0, territory.countOwned(0));
+        assertEquals(territory.ownedCoords(0).size(), territory.countOwned(0));
+    }
+
+    @Test
+    void turnLimitWinnerUsesExactBudgetWithoutIntOverflow() {
+        GameConfig config = new GameConfig(6, 6, 300, 1800, 100, 100, 100, 10_000_000, 5, true, 10_000, 1, 2, false, false, 0);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(1, 1),
+                new HexGrid.Coord(4, 4)
+        ));
+        engine.player(0).receive(3_000_000_000.0); // > Integer.MAX_VALUE
+        engine.player(1).receive(2_500_000_000.0); // > Integer.MAX_VALUE, lower than seat 0
+        // Advance through 2 real turns (4 half-turns), then trigger round-end check on 5th startTurn
+        for (int i = 0; i < 4; i++) {
+            engine.startTurn();
+            engine.executeAction(PlanAction.done());
+        }
+        engine.startTurn();
+        assertEquals(Optional.of(0), engine.winnerSeat());
+    }
+
+    @Test
+    void rejectsZeroPlanTimersWhenTimersEnabled() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new GameConfig(6, 6, 0, 60, 1000, 100, 50, 10_000, 5, false, 10_000));
+        assertThrows(IllegalArgumentException.class, () ->
+                new GameConfig(6, 6, 60, 0, 1000, 100, 50, 10_000, 5, false, 10_000));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() ->
+                new GameConfig(6, 6, 0, 0, 1000, 100, 50, 10_000, 5, true, 10_000));
+    }
 }

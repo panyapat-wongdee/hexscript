@@ -22,11 +22,15 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class WebSocketPresenceListener {
 
+    private static final long TOMBSTONE_TTL_MS = 60_000L;
+
     private final RoomManager roomManager;
     private final RoomBroadcaster broadcaster;
     private final Clock clock;
+    private final Object presenceLock = new Object();
     private final ConcurrentHashMap<String, Set<String>> activeSessionsByToken = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, SeatPrincipal> principalByWsSessionId = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Long> disconnectedTombstones = new ConcurrentHashMap<>();
 
     @Autowired
     public WebSocketPresenceListener(RoomManager roomManager, RoomBroadcaster broadcaster) {
@@ -47,16 +51,22 @@ public class WebSocketPresenceListener {
         if (wsSessionId == null || principal == null) {
             return;
         }
-        principalByWsSessionId.put(wsSessionId, principal);
         boolean[] stateChanged = new boolean[1];
-        activeSessionsByToken.compute(principal.seatToken(), (token, existing) -> {
-            Set<String> set = existing != null ? existing : ConcurrentHashMap.newKeySet();
-            if (set.isEmpty()) {
-                stateChanged[0] = roomManager.onPrincipalConnected(principal, clock.millis());
+        long nowMs = clock.millis();
+        synchronized (presenceLock) {
+            if (disconnectedTombstones.remove(wsSessionId) != null) {
+                return;
             }
-            set.add(wsSessionId);
-            return set;
-        });
+            principalByWsSessionId.put(wsSessionId, principal);
+            activeSessionsByToken.compute(principal.seatToken(), (token, existing) -> {
+                Set<String> set = existing != null ? existing : ConcurrentHashMap.newKeySet();
+                if (set.isEmpty()) {
+                    stateChanged[0] = roomManager.onPrincipalConnected(principal, nowMs);
+                }
+                set.add(wsSessionId);
+                return set;
+            });
+        }
         if (stateChanged[0]) {
             roomManager.findSession(principal.roomId()).ifPresent(broadcaster::broadcastRoomState);
         }
@@ -69,22 +79,26 @@ public class WebSocketPresenceListener {
         if (wsSessionId == null) {
             return;
         }
-        SeatPrincipal removedPrincipal = principalByWsSessionId.remove(wsSessionId);
-        SeatPrincipal principal = removedPrincipal != null
-                ? removedPrincipal
-                : extractPrincipal(event.getUser(), accessor.getUser());
-        if (principal == null) {
-            return;
-        }
+        long nowMs = clock.millis();
+        SeatPrincipal principal;
         boolean[] stateChanged = new boolean[1];
-        activeSessionsByToken.computeIfPresent(principal.seatToken(), (token, set) -> {
-            set.remove(wsSessionId);
-            if (set.isEmpty()) {
-                stateChanged[0] = roomManager.onPrincipalDisconnected(principal, clock.millis());
-                return null;
+        synchronized (presenceLock) {
+            disconnectedTombstones.entrySet().removeIf(e -> nowMs - e.getValue() >= TOMBSTONE_TTL_MS);
+            SeatPrincipal removedPrincipal = principalByWsSessionId.remove(wsSessionId);
+            if (removedPrincipal == null) {
+                disconnectedTombstones.put(wsSessionId, nowMs);
+                return;
             }
-            return set;
-        });
+            principal = removedPrincipal;
+            activeSessionsByToken.computeIfPresent(principal.seatToken(), (token, set) -> {
+                set.remove(wsSessionId);
+                if (set.isEmpty()) {
+                    stateChanged[0] = roomManager.onPrincipalDisconnected(principal, nowMs);
+                    return null;
+                }
+                return set;
+            });
+        }
         if (stateChanged[0]) {
             roomManager.findSession(principal.roomId()).ifPresent(broadcaster::broadcastRoomState);
         }

@@ -15,6 +15,8 @@ import com.hexscript.room.RoomJoinException;
 import com.hexscript.room.RoomManager;
 import com.hexscript.room.RoomNotFoundException;
 import com.hexscript.room.SeatPrincipal;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
@@ -36,14 +38,18 @@ import java.util.concurrent.ConcurrentHashMap;
 @Controller
 public class RoomWebSocketController {
 
+    private static final Logger log = LoggerFactory.getLogger(RoomWebSocketController.class);
     private static final long STOMP_RATE_WINDOW_MS = 10_000L;
     private static final int PLAN_LIMIT_PER_WINDOW = 15;
     private static final int SYNC_LIMIT_PER_WINDOW = 10;
     private static final int PLAYBACK_LIMIT_PER_WINDOW = 30;
+    private static final int TURN_LIMIT_PER_WINDOW = 20;
+    private static final int EMOTE_LIMIT_PER_WINDOW = 10;
+    private static final int RESIGN_LIMIT_PER_WINDOW = 5;
     private static final int MAX_RATE_BUCKETS = 1_024;
 
     private static final class StompWindowCounter {
-        long windowStartMs;
+        volatile long windowStartMs;
         int count;
 
         StompWindowCounter(long windowStartMs) {
@@ -83,6 +89,7 @@ public class RoomWebSocketController {
     @MessageMapping("/rooms/{roomId}/turn/execute")
     public void executeTurn(@DestinationVariable String roomId, Principal principal) {
         RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        enforceStompRateLimit(auth.principal(), "turn", TURN_LIMIT_PER_WINDOW);
         auth.session().executeTurn(auth.principal().seatIndex(), clock.millis());
         broadcaster.broadcastRoomState(auth.session());
     }
@@ -139,6 +146,7 @@ public class RoomWebSocketController {
             Principal principal
     ) {
         RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        enforceStompRateLimit(auth.principal(), "emote", EMOTE_LIMIT_PER_WINDOW);
         if (request == null || request.emote() == null) {
             throw new IllegalArgumentException("Emote payload is required");
         }
@@ -149,6 +157,7 @@ public class RoomWebSocketController {
     @MessageMapping("/rooms/{roomId}/resign")
     public void resign(@DestinationVariable String roomId, Principal principal) {
         RoomManager.AuthorizedSession auth = authorize(roomId, principal);
+        enforceStompRateLimit(auth.principal(), "resign", RESIGN_LIMIT_PER_WINDOW);
         auth.session().resign(auth.principal().seatIndex(), clock.millis());
         broadcaster.broadcastRoomState(auth.session());
     }
@@ -177,7 +186,8 @@ public class RoomWebSocketController {
         if (ex instanceof IllegalArgumentException || ex instanceof MessageConversionException) {
             return ApiErrorResponse.of(400, "BAD_REQUEST", ex.getMessage());
         }
-        return ApiErrorResponse.of(500, "INTERNAL_ERROR", ex.getMessage());
+        log.error("Unhandled STOMP controller exception", ex);
+        return ApiErrorResponse.of(500, "INTERNAL_ERROR", "Internal server error");
     }
 
     private RoomManager.AuthorizedSession authorize(String roomId, Principal principal) {
@@ -197,16 +207,21 @@ public class RoomWebSocketController {
             rateBuckets.entrySet().removeIf(entry -> nowMs - entry.getValue().windowStartMs >= STOMP_RATE_WINDOW_MS);
         }
         String key = principal.seatToken() + ":" + bucket;
-        StompWindowCounter counter = rateBuckets.computeIfAbsent(key, ignored -> new StompWindowCounter(nowMs));
-        synchronized (counter) {
+        boolean[] limited = new boolean[1];
+        rateBuckets.compute(key, (ignored, existing) -> {
+            StompWindowCounter counter = existing != null ? existing : new StompWindowCounter(nowMs);
             if (nowMs - counter.windowStartMs >= STOMP_RATE_WINDOW_MS) {
                 counter.windowStartMs = nowMs;
                 counter.count = 0;
             }
             counter.count++;
             if (counter.count > maxPerWindow) {
-                throw new IllegalRoomStateException("RATE_LIMITED", "Too many STOMP " + bucket + " requests; slow down");
+                limited[0] = true;
             }
+            return counter;
+        });
+        if (limited[0]) {
+            throw new IllegalRoomStateException("RATE_LIMITED", "Too many STOMP " + bucket + " requests; slow down");
         }
     }
 }

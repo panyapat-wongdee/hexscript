@@ -83,7 +83,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Autowired
     public RateLimitFilter(
             @Value("${hexscript.rate-limit.enabled:true}") boolean enabled,
-            @Value("${hexscript.rate-limit.trust-forwarded-headers:true}") boolean trustForwardedHeaders
+            @Value("${hexscript.rate-limit.trust-forwarded-headers:false}") boolean trustForwardedHeaders
     ) {
         this(enabled, trustForwardedHeaders, Clock.systemUTC());
     }
@@ -160,10 +160,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 return;
             }
             int toEvict = Math.max(1, buckets.size() - MAX_BUCKETS + Math.max(1, MAX_BUCKETS / 10));
+            record BucketAge(String key, long lastRefillMs) {}
             buckets.entrySet().stream()
-                    .sorted((a, b) -> Long.compare(a.getValue().lastRefillMs(), b.getValue().lastRefillMs()))
+                    .map(entry -> new BucketAge(entry.getKey(), entry.getValue().lastRefillMs()))
+                    .sorted(java.util.Comparator.comparingLong(BucketAge::lastRefillMs))
                     .limit(toEvict)
-                    .map(java.util.Map.Entry::getKey)
+                    .map(BucketAge::key)
                     .toList()
                     .forEach(buckets::remove);
         }
@@ -173,11 +175,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (method == null || uri == null) {
             return null;
         }
+        if ("GET".equalsIgnoreCase(method) && ("/ws".equals(uri) || uri.startsWith("/ws/"))) {
+            return new Rule("ws_handshake", 30);
+        }
+        if ("GET".equalsIgnoreCase(method) && "/api/rooms".equals(uri)) {
+            return new Rule("list_rooms", 60);
+        }
         if ("GET".equalsIgnoreCase(method) && REPLAY_PATH.matcher(uri).matches()) {
             return new Rule("replay_room", 20);
         }
         if ("GET".equalsIgnoreCase(method) && ROOM_DETAIL_PATH.matcher(uri).matches()) {
             return new Rule("room_get", 120);
+        }
+        if ("DELETE".equalsIgnoreCase(method) && SPECTATE_PATH.matcher(uri).matches()) {
+            return new Rule("leave_spectate", 20);
         }
         if ("DELETE".equalsIgnoreCase(method) && ROOM_DETAIL_PATH.matcher(uri).matches()) {
             return new Rule("delete_room", 10);
@@ -216,7 +227,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private static String resolveClientIp(HttpServletRequest request, boolean trustForwardedHeaders) {
-        if (trustForwardedHeaders) {
+        String remote = request.getRemoteAddr();
+        String normalizedRemote = (remote == null || remote.isBlank()) ? "unknown" : remote.trim();
+        if (trustForwardedHeaders && isInternalProxyAddress(normalizedRemote)) {
             String xff = request.getHeader("X-Forwarded-For");
             if (xff != null && !xff.isBlank()) {
                 String[] parts = xff.split(",");
@@ -238,8 +251,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 }
             }
         }
-        String remote = request.getRemoteAddr();
-        return (remote == null || remote.isBlank()) ? "unknown" : remote.trim();
+        return normalizedRemote;
     }
 
     private static boolean isInternalProxyAddress(String candidate) {
@@ -247,7 +259,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (lower.startsWith("::ffff:")) {
             lower = lower.substring(7);
         }
-        if ("unknown".equals(lower) || "::1".equals(lower) || "localhost".equals(lower)) {
+        if ("unknown".equals(lower)
+                || "::1".equals(lower)
+                || "0:0:0:0:0:0:0:1".equals(lower)
+                || "localhost".equals(lower)) {
             return true;
         }
         if (lower.startsWith("10.")
@@ -258,6 +273,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 || lower.startsWith("fd")
                 || lower.startsWith("fe80:")) {
             return true;
+        }
+        if (lower.startsWith("100.")) {
+            int secondDot = lower.indexOf('.', 4);
+            if (secondDot > 4) {
+                try {
+                    int secondOctet = Integer.parseInt(lower.substring(4, secondDot));
+                    return secondOctet >= 64 && secondOctet <= 127;
+                } catch (NumberFormatException ignored) {
+                    return false;
+                }
+            }
         }
         if (lower.startsWith("172.")) {
             int firstDot = 3;

@@ -630,8 +630,9 @@ class RoomRestControllerTest {
         String roomId = objectMapper.readTree(createdJson).get("roomId").asText();
         String seat0Token = objectMapper.readTree(createdJson).get("seatToken").asText();
 
-        // Replay before GAME_OVER -> 409 Conflict
-        mockMvc.perform(get("/api/rooms/" + roomId + "/replay"))
+        // Replay before GAME_OVER -> 409 Conflict (with valid seat token)
+        mockMvc.perform(get("/api/rooms/" + roomId + "/replay")
+                        .header("X-Seat-Token", seat0Token))
                 .andExpect(status().isConflict());
 
         // Second Quick Play joins the waiting room as Seat 1
@@ -649,7 +650,13 @@ class RoomRestControllerTest {
                         .header("X-Seat-Token", seat0Token))
                 .andExpect(status().isOk());
 
+        // Private quick-play room (!allowSpectators): unauthenticated replay returns 403
         mockMvc.perform(get("/api/rooms/" + roomId + "/replay"))
+                .andExpect(status().isForbidden());
+
+        // Authorized replay returns 200 HexScriptReplayV1
+        mockMvc.perform(get("/api/rooms/" + roomId + "/replay")
+                        .header("X-Seat-Token", seat0Token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version", is("HexScriptReplayV1")))
                 .andExpect(jsonPath("$.roomId", is(roomId)))
@@ -672,5 +679,36 @@ class RoomRestControllerTest {
         } finally {
             shutdownNotifier.start();
         }
+    }
+
+    @Test
+    void replayAllowsPublicAccessOnlyWhenSpectatorsEnabledAndNotDisconnectForfeit() throws Exception {
+        String createdJson = mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                GameMode.ONE_PLAYER_BOT, "SpecOk", BotDifficulty.EASY, null, true))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String roomId = objectMapper.readTree(createdJson).get("roomId").asText();
+        String token = objectMapper.readTree(createdJson).get("seatToken").asText();
+
+        mockMvc.perform(post("/api/rooms/" + roomId + "/resign")
+                        .header("X-Seat-Token", token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/rooms/" + roomId + "/replay"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roomId", is(roomId)));
+    }
+
+    @Test
+    void malformedJsonAndInvalidParamDoNotLeakInternalClassNames() throws Exception {
+        String body = mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{invalid-json"))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(body.contains("com.hexscript"));
+        assertFalse(body.contains("jackson"));
     }
 }
