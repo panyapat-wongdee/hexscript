@@ -107,8 +107,7 @@ export function deleteMatchReplay(roomId: string): HexScriptReplayV1[] {
   return next;
 }
 
-function toBase64Url(utf8: string): string {
-  const bytes = new TextEncoder().encode(utf8);
+function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i++) {
     binary += String.fromCharCode(bytes[i]);
@@ -116,14 +115,38 @@ function toBase64Url(utf8: string): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function fromBase64Url(b64: string): string {
+function base64UrlToBytes(b64: string): Uint8Array {
   const padded = b64.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (b64.length % 4)) % 4);
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
+}
+
+function toBase64Url(utf8: string): string {
+  return bytesToBase64Url(new TextEncoder().encode(utf8));
+}
+
+function fromBase64Url(b64: string): string {
+  return new TextDecoder().decode(base64UrlToBytes(b64));
+}
+
+async function compressDeflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
+  const cs = new CompressionStream("deflate-raw");
+  const writer = cs.writable.getWriter();
+  await writer.write(bytes as unknown as BufferSource);
+  await writer.close();
+  return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+}
+
+async function decompressDeflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
+  const ds = new DecompressionStream("deflate-raw");
+  const writer = ds.writable.getWriter();
+  await writer.write(bytes as unknown as BufferSource);
+  await writer.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
 }
 
 export function encodeReplayToHash(replay: HexScriptReplayV1): string {
@@ -140,6 +163,28 @@ export function encodeReplayToHash(replay: HexScriptReplayV1): string {
   return encoded;
 }
 
+export async function encodeReplayToHashAsync(replay: HexScriptReplayV1): Promise<string> {
+  const compact: HexScriptReplayV1 = {
+    ...replay,
+    initialTiles: replay.initialTiles.filter(
+      (t) => t.ownerSeat !== null || (t.terrain && t.terrain !== "NORMAL")
+    ),
+  };
+  const json = JSON.stringify(compact);
+  if (typeof CompressionStream !== "undefined") {
+    try {
+      const compressed = await compressDeflateRaw(new TextEncoder().encode(json));
+      const encoded2 = `#replay2=${bytesToBase64Url(compressed)}`;
+      if (encoded2.length <= MAX_SHARE_HASH_CHARS) {
+        return encoded2;
+      }
+    } catch {
+      // fall through to uncompressed check
+    }
+  }
+  return encodeReplayToHash(replay);
+}
+
 export function decodeReplayFromHash(hash: string): HexScriptReplayV1 | null {
   try {
     const trimmed = hash.startsWith("#") ? hash.slice(1) : hash;
@@ -152,6 +197,21 @@ export function decodeReplayFromHash(hash: string): HexScriptReplayV1 | null {
   } catch {
     return null;
   }
+}
+
+export async function decodeReplayFromHashAsync(hash: string): Promise<HexScriptReplayV1 | null> {
+  try {
+    const trimmed = hash.startsWith("#") ? hash.slice(1) : hash;
+    if (trimmed.startsWith("replay2=") && typeof DecompressionStream !== "undefined") {
+      const raw = base64UrlToBytes(trimmed.slice("replay2=".length));
+      const decompressed = await decompressDeflateRaw(raw);
+      const parsed = JSON.parse(new TextDecoder().decode(decompressed)) as unknown;
+      return isValidReplay(parsed) ? parsed : null;
+    }
+  } catch {
+    return null;
+  }
+  return decodeReplayFromHash(hash);
 }
 
 export interface ReplayFrameState {
@@ -197,6 +257,10 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
   const limit = Math.max(0, Math.min(cursor, replay.events.length));
   for (let i = 0; i < limit; i++) {
     const ev = replay.events[i];
+    const defeatedSeatBefore =
+      ev.type === "DEFEAT" && ev.row !== null && ev.col !== null
+        ? (tileMap.get(`${ev.row},${ev.col}`)?.ownerSeat ?? null)
+        : null;
     if (ev.row !== null && ev.col !== null) {
       const key = `${ev.row},${ev.col}`;
       const cur = tileMap.get(key);
@@ -253,6 +317,24 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
         }
         actingPlayer.cityCenterRow = ev.centerRowAfter;
         actingPlayer.cityCenterCol = ev.centerColAfter;
+      }
+    }
+
+    if (ev.type === "DEFEAT" && defeatedSeatBefore !== null) {
+      for (const [k, t] of tileMap.entries()) {
+        if (t.ownerSeat === defeatedSeatBefore) {
+          tileMap.set(k, {
+            ...t,
+            ownerSeat: null,
+            visibility: "NEUTRAL",
+            type: "NEUTRAL",
+            deposit: 0,
+          });
+        }
+      }
+      const defeatedPlayer = players.find((p) => p.seatIndex === defeatedSeatBefore);
+      if (defeatedPlayer) {
+        defeatedPlayer.defeated = true;
       }
     }
   }

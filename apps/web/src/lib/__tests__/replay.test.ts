@@ -208,4 +208,79 @@ describe("replay storage and URL hash sharing", () => {
     expect(afterRetry.some((r) => r.roomId === "NEW1")).toBe(true);
     expect(JSON.parse(storeMap.get("hexscript.replays.v1") ?? "[]")).toHaveLength(1);
   });
+
+  it("clears all territories owned by a defeated seat on DEFEAT event", () => {
+    const replay: HexScriptReplayV1 = {
+      version: "HexScriptReplayV1",
+      roomId: "DEF1",
+      mode: "TWO_PLAYER_ONLINE",
+      config: { ...DEFAULT_GAME_CONFIG, rows: 4, cols: 4 },
+      recordedAtEpochMs: 5_000,
+      winnerSeat: 0,
+      winReason: "CITY_CENTER_DESTROYED",
+      players: [
+        {
+          seatIndex: 0,
+          displayName: "Alice",
+          bot: false,
+          botDifficulty: null,
+          joined: true,
+          submittedInitialPlan: true,
+          autoPlay: false,
+          defeated: false,
+          budget: 500,
+          ownedRegionCount: 1,
+          cityCenterRow: 0,
+          cityCenterCol: 0,
+          crewRow: 0,
+          crewCol: 0,
+        },
+        {
+          seatIndex: 1,
+          displayName: "Bob",
+          bot: false,
+          botDifficulty: null,
+          joined: true,
+          submittedInitialPlan: true,
+          autoPlay: false,
+          defeated: false,
+          budget: 100,
+          ownedRegionCount: 2,
+          cityCenterRow: 3,
+          cityCenterCol: 3,
+          crewRow: 3,
+          crewCol: 3,
+        },
+      ],
+      initialTiles: [
+        { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 100, terrain: "NORMAL" },
+        { row: 3, col: 3, visibility: "ENEMY", ownerSeat: 1, type: "CITY_CENTER", deposit: 50, terrain: "NORMAL" },
+        { row: 3, col: 2, visibility: "ENEMY", ownerSeat: 1, type: "TERRITORY", deposit: 80, terrain: "NORMAL" },
+      ],
+      events: [
+        {
+          turn: 1,
+          seatIndex: 0,
+          type: "DEFEAT",
+          message: "Seat 1 defeated",
+          row: 3,
+          col: 3,
+          redacted: false,
+          seq: 1,
+          tileDepositAfter: 0,
+          tileOwnerAfter: -1,
+          tileTypeAfter: "NEUTRAL",
+        },
+      ],
+      finalPlans: { "0": "done", "1": "done" },
+    };
+
+    const afterDefeat = buildReplayFrameAtCursor(replay, 1);
+    const bobCenter = afterDefeat.tiles.find((t) => t.row === 3 && t.col === 3);
+    const bobTerr = afterDefeat.tiles.find((t) => t.row === 3 && t.col === 2);
+    expect(bobCenter?.ownerSeat).toBeNull();
+    expect(bobTerr?.ownerSeat).toBeNull();
+    expect(bobTerr?.deposit).toBe(0);
+    expect(afterDefeat.players[1].defeated).toBe(true);
+  });
 });

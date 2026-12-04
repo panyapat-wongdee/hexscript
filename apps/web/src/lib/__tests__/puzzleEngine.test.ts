@@ -113,8 +113,8 @@ const REFERENCE_SOLUTIONS: Record<string, string> = {
     "    else if (canmove down) then move down",
     "    else {}",
     "  } else {",
-    "    if (canmove up) then move up",
-    "    else if (canmove upright) then move upright",
+    "    if (curcol < 7 && canmove upright) then move upright",
+    "    else if (canmove up) then move up",
     "    else if (canmove upleft) then move upleft",
     "    else if (canmove downright) then move downright",
     "    else {}",
@@ -133,7 +133,7 @@ const REFERENCE_SOLUTIONS: Record<string, string> = {
     "  opp = opponent",
     "  if (opp > 0 && opp < 20) then shoot(opp % 10, min(budget - 5, 220))",
     "  else if (opp > 19 && canmove(opp % 10)) then move(opp % 10)",
-    "  else if (canmove(2)) then move(2)",
+    "  else if (curcol < 7 && canmove(2)) then move(2)",
     "  else if (canmove(1)) then move(1)",
     "}",
     "done",
@@ -166,6 +166,11 @@ describe("puzzleEngine & 10 curated missions", () => {
 
       expect(result.outcome, `Mission ${mission.id} failed: ${result.failureReason}`).toBe("VICTORY");
       expect(result.realTurn).toBeLessThanOrEqual(mission.maxTurns);
+      if (mission.star3MaxTurns !== undefined) {
+        expect(result.realTurn, `Mission ${mission.id} exceeded star3MaxTurns`).toBeLessThanOrEqual(
+          mission.star3MaxTurns
+        );
+      }
     }
 
     expect(fetchSpy).not.toHaveBeenCalled();

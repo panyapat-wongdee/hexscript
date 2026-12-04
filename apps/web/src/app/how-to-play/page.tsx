@@ -688,8 +688,9 @@ Assignment     := Identifier "=" Expr`}
                         opponent
                       </code>
                       <p className="leading-relaxed text-muted-foreground">
-                        Finds the closest enemy tile and returns{" "}
-                        <code>10 * distance + dirCode</code> (<code>1..6</code>{" "}
+                        Finds the closest enemy tile (within Fog-of-War vision and
+                        stopping at Obstacles when Fog of War is enabled) and
+                        returns <code>10 * distance + dirCode</code> (<code>1..6</code>{" "}
                         for <code>up..upleft</code>), or <code>0</code> if none
                         in range. Use <code>opponent / 10</code> for distance
                         and <code>opponent % 10</code> for direction.
@@ -702,7 +703,8 @@ Assignment     := Identifier "=" Expr`}
                       </code>
                       <p className="leading-relaxed text-muted-foreground">
                         Checks the closest enemy tile along{" "}
-                        <code>&lt;dir&gt;</code> and returns{" "}
+                        <code>&lt;dir&gt;</code> (respecting Fog-of-War vision and
+                        stopping at Obstacles) and returns{" "}
                         <code>
                           100 * distance + floor(log10(max(1, deposit)))
                         </code>{" "}

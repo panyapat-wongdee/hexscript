@@ -2,17 +2,31 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Download, Play, Pause, Share2, SkipBack, SkipForward, Trash2, Upload } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Pause,
+  Play,
+  Share2,
+  SkipBack,
+  SkipForward,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { HexBoard } from "@/components/game/HexBoard";
 import { ActionFeed } from "@/components/game/ActionFeed";
-import { Button } from "@/components/ui/button";
+import { TileInspector } from "@/components/game/TileInspector";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fetchRoomReplay } from "@/lib/api";
 import {
   buildReplayFrameAtCursor,
-  decodeReplayFromHash,
+  decodeReplayFromHashAsync,
   deleteMatchReplay,
-  encodeReplayToHash,
+  encodeReplayToHashAsync,
   isValidReplay,
   loadMatchReplayHistory,
   saveMatchReplay,
@@ -33,12 +47,16 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   const [speed, setSpeed] = useState<"X1" | "X2" | "X4">("X1");
   const [selectedTile, setSelectedTile] = useState<{ row: number; col: number } | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [showFinalPlans, setShowFinalPlans] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    queueMicrotask(() => {
-      if (cancelled) return;
-      const hashReplay = typeof window !== "undefined" ? decodeReplayFromHash(window.location.hash) : null;
+    const controller = new AbortController();
+    void (async () => {
+      const hashReplay =
+        typeof window !== "undefined" && window.location.hash
+          ? await decodeReplayFromHashAsync(window.location.hash)
+          : null;
+      if (controller.signal.aborted) return;
       if (hashReplay) {
         const next = saveMatchReplay(hashReplay);
         setHistory(next);
@@ -53,39 +71,61 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         if (matched) {
           setActiveReplay(matched);
           setCursor(0);
+          return;
+        }
+        try {
+          const fetched = await fetchRoomReplay(initialRoomId, controller.signal);
+          if (controller.signal.aborted) return;
+          const next = saveMatchReplay(fetched);
+          setHistory(next);
+          setActiveReplay(fetched);
+          setCursor(0);
+        } catch {
+          if (!controller.signal.aborted) {
+            setStatusMessage(`Replay for room ${initialRoomId} is not in local history and has expired from server memory.`);
+          }
         }
       } else if (loaded[0]) {
         setActiveReplay(loaded[0]);
         setCursor(0);
       }
-    });
+    })();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [initialRoomId]);
 
   useEffect(() => {
-    if (!initialRoomId || activeReplay?.roomId.toUpperCase() === initialRoomId.toUpperCase()) {
-      return;
+    if (!activeReplay) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === " ") {
+        e.preventDefault();
+        setPlaying((p) => {
+          if (!p && activeReplay && cursor >= activeReplay.events.length) {
+            setCursor(0);
+          }
+          return !p;
+        });
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setPlaying(false);
+        setCursor((c) => Math.max(0, c - 1));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setPlaying(false);
+        setCursor((c) => Math.min(activeReplay?.events.length ?? 0, c + 1));
+      }
     }
-    let cancelled = false;
-    fetchRoomReplay(initialRoomId)
-      .then((fetched) => {
-        if (cancelled) return;
-        const next = saveMatchReplay(fetched);
-        setHistory(next);
-        setActiveReplay(fetched);
-        setCursor(0);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setStatusMessage(`Replay for room ${initialRoomId} is not in local history and has expired from server memory.`);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [initialRoomId, activeReplay?.roomId]);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeReplay, cursor]);
 
   useEffect(() => {
     if (!playing || !activeReplay) return;
@@ -131,7 +171,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   async function handleCopyShareLink() {
     if (!activeReplay) return;
     try {
-      const hash = encodeReplayToHash(activeReplay);
+      const hash = await encodeReplayToHashAsync(activeReplay);
       const url = `${window.location.origin}/replay${hash}`;
       await navigator.clipboard.writeText(url);
       setStatusMessage("Copied shareable replay link to clipboard!");
@@ -170,19 +210,17 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     <div className="mx-auto flex min-h-screen max-w-7xl flex-col gap-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-          <Link href="/">
-            <Button variant="outline" size="sm">
-              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
-              Lobby
-            </Button>
+          <Link href="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+            Lobby
           </Link>
           <h1 className="text-lg font-bold tracking-tight">Match Replay Theater</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
             <Upload className="h-3.5 w-3.5" />
             Import JSON
-            <input type="file" accept="application/json" className="hidden" onChange={handleImportFile} />
+            <input type="file" accept="application/json" className="sr-only" onChange={handleImportFile} />
           </label>
           {activeReplay && (
             <>
@@ -260,6 +298,47 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         <div className="flex flex-col gap-3">
           {activeReplay ? (
             <>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-card/60 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono font-semibold">{activeReplay.roomId}</span>
+                  <Badge variant="outline">
+                    {activeReplay.mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"}
+                  </Badge>
+                  {activeReplay.winnerSeat !== null && (
+                    <Badge variant="secondary">
+                      Winner: Seat {activeReplay.winnerSeat + 1}
+                    </Badge>
+                  )}
+                  {activeReplay.winReason && (
+                    <span className="text-muted-foreground">{activeReplay.winReason}</span>
+                  )}
+                </div>
+                {activeReplay.finalPlans && Object.keys(activeReplay.finalPlans).length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => setShowFinalPlans((s) => !s)}
+                  >
+                    {showFinalPlans ? "Hide Final Scripts" : "Show Final Scripts"}
+                  </Button>
+                )}
+              </div>
+              {showFinalPlans && activeReplay.finalPlans && (
+                <div className="grid grid-cols-1 gap-2 rounded-lg border border-border/70 bg-card/60 p-3 md:grid-cols-2">
+                  {Object.entries(activeReplay.finalPlans).map(([seatKey, script]) => (
+                    <div key={seatKey} className="rounded border border-border/60 bg-background/60 p-2">
+                      <div className="mb-1 text-xs font-semibold text-muted-foreground">
+                        Seat {Number(seatKey) + 1} Final Script
+                      </div>
+                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-foreground">
+                        {script || "(empty)"}
+                      </pre>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="h-[460px] rounded-lg border border-border/70 bg-card/40 p-2">
                 <HexBoard
                   rows={activeReplay.config.rows}
@@ -267,7 +346,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                   tiles={frame.tiles}
                   players={frame.players}
                   viewerSeat={0}
-                  activeSeatIndex={0}
+                  activeSeatIndex={cursor > 0 ? (activeReplay.events[cursor - 1]?.seatIndex ?? 0) : 0}
                   selectedTile={selectedTile}
                   onSelectTile={setSelectedTile}
                   highlightedTile={highlightedCoord}
@@ -277,6 +356,14 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-card/60 px-3 py-2">
                 <Button variant="outline" size="icon" onClick={() => { setPlaying(false); setCursor(0); }} aria-label="Jump to start">
                   <SkipBack className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => { setPlaying(false); setCursor((c) => Math.max(0, c - 1)); }}
+                  aria-label="Step back"
+                >
+                  <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <Button
                   variant="default"
@@ -290,6 +377,14 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 >
                   {playing ? <Pause className="mr-1.5 h-3.5 w-3.5" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
                   {playing ? "Pause" : "Play"}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => { setPlaying(false); setCursor((c) => Math.min(activeReplay.events.length, c + 1)); }}
+                  aria-label="Step forward"
+                >
+                  <ChevronRight className="h-4 w-4" />
                 </Button>
                 <Button
                   variant="outline"
@@ -334,13 +429,21 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
           )}
         </div>
 
-        <div className="h-[520px]">
-          <ActionFeed
-            events={visibleEvents}
+        <div className="flex flex-col gap-3 lg:h-[520px]">
+          <TileInspector
+            selectedTile={selectedTile}
+            tiles={frame.tiles}
             players={frame.players}
             viewerSeat={0}
-            onFocusTile={setSelectedTile}
           />
+          <div className="min-h-0 flex-1">
+            <ActionFeed
+              events={visibleEvents}
+              players={frame.players}
+              viewerSeat={0}
+              onFocusTile={setSelectedTile}
+            />
+          </div>
         </div>
       </div>
     </div>

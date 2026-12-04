@@ -147,6 +147,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
   let activeTransport: StompTransport | null = null;
   let activeWakeAbort: AbortController | null = null;
+  let validateAbort: AbortController | null = null;
   let connectionEpoch = 0;
   let validationEpoch = 0;
   let hasReceivedSnapshot = false;
@@ -263,7 +264,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
     function applyRoomDelta(delta: RoomDeltaMessage): boolean {
       const prev = get().room;
-      if (prev && prev.roomId === delta.roomId && delta.stateSeq === (prev.stateSeq ?? 0)) {
+      if (prev && prev.roomId === delta.roomId && delta.stateSeq <= (prev.stateSeq ?? 0)) {
         return false;
       }
       if (
@@ -696,6 +697,12 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       },
 
       async validateDraftPlan() {
+        clearLintTimer();
+        if (validateAbort) {
+          validateAbort.abort();
+        }
+        const controller = new AbortController();
+        validateAbort = controller;
         const targetEpoch = connectionEpoch;
         const targetValidation = ++validationEpoch;
         const targetScript = get().draftPlan;
@@ -703,8 +710,9 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         set({ validating: true });
 
         try {
-          const response = await api.validatePlan(targetScript);
+          const response = await api.validatePlan(targetScript, controller.signal);
           if (
+            controller.signal.aborted ||
             targetEpoch !== connectionEpoch ||
             targetValidation !== validationEpoch
           ) {
@@ -720,6 +728,8 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           });
         } catch (err) {
           if (
+            controller.signal.aborted ||
+            (err instanceof Error && err.name === "AbortError") ||
             targetEpoch !== connectionEpoch ||
             targetValidation !== validationEpoch
           ) {

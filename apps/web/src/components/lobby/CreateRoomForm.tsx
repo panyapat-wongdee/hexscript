@@ -195,46 +195,65 @@ function validateAndBuildConfig(
   }
   if (
     initPlanSeconds === null ||
-    initPlanSeconds < GAME_CONFIG_LIMITS.minInitPlanSeconds
+    initPlanSeconds < GAME_CONFIG_LIMITS.minInitPlanSeconds ||
+    initPlanSeconds > GAME_CONFIG_LIMITS.maxInitPlanSeconds
   ) {
     return {
-      error: `Initial plan seconds must be ${GAME_CONFIG_LIMITS.minInitPlanSeconds} or greater.`,
+      error: `Initial plan seconds must be between ${GAME_CONFIG_LIMITS.minInitPlanSeconds} and ${GAME_CONFIG_LIMITS.maxInitPlanSeconds}.`,
     };
   }
   if (
     planRevSeconds === null ||
-    planRevSeconds < GAME_CONFIG_LIMITS.minPlanRevSeconds
+    planRevSeconds < GAME_CONFIG_LIMITS.minPlanRevSeconds ||
+    planRevSeconds > GAME_CONFIG_LIMITS.maxPlanRevSeconds
   ) {
     return {
-      error: `Plan revision seconds must be ${GAME_CONFIG_LIMITS.minPlanRevSeconds} or greater.`,
+      error: `Plan revision seconds must be between ${GAME_CONFIG_LIMITS.minPlanRevSeconds} and ${GAME_CONFIG_LIMITS.maxPlanRevSeconds}.`,
     };
   }
-  if (initBudget === null || initBudget < GAME_CONFIG_LIMITS.minInitBudget) {
+  if (
+    initBudget === null ||
+    initBudget < GAME_CONFIG_LIMITS.minInitBudget ||
+    initBudget > GAME_CONFIG_LIMITS.maxInitBudget
+  ) {
     return {
-      error: `Initial budget must be ${GAME_CONFIG_LIMITS.minInitBudget} or greater.`,
+      error: `Initial budget must be between ${GAME_CONFIG_LIMITS.minInitBudget} and ${GAME_CONFIG_LIMITS.maxInitBudget}.`,
     };
   }
   if (
     initCenterDeposit === null ||
-    initCenterDeposit < GAME_CONFIG_LIMITS.minInitCenterDeposit
+    initCenterDeposit < GAME_CONFIG_LIMITS.minInitCenterDeposit ||
+    initCenterDeposit > GAME_CONFIG_LIMITS.maxInitCenterDeposit
   ) {
     return {
-      error: `Initial center deposit must be at least ${GAME_CONFIG_LIMITS.minInitCenterDeposit}.`,
+      error: `Initial center deposit must be between ${GAME_CONFIG_LIMITS.minInitCenterDeposit} and ${GAME_CONFIG_LIMITS.maxInitCenterDeposit}.`,
     };
   }
-  if (revCost === null || revCost < GAME_CONFIG_LIMITS.minRevCost) {
+  if (
+    revCost === null ||
+    revCost < GAME_CONFIG_LIMITS.minRevCost ||
+    revCost > GAME_CONFIG_LIMITS.maxRevCost
+  ) {
     return {
-      error: `Revision cost must be ${GAME_CONFIG_LIMITS.minRevCost} or greater.`,
+      error: `Revision cost must be between ${GAME_CONFIG_LIMITS.minRevCost} and ${GAME_CONFIG_LIMITS.maxRevCost}.`,
     };
   }
-  if (maxDeposit === null || maxDeposit < initCenterDeposit) {
+  if (
+    maxDeposit === null ||
+    maxDeposit < initCenterDeposit ||
+    maxDeposit > GAME_CONFIG_LIMITS.maxDepositLimit
+  ) {
     return {
-      error: "Max deposit must be greater than or equal to initial center deposit.",
+      error: `Max deposit must be between initial center deposit and ${GAME_CONFIG_LIMITS.maxDepositLimit}.`,
     };
   }
-  if (interestPct === null || interestPct < GAME_CONFIG_LIMITS.minInterestPct) {
+  if (
+    interestPct === null ||
+    interestPct < GAME_CONFIG_LIMITS.minInterestPct ||
+    interestPct > GAME_CONFIG_LIMITS.maxInterestPct
+  ) {
     return {
-      error: `Interest percentage must be ${GAME_CONFIG_LIMITS.minInterestPct} or greater.`,
+      error: `Interest percentage must be between ${GAME_CONFIG_LIMITS.minInterestPct} and ${GAME_CONFIG_LIMITS.maxInterestPct}.`,
     };
   }
   if (
@@ -256,9 +275,13 @@ function validateAndBuildConfig(
       error: `Min spawn distance must be between ${GAME_CONFIG_LIMITS.minSpawnDistance} and ${maxCornerDist} for a ${rows}×${cols} grid.`,
     };
   }
-  if (maxTurns === null || maxTurns < GAME_CONFIG_LIMITS.minMaxTurns) {
+  if (
+    maxTurns === null ||
+    maxTurns < GAME_CONFIG_LIMITS.minMaxTurns ||
+    maxTurns > GAME_CONFIG_LIMITS.maxMaxTurns
+  ) {
     return {
-      error: `Max turns must be ${GAME_CONFIG_LIMITS.minMaxTurns} or greater (0 = unlimited).`,
+      error: `Max turns must be between ${GAME_CONFIG_LIMITS.minMaxTurns} and ${GAME_CONFIG_LIMITS.maxMaxTurns} (0 = unlimited).`,
     };
   }
 
@@ -599,7 +622,7 @@ export function CreateRoomForm({
           <div className="space-y-0.5">
             <Label htmlFor="allow-spectators-switch">Allow Spectators</Label>
             <p className="text-xs text-muted-foreground">
-              Off by default to keep Fog-of-War airtight. Turn on to let observers watch live.
+              Off by default to keep Fog-of-War airtight. Spectators see the full un-fogged map.
             </p>
           </div>
           <Switch

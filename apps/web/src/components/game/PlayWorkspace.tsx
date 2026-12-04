@@ -606,6 +606,32 @@ function RoomContent({
 
             <div
               className={cn(
+                mobileTab === "code" ||
+                  (mobileTab === "board" &&
+                    (room.phase === "EXECUTING" || room.paused))
+                  ? "block"
+                  : "hidden lg:block"
+              )}
+            >
+              {!isSpectator && (
+                <PlaybackControls
+                  mode={room.mode}
+                  phase={room.phase}
+                  viewerSeat={room.viewerSeat}
+                  activeSeatIndex={room.activeSeatIndex}
+                  paused={room.paused}
+                  speed={room.speed}
+                  autoPlay={viewerPlayer?.autoPlay ?? false}
+                  onExecuteTurn={onExecuteTurn}
+                  onSetAutoPlay={onSetAutoPlay}
+                  onSetPlayback={onSetPlayback}
+                  onStepPlayback={onStepPlayback}
+                />
+              )}
+            </div>
+
+            <div
+              className={cn(
                 "space-y-4",
                 mobileTab === "code" ? "block" : "hidden lg:block"
               )}
@@ -632,20 +658,6 @@ function RoomContent({
               </Card>
             ) : (
               <>
-                <PlaybackControls
-                  mode={room.mode}
-                  phase={room.phase}
-                  viewerSeat={room.viewerSeat}
-                  activeSeatIndex={room.activeSeatIndex}
-                  paused={room.paused}
-                  speed={room.speed}
-                  autoPlay={viewerPlayer?.autoPlay ?? false}
-                  onExecuteTurn={onExecuteTurn}
-                  onSetAutoPlay={onSetAutoPlay}
-                  onSetPlayback={onSetPlayback}
-                  onStepPlayback={onStepPlayback}
-                />
-
                 <HexScriptEditor
                   value={draftPlan}
                   onChange={onChangeDraft}
@@ -697,7 +709,7 @@ function RoomContent({
               variant="outline"
               aria-label="Quick Simulate"
               onClick={handleSimulate}
-              disabled={room.phase === "LOBBY"}
+              disabled={room.phase === "LOBBY" || room.phase === "EXECUTING"}
             >
               Simulate
             </Button>

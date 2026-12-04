@@ -146,7 +146,8 @@ const DIRECTION_TOKENS: Readonly<Partial<Record<HexTokenType, HexDirection>>> = 
 };
 
 const MAX_INT_32 = 2_147_483_647;
-const MAX_AST_DEPTH = 256;
+const MAX_AST_DEPTH = 32;
+const MAX_BINARY_CHAIN = 128;
 
 function isAsciiDigit(ch: string): boolean {
   return ch >= "0" && ch <= "9";
@@ -565,7 +566,16 @@ class HexParser {
 
   private parseOrExpr(): HexExpr {
     let left = this.parseAndExpr();
+    let chain = 0;
     while (this.peek().type === "OR") {
+      if (++chain > MAX_BINARY_CHAIN) {
+        const tok = this.peek();
+        throw new HexSyntaxError(
+          `Expression chain exceeds maximum of ${MAX_BINARY_CHAIN} operators`,
+          tok.line,
+          tok.column
+        );
+      }
       this.advance();
       left = { type: "logical", op: "OR", left, right: this.parseAndExpr() };
     }
@@ -574,7 +584,16 @@ class HexParser {
 
   private parseAndExpr(): HexExpr {
     let left = this.parseEqualityExpr();
+    let chain = 0;
     while (this.peek().type === "AND") {
+      if (++chain > MAX_BINARY_CHAIN) {
+        const tok = this.peek();
+        throw new HexSyntaxError(
+          `Expression chain exceeds maximum of ${MAX_BINARY_CHAIN} operators`,
+          tok.line,
+          tok.column
+        );
+      }
       this.advance();
       left = { type: "logical", op: "AND", left, right: this.parseEqualityExpr() };
     }
@@ -583,7 +602,16 @@ class HexParser {
 
   private parseEqualityExpr(): HexExpr {
     let left = this.parseRelationalExpr();
+    let chain = 0;
     while (this.peek().type === "EQ" || this.peek().type === "NEQ") {
+      if (++chain > MAX_BINARY_CHAIN) {
+        const tok = this.peek();
+        throw new HexSyntaxError(
+          `Expression chain exceeds maximum of ${MAX_BINARY_CHAIN} operators`,
+          tok.line,
+          tok.column
+        );
+      }
       const op: HexCompareOp = this.advance().type === "EQ" ? "EQ" : "NEQ";
       left = { type: "compare", op, left, right: this.parseRelationalExpr() };
     }
@@ -592,12 +620,21 @@ class HexParser {
 
   private parseRelationalExpr(): HexExpr {
     let left = this.parseAdditiveExpr();
+    let chain = 0;
     while (
       this.peek().type === "LT" ||
       this.peek().type === "LTE" ||
       this.peek().type === "GT" ||
       this.peek().type === "GTE"
     ) {
+      if (++chain > MAX_BINARY_CHAIN) {
+        const tok = this.peek();
+        throw new HexSyntaxError(
+          `Expression chain exceeds maximum of ${MAX_BINARY_CHAIN} operators`,
+          tok.line,
+          tok.column
+        );
+      }
       const tok = this.advance().type;
       const op: HexCompareOp =
         tok === "LT" ? "LT" : tok === "LTE" ? "LTE" : tok === "GT" ? "GT" : "GTE";
@@ -608,7 +645,16 @@ class HexParser {
 
   private parseAdditiveExpr(): HexExpr {
     let left = this.parseTerm();
+    let chain = 0;
     while (this.peek().type === "PLUS" || this.peek().type === "MINUS") {
+      if (++chain > MAX_BINARY_CHAIN) {
+        const tok = this.peek();
+        throw new HexSyntaxError(
+          `Expression chain exceeds maximum of ${MAX_BINARY_CHAIN} operators`,
+          tok.line,
+          tok.column
+        );
+      }
       const op: HexBinaryOp = this.advance().type === "PLUS" ? "ADD" : "SUB";
       left = { type: "binary", op, left, right: this.parseTerm() };
     }
@@ -617,11 +663,20 @@ class HexParser {
 
   private parseTerm(): HexExpr {
     let left = this.parseUnaryExpr();
+    let chain = 0;
     while (
       this.peek().type === "STAR" ||
       this.peek().type === "SLASH" ||
       this.peek().type === "PERCENT"
     ) {
+      if (++chain > MAX_BINARY_CHAIN) {
+        const tok = this.peek();
+        throw new HexSyntaxError(
+          `Expression chain exceeds maximum of ${MAX_BINARY_CHAIN} operators`,
+          tok.line,
+          tok.column
+        );
+      }
       const tok = this.advance().type;
       const op: HexBinaryOp = tok === "STAR" ? "MUL" : tok === "SLASH" ? "DIV" : "MOD";
       left = { type: "binary", op, left, right: this.parseUnaryExpr() };
