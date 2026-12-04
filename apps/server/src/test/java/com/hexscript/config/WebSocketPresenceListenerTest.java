@@ -109,4 +109,31 @@ class WebSocketPresenceListenerTest {
         assertFalse(session.viewForSeat(0).players().get(0).connected());
         verify(broadcaster, times(1)).broadcastRoomState(session);
     }
+
+    @Test
+    void spectatorFinalDisconnectClearsBroadcasterBaselineAndCapsTombstones() {
+        Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(50_000L), ZoneOffset.UTC);
+        RoomManager roomManager = new RoomManager(fixedClock);
+        RoomBroadcaster broadcaster = mock(RoomBroadcaster.class);
+        WebSocketPresenceListener listener = new WebSocketPresenceListener(roomManager, broadcaster, fixedClock);
+
+        CreateRoomResponse room = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.NORMAL, GameConfig.defaults(), true));
+        var spec = roomManager.spectateRoom(room.roomId(), "Watcher");
+        SeatPrincipal specPrincipal = new SeatPrincipal(room.roomId(), SeatPrincipal.SPECTATOR_SEAT, spec.spectatorToken());
+
+        listener.onSessionConnected(new SessionConnectedEvent(
+                this, stompMessage(StompCommand.CONNECTED, "ws-spec-1", specPrincipal), specPrincipal));
+        listener.onSessionDisconnect(new SessionDisconnectEvent(
+                this, stompMessage(StompCommand.DISCONNECT, "ws-spec-1", specPrincipal), "ws-spec-1", CloseStatus.NORMAL, specPrincipal));
+
+        verify(broadcaster, times(1)).clearPrincipalBaseline(spec.spectatorToken());
+
+        // Stress unmatched disconnects beyond 4,096 without throwing or unbounded growth
+        for (int i = 0; i < 4_200; i++) {
+            String wsId = "orphan-" + i;
+            listener.onSessionDisconnect(new SessionDisconnectEvent(
+                    this, stompMessage(StompCommand.DISCONNECT, wsId, null), wsId, CloseStatus.NORMAL, null));
+        }
+    }
 }

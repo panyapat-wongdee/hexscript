@@ -1484,16 +1484,111 @@ class GameSessionTest {
         GameConfig fogCfg = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100_000, 5, true, 10_000, 2, 100, false, true, 0);
         GameSession fogSession = GameSession.withSpawns(
                 "1PFOG1", GameMode.ONE_PLAYER_BOT, fogCfg, BotDifficulty.NORMAL,
-                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6)), false
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6))
         );
         assertFalse(fogSession.summaryView().allowSpectators());
 
         GameConfig clearCfg = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100_000, 5, true, 10_000, 2, 100, false, false, 0);
-        GameSession clearSession = GameSession.withSpawns(
+        GameSession clearDefaultSession = GameSession.withSpawns(
                 "1PCLR1", GameMode.ONE_PLAYER_BOT, clearCfg, BotDifficulty.NORMAL,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6))
+        );
+        assertTrue(clearDefaultSession.summaryView().allowSpectators());
+
+        GameSession clearExplicitFalse = GameSession.withSpawns(
+                "1PCLR2", GameMode.ONE_PLAYER_BOT, clearCfg, BotDifficulty.NORMAL,
                 "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6)), false
         );
-        assertTrue(clearSession.summaryView().allowSpectators());
+        assertFalse(clearExplicitFalse.summaryView().allowSpectators());
+    }
+
+    @Test
+    void convertToBotContinueVsBotAndDisconnectForfeitPreserveFogOfWar() {
+        GameConfig fogCfg = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100_000, 5, true, 10_000, 4, 100, false, true, 0);
+        // 1. convertToBot in Fog preserves allowSpectators == false
+        GameSession lobbySession = GameSession.withSpawns(
+                "CVBFOG", GameMode.TWO_PLAYER_ONLINE, fogCfg, null,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6)), false
+        );
+        lobbySession.convertToBot(0, BotDifficulty.NORMAL, 1_100L);
+        assertFalse(lobbySession.summaryView().allowSpectators());
+
+        // 2. Disconnect forfeit in Fog keeps board & plans masked while continueVsBot is available
+        GameSession duelSession = GameSession.withSpawns(
+                "FORFFOG", GameMode.TWO_PLAYER_ONLINE, fogCfg, null,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6)), false
+        );
+        duelSession.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        duelSession.submitPlan(0, "done", 1_200L);
+        duelSession.submitPlan(1, "invest 10\ndone", 1_300L);
+        duelSession.markSeatDisconnected(1, "tok-1", 2_000L, 60_000L, 10_000L, 60_000L);
+        duelSession.processPresenceAndTimeouts(62_000L, 60_000L);
+        assertEquals(TurnPhase.GAME_OVER, duelSession.phase());
+
+        RoomViewResponse forfeitView = duelSession.viewForSeat(0);
+        assertNull(forfeitView.revealedPlans());
+        var bobCenterTile = forfeitView.tiles().stream()
+                .filter(t -> t.row() == 6 && t.col() == 6)
+                .findFirst().orElseThrow();
+        assertEquals("FOG", bobCenterTile.visibility());
+
+        // 3. continueVsBot preserves allowSpectators == false in Fog
+        duelSession.continueVsBot(0, BotDifficulty.EASY, 63_000L);
+        assertFalse(duelSession.summaryView().allowSpectators());
+
+        // 4. Natural resign marks caller defeated and reveals plans
+        duelSession.resign(0, 64_000L);
+        RoomViewResponse resignView = duelSession.viewForSeat(0);
+        assertTrue(resignView.players().get(0).defeated());
+        assertNotNull(resignView.revealedPlans());
+    }
+
+    @Test
+    void unattendedAutoPlayMaxTurnsZeroAndSeat1AutoPlayDoNotPinOwnerActivityForever() {
+        GameConfig unlimitedTurnsCfg = new GameConfig(6, 6, 30, 60, 5000, 100, 50, 100_000, 5, true, 10_000, 2, 0, false, false, 0);
+        GameSession stalemateSession = GameSession.withSpawns(
+                "AUTOCAP", GameMode.TWO_PLAYER_ONLINE, unlimitedTurnsCfg, null,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(4, 4)), false
+        );
+        stalemateSession.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        stalemateSession.submitPlan(0, "done", 1_200L);
+        stalemateSession.submitPlan(1, "done", 1_300L);
+        stalemateSession.setAutoPlay(1, true, 1_350L);
+        stalemateSession.setAutoPlay(0, true, 1_400L);
+
+        long t = 2_000L;
+        for (int i = 0; i < 65 && stalemateSession.phase() != TurnPhase.GAME_OVER; i++) {
+            t += 1_000L;
+            if (stalemateSession.phase() == TurnPhase.EXECUTING) {
+                stalemateSession.stepExecution(t);
+            }
+        }
+        long activityAfterCap = stalemateSession.ownerLastActivityEpochMs();
+        // Further ticks far in the future should NOT refresh ownerLastActivityEpochMs beyond the unattended cap
+        t += 700_000L;
+        if (stalemateSession.phase() == TurnPhase.EXECUTING) {
+            stalemateSession.stepExecution(t);
+        }
+        assertEquals(activityAfterCap, stalemateSession.ownerLastActivityEpochMs());
+        assertTrue(stalemateSession.isEvictable(t, 600_000L, 60_000L));
+
+        // 2P: Seat 1 Auto-Play must not refresh Seat 0 ownerLastActivityEpochMs
+        GameSession twoPlayer = GameSession.withSpawns(
+                "AUTO2P", GameMode.TWO_PLAYER_ONLINE, configWith(6, 6, 5000, 100, true), null,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(4, 4)), false
+        );
+        twoPlayer.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        twoPlayer.submitPlan(0, "done", 1_200L);
+        twoPlayer.submitPlan(1, "done", 1_300L);
+        twoPlayer.setAutoPlay(1, true, 1_400L);
+        long ownerBefore = twoPlayer.ownerLastActivityEpochMs();
+        twoPlayer.executeTurn(0, 1_500L);
+        long ownerAfterTurn0 = twoPlayer.ownerLastActivityEpochMs();
+        assertTrue(ownerAfterTurn0 >= ownerBefore);
+        while (twoPlayer.phase() == TurnPhase.EXECUTING) {
+            twoPlayer.stepExecution(500_000L);
+        }
+        assertEquals(ownerAfterTurn0, twoPlayer.ownerLastActivityEpochMs());
     }
 
     @Test

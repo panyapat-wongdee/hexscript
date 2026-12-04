@@ -462,7 +462,7 @@ public final class GameEngine {
                             + ") (insufficient budget: need " + amount + ", have " + active.budget() + ")",
                     crew.row(), crew.col(), true));
         }
-        int gap = Math.max(0, config.maxDeposit() - region.depositInt());
+        int gap = Math.max(0, (int) Math.floor(config.maxDeposit() - region.deposit()));
         int actual = Math.min(amount, gap);
         if (actual <= 0) {
             return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedPrivateEvent(
@@ -492,7 +492,7 @@ public final class GameEngine {
                     : !region.isOwnedBy(active.seatIndex())
                     ? "tile not owned"
                     : "deposit " + region.depositInt() + " < " + amount;
-            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedPrivateEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.COLLECT,
                     "Collect " + amount + " skipped at (" + crew.row() + ", " + crew.col() + ") (" + reason + ")",
                     crew.row(), crew.col(), true));

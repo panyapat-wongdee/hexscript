@@ -117,7 +117,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        Rule rule = matchRule(request.getMethod(), request.getRequestURI());
+        String normalizedUri = RequestPathNormalizer.normalizePath(request);
+        Rule rule = matchRule(request.getMethod(), normalizedUri);
         if (rule == null) {
             filterChain.doFilter(request, response);
             return;

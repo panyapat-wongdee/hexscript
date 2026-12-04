@@ -828,4 +828,30 @@ class GameEngineTest {
         org.junit.jupiter.api.Assertions.assertDoesNotThrow(() ->
                 new GameConfig(6, 6, 0, 0, 1000, 100, 50, 10_000, 5, true, 10_000));
     }
+
+    @Test
+    void investNearMaxDepositWithFractionalInterestDoesNotOverchargeAndOwnedCountsGrowDynamically() {
+        GameConfig config = new GameConfig(6, 6, 300, 1800, 1000, 100, 50, 100, 5, true, 10_000);
+        GameEngine engine = GameEngine.withSpawns(config, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        // Set fractional deposit 99.5 on (2, 2) where maxDeposit = 100 (remaining capacity < 1.0)
+        engine.territory().regionAt(2, 2).withdraw(1); // 99.0
+        engine.territory().regionAt(2, 2).claimOrAddDeposit(0, 0.5); // 99.5
+        double dep = engine.territory().regionAt(2, 2).deposit();
+        assertTrue(dep > 99.0 && dep < 100.0, "Expected fractional deposit between 99 and 100, got " + dep);
+
+        engine.startTurn();
+        int budgetBefore = engine.player(0).budget();
+        engine.executeAction(PlanAction.invest(10));
+        // Only the 1-unit action fee is spent; gap = floor(100 - 99.x) = 0 so no invest spend occurs
+        assertEquals(budgetBefore - 1, engine.player(0).budget());
+
+        // Territory ownedCounts grows safely for seat indices >= 4
+        engine.territory().regionAt(0, 0).claimOrAddDeposit(5, 10);
+        assertEquals(1, engine.territory().countOwned(5));
+        engine.territory().clearRegionsOwnedBy(5);
+        assertEquals(0, engine.territory().countOwned(5));
+    }
 }

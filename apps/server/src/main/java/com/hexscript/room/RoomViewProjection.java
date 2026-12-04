@@ -71,7 +71,9 @@ public final class RoomViewProjection {
 
         GameConfig config = engine.config();
         Territory territory = engine.territory();
-        boolean openObserver = phase == TurnPhase.GAME_OVER
+        boolean revealEndgame = phase == TurnPhase.GAME_OVER
+                && !(forfeitedByDisconnect && Boolean.TRUE.equals(config.fogOfWar()));
+        boolean openObserver = revealEndgame
                 || (spectator
                         ? allowSpectators
                         : (mode == GameMode.ONE_PLAYER_BOT && !Boolean.TRUE.equals(config.fogOfWar())));
@@ -96,7 +98,7 @@ public final class RoomViewProjection {
 
         MatchStatsSummary finalStats = (phase == TurnPhase.GAME_OVER) ? postMatchStats : null;
         Map<Integer, String> revealedPlans = null;
-        if (phase == TurnPhase.GAME_OVER) {
+        if (revealEndgame) {
             Map<Integer, String> plans = new TreeMap<>();
             for (PlayerSeat seat : seats) {
                 plans.put(seat.seatIndex(), seat.planSource());
@@ -306,11 +308,15 @@ public final class RoomViewProjection {
             Set<HexGrid.Coord> vision
     ) {
         TurnEvent event = sequencedEvent.event();
+        Boolean recordedVisible = sequencedEvent.wasVisibleAtRecord(viewerSeat);
+        boolean isHiddenByVision = recordedVisible != null
+                ? !recordedVisible
+                : (event.row() == null || event.col() == null
+                        || !vision.contains(new HexGrid.Coord(event.row(), event.col())));
         boolean shouldRedact = !openObserver
                 && (event.seatIndex() != viewerSeat)
                 && event.positionSensitive()
-                && (event.row() == null || event.col() == null
-                || !vision.contains(new HexGrid.Coord(event.row(), event.col())));
+                && isHiddenByVision;
 
         if (shouldRedact) {
             return new TurnEventView(

@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class WebSocketPresenceListener {
 
     private static final long TOMBSTONE_TTL_MS = 60_000L;
+    private static final int MAX_TOMBSTONES = 4_096;
 
     private final RoomManager roomManager;
     private final RoomBroadcaster broadcaster;
@@ -82,10 +83,21 @@ public class WebSocketPresenceListener {
         long nowMs = clock.millis();
         SeatPrincipal principal;
         boolean[] stateChanged = new boolean[1];
+        boolean[] lastSessionClosed = new boolean[1];
         synchronized (presenceLock) {
             disconnectedTombstones.entrySet().removeIf(e -> nowMs - e.getValue() >= TOMBSTONE_TTL_MS);
             SeatPrincipal removedPrincipal = principalByWsSessionId.remove(wsSessionId);
             if (removedPrincipal == null) {
+                if (disconnectedTombstones.size() >= MAX_TOMBSTONES
+                        && !disconnectedTombstones.containsKey(wsSessionId)) {
+                    int toRemove = Math.max(1, disconnectedTombstones.size() - MAX_TOMBSTONES + 1);
+                    disconnectedTombstones.entrySet().stream()
+                            .sorted(java.util.Map.Entry.comparingByValue())
+                            .limit(toRemove)
+                            .map(java.util.Map.Entry::getKey)
+                            .toList()
+                            .forEach(disconnectedTombstones::remove);
+                }
                 disconnectedTombstones.put(wsSessionId, nowMs);
                 return;
             }
@@ -93,11 +105,15 @@ public class WebSocketPresenceListener {
             activeSessionsByToken.computeIfPresent(principal.seatToken(), (token, set) -> {
                 set.remove(wsSessionId);
                 if (set.isEmpty()) {
+                    lastSessionClosed[0] = true;
                     stateChanged[0] = roomManager.onPrincipalDisconnected(principal, nowMs);
                     return null;
                 }
                 return set;
             });
+        }
+        if (lastSessionClosed[0]) {
+            broadcaster.clearPrincipalBaseline(principal.seatToken());
         }
         if (stateChanged[0]) {
             roomManager.findSession(principal.roomId()).ifPresent(broadcaster::broadcastRoomState);

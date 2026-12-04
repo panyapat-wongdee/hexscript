@@ -19,7 +19,7 @@ public final class Territory {
     private final int rows;
     private final int cols;
     private final Region[][] grid;
-    private final int[] ownedCounts = new int[4];
+    private int[] ownedCounts = new int[4];
 
     public Territory(GameConfig config) {
         Objects.requireNonNull(config, "config must not be null");
@@ -39,7 +39,10 @@ public final class Territory {
         if (prevSeat >= 0 && prevSeat < ownedCounts.length && ownedCounts[prevSeat] > 0) {
             ownedCounts[prevSeat]--;
         }
-        if (nextSeat >= 0 && nextSeat < ownedCounts.length) {
+        if (nextSeat >= 0) {
+            if (nextSeat >= ownedCounts.length) {
+                ownedCounts = java.util.Arrays.copyOf(ownedCounts, Math.max(nextSeat + 1, ownedCounts.length * 2));
+            }
             ownedCounts[nextSeat]++;
         }
     }

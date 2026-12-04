@@ -163,6 +163,16 @@ class SeatTokenChannelInterceptorTest {
                 () -> sendFrame(StompCommand.SEND, "/app/rooms/" + roomB.roomId() + "/emote", spectator));
     }
 
+    @Test
+    void preDeserializationSendRateLimitRejectsExcessiveFramesPerToken() {
+        SeatPrincipal principalA = new SeatPrincipal(roomA.roomId(), 0, roomA.seatToken());
+        for (int i = 0; i < 60; i++) {
+            assertSameMessageReturned(StompCommand.SEND, "/app/rooms/" + roomA.roomId() + "/sync", principalA);
+        }
+        assertThrows(RoomAccessDeniedException.class,
+                () -> sendFrame(StompCommand.SEND, "/app/rooms/" + roomA.roomId() + "/sync", principalA));
+    }
+
     private void assertSameMessageReturned(StompCommand command, String destination, SeatPrincipal principal) {
         Message<byte[]> msg = buildFrame(command, destination, principal);
         assertSame(msg, interceptor.preSend(msg, channel));

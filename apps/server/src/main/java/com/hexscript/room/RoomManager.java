@@ -131,6 +131,10 @@ public class RoomManager {
     }
 
     public CreateRoomResponse createRoom(CreateRoomRequest request) {
+        return createRoomInternal(request, false);
+    }
+
+    private CreateRoomResponse createRoomInternal(CreateRoomRequest request, boolean quickPlayLobby) {
         Objects.requireNonNull(request, "request must not be null");
         GameMode mode = request.resolvedMode();
         GameConfig config = request.resolvedConfig();
@@ -164,6 +168,9 @@ public class RoomManager {
                             nowMs,
                             request.resolvedAllowSpectators()
                     );
+                    if (quickPlayLobby) {
+                        candidateSession.markQuickPlayLobby();
+                    }
                     seatTokens.put(seatToken, new SeatPrincipal(id, 0, seatToken));
                     holder[0] = candidateSession;
                     return candidateSession;
@@ -191,14 +198,31 @@ public class RoomManager {
         String normalizedRoomId = normalizeRoomId(roomId);
         String resolvedName = request != null ? request.resolvedPlayerName() : "Player 2";
         String seat1Token = generateUniqueSeatToken();
+        long nowMs = clock.millis();
         AtomicReference<JoinRoomResponse> responseRef = new AtomicReference<>();
+        AtomicReference<GameSession> evictedRef = new AtomicReference<>();
 
         sessions.computeIfPresent(normalizedRoomId, (id, session) -> {
-            session.joinSecondPlayer(resolvedName, seat1Token, clock.millis());
+            if (session.isJoinExpired(nowMs, idleTtlMs, finishedTtlMs)) {
+                for (String token : session.seatTokens()) {
+                    seatTokens.remove(token);
+                }
+                evictedRef.set(session);
+                return null;
+            }
+            session.joinSecondPlayer(resolvedName, seat1Token, nowMs);
             seatTokens.put(seat1Token, new SeatPrincipal(id, 1, seat1Token));
             responseRef.set(new JoinRoomResponse(id, seat1Token, 1, session.mode(), session.phase()));
             return session;
         });
+
+        GameSession evicted = evictedRef.get();
+        if (evicted != null) {
+            RoomBroadcaster broadcaster = this.roomBroadcaster;
+            if (broadcaster != null) {
+                broadcaster.broadcastRoomClosed(evicted, "ROOM_EXPIRED", "Room expired due to inactivity or completion.");
+            }
+        }
 
         JoinRoomResponse response = responseRef.get();
         if (response == null) {
@@ -208,56 +232,57 @@ public class RoomManager {
     }
 
     public JoinRoomResponse quickPlay(String playerName) {
-        evictExpiredRooms(clock.millis());
         String resolvedName = (playerName == null || playerName.isBlank()) ? "Quick Player" : playerName.trim();
-        for (GameSession session : sessions.values()) {
-            if (session.mode() == GameMode.TWO_PLAYER_ONLINE
-                    && session.phase() == TurnPhase.LOBBY
-                    && session.isQuickPlayLobby()
-                    && !session.summaryView().allowSpectators()) {
-                try {
-                    return joinRoom(session.roomId(), resolvedName);
-                } catch (RoomJoinException | RoomNotFoundException | IllegalRoomStateException | IllegalStateException ignored) {
-                    // Raced with another joiner or room closed/evicted; continue searching or create new room.
+        synchronized (roomCreationLock) {
+            evictExpiredRooms(clock.millis());
+            for (GameSession session : sessions.values()) {
+                if (session.mode() == GameMode.TWO_PLAYER_ONLINE
+                        && session.phase() == TurnPhase.LOBBY
+                        && session.isQuickPlayLobby()
+                        && !session.summaryView().allowSpectators()) {
+                    try {
+                        return joinRoom(session.roomId(), resolvedName);
+                    } catch (RoomJoinException | RoomNotFoundException | IllegalRoomStateException | IllegalStateException ignored) {
+                        // Raced with another joiner or room closed/evicted; continue searching or create new room.
+                    }
                 }
             }
+            GameConfig defaults = GameConfig.defaults(true);
+            GameConfig quickPlayConfig = new GameConfig(
+                    defaults.rows(),
+                    defaults.cols(),
+                    defaults.initPlanSeconds(),
+                    defaults.planRevSeconds(),
+                    defaults.initBudget(),
+                    defaults.initCenterDeposit(),
+                    defaults.revCost(),
+                    defaults.maxDeposit(),
+                    defaults.interestPct(),
+                    defaults.unlimitedTimers(),
+                    defaults.maxStatementsPerTurn(),
+                    defaults.minSpawnDistance(),
+                    defaults.maxTurns(),
+                    true,
+                    true,
+                    defaults.territoryWinPercent()
+            );
+            CreateRoomResponse created = createRoomInternal(new CreateRoomRequest(
+                    GameMode.TWO_PLAYER_ONLINE,
+                    resolvedName,
+                    null,
+                    quickPlayConfig,
+                    true,
+                    false,
+                    null
+            ), true);
+            return new JoinRoomResponse(
+                    created.roomId(),
+                    created.seatToken(),
+                    created.seatIndex(),
+                    created.mode(),
+                    created.phase()
+            );
         }
-        GameConfig defaults = GameConfig.defaults(true);
-        GameConfig quickPlayConfig = new GameConfig(
-                defaults.rows(),
-                defaults.cols(),
-                defaults.initPlanSeconds(),
-                defaults.planRevSeconds(),
-                defaults.initBudget(),
-                defaults.initCenterDeposit(),
-                defaults.revCost(),
-                defaults.maxDeposit(),
-                defaults.interestPct(),
-                defaults.unlimitedTimers(),
-                defaults.maxStatementsPerTurn(),
-                defaults.minSpawnDistance(),
-                defaults.maxTurns(),
-                true,
-                true,
-                defaults.territoryWinPercent()
-        );
-        CreateRoomResponse created = createRoom(new CreateRoomRequest(
-                GameMode.TWO_PLAYER_ONLINE,
-                resolvedName,
-                null,
-                quickPlayConfig,
-                true,
-                false,
-                null
-        ));
-        findSession(created.roomId()).ifPresent(GameSession::markQuickPlayLobby);
-        return new JoinRoomResponse(
-                created.roomId(),
-                created.seatToken(),
-                created.seatIndex(),
-                created.mode(),
-                created.phase()
-        );
     }
 
     public com.hexscript.api.dto.MatchReplayResponse getReplay(String roomId) {

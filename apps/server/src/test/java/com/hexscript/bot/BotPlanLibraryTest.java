@@ -207,4 +207,46 @@ class BotPlanLibraryTest {
             assertEquals(0, scriptErrors, "Integer overflow SCRIPT_ERROR for " + personality);
         }
     }
+
+    @Test
+    void allPersonalitiesIncludeCollectAndGuardRelocateOver20Turns() {
+        for (BotPersonality personality : BotPersonality.values()) {
+            String src = BotPlanLibrary.planSource(BotDifficulty.HARD, personality);
+            assertTrue(src.contains("collect "), "Expected collect harvesting in " + personality);
+            if (src.contains("relocate")) {
+                assertTrue(src.contains("currow != centerrow || curcol != centercol"),
+                        "Expected city-center relocate guard in " + personality);
+            }
+            // Start with tight initBudget (250) and higher center deposit (300) so collect must sustain economy
+            GameConfig config = new GameConfig(8, 8, 30, 60, 250, 300, 100, 100_000, 15, true, 10_000, 4, 100, true, false, 0);
+            GameSession session = GameSession.withSpawns(
+                    "ECON-" + personality.name().charAt(0),
+                    GameMode.ONE_PLAYER_BOT,
+                    config,
+                    BotDifficulty.HARD,
+                    personality,
+                    "Human",
+                    "tok-0",
+                    1_000L,
+                    List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6)),
+                    false
+            );
+            session.submitPlan(0, "done", 1_100L);
+            long now = 1_200L;
+            for (int turn = 0; turn < 15 && session.phase() != TurnPhase.GAME_OVER; turn++) {
+                if (session.phase() == TurnPhase.REVISION && session.activeSeatIndex() == 0) {
+                    session.executeTurn(0, now);
+                }
+                int safety = 0;
+                while (session.phase() == TurnPhase.EXECUTING && safety++ < 200) {
+                    now += 500L;
+                    session.stepExecution(now);
+                }
+            }
+            long scriptErrors = session.viewForSeat(0).recentEvents().stream()
+                    .filter(e -> e.seatIndex() == 1 && "SCRIPT_ERROR".equals(e.type()))
+                    .count();
+            assertEquals(0, scriptErrors, "Unexpected SCRIPT_ERROR across 15 turns for " + personality);
+        }
+    }
 }

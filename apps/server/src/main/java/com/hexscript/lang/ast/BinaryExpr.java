@@ -33,6 +33,10 @@ public record BinaryExpr(Expr left, Operator op, Expr right) implements Expr {
         }
         int lv = left.eval(variables, ctx);
         int rv = right.eval(variables, ctx);
+        return apply(lv, op, rv);
+    }
+
+    static int apply(int lv, Operator op, int rv) {
         return switch (op) {
             case ADD -> {
                 try {

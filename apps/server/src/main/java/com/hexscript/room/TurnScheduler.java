@@ -214,7 +214,7 @@ public class TurnScheduler {
                     if (roomManager.processRoomPresence(session, nowMs)) {
                         broadcaster.broadcastRoomState(session);
                     }
-                } catch (RuntimeException ex) {
+                } catch (RuntimeException | StackOverflowError ex) {
                     log.error("Unexpected error while processing presence for room {}", session.roomId(), ex);
                 }
             }
@@ -243,7 +243,7 @@ public class TurnScheduler {
                 } else if (stepped) {
                     broadcaster.broadcastRoomTick(session);
                 }
-            } catch (RuntimeException ex) {
+            } catch (RuntimeException | StackOverflowError ex) {
                 log.error("Unexpected error while ticking room {}", session.roomId(), ex);
             }
         }

@@ -2,14 +2,17 @@ package com.hexscript.lang;
 
 import com.hexscript.lang.ast.ActionStmt;
 import com.hexscript.lang.ast.AssignStmt;
+import com.hexscript.lang.ast.BinaryChainExpr;
 import com.hexscript.lang.ast.BinaryExpr;
 import com.hexscript.lang.ast.BlockStmt;
+import com.hexscript.lang.ast.CompareChainExpr;
 import com.hexscript.lang.ast.CompareExpr;
 import com.hexscript.lang.ast.Expr;
 import com.hexscript.lang.ast.IdentifierExpr;
 import com.hexscript.lang.ast.IfStmt;
 import com.hexscript.lang.ast.InfoExpr;
 import com.hexscript.lang.ast.LogStmt;
+import com.hexscript.lang.ast.LogicalChainExpr;
 import com.hexscript.lang.ast.LogicalExpr;
 import com.hexscript.lang.ast.MathFuncExpr;
 import com.hexscript.lang.ast.NumberExpr;
@@ -193,42 +196,67 @@ public final class PlanParser {
     }
 
     private static Expr parseOrExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
-        Expr left = parseAndExpr(tkz, depth);
+        Expr first = parseAndExpr(tkz, depth);
+        if (!tkz.peek(TokenType.OR)) {
+            return first;
+        }
+        List<Expr> operands = new ArrayList<>();
+        operands.add(first);
         int chain = 0;
         while (tkz.peek(TokenType.OR)) {
             checkChain(tkz, ++chain);
             tkz.consume();
-            left = new LogicalExpr(left, LogicalExpr.Operator.OR, parseAndExpr(tkz, depth));
+            operands.add(parseAndExpr(tkz, depth));
         }
-        return left;
+        return operands.size() == 2
+                ? new LogicalExpr(operands.get(0), LogicalExpr.Operator.OR, operands.get(1))
+                : new LogicalChainExpr(LogicalExpr.Operator.OR, operands);
     }
 
     private static Expr parseAndExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
-        Expr left = parseEqualityExpr(tkz, depth);
+        Expr first = parseEqualityExpr(tkz, depth);
+        if (!tkz.peek(TokenType.AND)) {
+            return first;
+        }
+        List<Expr> operands = new ArrayList<>();
+        operands.add(first);
         int chain = 0;
         while (tkz.peek(TokenType.AND)) {
             checkChain(tkz, ++chain);
             tkz.consume();
-            left = new LogicalExpr(left, LogicalExpr.Operator.AND, parseEqualityExpr(tkz, depth));
+            operands.add(parseEqualityExpr(tkz, depth));
         }
-        return left;
+        return operands.size() == 2
+                ? new LogicalExpr(operands.get(0), LogicalExpr.Operator.AND, operands.get(1))
+                : new LogicalChainExpr(LogicalExpr.Operator.AND, operands);
     }
 
     private static Expr parseEqualityExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
-        Expr left = parseRelationalExpr(tkz, depth);
+        Expr first = parseRelationalExpr(tkz, depth);
+        if (!tkz.peek(TokenType.EQ) && !tkz.peek(TokenType.NEQ)) {
+            return first;
+        }
+        List<CompareChainExpr.Step> steps = new ArrayList<>();
         int chain = 0;
         while (tkz.peek(TokenType.EQ) || tkz.peek(TokenType.NEQ)) {
             checkChain(tkz, ++chain);
             CompareExpr.Operator op = tkz.consume().type() == TokenType.EQ
                     ? CompareExpr.Operator.EQ
                     : CompareExpr.Operator.NEQ;
-            left = new CompareExpr(left, op, parseRelationalExpr(tkz, depth));
+            steps.add(new CompareChainExpr.Step(op, parseRelationalExpr(tkz, depth)));
         }
-        return left;
+        return steps.size() == 1
+                ? new CompareExpr(first, steps.get(0).op(), steps.get(0).right())
+                : new CompareChainExpr(first, steps);
     }
 
     private static Expr parseRelationalExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
-        Expr left = parseAdditiveExpr(tkz, depth);
+        Expr first = parseAdditiveExpr(tkz, depth);
+        if (!tkz.peek(TokenType.LT) && !tkz.peek(TokenType.LTE)
+                && !tkz.peek(TokenType.GT) && !tkz.peek(TokenType.GTE)) {
+            return first;
+        }
+        List<CompareChainExpr.Step> steps = new ArrayList<>();
         int chain = 0;
         while (tkz.peek(TokenType.LT) || tkz.peek(TokenType.LTE)
                 || tkz.peek(TokenType.GT) || tkz.peek(TokenType.GTE)) {
@@ -240,26 +268,38 @@ public final class PlanParser {
                 case GTE -> CompareExpr.Operator.GTE;
                 default -> throw new IllegalStateException("Unexpected comparison operator");
             };
-            left = new CompareExpr(left, op, parseAdditiveExpr(tkz, depth));
+            steps.add(new CompareChainExpr.Step(op, parseAdditiveExpr(tkz, depth)));
         }
-        return left;
+        return steps.size() == 1
+                ? new CompareExpr(first, steps.get(0).op(), steps.get(0).right())
+                : new CompareChainExpr(first, steps);
     }
 
     private static Expr parseAdditiveExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
-        Expr left = parseTerm(tkz, depth);
+        Expr first = parseTerm(tkz, depth);
+        if (!tkz.peek(TokenType.PLUS) && !tkz.peek(TokenType.MINUS)) {
+            return first;
+        }
+        List<BinaryChainExpr.Step> steps = new ArrayList<>();
         int chain = 0;
         while (tkz.peek(TokenType.PLUS) || tkz.peek(TokenType.MINUS)) {
             checkChain(tkz, ++chain);
             BinaryExpr.Operator op = tkz.consume().type() == TokenType.PLUS
                     ? BinaryExpr.Operator.ADD
                     : BinaryExpr.Operator.SUB;
-            left = new BinaryExpr(left, op, parseTerm(tkz, depth));
+            steps.add(new BinaryChainExpr.Step(op, parseTerm(tkz, depth)));
         }
-        return left;
+        return steps.size() == 1
+                ? new BinaryExpr(first, steps.get(0).op(), steps.get(0).right())
+                : new BinaryChainExpr(first, steps);
     }
 
     private static Expr parseTerm(PlanTokenizer tkz, int depth) throws SyntaxError {
-        Expr left = parseUnaryExpr(tkz, depth);
+        Expr first = parseUnaryExpr(tkz, depth);
+        if (!tkz.peek(TokenType.STAR) && !tkz.peek(TokenType.SLASH) && !tkz.peek(TokenType.PERCENT)) {
+            return first;
+        }
+        List<BinaryChainExpr.Step> steps = new ArrayList<>();
         int chain = 0;
         while (tkz.peek(TokenType.STAR) || tkz.peek(TokenType.SLASH) || tkz.peek(TokenType.PERCENT)) {
             checkChain(tkz, ++chain);
@@ -269,9 +309,11 @@ public final class PlanParser {
                 case PERCENT -> BinaryExpr.Operator.MOD;
                 default -> throw new IllegalStateException("Unexpected operator");
             };
-            left = new BinaryExpr(left, op, parseUnaryExpr(tkz, depth));
+            steps.add(new BinaryChainExpr.Step(op, parseUnaryExpr(tkz, depth)));
         }
-        return left;
+        return steps.size() == 1
+                ? new BinaryExpr(first, steps.get(0).op(), steps.get(0).right())
+                : new BinaryChainExpr(first, steps);
     }
 
     private static Expr parseUnaryExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
