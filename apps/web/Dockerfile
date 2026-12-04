@@ -9,7 +9,7 @@ WORKDIR /app
 
 ARG NEXT_PUBLIC_API_URL=http://localhost:8080
 ARG NEXT_PUBLIC_WS_URL=ws://localhost:8080/ws
-ARG NEXT_PUBLIC_SITE_URL=https://hexscript.vercel.app
+ARG NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
@@ -29,9 +29,9 @@ ENV HOSTNAME=0.0.0.0
 
 RUN addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs nextjs
 
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=root:nodejs --chmod=a-w,a+rX /app/public ./public
+COPY --from=builder --chown=root:nodejs --chmod=a-w,a+rX /app/.next/standalone ./
+COPY --from=builder --chown=root:nodejs --chmod=a-w,a+rX /app/.next/static ./.next/static
 
 USER nextjs
 EXPOSE 3000

@@ -10,3 +10,7 @@ out/
 !.env.example
 *.iml
 *.log
+src/test/
+gradlew.bat
+Dockerfile
+.dockerignore

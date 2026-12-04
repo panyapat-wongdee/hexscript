@@ -170,6 +170,56 @@
       "repeatCount": 32,
       "suffix": "1",
       "expectedValid": false
+    },
+    {
+      "name": "int32_max_valid",
+      "script": "x = 2147483647\ndone",
+      "expectedValid": true
+    },
+    {
+      "name": "int32_overflow_invalid",
+      "script": "x = 2147483648\ndone",
+      "expectedValid": false
+    },
+    {
+      "name": "nested_dangling_else_valid",
+      "script": "if (1) then if (1) then done else done",
+      "expectedValid": true
+    },
+    {
+      "name": "malformed_v2_move_empty_invalid",
+      "script": "move()\ndone",
+      "expectedValid": false
+    },
+    {
+      "name": "malformed_v2_shoot_missing_power_invalid",
+      "script": "shoot(1)\ndone",
+      "expectedValid": false
+    },
+    {
+      "name": "malformed_v2_nearby_empty_invalid",
+      "script": "x = nearby()\ndone",
+      "expectedValid": false
+    },
+    {
+      "name": "malformed_v2_canmove_empty_invalid",
+      "script": "x = canmove()\ndone",
+      "expectedValid": false
+    },
+    {
+      "name": "bare_log_invalid",
+      "script": "log\ndone",
+      "expectedValid": false
+    },
+    {
+      "name": "unary_and_power_associativity_valid",
+      "script": "x = -2 ^ 2\ny = 2 ^ -1\nz = 2 ^ 3 ^ 2\ndone",
+      "expectedValid": true
+    },
+    {
+      "name": "mixed_relational_logical_chain_valid",
+      "script": "if (1 + 2 == 3 && !0 || 4 < 5) then done",
+      "expectedValid": true
     }
   ]
 }

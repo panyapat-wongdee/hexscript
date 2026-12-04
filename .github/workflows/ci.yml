@@ -23,10 +23,13 @@ jobs:
         working-directory: apps/server
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
 
       - name: Set up JDK 25
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: "temurin"
           java-version: "25"
@@ -44,10 +47,10 @@ jobs:
         working-directory: apps/web
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Set up Node.js 24
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24"
           cache: "npm"
@@ -55,6 +58,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Run ESLint
         run: npm run lint
@@ -74,10 +80,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
@@ -85,7 +96,6 @@ jobs:
       - name: Build Docker Compose images
         env:
           DOCKER_BUILDKIT: "1"
-          COMPOSE_DOCKER_CLI_BUILD: "1"
         run: docker compose build
 
       - name: Start stack and wait for healthy containers
@@ -98,15 +108,29 @@ jobs:
           curl -fsS -X POST http://localhost:8080/api/plans/validate -H 'Content-Type: application/json' -d '{"script":"done"}' | grep -q '"valid":true'
           curl -fsS -X POST http://localhost:8080/api/rooms -H 'Content-Type: application/json' -d '{"mode":"ONE_PLAYER_BOT","playerName":"CISmoke"}' | grep -q '"roomId"'
           SERVER_HEADERS=$(curl -fsS -D - -o /dev/null -H 'Origin: http://localhost:3000' http://localhost:8080/api/health)
-          echo "$SERVER_HEADERS" | grep -qi 'Access-Control-Allow-Origin'
+          echo "$SERVER_HEADERS" | grep -qi '^Access-Control-Allow-Origin: http://localhost:3000'
+          EVIL_HEADERS=$(curl -fsS -D - -o /dev/null -H 'Origin: https://evil.example' http://localhost:8080/api/health)
+          if echo "$EVIL_HEADERS" | grep -qi '^Access-Control-Allow-Origin:'; then
+            echo "Untrusted origin received Access-Control-Allow-Origin!"
+            exit 1
+          fi
           echo "$SERVER_HEADERS" | grep -qi 'X-Content-Type-Options: nosniff'
           echo "$SERVER_HEADERS" | grep -qi "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'"
           echo "$SERVER_HEADERS" | grep -qi 'Cache-Control: no-store'
           OVERSIZED_STATUS=$(node -e 'process.stdout.write(JSON.stringify({script:"x".repeat(300000)}))' | curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/plans/validate -H 'Content-Type: application/json' --data-binary @-)
           [ "$OVERSIZED_STATUS" = "413" ]
+          CHUNKED_STATUS=$(node -e 'process.stdout.write(JSON.stringify({script:"x".repeat(300000)}))' | curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/plans/validate -H 'Content-Type: application/json' -H 'Transfer-Encoding: chunked' --data-binary @-)
+          [ "$CHUNKED_STATUS" = "413" ]
+          WS_STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Origin: http://localhost:3000' http://localhost:8080/ws)
+          [ "$WS_STATUS" = "101" ]
           WEB_HEADERS=$(curl -fsS -D - -o /dev/null http://localhost:3000/)
           echo "$WEB_HEADERS" | grep -qi 'Content-Security-Policy:'
           echo "$WEB_HEADERS" | grep -qi 'http://localhost:8080'
+          echo "$WEB_HEADERS" | grep -qi 'ws://localhost:8080'
+          if docker compose logs server | grep -qiE 'CDS will be disabled|UseCompressedOops.*different'; then
+            echo "Unexpected AppCDS mismatch warning in server logs!"
+            exit 1
+          fi
           echo "$WEB_HEADERS" | grep -qi 'X-Frame-Options: DENY'
           echo "$WEB_HEADERS" | grep -qi 'X-Content-Type-Options: nosniff'
           if echo "$WEB_HEADERS" | grep -qi '^X-Powered-By:'; then
@@ -135,14 +159,16 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Verify required files and no tracked build/cache/env artifacts
         run: |
           test -f README.md
+          test -f LICENSE
           test -f docs/architecture.md
           test -f docs/language-spec.md
           test -f docs/deployment.md
+          test -f docs/parity/hexscript-corpus.json
           test -f docker-compose.yml
           test -f render.yaml
           test -f deploy/cloudrun-service.yaml
@@ -153,7 +179,7 @@ jobs:
           test -f apps/server/.env.example
           test -f apps/server/gradle/wrapper/gradle-wrapper.jar
           test -x apps/server/gradlew
-          if git ls-files | grep -E '(^|/)(node_modules|\.next|build|\.gradle|\.idea|\.superpowers|coverage|apps/server/bin)/|\.tsbuildinfo$'; then
+          if git ls-files | grep -E '(^|/)(node_modules|\.next|build|\.gradle|\.idea|\.vscode|\.vercel|out|\.superpowers|coverage|apps/server/bin)/|(\.tsbuildinfo|\.class|\.DS_Store|next-env\.d\.ts)$'; then
             echo "Forbidden generated/cache files are tracked in git!"
             exit 1
           fi

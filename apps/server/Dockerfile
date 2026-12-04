@@ -1,13 +1,13 @@
+# syntax=docker/dockerfile:1
 FROM eclipse-temurin:25-jdk-alpine AS builder
 WORKDIR /workspace
 
 COPY gradle gradle
 COPY gradlew build.gradle settings.gradle ./
-RUN sed -i 's/\r$//' gradlew && chmod +x gradlew \
-    && ./gradlew dependencies --no-daemon
-
 COPY src/main src/main
-RUN ./gradlew bootJar --no-daemon \
+RUN --mount=type=cache,target=/root/.gradle \
+    sed -i 's/\r$//' gradlew && chmod +x gradlew \
+    && ./gradlew bootJar --no-daemon \
     && mkdir -p /app \
     && find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-plain.jar' -exec cp {} /app/app.jar \; \
     && test -s /app/app.jar \
@@ -19,7 +19,7 @@ WORKDIR /app/application
 RUN addgroup -S hexscript && adduser -S -G hexscript hexscript
 COPY --from=builder --chown=root:hexscript --chmod=a-w,a+rX /app/application /app/application
 
-RUN java -XX:+UseSerialGC -XX:TieredStopAtLevel=1 \
+RUN java -Xmx512m -XX:+UseCompressedOops -XX:+UseSerialGC -XX:TieredStopAtLevel=1 \
     -XX:ArchiveClassesAtExit=/tmp/app.jsa \
     -Dspring.context.exit=onRefresh \
     -jar /app/application/app.jar --server.port=0 \
@@ -36,4 +36,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
     CMD wget -q -O - "http://127.0.0.1:${PORT:-8080}/api/health" > /dev/null || exit 1
 
-ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k} -XX:SharedArchiveFile=/app/application/app.jsa -jar /app/application/app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k} -XX:SharedArchiveFile=/app/application/app.jsa -jar /app/application/app.jar \"$@\"", "--"]
