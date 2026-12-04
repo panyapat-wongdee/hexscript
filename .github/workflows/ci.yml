@@ -109,7 +109,8 @@ jobs:
           curl -fsS -X POST http://localhost:8080/api/rooms -H 'Content-Type: application/json' -d '{"mode":"ONE_PLAYER_BOT","playerName":"CISmoke"}' | grep -q '"roomId"'
           SERVER_HEADERS=$(curl -fsS -D - -o /dev/null -H 'Origin: http://localhost:3000' http://localhost:8080/api/health)
           echo "$SERVER_HEADERS" | grep -qi '^Access-Control-Allow-Origin: http://localhost:3000'
-          EVIL_HEADERS=$(curl -fsS -D - -o /dev/null -H 'Origin: https://evil.example' http://localhost:8080/api/health)
+          EVIL_HEADERS=$(curl -sS -D - -o /dev/null -H 'Origin: https://evil.example' http://localhost:8080/api/health)
+          echo "$EVIL_HEADERS" | grep -qE '^HTTP/.* 403'
           if echo "$EVIL_HEADERS" | grep -qi '^Access-Control-Allow-Origin:'; then
             echo "Untrusted origin received Access-Control-Allow-Origin!"
             exit 1
