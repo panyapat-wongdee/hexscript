@@ -297,4 +297,47 @@ describe("puzzleEngine & 10 curated missions", () => {
     savePuzzleCompletion("mission-6-forward-base", 3);
     expect(loadPuzzleProgress()["mission-6-forward-base"]?.stars).toBe(3);
   });
+
+  it("persists user variables mutated after the first action across steps and turns", () => {
+    const mission1 = PUZZLE_MISSIONS.find((m) => m.id === "mission-1-first-expansion")!;
+    let session = createPuzzleSession(mission1);
+    session = submitPuzzlePlan(session, "move up\ncounter = counter + 1\ndone");
+    // Step 1: move up
+    session = stepPuzzleExecution(session);
+    // Step 2: counter = counter + 1, then done
+    session = stepPuzzleExecution(session);
+    expect(session.seats[0].variables.get("counter")).toBe(1);
+
+    // Turn 2: counter increments again from persisted 1 -> 2
+    session = submitPuzzlePlan(session, "counter = counter + 1\ndone");
+    session = stepPuzzleExecution(session);
+    expect(session.seats[0].variables.get("counter")).toBe(2);
+  });
+
+  it("does not misclassify Seat 1 Bot own City Center as enemy in Fog-of-War missions", () => {
+    const mission3 = PUZZLE_MISSIONS.find((m) => m.id === "mission-3-fog-sniper")!;
+    const botMission = {
+      ...mission3,
+      rows: 10,
+      cols: 10,
+      seat0Spawn: { row: 0, col: 0 },
+      seat1Spawn: { row: 9, col: 9 },
+      seat1Budget: 500,
+      botPlan: "if (opponent > 0) then { shoot(opponent % 10, 10) } else { invest 10 }\ndone",
+    };
+    let session = createPuzzleSession(botMission);
+    session = submitPuzzlePlan(session, "done");
+    while (session.phase === "EXECUTING" && session.activeSeatIndex === 0) {
+      session = stepPuzzleExecution(session);
+    }
+    // Step Seat 1 Bot turn: Seat 1 must invest on its own center rather than shooting itself
+    while (session.phase === "EXECUTING" && session.activeSeatIndex === 1) {
+      session = stepPuzzleExecution(session);
+    }
+    const botInvested = session.events.some(
+      (e) => e.seatIndex === 1 && e.type === "INVEST"
+    );
+    expect(botInvested).toBe(true);
+    expect(session.tiles.get("9,9")?.deposit).toBeGreaterThan(mission3.seat1CenterDeposit ?? 100);
+  });
 });

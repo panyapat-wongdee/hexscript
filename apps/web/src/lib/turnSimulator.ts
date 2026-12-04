@@ -573,6 +573,7 @@ export function* stepHexScriptStatements(
           case "maxdeposit":
             return ctx.maxDeposit;
           case "random":
+            recordSensorEval();
             return ctx.randomSeed;
           case "turn":
             return ctx.turn;
@@ -600,6 +601,7 @@ export function* stepHexScriptStatements(
             return centerTile ? Math.trunc(centerTile.deposit) : 0;
           }
           case "ownedcount": {
+            recordSensorEval();
             let count = 0;
             for (const tile of ctx.tileMap.values()) {
               if (tile.ownerSeat === ctx.seatIndex) {
@@ -613,13 +615,22 @@ export function* stepHexScriptStatements(
         }
       }
       case "info": {
-        if (expr.kind === "OPPONENT") return computeOpponent();
+        if (expr.kind === "OPPONENT") {
+          recordSensorEval();
+          return computeOpponent();
+        }
         const dir =
           expr.direction ??
           (expr.directionExpr ? directionFromCode(evalExpr(expr.directionExpr)) : null);
         if (!dir) return 0;
-        if (expr.kind === "NEARBY") return computeNearby(dir);
-        if (expr.kind === "CANMOVE") return computeCanMove(dir);
+        if (expr.kind === "NEARBY") {
+          recordSensorEval();
+          return computeNearby(dir);
+        }
+        if (expr.kind === "CANMOVE") {
+          recordSensorEval();
+          return computeCanMove(dir);
+        }
         return 0;
       }
       case "unaryNot":
@@ -714,6 +725,20 @@ export function* stepHexScriptStatements(
   };
 
   let segmentStatements = 0;
+  let sensorEvalsThisAction = 0;
+  let totalSensorEvalsThisTurn = 0;
+  const MAX_SENSOR_EVALS_PER_ACTION = 50_000;
+  const MAX_TOTAL_TURN_SENSOR_EVALS = 250_000;
+  const recordSensorEval = () => {
+    sensorEvalsThisAction += 1;
+    totalSensorEvalsThisTurn += 1;
+    if (sensorEvalsThisAction > MAX_SENSOR_EVALS_PER_ACTION) {
+      throw new SimEvalError(`Sensor evaluation limit exceeded (max ${MAX_SENSOR_EVALS_PER_ACTION})`);
+    }
+    if (totalSensorEvalsThisTurn > MAX_TOTAL_TURN_SENSOR_EVALS) {
+      throw new SimEvalError(`Sensor evaluation limit exceeded (max ${MAX_TOTAL_TURN_SENSOR_EVALS} per turn)`);
+    }
+  };
   const maxTurnStatements = Math.max(
     ctx.maxStatementsPerTurn,
     Math.min(250_000, ctx.maxStatementsPerTurn * 5)
@@ -851,12 +876,14 @@ export function* stepHexScriptStatements(
       }
 
       case "action": {
-        segmentStatements = 0;
+        segmentStatements++;
         ctx.executedStatements++;
         const from: HexCoord = { ...ctx.crewCoord };
         const makeStep = (
           patch: Omit<SimStep, "index" | "line" | "from" | "budgetAfter">
         ): SimStep => {
+          segmentStatements = 0;
+          sensorEvalsThisAction = 0;
           const step: SimStep = {
             index: ctx.steps.length + 1,
             line: stmt.line,
@@ -1061,7 +1088,7 @@ export function* stepHexScriptStatements(
             });
             return;
           }
-          const currentDeposit = tile?.deposit ?? 0;
+          const currentDeposit = Math.trunc(tile?.deposit ?? 0);
           const gap = Math.max(0, ctx.maxDeposit - currentDeposit);
           const actual = Math.min(amount, gap);
           if (actual <= 0) {
@@ -1261,7 +1288,15 @@ export function* stepHexScriptStatements(
                   }
                 }
                 ctx.defeatedSeats.add(defeatedSeat);
-                ctx.turnEnded = true;
+                let aliveSeats = 0;
+                for (const t of ctx.tileMap.values()) {
+                  if (t.isCityCenter && t.ownerSeat !== null && !ctx.defeatedSeats.has(t.ownerSeat)) {
+                    aliveSeats += 1;
+                  }
+                }
+                if (defeatedSeat === ctx.seatIndex || aliveSeats <= 1) {
+                  ctx.turnEnded = true;
+                }
               }
             }
           }

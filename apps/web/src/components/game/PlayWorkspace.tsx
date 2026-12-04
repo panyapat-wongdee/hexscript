@@ -107,6 +107,7 @@ function computeAppendedEvents(
 function isSkippedOrNonDamagingAction(event: TurnEventView): boolean {
   return (
     /\bskipped\b/i.test(event.message) ||
+    /\bblocked\b/i.test(event.message) ||
     /missed off-grid/i.test(event.message) ||
     /^Shot neutral tile\b/i.test(event.message)
   );
@@ -650,9 +651,12 @@ function RoomContent({
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {room.mode === "TWO_PLAYER_ONLINE" &&
                     room.config.fogOfWar &&
-                    room.phase !== "GAME_OVER"
+                    room.phase !== "GAME_OVER" &&
+                    !room.allowSpectators
                       ? "Fog of War Active — Full board reveals at Game Over."
-                      : "Watching live territory, crew positions, and combat telemetry. Construction plans and private script internals stay hidden until Game Over."}
+                      : room.allowSpectators && room.config.fogOfWar && room.phase !== "GAME_OVER"
+                        ? "Open Observer — Viewing full un-fogged board. Construction plans and private script internals stay hidden until Game Over."
+                        : "Watching live territory, crew positions, and combat telemetry. Construction plans and private script internals stay hidden until Game Over."}
                   </p>
                 </CardContent>
               </Card>
@@ -947,7 +951,11 @@ export function PlayWorkspace({
         } else if (ev.type === "RELOCATE") {
           pickCue("relocate", 4);
         } else if (ev.type === "MOVE") {
-          pickCue("move", 1);
+          if (!skippedAction) {
+            pickCue("move", 1);
+          }
+        } else if (ev.type === "DEFEAT") {
+          pickCue("defeat", 7);
         } else if (ev.type === "SCRIPT_ERROR") {
           pickCue("error", 6);
         } else if (ev.type === "VICTORY") {

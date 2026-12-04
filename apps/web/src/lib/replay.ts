@@ -133,20 +133,63 @@ function fromBase64Url(b64: string): string {
   return new TextDecoder().decode(base64UrlToBytes(b64));
 }
 
+const MAX_INCOMING_HASH_CHARS = 32_768;
+
+async function readStreamWithLimit(
+  readable: ReadableStream<Uint8Array>,
+  maxBytes: number
+): Promise<Uint8Array> {
+  const reader = readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`Stream output exceeds ${maxBytes} byte cap`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 async function compressDeflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
   const cs = new CompressionStream("deflate-raw");
   const writer = cs.writable.getWriter();
-  await writer.write(bytes as unknown as BufferSource);
-  await writer.close();
-  return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+  const readPromise = readStreamWithLimit(cs.readable, MAX_REPLAY_BYTES);
+  const writePromise = (async () => {
+    await writer.write(bytes as unknown as BufferSource);
+    await writer.close();
+  })();
+  const [compressed] = await Promise.all([readPromise, writePromise]);
+  return compressed;
 }
 
-async function decompressDeflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
+async function decompressDeflateRaw(bytes: Uint8Array, maxOutputBytes = MAX_REPLAY_BYTES): Promise<Uint8Array> {
   const ds = new DecompressionStream("deflate-raw");
   const writer = ds.writable.getWriter();
-  await writer.write(bytes as unknown as BufferSource);
-  await writer.close();
-  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  const readPromise = readStreamWithLimit(ds.readable, maxOutputBytes);
+  const writePromise = (async () => {
+    await writer.write(bytes as unknown as BufferSource);
+    await writer.close();
+  })().catch(() => {
+    // Ignore write/close rejection when reader aborts an oversized stream
+  });
+  const [decompressed] = await Promise.all([readPromise, writePromise]);
+  return decompressed;
 }
 
 export function encodeReplayToHash(replay: HexScriptReplayV1): string {
@@ -201,10 +244,13 @@ export function decodeReplayFromHash(hash: string): HexScriptReplayV1 | null {
 
 export async function decodeReplayFromHashAsync(hash: string): Promise<HexScriptReplayV1 | null> {
   try {
+    if (hash.length > MAX_INCOMING_HASH_CHARS) {
+      return null;
+    }
     const trimmed = hash.startsWith("#") ? hash.slice(1) : hash;
     if (trimmed.startsWith("replay2=") && typeof DecompressionStream !== "undefined") {
       const raw = base64UrlToBytes(trimmed.slice("replay2=".length));
-      const decompressed = await decompressDeflateRaw(raw);
+      const decompressed = await decompressDeflateRaw(raw, MAX_REPLAY_BYTES);
       const parsed = JSON.parse(new TextDecoder().decode(decompressed)) as unknown;
       return isValidReplay(parsed) ? parsed : null;
     }
@@ -247,6 +293,7 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
     const center = initialCenters.get(p.seatIndex);
     return {
       ...p,
+      defeated: false,
       cityCenterRow: center ? center.row : p.cityCenterRow,
       cityCenterCol: center ? center.col : p.cityCenterCol,
       crewRow: center ? center.row : p.crewRow,
@@ -258,8 +305,12 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
   for (let i = 0; i < limit; i++) {
     const ev = replay.events[i];
     const defeatedSeatBefore =
-      ev.type === "DEFEAT" && ev.row !== null && ev.col !== null
-        ? (tileMap.get(`${ev.row},${ev.col}`)?.ownerSeat ?? null)
+      ev.type === "DEFEAT"
+        ? ev.row !== null && ev.col !== null
+          ? (tileMap.get(`${ev.row},${ev.col}`)?.ownerSeat ?? (ev.seatIndex >= 0 ? ev.seatIndex : null))
+          : ev.seatIndex >= 0
+            ? ev.seatIndex
+            : null
         : null;
     if (ev.row !== null && ev.col !== null) {
       const key = `${ev.row},${ev.col}`;
@@ -337,6 +388,16 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
         defeatedPlayer.defeated = true;
       }
     }
+  }
+
+  const ownedCounts = new Map<number, number>();
+  for (const tile of tileMap.values()) {
+    if (tile.ownerSeat !== null) {
+      ownedCounts.set(tile.ownerSeat, (ownedCounts.get(tile.ownerSeat) ?? 0) + 1);
+    }
+  }
+  for (const player of players) {
+    player.ownedRegionCount = ownedCounts.get(player.seatIndex) ?? 0;
   }
 
   return {

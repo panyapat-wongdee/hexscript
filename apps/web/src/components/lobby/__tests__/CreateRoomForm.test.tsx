@@ -155,4 +155,15 @@ describe("CreateRoomForm Phase 3 toggles", () => {
       })
     );
   });
+
+  it("exposes territoryWinPercent input in Advanced Settings and validates bounds", async () => {
+    render(<CreateRoomForm playerName="Commander" />);
+    fireEvent.click(screen.getByRole("button", { name: /match rules/i }));
+    const territoryInput = screen.getByLabelText(/territory win %/i) as HTMLInputElement;
+    expect(territoryInput.value).toBe("0");
+
+    fireEvent.change(territoryInput, { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("button", { name: /launch match/i }));
+    expect(await screen.findByText(/territory win threshold must be 0/i)).toBeInTheDocument();
+  });
 });

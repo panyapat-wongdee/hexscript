@@ -2354,4 +2354,37 @@ describe("PlayWorkspace", () => {
 
     expect(screen.getByLabelText(/hexscript code editor/i)).toHaveValue("move up\ndone");
   });
+
+  it("shows Open Observer copy for opted-in spectators in 2P Fog matches", async () => {
+    saveSeatSession({
+      roomId: "SPEC2P",
+      seatToken: "spec-tok",
+      seatIndex: -1,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Watcher",
+    });
+    const base = makeRoom({
+      roomId: "SPEC2P",
+      mode: "TWO_PLAYER_ONLINE",
+      phase: "INIT_PLANNING",
+      viewerSeat: -1,
+      allowSpectators: true,
+    });
+    const { store } = createHarness({
+      ...base,
+      config: { ...base.config, fogOfWar: true },
+    });
+
+    render(
+      <PlayWorkspace
+        roomId="SPEC2P"
+        store={store}
+        skipLocalMonacoBootstrap={true}
+      />
+    );
+
+    const panel = await screen.findByTestId("spectator-readonly-panel");
+    expect(panel).toHaveTextContent(/Open Observer/i);
+    expect(panel).not.toHaveTextContent(/Full board reveals at Game Over/i);
+  });
 });

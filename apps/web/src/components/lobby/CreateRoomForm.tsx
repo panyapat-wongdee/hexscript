@@ -372,6 +372,7 @@ export function CreateRoomForm({
     setArchetype(presetId);
     setUnlimitedTimers(merged.unlimitedTimers);
     setEnableTerrain(Boolean(merged.enableTerrain));
+    setFogOfWar(Boolean(merged.fogOfWar));
     setTerritoryWinPercent(merged.territoryWinPercent ?? 0);
     setNumericConfig({
       rows: String(merged.rows),
@@ -396,6 +397,11 @@ export function CreateRoomForm({
     const validation = validateAndBuildConfig(numericConfig, unlimitedTimers);
     if (!validation.config) {
       setErrorMessage(validation.error ?? "Invalid match configuration.");
+      return;
+    }
+
+    if (territoryWinPercent !== 0 && (territoryWinPercent < 50 || territoryWinPercent > 90)) {
+      setErrorMessage("Territory win threshold must be 0 (off) or between 50% and 90%.");
       return;
     }
 
@@ -473,7 +479,7 @@ export function CreateRoomForm({
             </span>
           )}
         </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {MATCH_ARCHETYPES.map((preset) => {
             const selected = archetype === preset.id;
             return (
@@ -850,6 +856,23 @@ export function CreateRoomForm({
                 min={GAME_CONFIG_LIMITS.minMaxTurns}
                 value={numericConfig.maxTurns}
                 onChange={(e) => updateField("maxTurns", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-territory-win">
+                Territory Win % (0 = Off, 50–90)
+              </Label>
+              <Input
+                id="config-territory-win"
+                type="number"
+                min={0}
+                max={90}
+                value={territoryWinPercent}
+                onChange={(e) => {
+                  setArchetype("custom");
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  setTerritoryWinPercent(Number.isFinite(parsed) ? parsed : 0);
+                }}
               />
             </div>
           </div>

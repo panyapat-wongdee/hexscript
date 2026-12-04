@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -510,8 +511,15 @@ export function HexBoard({
   const [containerWidth, setContainerWidth] = useState(0);
   const [hoveredCoord, setHoveredCoord] = useState<HexCoord | null>(null);
   const [rovingFocusTile, setRovingFocusTile] = useState<HexCoord | null>(null);
-  const [showCoords, setShowCoords] = useState(() => loadBoardFlag(SHOW_COORDS_KEY));
-  const [showCompass, setShowCompass] = useState(() => loadBoardFlag(SHOW_COMPASS_KEY));
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+  const [showCoordsOverride, setShowCoords] = useState<boolean | null>(null);
+  const [showCompassOverride, setShowCompass] = useState<boolean | null>(null);
+  const showCoords = showCoordsOverride ?? (isClient ? loadBoardFlag(SHOW_COORDS_KEY) : false);
+  const showCompass = showCompassOverride ?? (isClient ? loadBoardFlag(SHOW_COMPASS_KEY) : false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchStartDistRef = useRef<number | null>(null);
@@ -1066,11 +1074,11 @@ export function HexBoard({
               Fortress (½ Dmg)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-xs border border-[#a855f7] bg-[#2e1065]" />
+              <span className="h-3 w-3 rounded-xs border border-[#67e8f9] bg-[#083344]" />
               Watchtower (+Vision)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-xs border border-[#eab308] bg-[#422006]" />
+              <span className="h-3 w-3 rounded-xs border border-[#d8b4fe] bg-[#2e1065]" />
               Ruin (+500)
             </span>
           </>

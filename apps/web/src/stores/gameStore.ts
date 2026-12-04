@@ -458,6 +458,8 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
         activeWakeAbort?.abort();
         activeWakeAbort = null;
+        validateAbort?.abort();
+        validateAbort = null;
         deactivateActiveTransport();
 
         if (!normalizedRoomId || !trimmedToken) {
@@ -481,6 +483,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             connectionStatus: "connecting",
             wakingUp: false,
             wakeElapsedMs: 0,
+            validating: false,
             errorBanner: null,
           });
         } else {
@@ -658,6 +661,8 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         clearLintTimer();
         activeWakeAbort?.abort();
         activeWakeAbort = null;
+        validateAbort?.abort();
+        validateAbort = null;
         deactivateActiveTransport();
         set({ ...INITIAL_STATE });
       },

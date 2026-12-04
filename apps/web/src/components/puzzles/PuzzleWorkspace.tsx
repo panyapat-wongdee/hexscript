@@ -104,7 +104,8 @@ export function PuzzleWorkspace({
     ok: boolean;
     message: string;
   } | null>(null);
-  const [sfxMuted, setSfxMuted] = useState<boolean>(() => loadSfxMuted());
+  const [sfxMutedOverride, setSfxMuted] = useState<boolean | null>(null);
+  const sfxMuted = sfxMutedOverride ?? (isClient ? loadSfxMuted() : false);
   const [followAction, setFollowAction] = useState(true);
   const [vfxEffects, setVfxEffects] = useState<BoardVfxEffect[]>([]);
   const [progressVersion, setProgressVersion] = useState(0);

@@ -148,6 +148,8 @@ const DIRECTION_TOKENS: Readonly<Partial<Record<HexTokenType, HexDirection>>> = 
 const MAX_INT_32 = 2_147_483_647;
 const MAX_AST_DEPTH = 32;
 const MAX_BINARY_CHAIN = 128;
+export const MAX_TOKENS = 8_192;
+export const MAX_SCRIPT_CHARS = 32_768;
 
 function isAsciiDigit(ch: string): boolean {
   return ch >= "0" && ch <= "9";
@@ -162,6 +164,13 @@ function isIdentPart(ch: string): boolean {
 }
 
 export function tokenizeHexScript(source: string): HexToken[] {
+  if (source.length > MAX_SCRIPT_CHARS) {
+    throw new HexSyntaxError(
+      `Script exceeds maximum length of ${MAX_SCRIPT_CHARS.toLocaleString("en-US")} characters.`,
+      1,
+      1
+    );
+  }
   const tokens: HexToken[] = [];
   let index = 0;
   let line = 1;
@@ -342,8 +351,19 @@ export function tokenizeHexScript(source: string): HexToken[] {
           throw new HexSyntaxError(`Unexpected character: '${ch}'`, tokenLine, tokenCol);
         }
     }
+    if (tokens.length >= MAX_TOKENS) {
+      throw new HexSyntaxError(
+        `Plan exceeds maximum token count (${MAX_TOKENS})`,
+        tokenLine,
+        tokenCol
+      );
+    }
   }
 
+  // Note: token push limit is enforced inside tokenizeHexScript via pushToken()
+  if (tokens.length >= MAX_TOKENS) {
+    throw new HexSyntaxError(`Plan exceeds maximum token count (${MAX_TOKENS})`, line, column);
+  }
   tokens.push({ type: "EOF", lexeme: "", line, column });
   return tokens;
 }
@@ -369,7 +389,6 @@ class HexParser {
   }
 
   private enterDepth(): void {
-    this.depth++;
     if (this.depth > MAX_AST_DEPTH) {
       const t = this.peek();
       throw new HexSyntaxError(
@@ -378,6 +397,7 @@ class HexParser {
         t.column
       );
     }
+    this.depth++;
   }
 
   private exitDepth(): void {
@@ -881,8 +901,6 @@ export function parseHexScript(source: string): HexProgram {
   const parser = new HexParser(tokens);
   return parser.parsePlan();
 }
-
-export const MAX_SCRIPT_CHARS = 32_768;
 
 export function validateHexScript(source: string): SyntaxDiagnostic[] {
   const normalized = source ?? "";

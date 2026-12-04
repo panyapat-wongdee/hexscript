@@ -489,4 +489,35 @@ describe("turnSimulator", () => {
     expect(openRes.finalVariables?.opp).toBe(21);
     expect(openRes.finalVariables?.nb).toBe(202);
   });
+
+  it("uses integer deposit truncation for INVEST, bounds invalid dynamic direction loops, and meters sensors", () => {
+    const room = makeRoom();
+    const tiles = room.tiles.map((t) =>
+      t.row === 2 && t.col === 2 ? { ...t, deposit: 999.4 } : t
+    );
+    const res = simulateTurnPreview({
+      room: { ...room, config: { ...room.config, maxDeposit: 1000 }, tiles },
+      script: "invest 10\ndone",
+      isDirtyDraft: true,
+    });
+    expect(res.steps[0].note).toBe("Invest 1 at (2, 2)");
+    expect(res.endBudget).toBe(room.players[0].budget! - 2); // 1 fee + 1 invest
+
+    // Invalid dynamic direction loop must terminate at statement limit instead of resetting counter
+    const loopRes = simulateTurnPreview({
+      room: { ...room, config: { ...room.config, maxStatementsPerTurn: 10 } },
+      script: "while (1) move(0)\ndone",
+      isDirtyDraft: true,
+    });
+    expect(loopRes.stepLimitReached).toBe(true);
+
+    // Excessive sensor evaluations trip SimEvalError
+    const sensorChain = Array.from({ length: 60 }, () => "opponent").join(" + ");
+    const sensorRes = simulateTurnPreview({
+      room,
+      script: `i = 0\nwhile (i < 1000) {\n x = ${sensorChain}\n i = i + 1\n}\ndone`,
+      isDirtyDraft: true,
+    });
+    expect(sensorRes.runtimeError).toMatch(/Sensor evaluation limit exceeded/i);
+  });
 });

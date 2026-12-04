@@ -828,4 +828,25 @@ describe("TileInspector", () => {
     expect(compass).toHaveTextContent("1");
     expect(compass).toHaveTextContent("6");
   });
+
+  it("renders matching Watchtower cyan and Ruin purple legend swatches", () => {
+    const tilesWithTerrain = buildSample4x4Tiles().map((t, idx) =>
+      idx === 0 ? { ...t, terrain: "WATCHTOWER" as const } : t
+    );
+    const { container } = render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={tilesWithTerrain}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+    expect(container.innerHTML).toContain("border-[#67e8f9]");
+    expect(container.innerHTML).toContain("border-[#d8b4fe]");
+  });
 });

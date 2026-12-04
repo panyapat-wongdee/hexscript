@@ -1395,4 +1395,31 @@ describe("gameStore", () => {
       vi.useRealTimers();
     }
   });
+
+  it("resets validating to false and aborts in-flight validation when reconnectRoom is called", async () => {
+    const { factory } = createMockTransportFactory();
+    let capturedSignal: AbortSignal | undefined;
+    const pendingValidate = new Promise<{ valid: boolean; diagnostics: [] }>(() => {});
+    const validatePlan = vi.fn().mockImplementation((_s: string, sig?: AbortSignal) => {
+      capturedSignal = sig;
+      return pendingValidate;
+    });
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot({ roomId: "REVAL1", stateSeq: 1 })),
+        validatePlan,
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("REVAL1", "tok-0");
+    void store.getState().validateDraftPlan();
+    expect(store.getState().validating).toBe(true);
+
+    await store.getState().reconnectRoom();
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(store.getState().validating).toBe(false);
+  });
 });
