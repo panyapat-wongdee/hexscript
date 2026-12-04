@@ -28,7 +28,7 @@ Steps:
 4. Leave `PORT` unset so Render injects its dynamic `PORT` environment variable, which Spring Boot binds via `server.port=${PORT:8080}`. Set `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true` when running behind a reverse proxy (Render, Cloud Run, Nginx) so per-IP rate limiting reads `X-Forwarded-For` right-to-left; leave it `false` for direct exposure.
 5. Wait for `/api/health` to return `{"status":"UP","service":"hexscript-server","activeRooms":0}` and copy your service URL (for example `https://hexscript-server.onrender.com`).
 
-> **Free plan tuning & cold-start UX:** `render.yaml` and `apps/server/Dockerfile` configure `JAVA_OPTS` (`-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k`), Spring Boot AppCDS (`app.jsa`), Tomcat compression/thread caps, and a **3-room limit** (`1m` `GAME_OVER` / `10m` idle eviction) to stay safely inside Render Free (`512 MB RAM / 0.1 CPU`). Because Render Free spins down after 15 minutes of inactivity without consuming hours via background pings, the Vercel UI detects cold starts on demand and displays a `"Waking up HexScript Server..."` loader polling `/api/health` until ready (~30–60s).
+> **Free plan tuning & cold-start UX:** `render.yaml` and `apps/server/Dockerfile` configure `JAVA_OPTS` (`-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k`), Spring Boot AppCDS (`app.jsa`), Tomcat compression and `server.tomcat.max-connections=128` (for Virtual Threads), and a **3-room limit** (`1m` `GAME_OVER` / `10m` idle eviction) to stay safely inside Render Free (`512 MB RAM / 0.1 CPU`). Because Render Free spins down after 15 minutes of inactivity without consuming hours via background pings, the Vercel UI detects cold starts on demand and displays a `"Waking up HexScript Server..."` loader polling `/api/health` until ready (~30–60s).
 
 ### Option B: Railway
 
@@ -113,7 +113,7 @@ A ready-to-apply Knative template is provided at [cloudrun-service.yaml](../depl
      - `HEXSCRIPT_PLAYER_DISCONNECT_GRACE_MS` (default `60000`): 60s countdown before a disconnected player forfeits (`GAME_OVER`, allowing the remaining player to **Continue vs Bot**).
      - `HEXSCRIPT_SPECTATOR_GRACE_MS` (default `10000`): 10s silent grace on unexpected spectator WebSocket drop (explicit `DELETE /api/rooms/{roomId}/spectate` removes immediately).
      - `HEXSCRIPT_ABANDONED_ROOM_GRACE_MS` (default `60000`): 60s countdown before an abandoned room (all human seats disconnected) is evicted.
-     - `HEXSCRIPT_RATE_LIMIT_ENABLED` (default `true`): enables per-IP token-bucket protection (`RateLimitFilter`) on room creation, listing, quick-play, join, spectate, rematch, resign, replay, delete, WebSocket handshake (`/ws`), and script validation endpoints (plus per-seat STOMP rate limits on `/plan`, `/sync`, `/playback*`, `/turn/execute`, `/emote`, and `/resign`).
+     - `HEXSCRIPT_RATE_LIMIT_ENABLED` (default `true`): enables per-IP token-bucket protection (`RateLimitFilter`) on room creation, listing, `GET /api/rooms/{roomId}`, `quick-play`, `join`, `bot-fill`, `continue-bot`, `spectate` / `DELETE /spectate`, `rematch`, `resign`, `replay`, `delete`, WebSocket handshake (`/ws`), and script validation endpoints (plus per-seat STOMP rate limits on `/plan`, `/sync`, `/playback*`, `/turn/execute`, `/emote`, and `/resign`).
      - `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS` (default `false`): when set to `true` behind a trusted reverse proxy (Render, Cloud Run, Nginx; automatically enabled in `render.yaml` and `cloudrun-service.yaml`), trusts rightmost non-internal `X-Forwarded-For` headers only when `remoteAddr` is a private/loopback/CGNAT proxy address. Leave `false` for direct exposure.
 
 ---
@@ -157,6 +157,7 @@ docker compose up --build -d
 | `HEXSCRIPT_ABANDONED_ROOM_GRACE_MS` | `60000` | Grace before evicting rooms where all humans disconnected |
 | `HEXSCRIPT_RATE_LIMIT_ENABLED` | `true` | Enables per-IP HTTP rate limiting (`RateLimitFilter`) |
 | `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS` | `false` | Set `true` behind trusted reverse proxies (Render, Cloud Run, Railway, Fly.io, Nginx) |
+| `HEXSCRIPT_MAX_REQUEST_BODY_BYTES` | `262144` | Maximum REST JSON request body size (`256 KiB`; returns `413 PAYLOAD_TOO_LARGE`) |
 | `HEXSCRIPT_LOG_FORMAT` | *(empty)* | Structured log format (empty for plain console text, or `ecs` / `gelf` / `logstash` for Cloud Run JSON logs) |
 | `JAVA_OPTS` | See Dockerfile | JVM heap/GC/stack tuning (`-XX:+ExitOnOutOfMemoryError -Xss256k`) |
 

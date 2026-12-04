@@ -10,3 +10,12 @@ coverage/
 !.env.example
 .git/
 npm-debug.log*
+**/__tests__/
+**/*.test.ts
+**/*.test.tsx
+vitest.config.ts
+vitest.setup.ts
+eslint.config.mjs
+AGENTS.md
+Dockerfile
+.dockerignore
