@@ -23,15 +23,16 @@ RUN java -XX:+UseSerialGC -XX:TieredStopAtLevel=1 \
     -XX:ArchiveClassesAtExit=/app/application/app.jsa \
     -Dspring.context.exit=onRefresh \
     -jar /app/application/app.jar --server.port=0 \
-    && chown -R hexscript:hexscript /app/application
+    && chown -R root:hexscript /app/application \
+    && chmod -R a-w,a+rX /app/application
 
 USER hexscript
 
 ENV PORT=8080
-ENV JAVA_OPTS="-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -Xss256k"
+ENV JAVA_OPTS="-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k"
 EXPOSE 8080
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
     CMD wget -q -O - "http://127.0.0.1:${PORT:-8080}/api/health" > /dev/null || exit 1
 
-ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -Xss256k} -XX:SharedArchiveFile=/app/application/app.jsa -jar /app/application/app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k} -XX:SharedArchiveFile=/app/application/app.jsa -jar /app/application/app.jar"]

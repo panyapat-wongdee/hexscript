@@ -110,7 +110,7 @@ const ACTIONS = [
     name: "log <expr>",
     cost: "0",
     behavior:
-      "Emits a private LOG event (max 10/turn) visible only to you in the Action Feed.",
+      "Emits a LOG event (max 10/turn) visible to you and open observers (opted-in spectators & Game Over) in the Action Feed.",
   },
   {
     name: "done",
@@ -312,8 +312,11 @@ export default function HowToPlayPage() {
                       Destroy the enemy{" "}
                       <strong className="text-foreground">City Center</strong>{" "}
                       by knocking its deposit down to <code>0</code> with{" "}
-                      <code>shoot</code>—or win if your rival drains their own
-                      base to <code>0</code>.
+                      <code>shoot</code>—or win via{" "}
+                      <strong className="text-foreground">Territory Control</strong>{" "}
+                      (holding the configured % for 2 rounds from Turn 6) or{" "}
+                      <strong className="text-foreground">Turn Limit</strong>{" "}
+                      tie-breaker.
                     </p>
                   </CardContent>
                 </Card>
@@ -384,8 +387,11 @@ export default function HowToPlayPage() {
                     </p>
                     <p>
                       You only see tiles you own plus hexes right next to your
-                      territory or City Crew. Unscouted areas appear as{" "}
-                      <code>FOG</code> / <code>HIDDEN</code>.
+                      territory or City Crew (expanded to radius 3 around owned{" "}
+                      <code>WATCHTOWER</code> tiles). Unscouted areas appear as{" "}
+                      <code>FOG</code> / <code>HIDDEN</code>. Opted-in{" "}
+                      <strong>Spectator Mode</strong> rooms allow open-observer
+                      viewing while keeping scripts private until Game Over.
                     </p>
                   </div>
                   <div className="space-y-1 rounded-lg border border-border bg-background/60 p-3">
@@ -634,7 +640,7 @@ Assignment     := Identifier "=" Expr`}
                   <CardContent className="space-y-4 text-xs">
                     <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
                       <code className="font-mono font-semibold text-primary">
-                        canmove &lt;dir&gt;
+                        canmove &lt;dir&gt; · canmove(&lt;expr&gt;)
                       </code>
                       <p className="leading-relaxed text-muted-foreground">
                         Returns <code>1</code> if the adjacent hex in{" "}
@@ -699,12 +705,12 @@ Assignment     := Identifier "=" Expr`}
 
                     <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
                       <code className="font-mono font-semibold text-primary">
-                        nearby &lt;dir&gt;
+                        nearby &lt;dir&gt; · nearby(&lt;expr&gt;)
                       </code>
                       <p className="leading-relaxed text-muted-foreground">
                         Checks the closest enemy tile along{" "}
-                        <code>&lt;dir&gt;</code> (respecting Fog-of-War vision and
-                        stopping at Obstacles) and returns{" "}
+                        <code>&lt;dir&gt;</code> (when Fog of War is enabled,
+                        respects vision and stops at Obstacles) and returns{" "}
                         <code>
                           100 * distance + floor(log10(max(1, deposit)))
                         </code>{" "}

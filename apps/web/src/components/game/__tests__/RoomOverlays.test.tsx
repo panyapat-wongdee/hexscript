@@ -88,4 +88,24 @@ describe("RoomOverlays (GameOverOverlay)", () => {
     fireEvent.click(screen.getByRole("button", { name: /rematch/i }));
     expect(onRematch).toHaveBeenCalledTimes(1);
   });
+
+  it("renders draw / turn-limit variant cleanly when winnerSeat is null", () => {
+    render(
+      <GameOverOverlay
+        roomId="DRAW01"
+        players={PLAYERS}
+        winnerSeat={null}
+        viewerSeat={0}
+        dismissed={false}
+        onDismiss={() => {}}
+        onRestore={() => {}}
+        mode="ONE_PLAYER_BOT"
+        forfeitedByDisconnect={false}
+        winReason="TURN_LIMIT"
+        revealedPlans={{ "0": "done", "1": "done" }}
+      />
+    );
+
+    expect(screen.getByText(/draw/i)).toBeInTheDocument();
+  });
 });

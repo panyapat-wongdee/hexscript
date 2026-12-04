@@ -17,6 +17,7 @@ jobs:
   server-ci:
     name: Backend Build, Full Test Suite & Packaging
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/server
@@ -37,6 +38,7 @@ jobs:
   web-ci:
     name: Frontend Lint, Typecheck, Tests & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/web
@@ -57,18 +59,19 @@ jobs:
       - name: Run ESLint
         run: npm run lint
 
-      - name: Build Next.js production bundle
-        run: npm run build
-
       - name: Run TypeScript typecheck
         run: npm run typecheck
 
       - name: Run Vitest suite
-        run: npm run test:run
+        run: npm run test:run -- --maxWorkers=2
+
+      - name: Build Next.js production bundle
+        run: npm run build
 
   docker-ci:
     name: Docker Compose Build & Container Smoke Test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -80,6 +83,9 @@ jobs:
         run: docker compose config --quiet
 
       - name: Build Docker Compose images
+        env:
+          DOCKER_BUILDKIT: "1"
+          COMPOSE_DOCKER_CLI_BUILD: "1"
         run: docker compose build
 
       - name: Start stack and wait for healthy containers
@@ -88,7 +94,10 @@ jobs:
       - name: Run live container smoke tests
         run: |
           curl -fsS http://localhost:8080/api/health | grep -q '"UP"'
+          curl -fsS http://localhost:8080/api/rooms | grep -q '"rooms"'
+          curl -fsS -X POST http://localhost:8080/api/plans/validate -H 'Content-Type: application/json' -d '{"script":"done"}' | grep -q '"valid":true'
           curl -fsS -X POST http://localhost:8080/api/rooms -H 'Content-Type: application/json' -d '{"mode":"ONE_PLAYER_BOT","playerName":"CISmoke"}' | grep -q '"roomId"'
+          curl -fsSI -H 'Origin: http://localhost:3000' http://localhost:8080/api/health | grep -qi 'Access-Control-Allow-Origin'
           curl -fsS http://localhost:3000/ | grep -qi "HexScript"
           curl -fsS http://localhost:3000/how-to-play | grep -qi "HexScript"
           curl -fsS http://localhost:3000/puzzles | grep -qi "HexScript"
@@ -105,6 +114,7 @@ jobs:
   repo-hygiene:
     name: Monorepo Structure & Git Hygiene
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -124,7 +134,7 @@ jobs:
           test -f apps/web/.env.example
           test -f apps/server/gradle/wrapper/gradle-wrapper.jar
           test -x apps/server/gradlew
-          if git ls-files | grep -E '(^|/)(node_modules|\.next|build|\.gradle|\.idea|\.superpowers)/|(^|/)\.env(\.local)?$'; then
+          if git ls-files | grep -E '(^|/)(node_modules|\.next|build|\.gradle|\.idea|\.superpowers|coverage|apps/server/bin)/|(^|/)\.env(\.local)?$|\.tsbuildinfo$'; then
             echo "Forbidden generated/cache/env files are tracked in git!"
             exit 1
           fi

@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "empty_script_invalid",
+      "script": "",
+      "expectedValid": false
+    },
+    {
+      "name": "whitespace_and_comments_only_invalid",
+      "script": "# comment only\n   \t\n",
+      "expectedValid": false
+    },
+    {
+      "name": "minimal_done_valid",
+      "script": "done",
+      "expectedValid": true
+    },
+    {
+      "name": "v2_dynamic_directions_and_builtins_valid",
+      "script": "d = 1\nif (canmove(d) && terrain >= 0 && owner >= 0 && centerdeposit > 0 && ownedcount >= 1) then move(d)\nshoot(d + 1, 50)\nx = -nearby(d)\nlog x\ndone",
+      "expectedValid": true
+    },
+    {
+      "name": "math_funcs_and_unary_not_pow_valid",
+      "script": "x = min(budget, max(100, abs(centerrow - currow)))\ny = !2 ^ 2\nz = 2 ^ !0\ninvest x\ndone",
+      "expectedValid": true
+    },
+    {
+      "name": "if_missing_then_invalid",
+      "script": "if (1) { done }",
+      "expectedValid": false
+    },
+    {
+      "name": "leading_underscore_identifier_invalid",
+      "script": "_tmp = 1\ndone",
+      "expectedValid": false
+    },
+    {
+      "name": "single_ampersand_invalid",
+      "script": "x = 1 & 2\ndone",
+      "expectedValid": false
+    },
+    {
+      "name": "reserved_keyword_assignment_invalid",
+      "script": "min = 3\ndone",
+      "expectedValid": false
+    },
+    {
+      "name": "nested_blocks_depth_32_valid",
+      "repeatOpen": "{ ",
+      "repeatCount": 32,
+      "body": "done",
+      "repeatClose": " }",
+      "expectedValid": true
+    },
+    {
+      "name": "nested_blocks_depth_33_invalid",
+      "repeatOpen": "{ ",
+      "repeatCount": 33,
+      "body": "done",
+      "repeatClose": " }",
+      "expectedValid": false
+    },
+    {
+      "name": "binary_chain_128_valid",
+      "prefix": "x = 1",
+      "repeatTerm": " + 1",
+      "repeatCount": 128,
+      "suffix": "\ndone",
+      "expectedValid": true
+    },
+    {
+      "name": "binary_chain_129_invalid",
+      "prefix": "x = 1",
+      "repeatTerm": " + 1",
+      "repeatCount": 129,
+      "suffix": "\ndone",
+      "expectedValid": false
+    },
+    {
+      "name": "tokens_8190_valid",
+      "prefix": "",
+      "repeatTerm": "a = 1\n",
+      "repeatCount": 2729,
+      "suffix": "done",
+      "expectedValid": true
+    },
+    {
+      "name": "tokens_exceeds_8192_invalid",
+      "prefix": "",
+      "repeatTerm": "a = 1\n",
+      "repeatCount": 2800,
+      "suffix": "done",
+      "expectedValid": false
+    },
+    {
+      "name": "chars_exceeds_32768_invalid",
+      "prefix": "",
+      "repeatTerm": "x = 1\n",
+      "repeatCount": 6000,
+      "suffix": "",
+      "expectedValid": false
+    }
+  ]
+}
