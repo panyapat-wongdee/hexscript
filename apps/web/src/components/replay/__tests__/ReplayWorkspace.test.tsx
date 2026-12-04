@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { ReplayWorkspace } from "@/components/replay/ReplayWorkspace";
 import { REPLAY_STORAGE_KEY, saveMatchReplay, type HexScriptReplayV1 } from "@/lib/replay";
 import { DEFAULT_GAME_CONFIG } from "@/types/hexscript";
@@ -117,6 +117,14 @@ describe("ReplayWorkspace", () => {
       expect(screen.getByText("0/2")).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByRole("button", { name: /step forward/i }));
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /step back/i }));
+    expect(screen.getByText("0/2")).toBeInTheDocument();
+
+    expect(screen.getByText(/winner: seat 1/i)).toBeInTheDocument();
+    expect(screen.getByText(/tile inspector/i)).toBeInTheDocument();
+
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const badFile = new File(['{"version":"HexScriptReplayV1"}'], "bad.json", { type: "application/json" });
     await act(async () => {
@@ -124,6 +132,20 @@ describe("ReplayWorkspace", () => {
       await new Promise((r) => setTimeout(r, 50));
     });
     expect(screen.getByText(/invalid replay json file/i)).toBeInTheDocument();
-    expect(vi.mocked).toBeDefined();
+  });
+
+  it("allows selecting another cached replay in sidebar without re-fetching initialRoomId", async () => {
+    const second = { ...makeReplay(), roomId: "OTHER2", recordedAtEpochMs: 2_000 };
+    saveMatchReplay(second);
+
+    render(<ReplayWorkspace initialRoomId="RPLAY9" />);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^OTHER2\b/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^OTHER2\b/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText("OTHER2").length).toBeGreaterThanOrEqual(2);
+    });
   });
 });

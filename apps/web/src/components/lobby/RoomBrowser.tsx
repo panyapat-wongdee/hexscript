@@ -129,7 +129,7 @@ function renderRoomAction(
           type="button"
           variant="outline"
           size="sm"
-          disabled={isBusy}
+          disabled={isBusy || (room.spectatorCount ?? 0) >= 3}
           aria-label={`Spectate ${room.roomId}`}
           onClick={() => onSpectateRoom(room.roomId, defaultPlayerName)}
         >
@@ -138,7 +138,7 @@ function renderRoomAction(
           ) : (
             <Eye className="h-3.5 w-3.5" />
           )}
-          Spectate
+          {(room.spectatorCount ?? 0) >= 3 ? "Full (3/3)" : "Spectate"}
         </Button>
       </div>
     );

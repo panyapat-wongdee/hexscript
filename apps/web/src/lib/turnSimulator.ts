@@ -199,6 +199,48 @@ function tileKey(row: number, col: number): string {
   return `${row},${col}`;
 }
 
+function computeSimVisionSet(ctx: TurnExecutionContext): Set<string> {
+  const vision = new Set<string>();
+  const addNeighbors = (row: number, col: number) => {
+    for (const d of DIRECTIONS_ORDERED) {
+      const n = stepHexCoord(ctx.rows, ctx.cols, row, col, d.dir);
+      if (n) vision.add(tileKey(n.row, n.col));
+    }
+  };
+  const addRadius = (originRow: number, originCol: number, radius: number) => {
+    const visited = new Set<string>([tileKey(originRow, originCol)]);
+    let frontier: HexCoord[] = [{ row: originRow, col: originCol }];
+    for (let step = 0; step < radius && frontier.length > 0; step++) {
+      const next: HexCoord[] = [];
+      for (const c of frontier) {
+        for (const d of DIRECTIONS_ORDERED) {
+          const n = stepHexCoord(ctx.rows, ctx.cols, c.row, c.col, d.dir);
+          if (!n) continue;
+          const k = tileKey(n.row, n.col);
+          vision.add(k);
+          if (!visited.has(k)) {
+            visited.add(k);
+            next.push(n);
+          }
+        }
+      }
+      frontier = next;
+    }
+  };
+  for (const tile of ctx.tileMap.values()) {
+    if (tile.ownerSeat === ctx.seatIndex) {
+      vision.add(tileKey(tile.row, tile.col));
+      addNeighbors(tile.row, tile.col);
+      if (tile.terrain === "WATCHTOWER") {
+        addRadius(tile.row, tile.col, 3);
+      }
+    }
+  }
+  vision.add(tileKey(ctx.crewCoord.row, ctx.crewCoord.col));
+  addNeighbors(ctx.crewCoord.row, ctx.crewCoord.col);
+  return vision;
+}
+
 function isEnemyTile(
   tile: SimTile | undefined,
   viewerSeat: number,
@@ -425,6 +467,7 @@ export function* stepHexScriptStatements(
   ctx: TurnExecutionContext
 ): Generator<SimStep, void, void> {
   const computeOpponent = (): number => {
+    const vision = ctx.fogOfWar ? computeSimVisionSet(ctx) : null;
     const rays: (HexCoord | null)[] = DIRECTIONS_ORDERED.map(() => ({ ...ctx.crewCoord }));
     for (let distance = 1; ; distance++) {
       let anyActive = false;
@@ -449,7 +492,10 @@ export function* stepHexScriptStatements(
           continue;
         }
         anyActive = true;
-        if (isEnemyTile(tile, ctx.seatIndex, ctx.fogSafePreview)) {
+        if (
+          isEnemyTile(tile, ctx.seatIndex, ctx.fogSafePreview) &&
+          (!vision || vision.has(tileKey(next.row, next.col)))
+        ) {
           return distance * 10 + DIRECTIONS_ORDERED[i].code;
         }
       }
@@ -460,6 +506,7 @@ export function* stepHexScriptStatements(
   };
 
   const computeNearby = (dir: HexDirection): number => {
+    const vision = ctx.fogOfWar ? computeSimVisionSet(ctx) : null;
     let cur: HexCoord = { ...ctx.crewCoord };
     for (let step = 1; ; step++) {
       const next = stepHexCoord(ctx.rows, ctx.cols, cur.row, cur.col, dir);
@@ -469,7 +516,10 @@ export function* stepHexScriptStatements(
       if (ctx.fogOfWar && tile?.terrain === "OBSTACLE") {
         return 0;
       }
-      if (isEnemyTile(tile, ctx.seatIndex, ctx.fogSafePreview)) {
+      if (
+        isEnemyTile(tile, ctx.seatIndex, ctx.fogSafePreview) &&
+        (!vision || vision.has(tileKey(cur.row, cur.col)))
+      ) {
         const digits = Math.floor(Math.log10(Math.max(1, tile?.deposit ?? 1)));
         return 100 * step + digits;
       }
@@ -576,7 +626,10 @@ export function* stepHexScriptStatements(
         return evalExpr(expr.operand) <= 0 ? 1 : 0;
       case "unaryMinus": {
         const val = evalExpr(expr.operand);
-        return val === INT32_MIN ? INT32_MAX : -val;
+        if (val === INT32_MIN) {
+          throw new SimEvalError("Integer overflow in unary minus");
+        }
+        return -val;
       }
       case "mathFunc": {
         const a = evalExpr(expr.first);
@@ -709,6 +762,9 @@ export function* stepHexScriptStatements(
         try {
           const val = evalExpr(stmt.value);
           if (!SPECIAL_READONLY_VARS.has(stmt.name)) {
+            if (!ctx.variables.has(stmt.name) && ctx.variables.size >= 128) {
+              throw new SimEvalError("Variable limit exceeded (max 128)");
+            }
             ctx.variables.set(stmt.name, val);
           }
         } catch (err) {

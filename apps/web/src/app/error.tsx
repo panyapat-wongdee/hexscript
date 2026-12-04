@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 export default function GlobalError({
   error,
@@ -20,10 +20,8 @@ export default function GlobalError({
         <Button type="button" onClick={reset}>
           Try again
         </Button>
-        <Link href="/">
-          <Button type="button" variant="outline">
-            Back to Lobby
-          </Button>
+        <Link href="/" className={buttonVariants({ variant: "outline" })}>
+          Back to Lobby
         </Link>
       </div>
     </main>

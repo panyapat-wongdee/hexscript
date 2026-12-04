@@ -103,7 +103,7 @@ describe("TileInspector terrain telemetry", () => {
       />
     );
 
-    expect(screen.getByTestId("tile-relocate-estimate")).toHaveTextContent("2 hexes · 20 budget");
+    expect(screen.getByTestId("tile-relocate-estimate")).toHaveTextContent("6 hexes · 40 budget");
     fireEvent.click(screen.getByRole("button", { name: /copy/i }));
     expect(writeText).toHaveBeenCalledWith("4, 5");
   });

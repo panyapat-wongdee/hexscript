@@ -43,7 +43,7 @@ const TERRAIN_LABELS = {
   GOLD_VEIN: "Gold Vein (2× Interest)",
   OBSTACLE: "Obstacle (Impassable)",
   FORTRESS: "Fortress (50% Shoot Damage)",
-  WATCHTOWER: "Watchtower (+2 Fog Vision)",
+  WATCHTOWER: "Watchtower (Radius 3 Vision)",
   RUIN: "Ancient Ruin (+500 Bounty)",
 } as const;
 
@@ -138,23 +138,27 @@ export function TileInspector({
       );
 
   const viewerPlayer = players.find((p) => p.seatIndex === viewerSeat);
-  const resolvedCrewCoord: HexCoord | null =
-    viewerCrewCoord !== undefined
-      ? viewerCrewCoord
-      : viewerPlayer &&
-          viewerPlayer.crewRow !== null &&
-          viewerPlayer.crewCol !== null
-        ? { row: viewerPlayer.crewRow, col: viewerPlayer.crewCol }
-        : null;
-  const crewDist = resolvedCrewCoord
+  const resolvedCenterCoord: HexCoord | null =
+    viewerPlayer &&
+    viewerPlayer.cityCenterRow !== null &&
+    viewerPlayer.cityCenterCol !== null
+      ? { row: viewerPlayer.cityCenterRow, col: viewerPlayer.cityCenterCol }
+      : viewerCrewCoord !== undefined
+        ? viewerCrewCoord
+        : viewerPlayer &&
+            viewerPlayer.crewRow !== null &&
+            viewerPlayer.crewCol !== null
+          ? { row: viewerPlayer.crewRow, col: viewerPlayer.crewCol }
+          : null;
+  const centerDist = resolvedCenterCoord
     ? hexOffsetDistance(
-        resolvedCrewCoord.row,
-        resolvedCrewCoord.col,
+        resolvedCenterCoord.row,
+        resolvedCenterCoord.col,
         selectedTile.row,
         selectedTile.col
       )
     : null;
-  const relocateCost = crewDist !== null ? 5 * crewDist + 10 : null;
+  const relocateCost = centerDist !== null ? 5 * centerDist + 10 : null;
 
   function handleCopyCoord() {
     if (!selectedTile) return;
@@ -257,7 +261,7 @@ export function TileInspector({
           </span>
         </div>
 
-        {crewDist !== null && relocateCost !== null && (
+        {centerDist !== null && relocateCost !== null && (
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-muted-foreground">
               <Navigation className="h-3.5 w-3.5" />
@@ -267,7 +271,7 @@ export function TileInspector({
               className="font-mono font-medium text-foreground"
               data-testid="tile-relocate-estimate"
             >
-              {crewDist} {crewDist === 1 ? "hex" : "hexes"} · {relocateCost} budget
+              {centerDist} {centerDist === 1 ? "hex" : "hexes"} · {relocateCost} budget
             </span>
           </div>
         )}

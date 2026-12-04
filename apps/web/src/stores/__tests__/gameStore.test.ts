@@ -886,7 +886,8 @@ describe("gameStore", () => {
     expect(store.getState().room?.stateSeq).toBe(10);
     expect(store.getState().room?.realTurn).toBe(5);
 
-    // Out-of-order DELTA with mismatched baseSeq is dropped & requests /sync
+    // Stale DELTA with lower stateSeq (4 <= 10) is ignored cleanly without redundant /sync
+    created[0].publish.mockClear();
     created[0].emitDelta({
       kind: "DELTA",
       roomId: "SEQ8",
@@ -895,6 +896,28 @@ describe("gameStore", () => {
       phase: "EXECUTING",
       realTurn: 1,
       totalTurn: 1,
+      activeSeatIndex: 0,
+      winnerSeat: null,
+      paused: false,
+      speed: "X1",
+      phaseDeadlineEpochMs: null,
+      players: [],
+      changedTiles: [],
+      appendedEvents: [],
+      myVariables: {},
+      currentExecutingLine: null,
+    });
+    expect(created[0].publish).not.toHaveBeenCalled();
+
+    // Forward DELTA with mismatched baseSeq (11 != 10) requests /sync
+    created[0].emitDelta({
+      kind: "DELTA",
+      roomId: "SEQ8",
+      stateSeq: 12,
+      baseSeq: 11,
+      phase: "EXECUTING",
+      realTurn: 5,
+      totalTurn: 5,
       activeSeatIndex: 0,
       winnerSeat: null,
       paused: false,

@@ -61,14 +61,19 @@ describe("hexscriptValidator", () => {
     ]);
   });
 
-  it("matches server PlanParser nesting depth (allows 100 nested parens, rejects > 256)", () => {
-    const ok = "x = " + "(".repeat(100) + "1" + ")".repeat(100);
+  it("matches server PlanParser nesting depth (allows 25 nested parens, rejects > 32) and binary chain limit (128)", () => {
+    const ok = "x = " + "(".repeat(25) + "1" + ")".repeat(25);
     expect(validateHexScript(ok)).toEqual([]);
 
-    const deep = "x = " + "(".repeat(260) + "1" + ")".repeat(260);
+    const deep = "x = " + "(".repeat(40) + "1" + ")".repeat(40);
     const diags = validateHexScript(deep);
     expect(diags.length).toBeGreaterThan(0);
     expect(diags[0].message.toLowerCase()).toContain("nesting depth");
+
+    const longChain = "x = 1" + " + 1".repeat(130);
+    const chainDiags = validateHexScript(longChain);
+    expect(chainDiags.length).toBeGreaterThan(0);
+    expect(chainDiags[0].message).toContain("128");
   });
 
   it("matches server PlanTokenizer identifier rules (rejects leading _, splits 10x)", () => {

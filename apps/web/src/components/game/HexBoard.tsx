@@ -106,6 +106,7 @@ interface HexTileGridProps {
   tileMap: Map<string, TileView>;
   viewerSeat: number;
   selectedTile: HexCoord | null;
+  focusedTile: HexCoord | null;
   highlightedTile: HexCoord | null;
   isDenseGrid: boolean;
   onHoverCoord: (coord: HexCoord | null) => void;
@@ -118,6 +119,7 @@ const HexTileGrid = memo(function HexTileGrid({
   tileMap,
   viewerSeat,
   selectedTile,
+  focusedTile,
   highlightedTile,
   isDenseGrid,
   onHoverCoord,
@@ -160,12 +162,18 @@ const HexTileGrid = memo(function HexTileGrid({
           tile.deposit !== null &&
           (isOwned || isEnemy || tile.deposit > 0);
 
+        const activeTabTile = focusedTile ?? selectedTile;
         return (
           <g
             key={`${row}-${col}`}
             role="button"
             tabIndex={
-              isSelected || (!selectedTile && row === 0 && col === 0) ? 0 : -1
+              (activeTabTile &&
+                activeTabTile.row === row &&
+                activeTabTile.col === col) ||
+              (!activeTabTile && row === 0 && col === 0)
+                ? 0
+                : -1
             }
             aria-label={buildTileAriaLabel(tile, viewerSeat)}
             data-row={row}
@@ -501,6 +509,7 @@ export function HexBoard({
   const [zoom, setZoom] = useState(1);
   const [containerWidth, setContainerWidth] = useState(0);
   const [hoveredCoord, setHoveredCoord] = useState<HexCoord | null>(null);
+  const [rovingFocusTile, setRovingFocusTile] = useState<HexCoord | null>(null);
   const [showCoords, setShowCoords] = useState(() => loadBoardFlag(SHOW_COORDS_KEY));
   const [showCompass, setShowCompass] = useState(() => loadBoardFlag(SHOW_COMPASS_KEY));
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -840,10 +849,44 @@ export function HexBoard({
     (event: KeyboardEvent<SVGGElement>, row: number, col: number) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
+        setRovingFocusTile({ row, col });
         onSelectTile({ row, col });
+        return;
       }
+      let nextRow = row;
+      let nextCol = col;
+      switch (event.key) {
+        case "ArrowUp":
+          nextRow = Math.max(0, row - 1);
+          break;
+        case "ArrowDown":
+          nextRow = Math.min(rows - 1, row + 1);
+          break;
+        case "ArrowLeft":
+          nextCol = Math.max(0, col - 1);
+          break;
+        case "ArrowRight":
+          nextCol = Math.min(cols - 1, col + 1);
+          break;
+        case "Home":
+          nextRow = 0;
+          nextCol = 0;
+          break;
+        case "End":
+          nextRow = rows - 1;
+          nextCol = cols - 1;
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      setRovingFocusTile({ row: nextRow, col: nextCol });
+      const targetEl = scrollContainerRef.current?.querySelector<SVGGElement>(
+        `g[data-row="${nextRow}"][data-col="${nextCol}"]`
+      );
+      targetEl?.focus();
     },
-    [onSelectTile]
+    [cols, onSelectTile, rows]
   );
 
   const fitBaseWidth = containerWidth > 0 ? containerWidth : metrics.width;
@@ -1062,6 +1105,7 @@ export function HexBoard({
             tileMap={tileMap}
             viewerSeat={viewerSeat}
             selectedTile={selectedTile}
+            focusedTile={rovingFocusTile}
             highlightedTile={highlightedTile}
             isDenseGrid={isDenseGrid}
             onHoverCoord={setHoveredCoord}
@@ -1509,7 +1553,7 @@ export function HexBoard({
                 : info.terrain === "FORTRESS"
                   ? " · Fortress (½ Dmg)"
                   : info.terrain === "WATCHTOWER"
-                    ? " · Watchtower (+2 Vision)"
+                    ? " · Watchtower (Radius 3 Vision)"
                     : info.terrain === "RUIN"
                       ? " · Ruin (+500)"
                       : "";
