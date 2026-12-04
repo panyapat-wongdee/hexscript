@@ -25,7 +25,7 @@ Steps:
 1. In the Render dashboard, select **New + → Blueprint** and connect this GitHub repository.
 2. Render detects `render.yaml` and creates the `hexscript-server` service.
 3. When prompted for `CORS_ALLOWED_ORIGINS` (`sync: false`), enter your Vercel frontend origin (for example `https://hexscript.vercel.app`, or a comma-separated list with **no trailing slashes**).
-4. Leave `PORT` unset so Render injects its dynamic `PORT` environment variable, which Spring Boot binds via `server.port=${PORT:8080}`.
+4. Leave `PORT` unset so Render injects its dynamic `PORT` environment variable, which Spring Boot binds via `server.port=${PORT:8080}`. Set `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true` when running behind a reverse proxy (Render, Cloud Run, Nginx) so per-IP rate limiting reads `X-Forwarded-For` right-to-left; leave it `false` for direct exposure.
 5. Wait for `/api/health` to return `{"status":"UP","service":"hexscript-server"}` and copy your service URL (for example `https://hexscript-server.onrender.com`).
 
 > **Free plan tuning & cold-start UX:** `render.yaml` and `apps/server/Dockerfile` configure `JAVA_OPTS` (`-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -Xss256k`), Spring Boot AppCDS (`app.jsa`), Tomcat compression/thread caps, and a **3-room limit** (`1m` `GAME_OVER` / `10m` idle eviction) to stay safely inside Render Free (`512 MB RAM / 0.1 CPU`). Because Render Free spins down after 15 minutes of inactivity without consuming hours via background pings, the Vercel UI detects cold starts on demand and displays a `"Waking up HexScript Server..."` loader polling `/api/health` until ready (~30–60s).

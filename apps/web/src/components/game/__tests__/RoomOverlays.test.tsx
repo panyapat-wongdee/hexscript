@@ -1,0 +1,91 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { GameOverOverlay } from "@/components/game/RoomOverlays";
+import type { PlayerSummaryView } from "@/types/hexscript";
+
+const PLAYERS: PlayerSummaryView[] = [
+  {
+    seatIndex: 0,
+    displayName: "Alice",
+    bot: false,
+    botDifficulty: null,
+    joined: true,
+    submittedInitialPlan: true,
+    autoPlay: false,
+    defeated: false,
+    budget: 2000,
+    ownedRegionCount: 4,
+    cityCenterRow: 1,
+    cityCenterCol: 1,
+    crewRow: 1,
+    crewCol: 1,
+  },
+  {
+    seatIndex: 1,
+    displayName: "Bob",
+    bot: false,
+    botDifficulty: null,
+    joined: true,
+    submittedInitialPlan: true,
+    autoPlay: false,
+    defeated: true,
+    budget: 0,
+    ownedRegionCount: 0,
+    cityCenterRow: 4,
+    cityCenterCol: 4,
+    crewRow: 4,
+    crewCol: 4,
+  },
+];
+
+describe("RoomOverlays (GameOverOverlay)", () => {
+  it("renders victory banner, continue-vs-bot on forfeit, and rematch handshake on normal game over", () => {
+    const onRematch = vi.fn();
+    const onContinueVsBot = vi.fn();
+
+    const { rerender } = render(
+      <GameOverOverlay
+        roomId="OVL101"
+        players={PLAYERS}
+        winnerSeat={0}
+        viewerSeat={0}
+        dismissed={false}
+        onDismiss={() => {}}
+        onRestore={() => {}}
+        onRematch={onRematch}
+        rematchReady={[false, true]}
+        mode="TWO_PLAYER_ONLINE"
+        forfeitedByDisconnect={true}
+        winReason="DISCONNECT_FORFEIT"
+        canContinueVsBot={true}
+        onContinueVsBot={onContinueVsBot}
+        revealedPlans={{ "0": "done", "1": "move up" }}
+      />
+    );
+
+    expect(screen.getByText(/victory/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /continue vs bot/i }));
+    expect(onContinueVsBot).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <GameOverOverlay
+        roomId="OVL101"
+        players={PLAYERS}
+        winnerSeat={0}
+        viewerSeat={0}
+        dismissed={false}
+        onDismiss={() => {}}
+        onRestore={() => {}}
+        onRematch={onRematch}
+        rematchReady={[false, true]}
+        mode="TWO_PLAYER_ONLINE"
+        forfeitedByDisconnect={false}
+        winReason="CITY_CENTER_DESTROYED"
+        revealedPlans={{ "0": "done", "1": "move up" }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /rematch/i }));
+    expect(onRematch).toHaveBeenCalledTimes(1);
+  });
+});

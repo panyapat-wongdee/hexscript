@@ -51,7 +51,7 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
   - `POST /api/rooms` — Creates a `ONE_PLAYER_BOT` or `TWO_PLAYER_ONLINE` match (with optional `allowSpectators`, default `false` in `2P Online`, open in `1P vs Bot`; enforces `hexscript.rooms.max-active`, default `3`, returning `409 ROOM_CAPACITY_REACHED` when full after evicting expired rooms) and returns `CreateRoomResponse` with cryptographic `seatToken` for seat `0`.
   - `POST /api/rooms/{roomId}/join` — Joins seat `1` of a `TWO_PLAYER_ONLINE` room and broadcasts updated room state.
   - `POST /api/rooms/{roomId}/bot-fill` — Host-only (`X-Seat-Token`, Seat `0` in `TWO_PLAYER_ONLINE` `LOBBY`) conversion of an open lobby into a `ONE_PLAYER_BOT` match with optional `{ botDifficulty }`, returning updated `RoomViewResponse` and broadcasting over STOMP.
-  - `POST /api/rooms/quick-play` — Matchmaking endpoint that joins an open `TWO_PLAYER_ONLINE` `LOBBY` or creates a new 2P room if none is available.
+  - `POST /api/rooms/quick-play` — Matchmaking endpoint that joins an open private-spectator `TWO_PLAYER_ONLINE` `LOBBY` or creates a new 2P Fog+Terrain room (`fogOfWar=true`, `enableTerrain=true`, `allowSpectators=false`) if none is available.
   - `POST /api/rooms/{roomId}/resign` — Immediate human surrender (`GAME_OVER`, `winReason = SURRENDER`).
   - `GET /api/rooms/{roomId}/replay` — Returns `MatchReplayResponse` (`HexScriptReplayV1`) after `GAME_OVER` (`409 REPLAY_NOT_READY` if match is still active).
   - `POST /api/rooms/{roomId}/continue-bot` — Converts a disconnected-forfeit `GAME_OVER` room into a resumed `ONE_PLAYER_BOT` match for the surviving human player.
@@ -60,7 +60,7 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
   - `GET /api/rooms/{roomId}` — Returns a viewer-scoped `RoomViewResponse` (including private `myPlan`, sorted `myVariables`, viewer-only `currentExecutingLine`, and `GAME_OVER`-only `postMatchStats` / `revealedPlans`) authorized via `X-Seat-Token`.
   - `DELETE /api/rooms/{roomId}` — Closes a room manually (`X-Seat-Token` authorized for Seat `0` owner; rejected for spectators/guests) to immediately free a server slot (`204 No Content`).
   - `POST /api/plans/validate` — Runs stateless `PlanParser.validate(script)` and returns `SyntaxCheckResponse` with line/column diagnostics.
-  - `GET /api/health` — Returns `{ "status": "UP", "service": "hexscript-server" }` without authentication for Docker and Cloud readiness probes.
+  - `GET /api/health` — Returns `{ "status": "UP", "service": "hexscript-server", "activeRooms": <count> }` (`503 SHUTTING_DOWN` during graceful shutdown) without authentication for Docker and Cloud readiness probes.
 - **`RoomWebSocketController`:**
   - `/app/rooms/{roomId}/plan` — Validates, compiles, and stores the caller's Construction Plan.
   - `/app/rooms/{roomId}/turn/execute` — Advances/executes the active turn when allowed by the turn phase.
@@ -69,13 +69,14 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
   - `/app/rooms/{roomId}/playback/step` — Advances a single action while paused during `EXECUTING` (including `INSTANT` speed).
   - `/app/rooms/{roomId}/sync` — Re-pushes a full `SNAPSHOT` `RoomViewResponse` and resets delta baseline.
   - `/app/rooms/{roomId}/emote` — Broadcasts throttled (`1.5s` cooldown per seat) preset `EmoteEvent` notifications (`GLHF`, `NICE_MOVE`, `GOOD_SHOT`, `THINKING`, `GG`, `CLOSE_CALL`) on `/user/queue/emotes` in `2P Online`.
+  - `/app/rooms/{roomId}/resign` — Immediate human surrender over STOMP (`GAME_OVER`, `winReason = SURRENDER`).
   - `@MessageExceptionHandler` routes `InvalidPlanException` and runtime domain/authorization exceptions to `/user/queue/errors`.
 - **`GlobalExceptionHandler`:** Translates domain, header, authorization, and JSON parsing errors into structured `ApiErrorResponse` HTTP payloads (`400`, `403`, `404`, `409`).
 
 ### Multi-Room Orchestration (`com.hexscript.room`)
 - **`RoomManager`:** Thread-safe `ConcurrentHashMap` registry mapping 6-character `roomId`s to `GameSession` instances and both seat + spectator tokens to `SeatPrincipal`s, enforcing `hexscript.rooms.max-active=3` across both `ONE_PLAYER_BOT` and `TWO_PLAYER_ONLINE` rooms and cleaning up all tokens on `closeRoom()` / eviction.
 - **`GameSession`:** `ReentrantLock`-guarded match state machine coordinating `TurnPhase` (`LOBBY -> INIT_PLANNING -> REVISION -> EXECUTING -> GAME_OVER`), monotonic `stateSeq` + event `seq`, per-seat `MatchStatsSummary` counters, `rematch()`, spectator registration (`MAX_SPECTATORS_PER_ROOM = 3`), emote cooldowns, `finishedEpochMs`, phase deadlines, optional `unlimitedTimers`, playback speed, and turn execution.
-- **`RoomBroadcaster` & `RoomViewProjection`:** Maintains per-principal baselines to emit full `SNAPSHOT` (`RoomViewResponse`) payloads on connect, phase boundaries, rematch, and `/sync` vs compact `DELTA` (`RoomDeltaMessage`) patches containing only changed `TileView` entries and new events during `TurnScheduler` `EXECUTING` ticks. Opponent Construction Plans (`revealedPlans`) and `postMatchStats` stay strictly `null` until `GAME_OVER`, and `TWO_PLAYER_ONLINE` applies **Fog of War** across tiles, player summaries, and recent turn events outside the viewer's owned + adjacent hex vision set (with spectators permitted read-only open-observer telemetry only when `allowSpectators == true`).
+- **`RoomBroadcaster` & `RoomViewProjection`:** Maintains per-principal baselines to emit full `SNAPSHOT` (`RoomViewResponse`) payloads on connect, phase boundaries, rematch, and `/sync` vs compact `DELTA` (`RoomDeltaMessage`) patches containing only changed `TileView` entries and new events during `TurnScheduler` `EXECUTING` ticks. Opponent Construction Plans (`revealedPlans`) and `postMatchStats` stay strictly `null` until `GAME_OVER`, and `TWO_PLAYER_ONLINE` applies **Fog of War** across tiles, player summaries, and recent turn events outside the viewer's vision set for players (while spectators permitted by `allowSpectators == true` receive read-only open-observer telemetry).
 - **`TurnScheduler`:** `@Scheduled` fixed-delay tick (`hexscript.scheduler.tick-ms=100`, `O(1)` short-circuit when idle) checking turn deadlines, stepping AST execution playback, and running room eviction every 5s (`hexscript.scheduler.finished-ttl-ms=60000` for `GAME_OVER`, `hexscript.scheduler.idle-ttl-ms=600000` for idle rooms).
 
 ### Language Pipeline (`com.hexscript.lang`, `com.hexscript.lang.ast`)
