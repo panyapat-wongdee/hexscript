@@ -311,7 +311,7 @@ public final class GameEngine {
                 continue;
             }
             List<HexGrid.Coord> owned = territory.ownedCoords(player.seatIndex());
-            long totalAssets = player.budget();
+            long totalAssets = Math.max(0L, (long) Math.floor(player.exactBudget()));
             for (HexGrid.Coord coord : owned) {
                 totalAssets += territory.regionAt(coord.row(), coord.col()).depositInt();
             }
@@ -424,7 +424,7 @@ public final class GameEngine {
         crew.moveTo(dest.row(), dest.col());
         boolean claimedRuin = false;
         if (destRegion.terrain() == Terrain.RUIN) {
-            destRegion.setTerrain(Terrain.NORMAL);
+            destRegion.consumeRuin();
             active.receive(500);
             claimedRuin = true;
         }
@@ -444,19 +444,19 @@ public final class GameEngine {
         CityCrew crew = active.crew();
         Region region = territory.regionAt(crew.row(), crew.col());
         if (amount <= 0) {
-            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedPrivateEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
                     "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col() + ") (amount <= 0)",
                     crew.row(), crew.col(), true));
         }
         if (region.isOwnedByOpponent(active.seatIndex())) {
-            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedPrivateEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
                     "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col() + ") (tile owned by opponent)",
                     crew.row(), crew.col(), true));
         }
         if (active.budget() < amount) {
-            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedPrivateEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
                     "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col()
                             + ") (insufficient budget: need " + amount + ", have " + active.budget() + ")",
@@ -465,7 +465,7 @@ public final class GameEngine {
         int gap = Math.max(0, config.maxDeposit() - region.depositInt());
         int actual = Math.min(amount, gap);
         if (actual <= 0) {
-            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedPrivateEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
                     "Invest " + amount + " skipped at (" + crew.row() + ", " + crew.col()
                             + ") (tile already at maxDeposit " + config.maxDeposit() + ")",
@@ -523,7 +523,7 @@ public final class GameEngine {
             String reason = amount <= 0
                     ? "amount <= 0"
                     : "need " + amount + ", have " + active.budget();
-            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
+            return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedPrivateEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
                     "Shoot " + dir.keyword() + " " + amount + " skipped (" + reason + ")",
                     crew.row(), crew.col(), true));
@@ -587,7 +587,7 @@ public final class GameEngine {
             String reason = !crewRegion.isOwnedBy(active.seatIndex())
                     ? "tile not owned"
                     : "need " + cost + ", have " + active.budget();
-            return new ActionOutcome(true, winnerSeat(), TurnEvent.locatedEvent(
+            return new ActionOutcome(true, winnerSeat(), TurnEvent.locatedPrivateEvent(
                     realTurn, active.seatIndex(), TurnEvent.EventType.DONE,
                     "Relocate failed at (" + crew.row() + ", " + crew.col() + ") (" + reason
                             + "); Seat " + active.seatIndex() + " ended turn",
@@ -623,7 +623,7 @@ public final class GameEngine {
     }
 
     private ActionOutcome insufficientFeeOutcome(String message) {
-        return new ActionOutcome(true, winnerSeat(), TurnEvent.publicEvent(
+        return new ActionOutcome(true, winnerSeat(), TurnEvent.privateEvent(
                 realTurn, activeSeatIndex, TurnEvent.EventType.DONE, message));
     }
 
@@ -850,7 +850,7 @@ public final class GameEngine {
             if (player.isDefeated()) {
                 return 0;
             }
-            return territory.ownedCoords(seatIndex).size();
+            return territory.countOwned(seatIndex);
         }
 
         @Override

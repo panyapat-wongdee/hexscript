@@ -16,6 +16,9 @@ public record UnaryNotExpr(Expr operand) implements Expr {
         if (variables == null) {
             throw new IllegalArgumentException("variables must not be null");
         }
+        if (ctx != null) {
+            ctx.recordExprEval();
+        }
         return operand.eval(variables, ctx) <= 0 ? 1 : 0;
     }
 }

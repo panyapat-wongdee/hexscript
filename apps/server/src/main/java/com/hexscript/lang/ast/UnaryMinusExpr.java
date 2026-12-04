@@ -13,6 +13,9 @@ public record UnaryMinusExpr(Expr inner) implements Expr {
 
     @Override
     public int eval(Map<String, Integer> variables, GameContext ctx) {
+        if (ctx != null) {
+            ctx.recordExprEval();
+        }
         int value = inner.eval(variables, ctx);
         if (value == Integer.MIN_VALUE) {
             throw new EvalError("Integer overflow in unary negation");

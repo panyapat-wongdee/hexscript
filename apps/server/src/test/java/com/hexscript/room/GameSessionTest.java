@@ -1478,4 +1478,48 @@ class GameSessionTest {
         var replay = session.replayAtGameOver(1_500L);
         assertTrue(replay.events().stream().anyMatch(e -> "MOVE".equals(e.type()) && Boolean.TRUE.equals(e.ruinClaimed())));
     }
+
+    @Test
+    void onePlayerFogMatchDefaultsAllowSpectatorsFalse() {
+        GameConfig fogCfg = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100_000, 5, true, 10_000, 2, 100, false, true, 0);
+        GameSession fogSession = GameSession.withSpawns(
+                "1PFOG1", GameMode.ONE_PLAYER_BOT, fogCfg, BotDifficulty.NORMAL,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6)), false
+        );
+        assertFalse(fogSession.summaryView().allowSpectators());
+
+        GameConfig clearCfg = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100_000, 5, true, 10_000, 2, 100, false, false, 0);
+        GameSession clearSession = GameSession.withSpawns(
+                "1PCLR1", GameMode.ONE_PLAYER_BOT, clearCfg, BotDifficulty.NORMAL,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6)), false
+        );
+        assertTrue(clearSession.summaryView().allowSpectators());
+    }
+
+    @Test
+    void continueVsBotAfterSeat0DisconnectDoesNotRefreshIdleActivityFromBotAutoPlay() {
+        GameSession session = GameSession.withSpawns(
+                "CVBIDL",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(6, 6, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(4, 4))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, "done", 1_200L);
+        session.submitPlan(1, "done", 1_300L);
+        session.markSeatDisconnected(0, "tok-0", 2_000L, 60_000L, 10_000L, 60_000L);
+        session.processPresenceAndTimeouts(62_000L, 60_000L);
+        session.continueVsBot(1, BotDifficulty.EASY, 63_000L);
+
+        // Seat 0 is now a bot (autoPlay == true), Seat 1 is human (autoPlay == false).
+        // Bot executing turns at t=700_000L must NOT keep ownerLastActivityEpochMs refreshed forever.
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(700_000L);
+        }
+        assertTrue(session.isEvictable(700_000L, 600_000L, 60_000L));
+    }
 }

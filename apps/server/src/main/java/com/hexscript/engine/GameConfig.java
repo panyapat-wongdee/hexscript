@@ -146,6 +146,9 @@ public record GameConfig(
         if (planRevSeconds < 0 || planRevSeconds > 3_600) {
             throw new IllegalArgumentException("planRevSeconds must be between 0 and 3600");
         }
+        if (!unlimitedTimers && (initPlanSeconds < 1 || planRevSeconds < 1)) {
+            throw new IllegalArgumentException("initPlanSeconds and planRevSeconds must be at least 1 when timers are enabled");
+        }
         if (initBudget < 0 || initBudget > 1_000_000) {
             throw new IllegalArgumentException("initBudget must be between 0 and 1000000");
         }

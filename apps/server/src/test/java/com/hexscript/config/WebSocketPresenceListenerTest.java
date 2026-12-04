@@ -81,4 +81,32 @@ class WebSocketPresenceListenerTest {
         assertFalse(session.viewForSeat(0).players().get(1).connected());
         verify(broadcaster, times(1)).broadcastRoomState(session);
     }
+
+    @Test
+    void disconnectArrivingBeforeConnectedDoesNotLeakOrMarkConnected() {
+        Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(30_000L), ZoneOffset.UTC);
+        RoomManager roomManager = new RoomManager(fixedClock);
+        RoomBroadcaster broadcaster = mock(RoomBroadcaster.class);
+        WebSocketPresenceListener listener = new WebSocketPresenceListener(roomManager, broadcaster, fixedClock);
+
+        CreateRoomResponse room = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.NORMAL, GameConfig.defaults(), true));
+        SeatPrincipal principal = new SeatPrincipal(room.roomId(), 0, room.seatToken());
+        GameSession session = roomManager.findSession(room.roomId()).orElseThrow();
+
+        // Out-of-order disconnect arrives before connected for ws-race
+        listener.onSessionDisconnect(new SessionDisconnectEvent(
+                this, stompMessage(StompCommand.DISCONNECT, "ws-race", principal), "ws-race", CloseStatus.NORMAL, principal));
+        listener.onSessionConnected(new SessionConnectedEvent(
+                this, stompMessage(StompCommand.CONNECTED, "ws-race", principal), principal));
+
+        verify(broadcaster, times(0)).broadcastRoomState(session);
+        // Subsequent real connection + disconnect transitions cleanly (1 -> 0) and broadcasts once
+        listener.onSessionConnected(new SessionConnectedEvent(
+                this, stompMessage(StompCommand.CONNECTED, "ws-real", principal), principal));
+        listener.onSessionDisconnect(new SessionDisconnectEvent(
+                this, stompMessage(StompCommand.DISCONNECT, "ws-real", principal), "ws-real", CloseStatus.NORMAL, principal));
+        assertFalse(session.viewForSeat(0).players().get(0).connected());
+        verify(broadcaster, times(1)).broadcastRoomState(session);
+    }
 }

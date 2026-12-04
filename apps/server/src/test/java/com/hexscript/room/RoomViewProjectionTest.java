@@ -294,4 +294,82 @@ class RoomViewProjectionTest {
         assertNotNull(finalSpec.players().get(0).ownedRegionCount());
         assertNotNull(finalSpec.players().get(1).ownedRegionCount());
     }
+
+    @Test
+    void foggedRuinTileDoesNotLeakClaimedNormalTerrain() {
+        GameConfig fogConfig = new GameConfig(10, 10, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 6, 100, true, true, 0);
+        GameSession session = GameSession.withSpawns(
+                "FOGTER",
+                GameMode.TWO_PLAYER_ONLINE,
+                fogConfig,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(8, 8)),
+                false
+        );
+        var ruinCoord = HexGrid.step(10, 10, 8, 8, com.hexscript.lang.Direction.UP).orElseThrow();
+        session.engine().territory().regionAt(ruinCoord.row(), ruinCoord.col())
+                .setInitialTerrain(com.hexscript.engine.Terrain.RUIN);
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, "done", 1_200L);
+        session.submitPlan(1, "move up\ndone", 1_300L);
+        session.executeTurn(0, 1_400L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_500L);
+        }
+        session.executeTurn(1, 1_600L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_700L);
+        }
+
+        // Bob claimed the Ruin at ruinCoord, so live terrain is NORMAL, but Alice's fogged tile still reports RUIN
+        assertEquals(com.hexscript.engine.Terrain.NORMAL,
+                session.engine().territory().regionAt(ruinCoord.row(), ruinCoord.col()).terrain());
+        RoomViewResponse aliceView = session.viewForSeat(0);
+        var foggedRuin = aliceView.tiles().stream()
+                .filter(t -> t.row() == ruinCoord.row() && t.col() == ruinCoord.col())
+                .findFirst()
+                .orElseThrow();
+        assertEquals("FOG", foggedRuin.visibility());
+        assertEquals("RUIN", foggedRuin.terrain());
+    }
+
+    @Test
+    void fogHidesOpponentPrivateFailuresScriptErrorsAndInsufficientFee() {
+        GameConfig fogConfig = new GameConfig(6, 6, 30, 60, 2, 100, 100, 1_000_000, 5, true, 10_000, 1, 100, false, true, 0);
+        GameSession session = GameSession.withSpawns(
+                "FOGPRV",
+                GameMode.TWO_PLAYER_ONLINE,
+                fogConfig,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(2, 3)),
+                false
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, "done", 1_200L);
+        // Bob fails invest (need 500, have 1), fails relocate (need 10, have 1), and triggers script error on next turn
+        session.submitPlan(1, "invest 500\nx = 1 / 0\ndone", 1_300L);
+        session.executeTurn(0, 1_400L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_500L);
+        }
+        session.executeTurn(1, 1_600L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_700L);
+        }
+
+        RoomViewResponse aliceView = session.viewForSeat(0);
+        assertTrue(aliceView.recentEvents().stream()
+                .filter(e -> e.seatIndex() == 1)
+                .noneMatch(e -> e.message().contains("have ") || e.message().contains("need ") || "SCRIPT_ERROR".equals(e.type())));
+
+        RoomViewResponse bobView = session.viewForSeat(1);
+        assertTrue(bobView.recentEvents().stream()
+                .anyMatch(e -> e.seatIndex() == 1 && "SCRIPT_ERROR".equals(e.type())));
+    }
 }

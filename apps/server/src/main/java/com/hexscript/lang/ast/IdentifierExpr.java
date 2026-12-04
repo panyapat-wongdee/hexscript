@@ -41,6 +41,9 @@ public record IdentifierExpr(String name) implements Expr {
         if (variables == null) {
             throw new IllegalArgumentException("variables must not be null");
         }
+        if (ctx != null) {
+            ctx.recordExprEval();
+        }
         ToIntFunction<GameContext> specialReader = SPECIAL_READERS.get(name);
         if (specialReader != null) {
             if (ctx == null) {

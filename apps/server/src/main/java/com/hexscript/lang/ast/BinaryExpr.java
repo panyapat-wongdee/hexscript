@@ -28,6 +28,9 @@ public record BinaryExpr(Expr left, Operator op, Expr right) implements Expr {
         if (variables == null) {
             throw new IllegalArgumentException("variables must not be null");
         }
+        if (ctx != null) {
+            ctx.recordExprEval();
+        }
         int lv = left.eval(variables, ctx);
         int rv = right.eval(variables, ctx);
         return switch (op) {

@@ -54,4 +54,7 @@ public interface GameContext {
 
     default void log(int value, int line) {
     }
+
+    default void recordExprEval() {
+    }
 }

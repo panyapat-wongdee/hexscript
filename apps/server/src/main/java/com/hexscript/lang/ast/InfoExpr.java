@@ -51,6 +51,7 @@ public record InfoExpr(Kind kind, Direction direction, Expr directionExpr) imple
         if (ctx == null) {
             throw new EvalError("GameContext is required to evaluate '" + kind.name().toLowerCase() + "'");
         }
+        ctx.recordExprEval();
         return switch (kind) {
             case OPPONENT -> ctx.opponent();
             case NEARBY -> {

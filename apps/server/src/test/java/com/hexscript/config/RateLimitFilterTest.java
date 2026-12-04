@@ -338,4 +338,70 @@ class RateLimitFilterTest {
         filter.doFilter(over, overRes, chain);
         assertEquals(429, overRes.getStatus());
     }
+
+    @Test
+    void rejectsForwardedHeaderSpoofingFromPublicRemoteAddrAndRecognizesCgnatProxy() throws Exception {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(200_000L), ZoneOffset.UTC);
+        RateLimitFilter filter = new RateLimitFilter(true, true, clock);
+        FilterChain chain = (req, res) -> {};
+
+        // Direct public client trying to spoof X-Forwarded-For gets keyed by its real remoteAddr 203.0.113.5
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms");
+            req.setRemoteAddr("203.0.113.5");
+            req.addHeader("X-Forwarded-For", "198.51.100." + i);
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest spoofBlocked = new MockHttpServletRequest("POST", "/api/rooms");
+        spoofBlocked.setRemoteAddr("203.0.113.5");
+        spoofBlocked.addHeader("X-Forwarded-For", "198.51.100.99");
+        MockHttpServletResponse spoofBlockedRes = new MockHttpServletResponse();
+        filter.doFilter(spoofBlocked, spoofBlockedRes, chain);
+        assertEquals(429, spoofBlockedRes.getStatus());
+
+        // CGNAT proxy 100.64.10.2 is trusted to unwrap real client IP
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms");
+            req.setRemoteAddr("100.64.10.2");
+            req.addHeader("X-Forwarded-For", "198.51.100.77, 100.64.10.2");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest otherViaCgnat = new MockHttpServletRequest("POST", "/api/rooms");
+        otherViaCgnat.setRemoteAddr("100.64.10.2");
+        otherViaCgnat.addHeader("X-Forwarded-For", "198.51.100.88, 100.64.10.2");
+        MockHttpServletResponse otherRes = new MockHttpServletResponse();
+        filter.doFilter(otherViaCgnat, otherRes, chain);
+        assertEquals(200, otherRes.getStatus());
+    }
+
+    @Test
+    void concurrentEvictionAtBucketCapacityNeverThrowsTimSortException() throws Exception {
+        RateLimitFilter filter = new RateLimitFilter(true, false, Clock.systemUTC());
+        FilterChain chain = (req, res) -> {};
+        int threads = 8;
+        int requestsPerThread = 400;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+        for (int t = 0; t < threads; t++) {
+            final int tid = t;
+            futures.add(pool.submit(() -> {
+                for (int i = 0; i < requestsPerThread; i++) {
+                    MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms");
+                    req.setRemoteAddr("198.51." + tid + "." + (i % 250));
+                    MockHttpServletResponse res = new MockHttpServletResponse();
+                    filter.doFilter(req, res, chain);
+                }
+                return null;
+            }));
+        }
+        for (var f : futures) {
+            f.get();
+        }
+        pool.shutdown();
+        assertTrue(filter.bucketCount() <= RateLimitFilter.MAX_BUCKETS + 32);
+    }
 }

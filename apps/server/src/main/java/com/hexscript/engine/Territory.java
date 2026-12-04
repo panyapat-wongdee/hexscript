@@ -19,6 +19,7 @@ public final class Territory {
     private final int rows;
     private final int cols;
     private final Region[][] grid;
+    private final int[] ownedCounts = new int[4];
 
     public Territory(GameConfig config) {
         Objects.requireNonNull(config, "config must not be null");
@@ -27,9 +28,27 @@ public final class Territory {
         this.grid = new Region[rows][cols];
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
-                this.grid[r][c] = new Region(r, c, config.maxDeposit(), config.interestPct());
+                Region region = new Region(r, c, config.maxDeposit(), config.interestPct());
+                region.setOwnerChangeListener(this::onRegionOwnerChanged);
+                this.grid[r][c] = region;
             }
         }
+    }
+
+    private void onRegionOwnerChanged(int prevSeat, int nextSeat) {
+        if (prevSeat >= 0 && prevSeat < ownedCounts.length && ownedCounts[prevSeat] > 0) {
+            ownedCounts[prevSeat]--;
+        }
+        if (nextSeat >= 0 && nextSeat < ownedCounts.length) {
+            ownedCounts[nextSeat]++;
+        }
+    }
+
+    public int countOwned(int seatIndex) {
+        if (seatIndex < 0 || seatIndex >= ownedCounts.length) {
+            return 0;
+        }
+        return ownedCounts[seatIndex];
     }
 
     public int rows() {
@@ -143,15 +162,15 @@ public final class Territory {
                 if (isAdjacentOrEqualToAny(pair.a(), spawns) || isAdjacentOrEqualToAny(pair.b(), spawns)) {
                     continue;
                 }
-                regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.OBSTACLE);
-                regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.OBSTACLE);
+                regionAt(pair.a().row(), pair.a().col()).setInitialTerrain(Terrain.OBSTACLE);
+                regionAt(pair.b().row(), pair.b().col()).setInitialTerrain(Terrain.OBSTACLE);
                 int candidateObstacles = obstacleCount + 2;
                 if (countReachableNonObstacles(bfsStart) == rows * cols - candidateObstacles) {
                     obstacleCount = candidateObstacles;
                     obstaclePairs++;
                 } else {
-                    regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.NORMAL);
-                    regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.NORMAL);
+                    regionAt(pair.a().row(), pair.a().col()).setInitialTerrain(Terrain.NORMAL);
+                    regionAt(pair.b().row(), pair.b().col()).setInitialTerrain(Terrain.NORMAL);
                 }
             }
 
@@ -174,32 +193,32 @@ public final class Territory {
             int placedGold = Math.min(targetGoldPairs, goldCandidates.size());
             for (int i = 0; i < placedGold; i++) {
                 CoordPair pair = goldCandidates.get(i);
-                regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.GOLD_VEIN);
-                regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.GOLD_VEIN);
+                regionAt(pair.a().row(), pair.a().col()).setInitialTerrain(Terrain.GOLD_VEIN);
+                regionAt(pair.b().row(), pair.b().col()).setInitialTerrain(Terrain.GOLD_VEIN);
             }
             int idx = placedGold;
             int targetFortressPairs = Math.max(1, (int) Math.round((rows * cols * 0.04) / 2.0));
             for (int i = 0; i < targetFortressPairs && idx < goldCandidates.size(); i++, idx++) {
                 CoordPair pair = goldCandidates.get(idx);
-                regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.FORTRESS);
-                regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.FORTRESS);
+                regionAt(pair.a().row(), pair.a().col()).setInitialTerrain(Terrain.FORTRESS);
+                regionAt(pair.b().row(), pair.b().col()).setInitialTerrain(Terrain.FORTRESS);
             }
             int targetWatchtowerPairs = Math.max(1, (int) Math.round((rows * cols * 0.03) / 2.0));
             for (int i = 0; i < targetWatchtowerPairs && idx < goldCandidates.size(); i++, idx++) {
                 CoordPair pair = goldCandidates.get(idx);
-                regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.WATCHTOWER);
-                regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.WATCHTOWER);
+                regionAt(pair.a().row(), pair.a().col()).setInitialTerrain(Terrain.WATCHTOWER);
+                regionAt(pair.b().row(), pair.b().col()).setInitialTerrain(Terrain.WATCHTOWER);
             }
             int targetRuinPairs = Math.max(1, (int) Math.round((rows * cols * 0.03) / 2.0));
             for (int i = 0; i < targetRuinPairs && idx < goldCandidates.size(); i++, idx++) {
                 CoordPair pair = goldCandidates.get(idx);
-                regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.RUIN);
-                regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.RUIN);
+                regionAt(pair.a().row(), pair.a().col()).setInitialTerrain(Terrain.RUIN);
+                regionAt(pair.b().row(), pair.b().col()).setInitialTerrain(Terrain.RUIN);
             }
         } else if (!pairs.isEmpty()) {
             CoordPair pair = pairs.get(0);
-            regionAt(pair.a().row(), pair.a().col()).setTerrain(Terrain.GOLD_VEIN);
-            regionAt(pair.b().row(), pair.b().col()).setTerrain(Terrain.GOLD_VEIN);
+            regionAt(pair.a().row(), pair.a().col()).setInitialTerrain(Terrain.GOLD_VEIN);
+            regionAt(pair.b().row(), pair.b().col()).setInitialTerrain(Terrain.GOLD_VEIN);
         }
     }
 

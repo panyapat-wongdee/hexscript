@@ -493,4 +493,63 @@ class PlanExecutorTest {
         assertTrue(exec.runtimeError().isPresent());
         assertTrue(exec.runtimeError().get().contains("Sensor evaluation limit exceeded"));
     }
+
+    @Test
+    void ownedCountIsMeteredBySensorBudget() throws SyntaxError {
+        StringBuilder expr = new StringBuilder("ownedcount");
+        for (int i = 0; i < 60; i++) {
+            expr.append(" + ownedcount");
+        }
+        String script = "i = 0\nwhile (i < 1000) {\n x = " + expr + "\n i = i + 1\n}\ndone";
+        PlanProgram program = PlanParser.parse(script);
+        PlanExecutor exec = program.newExecutor(new HashMap<>(), new StubGameContext());
+        List<PlanAction> actions = drain(exec);
+        assertEquals(List.of(), actions);
+        assertTrue(exec.runtimeError().isPresent());
+        assertTrue(exec.runtimeError().get().contains("50000"));
+    }
+
+    @Test
+    void totalTurnSensorLimitReports250000AcrossActions() throws SyntaxError {
+        StringBuilder expr = new StringBuilder("opponent");
+        for (int i = 0; i < 99; i++) {
+            expr.append(" + opponent");
+        }
+        // 100 sensor evals per iteration * 500 = 50,000 per action; 6 actions = 300,000 > 250,000
+        StringBuilder script = new StringBuilder();
+        for (int a = 0; a < 6; a++) {
+            script.append("i = 0\nwhile (i < 490) {\n x = ").append(expr).append("\n i = i + 1\n}\ninvest 1\n");
+        }
+        script.append("done");
+        PlanProgram program = PlanParser.parse(script.toString());
+        PlanExecutor exec = program.newExecutor(new HashMap<>(), new StubGameContext());
+        List<PlanAction> actions = drain(exec);
+        assertTrue(actions.size() < 7);
+        assertTrue(exec.runtimeError().isPresent());
+        assertTrue(exec.runtimeError().get().contains("250000"));
+    }
+
+    @Test
+    void deepNestedExpressionsTripExpressionEvalLimit() throws SyntaxError {
+        StringBuilder expr = new StringBuilder("1");
+        for (int i = 0; i < 100; i++) {
+            expr.append(" + 1");
+        }
+        String script = "i = 0\nwhile (i < 6000) {\n x = " + expr + "\n i = i + 1\n}\ndone";
+        PlanProgram program = PlanParser.parse(script);
+        PlanExecutor exec = program.newExecutor(new HashMap<>(), new StubGameContext(), 20_000);
+        List<PlanAction> actions = drain(exec);
+        assertEquals(List.of(), actions);
+        assertTrue(exec.runtimeError().isPresent());
+        assertTrue(exec.runtimeError().get().contains("Expression evaluation limit exceeded"));
+    }
+
+    @Test
+    void shootEvaluatesDirectionBeforeAmount() throws SyntaxError {
+        PlanProgram invalidDirZeroDiv = PlanParser.parse("shoot(0, 1 / 0)\ndone");
+        PlanExecutor exec = invalidDirZeroDiv.newExecutor(new HashMap<>(), new StubGameContext());
+        List<PlanAction> actions = drain(exec);
+        assertTrue(exec.runtimeError().isEmpty());
+        assertEquals(List.of(PlanAction.done()), actions);
+    }
 }

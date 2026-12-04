@@ -185,6 +185,7 @@ public class TurnScheduler {
             if (!roomManager.isEmpty()) {
                 return false;
             }
+            broadcaster.retainActiveRooms(Set.of());
             stop();
             return true;
         }
@@ -198,7 +199,6 @@ public class TurnScheduler {
         if (roomManager.isEmpty()) {
             if (lastEvictionEpochMs == Long.MIN_VALUE || nowMs - lastEvictionEpochMs >= evictionIntervalMs) {
                 lastEvictionEpochMs = nowMs;
-                broadcaster.retainActiveRooms(Set.of());
             }
             stopIfEmpty();
             return;

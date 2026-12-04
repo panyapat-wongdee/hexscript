@@ -218,4 +218,40 @@ class RoomWebSocketControllerTest {
         );
         assertEquals("RATE_LIMITED", ex.errorCode());
     }
+
+    @Test
+    void planPlaybackEmoteAndResignEnforceStompRateLimitsAndGeneric500() {
+        for (int i = 0; i < 15; i++) {
+            controller.submitPlan(roomA.roomId(), new com.hexscript.api.dto.PlanSubmitRequest("done"), seat0Principal);
+        }
+        IllegalRoomStateException planEx = assertThrows(
+                IllegalRoomStateException.class,
+                () -> controller.submitPlan(roomA.roomId(), new com.hexscript.api.dto.PlanSubmitRequest("done"), seat0Principal)
+        );
+        assertEquals("RATE_LIMITED", planEx.errorCode());
+
+        for (int i = 0; i < 30; i++) {
+            controller.setPlayback(roomA.roomId(), new com.hexscript.api.dto.PlaybackRequest(true, null), seat0Principal);
+        }
+        IllegalRoomStateException playbackEx = assertThrows(
+                IllegalRoomStateException.class,
+                () -> controller.setPlayback(roomA.roomId(), new com.hexscript.api.dto.PlaybackRequest(true, null), seat0Principal)
+        );
+        assertEquals("RATE_LIMITED", playbackEx.errorCode());
+
+        // Single resign still succeeds, and 5+ rapid resign attempts trip RATE_LIMITED
+        controller.resign(roomA.roomId(), seat0Principal);
+        for (int i = 1; i < 5; i++) {
+            assertThrows(IllegalRoomStateException.class, () -> controller.resign(roomA.roomId(), seat0Principal));
+        }
+        IllegalRoomStateException resignEx = assertThrows(
+                IllegalRoomStateException.class,
+                () -> controller.resign(roomA.roomId(), seat0Principal)
+        );
+        assertEquals("RATE_LIMITED", resignEx.errorCode());
+
+        var err500 = controller.handleRuntimeException(new RuntimeException("secret internal detail"));
+        assertEquals(500, err500.status());
+        assertEquals("Internal server error", err500.message());
+    }
 }

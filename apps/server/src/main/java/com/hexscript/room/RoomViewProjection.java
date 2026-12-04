@@ -178,7 +178,7 @@ public final class RoomViewProjection {
     ) {
         if (viewerSeat == SeatPrincipal.SPECTATOR_SEAT) {
             if (!openObserver) {
-                return new TileView(region.row(), region.col(), "FOG", null, "HIDDEN", null, region.terrain().name());
+                return new TileView(region.row(), region.col(), "FOG", null, "HIDDEN", null, region.initialTerrain().name());
             }
             String visibility = region.isOwnedBy(0)
                     ? "OWNED"
@@ -198,7 +198,7 @@ public final class RoomViewProjection {
         if (vision.contains(region.coord())) {
             return visibleTile(region, "SCOUTED");
         }
-        return new TileView(region.row(), region.col(), "FOG", null, "HIDDEN", null, region.terrain().name());
+        return new TileView(region.row(), region.col(), "FOG", null, "HIDDEN", null, region.initialTerrain().name());
     }
 
     private static TileView visibleTile(Region region, String visibility) {
@@ -251,7 +251,7 @@ public final class RoomViewProjection {
             }
 
             PlayerState ps = engine.player(seatIdx);
-            int ownedCount = territory.ownedCoords(seatIdx).size();
+            int ownedCount = territory.countOwned(seatIdx);
             boolean unrestricted = openObserver || (seatIdx == viewerSeat);
             boolean showCenter = unrestricted || vision.contains(ps.centerCoord());
             boolean showCrew = unrestricted || vision.contains(ps.crew().coord());
@@ -289,7 +289,9 @@ public final class RoomViewProjection {
         for (int i = start; i < events.size(); i++) {
             GameSession.SequencedEvent sequencedEvent = events.get(i);
             TurnEvent event = sequencedEvent.event();
-            if (event.type() == TurnEvent.EventType.LOG && !openObserver && event.seatIndex() != viewerSeat) {
+            if ((event.ownerOnly() || event.type() == TurnEvent.EventType.LOG)
+                    && !openObserver
+                    && event.seatIndex() != viewerSeat) {
                 continue;
             }
             projected.add(projectEvent(sequencedEvent, openObserver, viewerSeat, vision));

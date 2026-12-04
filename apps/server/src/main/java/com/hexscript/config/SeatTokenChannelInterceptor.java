@@ -45,7 +45,7 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
         }
 
         return switch (accessor.getCommand()) {
-            case CONNECT -> authenticateConnect(message, accessor);
+            case CONNECT, STOMP -> authenticateConnect(message, accessor);
             case SUBSCRIBE -> {
                 authorizeSubscribe(accessor);
                 yield message;

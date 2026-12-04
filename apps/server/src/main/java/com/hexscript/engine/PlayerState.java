@@ -41,7 +41,7 @@ public final class PlayerState {
     }
 
     public int budget() {
-        return (int) budget;
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, (long) Math.floor(budget)));
     }
 
     public double exactBudget() {

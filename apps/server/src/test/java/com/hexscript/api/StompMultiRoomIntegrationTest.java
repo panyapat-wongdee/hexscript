@@ -708,12 +708,12 @@ class StompMultiRoomIntegrationTest {
         }
 
         void confirmStateSubscription(String roomId) throws InterruptedException {
-            for (int attempt = 0; attempt < 25; attempt++) {
+            for (int attempt = 0; attempt < 6; attempt++) {
                 if (errorOrDisconnect.isDone()) {
                     fail("STOMP connection closed/errored during subscription confirm: " + errorOrDisconnect.getNow(null));
                 }
                 session.send("/app/rooms/" + roomId + "/sync", "");
-                RoomViewResponse snapshot = stateQueue.poll(100, TimeUnit.MILLISECONDS);
+                RoomViewResponse snapshot = stateQueue.poll(300, TimeUnit.MILLISECONDS);
                 if (snapshot != null) {
                     stateQueue.offer(snapshot);
                     return;
@@ -820,7 +820,17 @@ class StompMultiRoomIntegrationTest {
                 "SNAPSHOT",
                 delta.stateSeq(),
                 delta.postMatchStats() != null ? delta.postMatchStats() : base.postMatchStats(),
-                delta.revealedPlans() != null ? delta.revealedPlans() : base.revealedPlans()
+                delta.revealedPlans() != null ? delta.revealedPlans() : base.revealedPlans(),
+                delta.allowSpectators(),
+                delta.spectatorCount(),
+                delta.forfeitedByDisconnect(),
+                delta.canContinueVsBot(),
+                delta.evictionDeadlineEpochMs(),
+                delta.evictionReason(),
+                delta.serverNowEpochMs(),
+                delta.rematchReady() != null ? delta.rematchReady() : base.rematchReady(),
+                delta.winReason() != null ? delta.winReason() : base.winReason(),
+                delta.territoryControlStreak() != null ? delta.territoryControlStreak() : base.territoryControlStreak()
         );
     }
 }

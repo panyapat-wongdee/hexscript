@@ -7,6 +7,8 @@ import com.hexscript.room.RoomAccessDeniedException;
 import com.hexscript.room.RoomCapacityException;
 import com.hexscript.room.RoomJoinException;
 import com.hexscript.room.RoomNotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -20,6 +22,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(RoomNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleRoomNotFound(RoomNotFoundException ex) {
@@ -68,16 +72,20 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handleUnreadableJson(HttpMessageNotReadableException ex) {
-        Throwable root = ex.getMostSpecificCause();
-        String message = (root != null && root.getMessage() != null && !root.getMessage().isBlank())
-                ? root.getMessage()
-                : "Malformed JSON request payload";
-        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", message);
+        log.debug("Unreadable JSON request payload", ex);
+        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Malformed JSON request payload");
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
-        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex.getMessage());
+        String paramName = ex.getName() != null ? ex.getName() : "parameter";
+        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Invalid request parameter: " + paramName);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex) {
+        log.error("Unhandled REST controller exception", ex);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Internal server error");
     }
 
     private static ResponseEntity<ApiErrorResponse> build(HttpStatus status, String error, String message) {
