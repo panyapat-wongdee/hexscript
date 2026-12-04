@@ -97,7 +97,7 @@ jobs:
           curl -fsS http://localhost:8080/api/rooms | grep -q '"rooms"'
           curl -fsS -X POST http://localhost:8080/api/plans/validate -H 'Content-Type: application/json' -d '{"script":"done"}' | grep -q '"valid":true'
           curl -fsS -X POST http://localhost:8080/api/rooms -H 'Content-Type: application/json' -d '{"mode":"ONE_PLAYER_BOT","playerName":"CISmoke"}' | grep -q '"roomId"'
-          curl -fsSI -H 'Origin: http://localhost:3000' http://localhost:8080/api/health | grep -qi 'Access-Control-Allow-Origin'
+          curl -fsS -D - -o /dev/null -H 'Origin: http://localhost:3000' http://localhost:8080/api/health | grep -qi 'Access-Control-Allow-Origin'
           curl -fsS http://localhost:3000/ | grep -qi "HexScript"
           curl -fsS http://localhost:3000/how-to-play | grep -qi "HexScript"
           curl -fsS http://localhost:3000/puzzles | grep -qi "HexScript"
