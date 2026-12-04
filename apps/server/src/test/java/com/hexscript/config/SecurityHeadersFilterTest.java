@@ -20,6 +20,7 @@ class SecurityHeadersFilterTest {
         assertEquals("nosniff", matrixApiRes.getHeader("X-Content-Type-Options"));
         assertEquals("DENY", matrixApiRes.getHeader("X-Frame-Options"));
         assertEquals("no-referrer", matrixApiRes.getHeader("Referrer-Policy"));
+        assertEquals("default-src 'none'; frame-ancestors 'none'", matrixApiRes.getHeader("Content-Security-Policy"));
         assertEquals("no-store", matrixApiRes.getHeader("Cache-Control"));
 
         MockHttpServletRequest nonApiReq = new MockHttpServletRequest("GET", "/health");

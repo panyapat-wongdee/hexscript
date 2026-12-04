@@ -892,7 +892,7 @@ public final class GameEngine {
         java.util.Arrays.fill(cachedVision, null);
     }
 
-    private Set<HexGrid.Coord> cachedVisionSet(int viewerSeat) {
+    public Set<HexGrid.Coord> cachedVisionSet(int viewerSeat) {
         Set<HexGrid.Coord> cached = cachedVision[viewerSeat];
         if (cached == null) {
             cached = Set.copyOf(computeVisionSet(viewerSeat));

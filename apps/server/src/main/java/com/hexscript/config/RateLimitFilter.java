@@ -176,16 +176,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (method == null || uri == null) {
             return null;
         }
-        if ("GET".equalsIgnoreCase(method) && ("/ws".equals(uri) || uri.startsWith("/ws/"))) {
+        boolean isRead = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+        if (isRead && ("/ws".equals(uri) || uri.startsWith("/ws/"))) {
             return new Rule("ws_handshake", 30);
         }
-        if ("GET".equalsIgnoreCase(method) && "/api/rooms".equals(uri)) {
+        if (isRead && "/api/rooms".equals(uri)) {
             return new Rule("list_rooms", 60);
         }
-        if ("GET".equalsIgnoreCase(method) && REPLAY_PATH.matcher(uri).matches()) {
+        if (isRead && REPLAY_PATH.matcher(uri).matches()) {
             return new Rule("replay_room", 20);
         }
-        if ("GET".equalsIgnoreCase(method) && ROOM_DETAIL_PATH.matcher(uri).matches()) {
+        if (isRead && ROOM_DETAIL_PATH.matcher(uri).matches()) {
             return new Rule("room_get", 120);
         }
         if ("DELETE".equalsIgnoreCase(method) && SPECTATE_PATH.matcher(uri).matches()) {
@@ -231,20 +232,29 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String remote = request.getRemoteAddr();
         String normalizedRemote = (remote == null || remote.isBlank()) ? "unknown" : remote.trim();
         if (trustForwardedHeaders && isInternalProxyAddress(normalizedRemote)) {
-            String xff = request.getHeader("X-Forwarded-For");
-            if (xff != null && !xff.isBlank()) {
-                String[] parts = xff.split(",");
+            var xffHeaders = request.getHeaders("X-Forwarded-For");
+            if (xffHeaders != null) {
+                java.util.List<String> headerValues = new java.util.ArrayList<>();
+                while (xffHeaders.hasMoreElements()) {
+                    String val = xffHeaders.nextElement();
+                    if (val != null && !val.isBlank()) {
+                        headerValues.add(val);
+                    }
+                }
                 String rightmostNonBlank = null;
-                for (int i = parts.length - 1; i >= 0; i--) {
-                    String candidate = parts[i].trim();
-                    if (candidate.isEmpty()) {
-                        continue;
-                    }
-                    if (rightmostNonBlank == null) {
-                        rightmostNonBlank = candidate;
-                    }
-                    if (!isInternalProxyAddress(candidate)) {
-                        return candidate;
+                for (int h = headerValues.size() - 1; h >= 0; h--) {
+                    String[] parts = headerValues.get(h).split(",");
+                    for (int i = parts.length - 1; i >= 0; i--) {
+                        String candidate = parts[i].trim();
+                        if (candidate.isEmpty()) {
+                            continue;
+                        }
+                        if (rightmostNonBlank == null) {
+                            rightmostNonBlank = candidate;
+                        }
+                        if (!isInternalProxyAddress(candidate)) {
+                            return candidate;
+                        }
                     }
                 }
                 if (rightmostNonBlank != null) {

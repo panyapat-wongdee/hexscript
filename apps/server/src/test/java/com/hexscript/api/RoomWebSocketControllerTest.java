@@ -253,5 +253,13 @@ class RoomWebSocketControllerTest {
         var err500 = controller.handleRuntimeException(new RuntimeException("secret internal detail"));
         assertEquals(500, err500.status());
         assertEquals("Internal server error", err500.message());
+
+        var errConv = controller.handleRuntimeException(
+                new org.springframework.messaging.converter.MessageConversionException(
+                        "Cannot deserialize value of type com.hexscript.room.PlaybackSpeed"));
+        assertEquals(400, errConv.status());
+        assertEquals("BAD_REQUEST", errConv.error());
+        assertEquals("Malformed STOMP JSON payload", errConv.message());
+        assertFalse(errConv.message().contains("com.hexscript"));
     }
 }

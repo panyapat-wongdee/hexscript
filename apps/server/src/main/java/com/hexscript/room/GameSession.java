@@ -117,6 +117,7 @@ public final class GameSession {
     }
 
     private static final long UNCONNECTED_JOIN_GRACE_MS = 90_000L;
+    static final int MAX_INSTANT_STEPS_PER_TICK = 1_000;
 
     private final ReentrantLock lock = new ReentrantLock();
     private final String roomId;
@@ -743,7 +744,7 @@ public final class GameSession {
                 if (!seats[otherSeat].isJoined() || !seats[otherSeat].isConnected()) {
                     throw new IllegalRoomStateException(
                             "OPPONENT_DISCONNECTED",
-                            "Opponent is disconnected; use Continue vs Bot or wait for reconnect."
+                            "Opponent is disconnected; wait for reconnect before rematch."
                     );
                 }
                 rematchReady[callerSeat] = true;
@@ -1421,7 +1422,7 @@ public final class GameSession {
 
         if (speed == PlaybackSpeed.INSTANT) {
             int startingTotalTurn = engine.totalTurn();
-            int maxSteps = config.maxStatementsPerTurn();
+            int maxSteps = Math.min(config.maxStatementsPerTurn(), MAX_INSTANT_STEPS_PER_TICK);
             int steps = 0;
             while (phase == TurnPhase.EXECUTING && engine.totalTurn() == startingTotalTurn && steps < maxSteps) {
                 stepSingleActionLocked(nowMs, false);
@@ -1697,14 +1698,15 @@ public final class GameSession {
         }
         long seq = nextEventSeq++;
         boolean[] visibleAtRecord = null;
-        if (Boolean.TRUE.equals(config.fogOfWar())
+        if ((Boolean.TRUE.equals(config.fogOfWar()) || mode == GameMode.TWO_PLAYER_ONLINE)
+                && !event.ownerOnly()
                 && event.positionSensitive()
                 && event.row() != null
                 && event.col() != null) {
             HexGrid.Coord coord = new HexGrid.Coord(event.row(), event.col());
             visibleAtRecord = new boolean[seats.length];
             for (int s = 0; s < seats.length; s++) {
-                visibleAtRecord[s] = engine.computeVisionSet(s).contains(coord);
+                visibleAtRecord[s] = engine.cachedVisionSet(s).contains(coord);
             }
         }
         eventLog.addLast(new SequencedEvent(seq, event, visibleAtRecord));
@@ -1775,6 +1777,9 @@ public final class GameSession {
         try {
             if (phase != TurnPhase.GAME_OVER) {
                 throw new IllegalStateException("Replay is only available after GAME_OVER");
+            }
+            if (forfeitedByDisconnect && Boolean.TRUE.equals(config.fogOfWar())) {
+                throw new IllegalStateException("Replay is unavailable after a Fog-of-War disconnect forfeit");
             }
             var finalView = RoomViewProjection.project(this, 0);
             java.util.Map<Integer, String> plans = new java.util.TreeMap<>();

@@ -183,7 +183,11 @@ public class RoomWebSocketController {
         if (ex instanceof RoomJoinException) {
             return ApiErrorResponse.of(409, "ROOM_JOIN_CONFLICT", ex.getMessage());
         }
-        if (ex instanceof IllegalArgumentException || ex instanceof MessageConversionException) {
+        if (ex instanceof MessageConversionException) {
+            log.debug("Malformed STOMP JSON payload", ex);
+            return ApiErrorResponse.of(400, "BAD_REQUEST", "Malformed STOMP JSON payload");
+        }
+        if (ex instanceof IllegalArgumentException) {
             return ApiErrorResponse.of(400, "BAD_REQUEST", ex.getMessage());
         }
         log.error("Unhandled STOMP controller exception", ex);
