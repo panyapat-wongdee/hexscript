@@ -44,6 +44,10 @@ spec:
               value: "60000"
             - name: HEXSCRIPT_RATE_LIMIT_ENABLED
               value: "true"
+            - name: HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS
+              value: "true"
+            - name: JAVA_OPTS
+              value: "-Xms256m -Xmx512m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
             - name: HEXSCRIPT_LOG_FORMAT
               value: "ecs"
           startupProbe:

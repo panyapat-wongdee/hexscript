@@ -81,10 +81,10 @@ Hexagonal movement and targeting support 6 directions (`1`–`6`):
 | `ownedcount` | Total number of tiles you currently own |
 
 ### Info Expressions & Math Helpers
-- `opponent`: Encodes distance and direction to the closest opponent-owned region as `10 * distance + dirCode` (`dirCode` in `1..6`; returns `0` if none exists). Evaluated on true board state during server execution (client dry-run preview treats `FOG` tiles safely as non-enemy).
-- `nearby <dir>` / `nearby(<expr>)`: Inspects the nearest **opponent-owned** region along ray `<dir>` and returns `100 * distance + floor(log10(max(1, deposit)))` (returns `0` if none exists along that ray).
+- `opponent`: Encodes distance and direction to the closest opponent-owned region as `10 * distance + dirCode` (`dirCode` in `1..6`; returns `0` if none exists). When `fogOfWar` is enabled, rays stop at `OBSTACLE` tiles and only detect opponent regions inside the viewer's vision set (owned + adjacent + Watchtower radius 3 + crew + neighbors).
+- `nearby <dir>` / `nearby(<expr>)`: Inspects the nearest **opponent-owned** region along ray `<dir>` and returns `100 * distance + floor(log10(max(1, deposit)))` (returns `0` if none exists along that ray; also respects `fogOfWar` vision and stops at `OBSTACLE` tiles).
 - `canmove <dir>` / `canmove(<expr>)`: Returns `1` if stepping 1 hex in `<dir>` is in-bounds, not an `OBSTACLE`, and not owned by an opponent; otherwise `0`.
-- Prefix `-<expr>`: Unary negation (`-Integer.MIN_VALUE` saturates to `Integer.MAX_VALUE`).
+- Prefix `-<expr>`: Unary negation (`-Integer.MIN_VALUE` throws `EvalError`).
 - `min(a, b)`, `max(a, b)`, `abs(a)`: 32-bit integer math helpers (`abs(Integer.MIN_VALUE)` throws `EvalError`).
 
 ---
