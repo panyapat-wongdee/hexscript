@@ -151,7 +151,7 @@ docker compose up --build -d
 | `HEXSCRIPT_ABANDONED_ROOM_GRACE_MS` | `60000` | Grace before evicting rooms where all humans disconnected |
 | `HEXSCRIPT_RATE_LIMIT_ENABLED` | `true` | Enables per-IP HTTP rate limiting (`RateLimitFilter`) |
 | `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS` | `false` | Set `true` behind trusted reverse proxies (Render, Cloud Run, Railway, Fly.io, Nginx) |
-| `HEXSCRIPT_LOG_FORMAT` | `text` | Log output format (`text` for local dev, `ecs` for Cloud Run structured JSON) |
+| `HEXSCRIPT_LOG_FORMAT` | *(empty)* | Structured log format (empty for plain console text, or `ecs` / `gelf` / `logstash` for Cloud Run JSON logs) |
 | `JAVA_OPTS` | See Dockerfile | JVM heap/GC/stack tuning (`-XX:+ExitOnOutOfMemoryError -Xss256k`) |
 
 To inspect logs or tear down the stack:
