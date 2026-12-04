@@ -7,6 +7,9 @@ services:
     environment:
       PORT: "8080"
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS: ${HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS:-false}
+      HEXSCRIPT_MAX_ROOMS: ${HEXSCRIPT_MAX_ROOMS:-3}
+      HEXSCRIPT_LOG_FORMAT: ${HEXSCRIPT_LOG_FORMAT:-text}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/api/health > /dev/null || exit 1"]
       interval: 10s

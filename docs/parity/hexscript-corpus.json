@@ -95,6 +95,27 @@
       "expectedValid": false
     },
     {
+      "name": "tokens_exact_8192_valid",
+      "prefix": "",
+      "repeatTerm": "a=1\n",
+      "repeatCount": 2730,
+      "suffix": "done done",
+      "expectedValid": true
+    },
+    {
+      "name": "tokens_exact_8193_invalid",
+      "prefix": "",
+      "repeatTerm": "a=1\n",
+      "repeatCount": 2730,
+      "suffix": "done done done",
+      "expectedValid": false
+    },
+    {
+      "name": "nested_parenthesized_binary_chain_valid",
+      "script": "x = (((((0+1+1+1+1+1)+1+1+1+1)+1+1+1+1)+1+1+1+1)+1+1+1+1)\ndone",
+      "expectedValid": true
+    },
+    {
       "name": "chars_exceeds_32768_invalid",
       "prefix": "",
       "repeatTerm": "x = 1\n",

@@ -1,7 +1,12 @@
 node_modules/
 .next/
+out/
+build/
+.vercel/
 coverage/
+*.tsbuildinfo
 .env
-.env*.local
+.env.*
+!.env.example
 .git/
 npm-debug.log*

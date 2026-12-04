@@ -97,11 +97,25 @@ jobs:
           curl -fsS http://localhost:8080/api/rooms | grep -q '"rooms"'
           curl -fsS -X POST http://localhost:8080/api/plans/validate -H 'Content-Type: application/json' -d '{"script":"done"}' | grep -q '"valid":true'
           curl -fsS -X POST http://localhost:8080/api/rooms -H 'Content-Type: application/json' -d '{"mode":"ONE_PLAYER_BOT","playerName":"CISmoke"}' | grep -q '"roomId"'
-          curl -fsS -D - -o /dev/null -H 'Origin: http://localhost:3000' http://localhost:8080/api/health | grep -qi 'Access-Control-Allow-Origin'
+          SERVER_HEADERS=$(curl -fsS -D - -o /dev/null -H 'Origin: http://localhost:3000' http://localhost:8080/api/health)
+          echo "$SERVER_HEADERS" | grep -qi 'Access-Control-Allow-Origin'
+          echo "$SERVER_HEADERS" | grep -qi 'X-Content-Type-Options: nosniff'
+          echo "$SERVER_HEADERS" | grep -qi 'Cache-Control: no-store'
+          WEB_HEADERS=$(curl -fsS -D - -o /dev/null http://localhost:3000/)
+          echo "$WEB_HEADERS" | grep -qi 'Content-Security-Policy:'
+          echo "$WEB_HEADERS" | grep -qi 'X-Frame-Options: DENY'
+          echo "$WEB_HEADERS" | grep -qi 'X-Content-Type-Options: nosniff'
+          if echo "$WEB_HEADERS" | grep -qi '^X-Powered-By:'; then
+            echo "Unexpected X-Powered-By header!"
+            exit 1
+          fi
           curl -fsS http://localhost:3000/ | grep -qi "HexScript"
           curl -fsS http://localhost:3000/how-to-play | grep -qi "HexScript"
           curl -fsS http://localhost:3000/puzzles | grep -qi "HexScript"
           curl -fsS http://localhost:3000/replay | grep -qi "HexScript"
+          curl -fsS http://localhost:3000/robots.txt | grep -qi "Sitemap:"
+          curl -fsS http://localhost:3000/sitemap.xml | grep -qi "how-to-play"
+          curl -fsS http://localhost:3000/manifest.webmanifest | grep -qi "HexScript"
 
       - name: Dump container logs on failure
         if: failure()
@@ -132,9 +146,14 @@ jobs:
           test -f apps/web/Dockerfile
           test -f apps/web/package.json
           test -f apps/web/.env.example
+          test -f apps/server/.env.example
           test -f apps/server/gradle/wrapper/gradle-wrapper.jar
           test -x apps/server/gradlew
-          if git ls-files | grep -E '(^|/)(node_modules|\.next|build|\.gradle|\.idea|\.superpowers|coverage|apps/server/bin)/|(^|/)\.env(\.local)?$|\.tsbuildinfo$'; then
-            echo "Forbidden generated/cache/env files are tracked in git!"
+          if git ls-files | grep -E '(^|/)(node_modules|\.next|build|\.gradle|\.idea|\.superpowers|coverage|apps/server/bin)/|\.tsbuildinfo$'; then
+            echo "Forbidden generated/cache files are tracked in git!"
+            exit 1
+          fi
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)\.env(\.local)?\.example$'; then
+            echo "Forbidden .env secret files are tracked in git!"
             exit 1
           fi
