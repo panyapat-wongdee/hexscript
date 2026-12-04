@@ -424,4 +424,49 @@ class RateLimitFilterTest {
         filter.doFilter(blocked, blockedRes, chain);
         assertEquals(429, blockedRes.getStatus());
     }
+
+    @Test
+    void headRequestsCountAgainstGetRateLimits() throws Exception {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(400_000L), ZoneOffset.UTC);
+        RateLimitFilter filter = new RateLimitFilter(true, false, clock);
+        FilterChain chain = (req, res) -> {};
+
+        for (int i = 0; i < 20; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("HEAD", "/api/rooms/ABC123/replay");
+            req.setRemoteAddr("198.51.100.80");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest over = new MockHttpServletRequest("HEAD", "/api/rooms/ABC123/replay");
+        over.setRemoteAddr("198.51.100.80");
+        MockHttpServletResponse overRes = new MockHttpServletResponse();
+        filter.doFilter(over, overRes, chain);
+        assertEquals(429, overRes.getStatus());
+    }
+
+    @Test
+    void multiHeaderXForwardedForUsesLastHeaderRightmostNonInternalIp() throws Exception {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(500_000L), ZoneOffset.UTC);
+        RateLimitFilter filter = new RateLimitFilter(true, true, clock);
+        FilterChain chain = (req, res) -> {};
+
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms");
+            req.setRemoteAddr("10.0.0.1");
+            req.addHeader("X-Forwarded-For", "198.51.100." + (i + 1));
+            req.addHeader("X-Forwarded-For", "203.0.113.55, 10.0.0.2");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+
+        MockHttpServletRequest sixth = new MockHttpServletRequest("POST", "/api/rooms");
+        sixth.setRemoteAddr("10.0.0.1");
+        sixth.addHeader("X-Forwarded-For", "198.51.100.250");
+        sixth.addHeader("X-Forwarded-For", "203.0.113.55, 10.0.0.2");
+        MockHttpServletResponse sixthRes = new MockHttpServletResponse();
+        filter.doFilter(sixth, sixthRes, chain);
+        assertEquals(429, sixthRes.getStatus());
+    }
 }

@@ -741,4 +741,82 @@ class RoomRestControllerTest {
                         .content("{\"viewerName\":\"Sneaky2\"}"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void getReplayReturns409ForPlayerTokenAfterFogDisconnectForfeitUntilContinuedAndFinished() throws Exception {
+        GameConfig fogConfig = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100_000, 5, true, 10_000, 2, 100, false, true, 0);
+        String createJson = mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                GameMode.TWO_PLAYER_ONLINE, "Alice", null, fogConfig, true, false, null))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String roomId = objectMapper.readTree(createJson).get("roomId").asText();
+        String seat0Token = objectMapper.readTree(createJson).get("seatToken").asText();
+
+        String joinJson = mockMvc.perform(post("/api/rooms/" + roomId + "/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"playerName\":\"Bob\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String seat1Token = objectMapper.readTree(joinJson).get("seatToken").asText();
+
+        GameSession session = roomManager.findSession(roomId).orElseThrow();
+        session.submitPlan(0, "done", 1_200L);
+        session.submitPlan(1, "invest 10\ndone", 1_300L);
+        session.markSeatDisconnected(1, seat1Token, 2_000L, 1_000L, 500L, 1_000L);
+        session.processPresenceAndTimeouts(3_500L, 60_000L);
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+
+        mockMvc.perform(get("/api/rooms/" + roomId + "/replay")
+                        .header("X-Seat-Token", seat0Token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", is("REPLAY_NOT_READY")));
+
+        mockMvc.perform(post("/api/rooms/" + roomId + "/continue-bot")
+                        .header("X-Seat-Token", seat0Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"botDifficulty\":\"EASY\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/rooms/" + roomId + "/resign")
+                        .header("X-Seat-Token", seat0Token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/rooms/" + roomId + "/replay")
+                        .header("X-Seat-Token", seat0Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roomId", is(roomId)));
+    }
+
+    @Test
+    void unknownRouteWrongMethodUnsupportedMediaTypeReturn404_405_415AndQuickPlayBlankNameDefaultsToPlayer1() throws Exception {
+        mockMvc.perform(get("/api/does-not-exist"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error", is("NOT_FOUND")));
+
+        mockMvc.perform(delete("/api/rooms"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.error", is("METHOD_NOT_ALLOWED")));
+
+        mockMvc.perform(post("/api/plans/validate")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("done"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.error", is("UNSUPPORTED_MEDIA_TYPE")));
+
+        String quickJson = mockMvc.perform(post("/api/rooms/quick-play")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"playerName\":\"   \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.seatIndex", is(0)))
+                .andReturn().getResponse().getContentAsString();
+        String roomId = objectMapper.readTree(quickJson).get("roomId").asText();
+        String seat0Token = objectMapper.readTree(quickJson).get("seatToken").asText();
+
+        mockMvc.perform(get("/api/rooms/" + roomId)
+                        .header("X-Seat-Token", seat0Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.players[0].displayName", is("Quick Player")));
+    }
 }

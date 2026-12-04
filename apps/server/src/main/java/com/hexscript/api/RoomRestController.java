@@ -6,7 +6,6 @@ import com.hexscript.api.dto.CreateRoomRequest;
 import com.hexscript.api.dto.CreateRoomResponse;
 import com.hexscript.api.dto.JoinRoomRequest;
 import com.hexscript.api.dto.JoinRoomResponse;
-import com.hexscript.api.dto.MatchReplayResponse;
 import com.hexscript.api.dto.RoomBrowserResponse;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.SpectateRoomRequest;
@@ -18,7 +17,6 @@ import com.hexscript.lang.PlanParser;
 import com.hexscript.room.GameSession;
 import com.hexscript.room.RoomBroadcaster;
 import com.hexscript.room.RoomManager;
-import com.hexscript.room.RoomViewProjection;
 import com.hexscript.room.ServerShutdownNotifier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -82,7 +80,9 @@ public class RoomRestController {
 
     @PostMapping("/rooms/quick-play")
     public ResponseEntity<JoinRoomResponse> quickPlay(@RequestBody(required = false) JoinRoomRequest request) {
-        String name = request != null ? request.resolvedPlayerName() : null;
+        String name = (request != null && request.playerName() != null && !request.playerName().isBlank())
+                ? request.playerName().trim()
+                : null;
         JoinRoomResponse result = roomManager.quickPlay(name);
         if (result.seatIndex() == 1) {
             roomManager.findSession(result.roomId()).ifPresent(broadcaster::broadcastRoomState);

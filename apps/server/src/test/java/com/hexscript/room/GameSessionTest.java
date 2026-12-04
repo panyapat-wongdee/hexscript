@@ -1617,4 +1617,34 @@ class GameSessionTest {
         }
         assertTrue(session.isEvictable(700_000L, 600_000L, 60_000L));
     }
+
+    @Test
+    void instantPlaybackCapsActionsPerSchedulerTick() {
+        GameConfig heavyConfig = new GameConfig(8, 8, 30, 60, 10_000, 100, 50, 100_000, 5, true, 5_000, 1, 100, false, false, 0);
+        GameSession session = GameSession.withSpawns(
+                "INSTCAP",
+                GameMode.ONE_PLAYER_BOT,
+                heavyConfig,
+                BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6))
+        );
+        session.setPlayback(0, null, com.hexscript.room.PlaybackSpeed.INSTANT, 1_050L);
+        session.submitPlan(0, "i = 0\nwhile (i < 1200) {\n invest 0\n i = i + 1\n}\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+
+        assertTrue(session.stepExecutionIfDue(1_300L));
+        assertEquals(TurnPhase.EXECUTING, session.phase());
+        assertEquals(0, session.engine().activeSeatIndex());
+
+        assertTrue(session.stepExecutionIfDue(1_400L));
+        assertEquals(1, session.engine().activeSeatIndex());
+
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_500L);
+        }
+        assertEquals(TurnPhase.REVISION, session.phase());
+    }
 }
