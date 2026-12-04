@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type MutableRefObject,
 } from "react";
 import Editor, {
@@ -205,10 +206,13 @@ export function HexScriptEditor({
   const [showSaveBar, setShowSaveBar] = useState(false);
   const [saveScriptName, setSaveScriptName] = useState("");
   const [expanded, setExpanded] = useState(false);
-  const [savedScriptsOverride, setSavedScriptsOverride] = useState<SavedScript[]>(() =>
-    typeof window !== "undefined" ? loadSavedScripts() : []
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
   );
-  const savedScripts = savedScriptsOverride;
+  const [savedScriptsOverride, setSavedScriptsOverride] = useState<SavedScript[] | null>(null);
+  const savedScripts = savedScriptsOverride ?? (isClient ? loadSavedScripts() : []);
   const editorRef = useRef<MonacoTypes.editor.IStandaloneCodeEditor | null>(
     null
   );

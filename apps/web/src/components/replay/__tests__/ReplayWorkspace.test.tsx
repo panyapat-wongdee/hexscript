@@ -148,4 +148,23 @@ describe("ReplayWorkspace", () => {
       expect(screen.getAllByText("OTHER2").length).toBeGreaterThanOrEqual(2);
     });
   });
+
+  it("exposes aria-pressed on speed buttons and ignores Space key when focused on a button", async () => {
+    saveMatchReplay(makeReplay());
+    render(<ReplayWorkspace />);
+
+    const x1Btn = await screen.findByRole("button", { name: "X1" });
+    const x2Btn = screen.getByRole("button", { name: "X2" });
+    expect(x1Btn).toHaveAttribute("aria-pressed", "true");
+    expect(x2Btn).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(x2Btn);
+    expect(x2Btn).toHaveAttribute("aria-pressed", "true");
+
+    const stepBtn = screen.getByRole("button", { name: "Step forward" });
+    stepBtn.focus();
+    fireEvent.keyDown(stepBtn, { key: " " });
+    // Playback should remain paused (Play button still visible, not Pause)
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+  });
 });

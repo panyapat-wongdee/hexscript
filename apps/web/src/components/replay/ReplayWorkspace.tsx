@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fetchRoomReplay } from "@/lib/api";
+import { loadSeatSession } from "@/lib/storage";
 import {
   buildReplayFrameAtCursor,
   decodeReplayFromHashAsync,
@@ -74,7 +75,8 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
           return;
         }
         try {
-          const fetched = await fetchRoomReplay(initialRoomId, controller.signal);
+          const seatSession = loadSeatSession(initialRoomId);
+          const fetched = await fetchRoomReplay(initialRoomId, controller.signal, seatSession?.seatToken);
           if (controller.signal.aborted) return;
           const next = saveMatchReplay(fetched);
           setHistory(next);
@@ -101,18 +103,24 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.tagName === "BUTTON" ||
+          target.tagName === "A" ||
+          target.isContentEditable ||
+          Boolean(target.closest('[role="button"]')))
       ) {
         return;
       }
       if (e.key === " ") {
         e.preventDefault();
-        setPlaying((p) => {
-          if (!p && activeReplay && cursor >= activeReplay.events.length) {
-            setCursor(0);
-          }
-          return !p;
-        });
+        if (!playing && activeReplay && cursor >= activeReplay.events.length) {
+          setCursor(0);
+          setPlaying(true);
+        } else {
+          setPlaying((p) => !p);
+        }
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         setPlaying(false);
@@ -125,7 +133,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeReplay, cursor]);
+  }, [activeReplay, cursor, playing]);
 
   useEffect(() => {
     if (!playing || !activeReplay) return;
@@ -401,6 +409,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                       type="button"
                       variant={speed === sp ? "secondary" : "ghost"}
                       size="sm"
+                      aria-pressed={speed === sp}
                       className="h-7 px-2 font-mono text-xs"
                       onClick={() => setSpeed(sp)}
                     >

@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildReplayFrameAtCursor,
   decodeReplayFromHash,
+  decodeReplayFromHashAsync,
+  deleteMatchReplay,
   encodeReplayToHash,
+  encodeReplayToHashAsync,
   loadMatchReplayHistory,
   saveMatchReplay,
   type HexScriptReplayV1,
@@ -282,5 +285,100 @@ describe("replay storage and URL hash sharing", () => {
     expect(bobTerr?.ownerSeat).toBeNull();
     expect(bobTerr?.deposit).toBe(0);
     expect(afterDefeat.players[1].defeated).toBe(true);
+    expect(afterDefeat.players[1].ownedRegionCount).toBe(0);
+    expect(afterDefeat.players[0].ownedRegionCount).toBe(1);
+
+    // At cursor = 0, defeated must be reset to false and ownedRegionCount recomputed
+    const atStart = buildReplayFrameAtCursor(replay, 0);
+    expect(atStart.players[1].defeated).toBe(false);
+    expect(atStart.players[1].ownedRegionCount).toBe(2);
+  });
+
+  it("handles Resign DEFEAT with null row/col and deleteMatchReplay", () => {
+    const replay: HexScriptReplayV1 = {
+      version: "HexScriptReplayV1",
+      roomId: "RSGN01",
+      mode: "TWO_PLAYER_ONLINE",
+      config: { ...DEFAULT_GAME_CONFIG, rows: 4, cols: 4 },
+      recordedAtEpochMs: 10_000,
+      winnerSeat: 0,
+      winReason: "SURRENDER",
+      players: [
+        {
+          seatIndex: 0, displayName: "Alice", bot: false, botDifficulty: null,
+          joined: true, submittedInitialPlan: true, autoPlay: false, defeated: false,
+          budget: 100, ownedRegionCount: 1, cityCenterRow: 0, cityCenterCol: 0, crewRow: 0, crewCol: 0,
+        },
+        {
+          seatIndex: 1, displayName: "Bob", bot: false, botDifficulty: null,
+          joined: true, submittedInitialPlan: true, autoPlay: false, defeated: true,
+          budget: 100, ownedRegionCount: 0, cityCenterRow: 3, cityCenterCol: 3, crewRow: 3, crewCol: 3,
+        },
+      ],
+      initialTiles: [
+        { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 100, terrain: "NORMAL" },
+        { row: 3, col: 3, visibility: "ENEMY", ownerSeat: 1, type: "CITY_CENTER", deposit: 100, terrain: "NORMAL" },
+      ],
+      events: [
+        { turn: 1, seatIndex: 1, type: "DEFEAT", message: "Bob resigned", row: null, col: null, redacted: false, seq: 1 },
+      ],
+      finalPlans: { "0": "done", "1": "done" },
+    };
+
+    expect(buildReplayFrameAtCursor(replay, 0).players[1].defeated).toBe(false);
+    const afterResign = buildReplayFrameAtCursor(replay, 1);
+    expect(afterResign.players[1].defeated).toBe(true);
+    expect(afterResign.players[1].ownedRegionCount).toBe(0);
+
+    saveMatchReplay(replay);
+    expect(loadMatchReplayHistory().some((r) => r.roomId === "RSGN01")).toBe(true);
+    deleteMatchReplay("RSGN01");
+    expect(loadMatchReplayHistory().some((r) => r.roomId === "RSGN01")).toBe(false);
+  });
+
+  it("round-trips #replay2= hashes without deadlocking on >64KB payloads and rejects bombs", async () => {
+    if (typeof CompressionStream === "undefined" || typeof DecompressionStream === "undefined") {
+      return;
+    }
+    const largeEvents = Array.from({ length: 1_200 }, (_, i) => ({
+      turn: 1,
+      seatIndex: 0,
+      type: "MOVE",
+      message: "Moved up across sector with standard telemetry payload",
+      row: 1,
+      col: 1,
+      redacted: false,
+      seq: i + 1,
+    }));
+    const replay: HexScriptReplayV1 = {
+      version: "HexScriptReplayV1",
+      roomId: "COMP01",
+      mode: "ONE_PLAYER_BOT",
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6 },
+      recordedAtEpochMs: 12_000,
+      winnerSeat: 0,
+      winReason: "CITY_CENTER_DESTROYED",
+      players: [
+        {
+          seatIndex: 0, displayName: "Alice", bot: false, botDifficulty: null,
+          joined: true, submittedInitialPlan: true, autoPlay: false, defeated: false,
+          budget: 100, ownedRegionCount: 1, cityCenterRow: 0, cityCenterCol: 0, crewRow: 0, crewCol: 0,
+        },
+      ],
+      initialTiles: [
+        { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 100, terrain: "NORMAL" },
+      ],
+      events: largeEvents,
+      finalPlans: { "0": "done" },
+    };
+
+    const hash = await encodeReplayToHashAsync(replay);
+    expect(hash.startsWith("#replay2=")).toBe(true);
+    const decoded = await decodeReplayFromHashAsync(hash);
+    expect(decoded?.roomId).toBe("COMP01");
+    expect(decoded?.events).toHaveLength(1_200);
+
+    // Oversized hash string rejected cleanly
+    expect(await decodeReplayFromHashAsync(`#replay2=${"A".repeat(40_000)}`)).toBeNull();
   });
 });

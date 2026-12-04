@@ -389,13 +389,20 @@ export async function quickPlay(
 
 export async function fetchRoomReplay(
   roomId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  seatToken?: string | null
 ): Promise<import("@/lib/replay").HexScriptReplayV1> {
   const normalizedId = requireRoomId(roomId);
+  const trimmedToken = seatToken?.trim();
+  const headers: Record<string, string> = {};
+  if (trimmedToken) {
+    headers["X-Seat-Token"] = trimmedToken;
+  }
   return requestJson<import("@/lib/replay").HexScriptReplayV1>(
     `/api/rooms/${encodeURIComponent(normalizedId)}/replay`,
     {
       method: "GET",
+      headers: trimmedToken ? headers : undefined,
       signal,
     }
   );

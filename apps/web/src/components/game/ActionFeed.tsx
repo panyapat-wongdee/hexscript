@@ -124,7 +124,7 @@ export function ActionFeed({
         ) : (
           <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
             {newestFirst.map((event, idx) => {
-              const chronologicalIndex = events.length - 1 - idx;
+              const chronologicalIndex = filteredEvents.length - 1 - idx;
               const typeStyle =
                 EVENT_TYPE_STYLES[event.type] ??
                 "border-border bg-background text-muted-foreground";

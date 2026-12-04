@@ -146,7 +146,7 @@ function beginTurn(session: PuzzleSession, seatIndex: number): PuzzleSession {
     budget: activeSeat.budget,
     variables: activeSeat.variables,
     randomSeed: nextTotalTurn * 131 + seatIndex,
-    fogSafePreview: Boolean(session.mission.fogOfWar),
+    fogSafePreview: false,
     fogOfWar: Boolean(session.mission.fogOfWar),
     defeatedSeats: new Set<number>(),
     steps: [],
@@ -323,6 +323,7 @@ export function stepPuzzleExecution(session: PuzzleSession): PuzzleSession {
   activeSeat.budget = Math.trunc(ctx.budget);
   activeSeat.crewCoord = { ...ctx.crewCoord };
   activeSeat.centerCoord = { ...ctx.centerCoord };
+  activeSeat.variables = new Map(ctx.variables);
   for (const defeatedSeat of ctx.defeatedSeats) {
     if (seats[defeatedSeat]) {
       seats[defeatedSeat].defeated = true;

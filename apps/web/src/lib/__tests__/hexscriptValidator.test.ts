@@ -168,4 +168,14 @@ describe("hexscriptValidator", () => {
     expect(diagnostics[0].severity).toBe("error");
     expect(diagnostics[0].message).toContain("32,768");
   });
+
+  it("enforces MAX_TOKENS = 8192 and MAX_SCRIPT_CHARS in parseHexScript", () => {
+    // 3,000 repeats of "a=1 " = 12,000 chars (< 32 KB) but 9,000 tokens (> 8,192)
+    const manyTokens = "a=1\n".repeat(3_000);
+    const diagnostics = validateHexScript(manyTokens);
+    expect(diagnostics.length).toBeGreaterThan(0);
+    expect(diagnostics[0].message).toContain("8192");
+
+    expect(() => parseHexScript("x = 1\n".repeat(6_000))).toThrow(/32,768/);
+  });
 });

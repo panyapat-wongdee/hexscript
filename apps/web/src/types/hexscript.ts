@@ -157,10 +157,6 @@ export interface RoomSummaryItem {
   spectatorCount?: number;
   evictionDeadlineEpochMs?: number | null;
   evictionReason?: string | null;
-  serverNowEpochMs?: number;
-  rematchReady?: boolean[];
-  winReason?: string | null;
-  territoryControlStreak?: number[];
 }
 
 export interface RoomBrowserResponse {
@@ -168,9 +164,6 @@ export interface RoomBrowserResponse {
   maxRooms: number;
   rooms: RoomSummaryItem[];
   serverNowEpochMs?: number;
-  rematchReady?: boolean[];
-  winReason?: string | null;
-  territoryControlStreak?: number[];
 }
 
 export interface ApiErrorResponse {
