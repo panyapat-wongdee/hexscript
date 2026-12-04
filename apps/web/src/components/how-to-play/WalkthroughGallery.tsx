@@ -52,7 +52,7 @@ const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
     title: "Match Rules & Archetypes",
     subtitle: "Pick a balanced preset or fine-tune map size, economy, and Fog of War",
     caption:
-      "Start from Blitz, Standard, Fog Duel, or Epic presets, then customize grid dimensions (4×4 to 30×30), timers, terrain, and Territory Control win %.",
+      "Start from Quick Duel, Standard, Gold Rush Frontier, or Mega Map presets, then customize grid dimensions (4×4 to 30×30), timers, terrain, and Territory Control win %.",
     highlights: [
       "4 one-click archetypes tune grid size, budget, turn cap, and Fog",
       "Toggle Unlimited Timers or enforce per-turn planning countdowns",
@@ -78,7 +78,7 @@ const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
     title: "Tactical Hex Board & Terrain",
     subtitle: "Master City Centers, Gold Veins, Watchtowers, Ruins, Obstacles & Fog",
     caption:
-      "Your City Crew moves across an offset hex grid. Hold Gold Veins for 2× compound interest, capture Watchtowers for +1 vision, and claim Ruins for bounties.",
+      "Your City Crew moves across an offset hex grid. Hold Gold Veins for 2× compound interest, capture Watchtowers for Radius 3 vision, and claim Ruins for bounties.",
     highlights: [
       "City Center (Crown) must stay above deposit 0 — losing it means instant defeat",
       "Watchtowers expand Fog vision radius; Mountains block movement and radar rays",
@@ -181,15 +181,15 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
               Match Archetype
             </span>
             <Badge variant="outline" className="font-mono text-[10px] text-amber-300">
-              Fog Duel Active
+              Gold Rush Active
             </Badge>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
-              { name: "Blitz", meta: "8×8 · 25t", active: false },
-              { name: "Standard", meta: "12×12 · 50t", active: false },
-              { name: "Fog Duel", meta: "14×14 · Fog", active: true },
-              { name: "Epic", meta: "20×15 · 100t", active: false },
+              { name: "Quick Duel", meta: "8×8 · 60t", active: false },
+              { name: "Standard", meta: "20×15 · 100t", active: false },
+              { name: "Gold Rush Frontier", meta: "14×14 · 80t", active: true },
+              { name: "Mega Map", meta: "28×22 · 150t", active: false },
             ].map((preset) => (
               <div
                 key={preset.name}
@@ -216,7 +216,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
             </div>
             <div className="rounded border border-border/60 bg-card/40 px-2.5 py-1.5">
               <span className="text-muted-foreground">Win %:</span>{" "}
-              <span className="text-cyan-300">60% (3t)</span>
+              <span className="text-cyan-300">65% · 2 rounds</span>
             </div>
           </div>
         </div>
@@ -255,7 +255,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
               {"\n"}
               <span className="text-slate-500">3 </span>
               <span className="text-purple-300">else</span> {"{"}{" "}
-              <span className="text-emerald-300">move</span> upright;{" "}
+              <span className="text-emerald-300">move</span> upright{" "}
               <span className="text-emerald-300">invest</span> 50 {"}"}
             </code>
           </pre>
@@ -284,7 +284,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
             {[
               { cx: 58, cy: 48, fill: "#064e3b", stroke: "#34d399", label: "CC", sub: "240" },
               { cx: 112, cy: 78, fill: "#451a03", stroke: "#f59e0b", label: "GOLD", sub: "2x" },
-              { cx: 166, cy: 48, fill: "#083344", stroke: "#67e8f9", label: "TOWER", sub: "+1 VIS" },
+              { cx: 166, cy: 48, fill: "#083344", stroke: "#67e8f9", label: "TOWER", sub: "R3 VIS" },
               { cx: 220, cy: 78, fill: "#3b0764", stroke: "#d8b4fe", label: "RUIN", sub: "+B$" },
               { cx: 274, cy: 48, fill: "#1e293b", stroke: "#64748b", label: "MTN", sub: "BLOCK" },
               { cx: 312, cy: 108, fill: "#090d14", stroke: "#334155", label: "FOG", sub: "???" },
@@ -345,7 +345,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
               <Sparkles className="h-3 w-3" /> Gold Vein (2×)
             </span>
             <span className="inline-flex items-center gap-1 text-cyan-300">
-              Watchtower (+1 Vis)
+              Watchtower (Radius 3)
             </span>
             <span className="inline-flex items-center gap-1 text-purple-300">
               Ruin Bounty

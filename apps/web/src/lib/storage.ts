@@ -139,6 +139,8 @@ export function loadSeatSession(roomId: string): SeatSession | null {
   }
 }
 
+const ROOM_DRAFT_PREFIX = "hexscript.draft.";
+
 export function clearSeatSession(roomId: string): void {
   const storage = getSafeStorage();
   const normalizedId = normalizeRoomId(roomId);
@@ -386,8 +388,6 @@ export function saveSfxMuted(muted: boolean): void {
     // Ignore storage errors
   }
 }
-
-const ROOM_DRAFT_PREFIX = "hexscript.draft.";
 
 export function loadRoomDraft(roomId: string): string | null {
   const storage = getSafeStorage();

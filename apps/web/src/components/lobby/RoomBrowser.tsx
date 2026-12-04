@@ -113,10 +113,12 @@ function renderRoomAction(
     );
   }
 
+  const spectatorsAllowed =
+    room.allowSpectators ?? room.mode === "ONE_PLAYER_BOT";
   const canSpectate =
     Boolean(onSpectateRoom) &&
-    (room.mode === "ONE_PLAYER_BOT" ||
-      (Boolean(room.allowSpectators) && room.phase !== "LOBBY"));
+    spectatorsAllowed &&
+    (room.mode === "ONE_PLAYER_BOT" || room.phase !== "LOBBY");
 
   if (canSpectate && onSpectateRoom) {
     return (

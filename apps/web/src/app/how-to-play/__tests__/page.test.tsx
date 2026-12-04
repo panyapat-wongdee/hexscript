@@ -104,5 +104,22 @@ describe("HowToPlayPage", () => {
     // Next button advances to Step 5 (Live Execution & Action Feed)
     fireEvent.click(screen.getByRole("button", { name: /next walkthrough step/i }));
     expect(screen.getByTestId("walkthrough-diagram-execution")).toBeInTheDocument();
+
+    // Verify Step 2 presets/domination, Step 3 semicolon-free syntax, and Step 4 Radius 3 Watchtower
+    fireEvent.click(screen.getByRole("button", { name: /Match Rules/i }));
+    const rulesDiagram = screen.getByTestId("walkthrough-diagram-rules");
+    expect(rulesDiagram).toHaveTextContent("Quick Duel");
+    expect(rulesDiagram).toHaveTextContent("Gold Rush Frontier");
+    expect(rulesDiagram).toHaveTextContent("2 rounds");
+
+    fireEvent.click(screen.getByRole("button", { name: /Monaco IDE/i }));
+    const editorDiagram = screen.getByTestId("walkthrough-diagram-editor");
+    expect(editorDiagram.textContent).not.toContain(";");
+
+    fireEvent.click(screen.getByRole("button", { name: /Tactical Hex Board/i }));
+    const boardDiagram = screen.getByTestId("walkthrough-diagram-board");
+    expect(boardDiagram).toHaveTextContent("R3 VIS");
+    expect(boardDiagram.textContent).not.toContain("+1 Vis");
+    expect(boardDiagram.textContent).not.toContain("+1 VIS");
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Activity, Copy, EyeOff, MapPin } from "lucide-react";
+import { useRef, useState } from "react";
+import { Activity, Check, Copy, EyeOff, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,6 +25,7 @@ const EVENT_TYPE_STYLES: Record<string, string> = {
   RELOCATE: "border-indigo-500/40 bg-indigo-500/10 text-indigo-300",
   DONE: "border-slate-500/40 bg-slate-500/10 text-slate-300",
   PLAN_REVISED: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+  LOG: "border-cyan-500/40 bg-cyan-500/10 text-cyan-300",
   SCRIPT_ERROR: "border-red-500/50 bg-red-500/15 text-red-300",
   DEFEAT: "border-destructive/60 bg-destructive/15 text-rose-200",
   VICTORY: "border-emerald-400/60 bg-emerald-400/15 text-emerald-200",
@@ -55,6 +56,8 @@ export function ActionFeed({
   onFocusTile,
 }: ActionFeedProps) {
   const [filter, setFilter] = useState<"ALL" | "COMBAT" | "ERRORS" | "LOGS">("ALL");
+  const [copiedLog, setCopiedLog] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filteredEvents = events.filter((ev) => {
     if (filter === "COMBAT") return ev.type === "SHOOT" || ev.type === "DEFEAT";
     if (filter === "ERRORS") return ev.type === "SCRIPT_ERROR";
@@ -77,16 +80,29 @@ export function ActionFeed({
               variant="ghost"
               size="icon"
               className="h-6 w-6"
-              aria-label="Copy log"
-              title="Copy action log"
+              aria-label={copiedLog ? "Log copied" : "Copy log"}
+              title={copiedLog ? "Copied" : "Copy action log"}
               onClick={() => {
-                const text = events
+                const text = filteredEvents
                   .map((e) => `[T${e.turn}] ${e.type}: ${e.message}`)
                   .join("\n");
-                void navigator.clipboard?.writeText(text).catch(() => {});
+                void navigator.clipboard
+                  ?.writeText(text)
+                  .then(() => {
+                    setCopiedLog(true);
+                    if (copyTimerRef.current) {
+                      clearTimeout(copyTimerRef.current);
+                    }
+                    copyTimerRef.current = setTimeout(() => setCopiedLog(false), 2000);
+                  })
+                  .catch(() => {});
               }}
             >
-              <Copy className="h-3 w-3" />
+              {copiedLog ? (
+                <Check className="h-3 w-3 text-emerald-400" />
+              ) : (
+                <Copy className="h-3 w-3" />
+              )}
             </Button>
             <Badge variant="outline" className="font-mono text-[11px]">
               {events.length} {events.length === 1 ? "event" : "events"}

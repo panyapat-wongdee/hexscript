@@ -510,6 +510,7 @@ export interface GameOverOverlayProps {
   rematching?: boolean;
   rematchReady?: boolean[];
   mode?: string;
+  fogOfWar?: boolean;
   forfeitedByDisconnect?: boolean;
   winReason?: string | null;
   canContinueVsBot?: boolean;
@@ -535,6 +536,7 @@ export function GameOverOverlay({
   rematching = false,
   rematchReady,
   mode,
+  fogOfWar = false,
   forfeitedByDisconnect = false,
   winReason = null,
   canContinueVsBot = false,
@@ -733,7 +735,7 @@ export function GameOverOverlay({
                     {player.displayName?.trim() || `Seat ${player.seatIndex + 1}`}
                   </span>
                   <span className="font-mono text-muted-foreground">
-                    {player.ownedRegionCount} regions
+                    {player.ownedRegionCount !== null ? player.ownedRegionCount : "?"} regions
                   </span>
                 </span>
               ))}
@@ -824,7 +826,7 @@ export function GameOverOverlay({
                 {rematchLabel}
               </Button>
             )}
-            {roomId && (
+            {roomId && !(forfeitedByDisconnect && fogOfWar) && (
               <Link
                 href={`/replay?roomId=${encodeURIComponent(roomId)}`}
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }))}

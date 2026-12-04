@@ -1116,8 +1116,7 @@ export function* stepHexScriptStatements(
             });
             return;
           }
-          const currentDeposit = Math.trunc(tile?.deposit ?? 0);
-          const gap = Math.max(0, ctx.maxDeposit - currentDeposit);
+          const gap = Math.max(0, Math.floor(ctx.maxDeposit - (tile?.deposit ?? 0)));
           const actual = Math.min(amount, gap);
           if (actual <= 0) {
             yield makeStep({

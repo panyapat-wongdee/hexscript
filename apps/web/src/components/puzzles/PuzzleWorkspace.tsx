@@ -456,6 +456,16 @@ export function PuzzleWorkspace({
             t.row === viewerPlayer.crewRow && t.col === viewerPlayer.crewCol
         )
       : undefined;
+  const centerTile =
+    viewerPlayer &&
+    viewerPlayer.cityCenterRow !== null &&
+    viewerPlayer.cityCenterCol !== null
+      ? roomView.tiles.find(
+          (t) =>
+            t.row === viewerPlayer.cityCenterRow &&
+            t.col === viewerPlayer.cityCenterCol
+        )
+      : undefined;
 
   return (
     <div className="hex-tactical-bg min-h-screen">
@@ -824,7 +834,8 @@ export function PuzzleWorkspace({
                           budget: viewerPlayer.budget,
                           crewRow: viewerPlayer.crewRow,
                           crewCol: viewerPlayer.crewCol,
-                          centerDeposit: crewTile?.deposit ?? null,
+                          crewDeposit: crewTile?.deposit ?? null,
+                          centerDeposit: centerTile?.deposit ?? null,
                         }
                       : undefined
                   }

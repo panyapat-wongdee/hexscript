@@ -196,5 +196,25 @@ describe("ReplayWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /^EMPTY0\b/i }));
     expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
     expect(screen.queryByText("(5, 5)")).not.toBeInTheDocument();
+
+    // Spacebar on 0-event replay does not toggle Play -> Pause
+    fireEvent.keyDown(window, { key: " " });
+    expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
+  });
+
+  it("rejects oversized (>2MB) replay JSON import and formats winReason labels", async () => {
+    saveMatchReplay({ ...makeReplay(), winReason: "CITY_CENTER_DESTROYED" });
+    render(<ReplayWorkspace />);
+
+    expect(await screen.findByText("City Center Destroyed")).toBeInTheDocument();
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const hugeFile = new File(["x"], "huge.json", { type: "application/json" });
+    Object.defineProperty(hugeFile, "size", { value: 2 * 1024 * 1024 + 1 });
+
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [hugeFile] } });
+    });
+    expect(screen.getByText(/exceeds 2 mb limit/i)).toBeInTheDocument();
   });
 });

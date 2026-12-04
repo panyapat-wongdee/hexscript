@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import "./globals.css";
 
 export default function GlobalError({
   error,
@@ -11,7 +11,10 @@ export default function GlobalError({
 }) {
   return (
     <html lang="en" className="dark">
-      <body className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#090d14] px-4 text-center text-slate-100">
+      <body
+        style={{ backgroundColor: "#090d14", color: "#f1f5f9" }}
+        className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#090d14] px-4 text-center text-slate-100"
+      >
         <h1 className="text-2xl font-bold tracking-tight">Something went wrong</h1>
         <p className="max-w-md text-sm text-slate-400">
           {error.message || "An unexpected application error occurred while loading HexScript."}
@@ -24,12 +27,13 @@ export default function GlobalError({
           >
             Try again
           </button>
-          <Link
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a
             href="/"
             className="rounded-md border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
           >
             Back to Lobby
-          </Link>
+          </a>
         </div>
       </body>
     </html>

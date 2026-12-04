@@ -25,6 +25,8 @@ export interface PlayerHudCardsProps {
   clockOffsetMs?: number;
   tiles?: TileView[];
   initCenterDeposit?: number;
+  territoryControlStreak?: number[];
+  territoryControlPercent?: number;
   onFocusTile?: (coord: { row: number; col: number }) => void;
 }
 
@@ -36,6 +38,8 @@ export function PlayerHudCards({
   clockOffsetMs = 0,
   tiles = [],
   initCenterDeposit = 100,
+  territoryControlStreak = [],
+  territoryControlPercent = 0,
   onFocusTile,
 }: PlayerHudCardsProps) {
   const orderedPlayers = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
@@ -127,6 +131,15 @@ export function PlayerHudCards({
                       Auto-Play
                     </Badge>
                   )}
+                  {territoryControlPercent > 0 &&
+                    (territoryControlStreak[player.seatIndex] ?? 0) > 0 && (
+                      <Badge
+                        variant="outline"
+                        className="border-amber-400/70 bg-amber-500/15 text-amber-200"
+                      >
+                        Control {territoryControlStreak[player.seatIndex]}/2
+                      </Badge>
+                    )}
                   {player.defeated && (
                     <Badge variant="destructive">
                       <ShieldAlert className="mr-1 h-3 w-3" />

@@ -40,6 +40,18 @@ const SPEED_DELAY_MS: Record<"X1" | "X2" | "X4", number> = {
   X4: 80,
 };
 
+const WIN_REASON_LABELS: Record<string, string> = {
+  CITY_CENTER_DESTROYED: "City Center Destroyed",
+  TERRITORY_CONTROL: "Territory Control",
+  TURN_LIMIT: "Turn Limit",
+  SURRENDER: "Surrender",
+  DISCONNECT_FORFEIT: "Disconnect Forfeit",
+};
+
+function formatWinReason(reason: string): string {
+  return WIN_REASON_LABELS[reason] ?? reason;
+}
+
 export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | null }) {
   const [history, setHistory] = useState<HexScriptReplayV1[]>([]);
   const [activeReplay, setActiveReplay] = useState<HexScriptReplayV1 | null>(null);
@@ -103,9 +115,9 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   useEffect(() => {
     if (!activeReplay) return;
     function handleKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
+      const target = e.target;
       if (
-        target &&
+        target instanceof HTMLElement &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
@@ -118,7 +130,10 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
       }
       if (e.key === " ") {
         e.preventDefault();
-        if (!playing && activeReplay && cursor >= activeReplay.events.length) {
+        if (!activeReplay || activeReplay.events.length === 0) {
+          return;
+        }
+        if (!playing && cursor >= activeReplay.events.length) {
           setCursor(0);
           setPlaying(true);
         } else {
@@ -198,7 +213,14 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setStatusMessage("Replay file exceeds 2 MB limit.");
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      setStatusMessage("Failed to read replay file.");
+    };
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result)) as unknown;
@@ -329,7 +351,9 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                     </Badge>
                   )}
                   {activeReplay.winReason && (
-                    <span className="text-muted-foreground">{activeReplay.winReason}</span>
+                    <span className="text-muted-foreground">
+                      {formatWinReason(activeReplay.winReason)}
+                    </span>
                   )}
                 </div>
                 {activeReplay.finalPlans && Object.keys(activeReplay.finalPlans).length > 0 && (

@@ -1103,7 +1103,10 @@ export function HexBoard({
           handlePointerUpOrCancel(event);
           setHoveredCoord(null);
         }}
-        className="relative max-h-[68vh] touch-none overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
+        className={cn(
+          "relative max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing",
+          zoom > 1 ? "touch-none" : "touch-pan-y"
+        )}
         data-testid="hex-board-scroll-container"
       >
         <svg
@@ -1311,6 +1314,7 @@ export function HexBoard({
                       stroke="#a5b4fc"
                       strokeWidth={1.8}
                       className="hex-vfx-ring"
+                      style={{ animationDuration: `${vfxDurationMs}ms` }}
                     />
                   )}
                   {effect.label && (

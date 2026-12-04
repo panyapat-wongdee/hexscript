@@ -24,7 +24,7 @@ const SNIPPETS: readonly { label: string; code: string }[] = [
   },
   {
     label: "Shoot Adjacent",
-    code: "dmg = 10 ^ (nearby up % 100 + 1)\nif (budget - dmg) then shoot up dmg else done\n",
+    code: "scan = nearby up\nif ((scan / 100) == 1) then {\n  dmg = 10 ^ (scan % 100 + 1)\n  if (budget >= dmg) then shoot up dmg else done\n} else done\n",
   },
   {
     label: "Safe Expand",
