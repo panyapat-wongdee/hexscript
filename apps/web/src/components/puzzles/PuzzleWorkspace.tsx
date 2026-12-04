@@ -827,7 +827,19 @@ export function PuzzleWorkspace({
                   onClearSimulation={() => setSimulationPreview(null)}
                   onSelectSimStep={(step) => setSelectedTile(step.to)}
                   randomSeedValue={simSeed}
-                  onChangeRandomSeed={setSimSeed}
+                  onChangeRandomSeed={(nextSeed) => {
+                    setSimSeed(nextSeed);
+                    if (simulationPreview !== null && roomView) {
+                      setSimulationPreview(
+                        simulateTurnPreview({
+                          room: roomView,
+                          script: draftPlan,
+                          isDirtyDraft: draftPlan !== (session.seats[0]?.planSource ?? ""),
+                          randomSeedValue: nextSeed,
+                        })
+                      );
+                    }
+                  }}
                   viewerTelemetry={
                     viewerPlayer
                       ? {

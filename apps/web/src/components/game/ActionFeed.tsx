@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Activity, Check, Copy, EyeOff, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,13 @@ export function ActionFeed({
   const [filter, setFilter] = useState<"ALL" | "COMBAT" | "ERRORS" | "LOGS">("ALL");
   const [copiedLog, setCopiedLog] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
   const filteredEvents = events.filter((ev) => {
     if (filter === "COMBAT") return ev.type === "SHOOT" || ev.type === "DEFEAT";
     if (filter === "ERRORS") return ev.type === "SCRIPT_ERROR";

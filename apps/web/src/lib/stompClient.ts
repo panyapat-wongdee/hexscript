@@ -1,6 +1,7 @@
 import { Client, type IFrame, type IMessage, type StompSubscription } from "@stomp/stompjs";
 import { normalizeRoomId } from "@/lib/api";
 import type {
+  ApiErrorResponse,
   EmoteEvent,
   RoomDeltaMessage,
   RoomViewResponse,
@@ -33,6 +34,36 @@ export interface StompTransport {
   deactivate(): Promise<void> | void;
   publish(destination: string, body?: unknown): void;
   reconnect?: () => void;
+}
+
+export function classifyStompFallbackError(message: string): ApiErrorResponse {
+  const normalized = message.toLowerCase();
+  if (/rate limit|too many|slow down/.test(normalized)) {
+    return {
+      status: 429,
+      error: "RATE_LIMITED",
+      message,
+      diagnostics: [],
+    };
+  }
+  if (
+    /missing or invalid x-seat-token|revoked|expired|not found|room closed|not authorized|unauthorized/.test(
+      normalized
+    )
+  ) {
+    return {
+      status: 403,
+      error: "ACCESS_DENIED",
+      message,
+      diagnostics: [],
+    };
+  }
+  return {
+    status: 503,
+    error: "STOMP_TRANSIENT_ERROR",
+    message,
+    diagnostics: [],
+  };
 }
 
 function safeParseJson(raw: string): { ok: true; value: unknown } | { ok: false } {
@@ -230,12 +261,7 @@ export function createStompTransport(
       }
     }
 
-    options.onErrorPayload({
-      status: 403,
-      error: "STOMP_ERROR",
-      message: fallbackMessage,
-      diagnostics: [],
-    });
+    options.onErrorPayload(classifyStompFallbackError(fallbackMessage));
   };
 
   client.onWebSocketError = () => {

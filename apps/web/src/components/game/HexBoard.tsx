@@ -340,10 +340,12 @@ interface TilePalette {
 }
 
 function classifyTile(tile: TileView, viewerSeat: number) {
+  const isSpectator = viewerSeat < 0;
   const isFog = tile.visibility === "FOG" || tile.type === "HIDDEN";
-  const isOwned = !isFog && tile.visibility === "OWNED";
+  const isOwned = !isFog && !isSpectator && tile.visibility === "OWNED";
   const isEnemy =
     !isFog &&
+    !isSpectator &&
     (tile.visibility === "ENEMY" ||
       (tile.visibility === "SCOUTED" &&
         tile.ownerSeat !== null &&
@@ -474,15 +476,22 @@ function buildTileAriaLabel(
     return `Hex row ${tile.row}, col ${tile.col}, Fog of war, Hidden${terrainSuffix}`;
   }
 
-  const ownerLabel = isOwned
-    ? "Owned"
-    : isEnemy
-      ? isScouted
-        ? "Scouted enemy"
-        : "Enemy"
-      : isScouted
-        ? "Scouted neutral"
-        : "Neutral";
+  const ownerLabel =
+    viewerSeat < 0
+      ? tile.ownerSeat !== null
+        ? `Seat ${tile.ownerSeat + 1}`
+        : isScouted
+          ? "Scouted neutral"
+          : "Neutral"
+      : isOwned
+        ? "Owned"
+        : isEnemy
+          ? isScouted
+            ? "Scouted enemy"
+            : "Enemy"
+          : isScouted
+            ? "Scouted neutral"
+            : "Neutral";
   const typeLabel = isCityCenter ? "City Center" : tile.type.toLowerCase();
   const depositLabel =
     tile.deposit !== null ? `, deposit ${tile.deposit}` : "";
@@ -548,7 +557,14 @@ export function HexBoard({
     }
     const updateWidth = () => {
       if (container.clientWidth > 0) {
-        setContainerWidth(container.clientWidth);
+        let horizontalPadding = 0;
+        if (typeof getComputedStyle === "function") {
+          const styles = getComputedStyle(container);
+          horizontalPadding =
+            (Number.parseFloat(styles.paddingLeft) || 0) +
+            (Number.parseFloat(styles.paddingRight) || 0);
+        }
+        setContainerWidth(Math.max(1, container.clientWidth - horizontalPadding));
       }
     };
     updateWidth();
@@ -907,7 +923,7 @@ export function HexBoard({
   const scaledWidth = Math.round(fitBaseWidth * zoom);
   const scaledHeight = Math.round((scaledWidth / Math.max(1, metrics.width)) * metrics.height);
   const svgStyle =
-    zoom === 1 && containerWidth === 0
+    zoom === 1
       ? { width: "100%", height: "auto" }
       : {
           width: `${scaledWidth}px`,
@@ -1091,7 +1107,7 @@ export function HexBoard({
         )}
       </div>
 
-      <div className="relative">
+      <div className="relative min-h-0 flex-1 overflow-hidden">
       <div
         ref={scrollContainerRef}
         onPointerDown={handlePointerDown}
@@ -1103,10 +1119,8 @@ export function HexBoard({
           handlePointerUpOrCancel(event);
           setHoveredCoord(null);
         }}
-        className={cn(
-          "relative max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing",
-          zoom > 1 ? "touch-none" : "touch-pan-y"
-        )}
+        style={{ touchAction: zoom > 1 ? "none" : "pan-y pinch-zoom" }}
+        className="relative h-full max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
         data-testid="hex-board-scroll-container"
       >
         <svg
@@ -1583,11 +1597,17 @@ export function HexBoard({
                 </span>
               );
             }
-            const ownerText = info.isOwned
-              ? "You"
-              : info.isEnemy
-                ? "Enemy"
-                : "Unclaimed";
+            const ownerText =
+              viewerSeat < 0
+                ? hoveredTile.ownerSeat !== null
+                  ? (players.find((p) => p.seatIndex === hoveredTile.ownerSeat)?.displayName ||
+                      `Seat ${hoveredTile.ownerSeat + 1}`)
+                  : "Unclaimed"
+                : info.isOwned
+                  ? "You"
+                  : info.isEnemy
+                    ? "Enemy"
+                    : "Unclaimed";
             const typeText = info.isCityCenter
               ? "City Center"
               : hoveredTile.type === "NEUTRAL"

@@ -130,6 +130,7 @@ interface FormNumericConfig {
   maxStatementsPerTurn: string;
   minSpawnDistance: string;
   maxTurns: string;
+  territoryWinPercent: string;
 }
 
 function toInitialNumericConfig(): FormNumericConfig {
@@ -146,6 +147,7 @@ function toInitialNumericConfig(): FormNumericConfig {
     maxStatementsPerTurn: String(DEFAULT_GAME_CONFIG.maxStatementsPerTurn),
     minSpawnDistance: String(DEFAULT_GAME_CONFIG.minSpawnDistance ?? 9),
     maxTurns: String(DEFAULT_GAME_CONFIG.maxTurns ?? GAME_CONFIG_LIMITS.defaultMaxTurns),
+    territoryWinPercent: String(DEFAULT_GAME_CONFIG.territoryWinPercent ?? 0),
   };
 }
 
@@ -174,6 +176,7 @@ function validateAndBuildConfig(
   const maxStatementsPerTurn = parseIntField(numeric.maxStatementsPerTurn);
   const minSpawnDistance = parseIntField(numeric.minSpawnDistance);
   const maxTurns = parseIntField(numeric.maxTurns);
+  const territoryWinPercent = parseIntField(numeric.territoryWinPercent);
 
   if (
     rows === null ||
@@ -286,6 +289,14 @@ function validateAndBuildConfig(
       error: `Max turns must be between ${GAME_CONFIG_LIMITS.minMaxTurns} and ${GAME_CONFIG_LIMITS.maxMaxTurns} (0 = unlimited).`,
     };
   }
+  if (
+    territoryWinPercent === null ||
+    (territoryWinPercent !== 0 && (territoryWinPercent < 50 || territoryWinPercent > 90))
+  ) {
+    return {
+      error: "Territory win threshold must be 0 (off) or between 50% and 90%.",
+    };
+  }
 
   return {
     config: {
@@ -302,6 +313,7 @@ function validateAndBuildConfig(
       maxStatementsPerTurn,
       minSpawnDistance,
       maxTurns,
+      territoryWinPercent,
     },
   };
 }
@@ -333,7 +345,6 @@ export function CreateRoomForm({
   const [allowSpectators, setAllowSpectators] = useState(false);
   const [enableTerrain, setEnableTerrain] = useState(false);
   const [fogOfWar, setFogOfWar] = useState(false);
-  const [territoryWinPercent, setTerritoryWinPercent] = useState(0);
   const [unlimitedTimers, setUnlimitedTimers] = useState(
     DEFAULT_GAME_CONFIG.unlimitedTimers
   );
@@ -375,7 +386,6 @@ export function CreateRoomForm({
     setUnlimitedTimers(merged.unlimitedTimers);
     setEnableTerrain(Boolean(merged.enableTerrain));
     setFogOfWar(Boolean(merged.fogOfWar));
-    setTerritoryWinPercent(merged.territoryWinPercent ?? 0);
     setNumericConfig({
       rows: String(merged.rows),
       cols: String(merged.cols),
@@ -389,6 +399,7 @@ export function CreateRoomForm({
       maxStatementsPerTurn: String(merged.maxStatementsPerTurn),
       minSpawnDistance: String(merged.minSpawnDistance ?? 9),
       maxTurns: String(merged.maxTurns ?? GAME_CONFIG_LIMITS.defaultMaxTurns),
+      territoryWinPercent: String(merged.territoryWinPercent ?? 0),
     });
   }
 
@@ -399,11 +410,6 @@ export function CreateRoomForm({
     const validation = validateAndBuildConfig(numericConfig, unlimitedTimers);
     if (!validation.config) {
       setErrorMessage(validation.error ?? "Invalid match configuration.");
-      return;
-    }
-
-    if (territoryWinPercent !== 0 && (territoryWinPercent < 50 || territoryWinPercent > 90)) {
-      setErrorMessage("Territory win threshold must be 0 (off) or between 50% and 90%.");
       return;
     }
 
@@ -422,7 +428,6 @@ export function CreateRoomForm({
           ...validation.config,
           enableTerrain,
           fogOfWar: mode === "ONE_PLAYER_BOT" ? fogOfWar : true,
-          territoryWinPercent,
         },
       };
       const created = runWithWakeup
@@ -869,12 +874,8 @@ export function CreateRoomForm({
                 type="number"
                 min={0}
                 max={90}
-                value={territoryWinPercent}
-                onChange={(e) => {
-                  setArchetype("custom");
-                  const parsed = Number.parseInt(e.target.value, 10);
-                  setTerritoryWinPercent(Number.isFinite(parsed) ? parsed : 0);
-                }}
+                value={numericConfig.territoryWinPercent}
+                onChange={(e) => updateField("territoryWinPercent", e.target.value)}
               />
             </div>
           </div>

@@ -301,7 +301,7 @@ export const HEXSCRIPT_COMPLETION_ITEMS: readonly HexScriptCompletionDescriptor[
       insertText: "log ",
       detail: "Debug: log <expr> (0 cost, max 10/turn)",
       documentation:
-        "Logs an integer value to your private Action Feed for debugging (invisible to opponents).",
+        "Logs an integer value to your Action Feed for debugging (private from opponents during play; visible to opted-in spectators and post-game observers).",
     },
 
     // Directions

@@ -64,6 +64,7 @@ describe("RoomOverlays (GameOverOverlay)", () => {
     );
 
     expect(screen.getByText(/victory/i)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /watch replay/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /continue vs bot/i }));
     expect(onContinueVsBot).toHaveBeenCalledTimes(1);
 

@@ -340,4 +340,23 @@ describe("puzzleEngine & 10 curated missions", () => {
     expect(botInvested).toBe(true);
     expect(session.tiles.get("9,9")?.deposit).toBeGreaterThan(mission3.seat1CenterDeposit ?? 100);
   });
+
+  it("masks enemy ownedRegionCount and preserves initial RUIN terrain in Fog-of-War", () => {
+    const mission10 = PUZZLE_MISSIONS.find((m) => m.fogOfWar && m.specialTiles.some((t) => t.terrain === "RUIN"));
+    expect(mission10).toBeDefined();
+    const session = createPuzzleSession(mission10!);
+    const ruinSpec = mission10!.specialTiles.find((t) => t.terrain === "RUIN")!;
+    const ruinTile = session.tiles.get(`${ruinSpec.row},${ruinSpec.col}`)!;
+    // Simulate enemy bot claiming the RUIN while still hidden in Fog
+    ruinTile.terrain = "NORMAL";
+    const view = toRoomViewResponse(session);
+    const projectedRuin = view.tiles.find((t) => t.row === ruinSpec.row && t.col === ruinSpec.col)!;
+    if (projectedRuin.visibility === "FOG") {
+      expect(projectedRuin.terrain).toBe("RUIN");
+    }
+    const enemyPlayer = view.players.find((p) => p.seatIndex === 1);
+    if (enemyPlayer) {
+      expect(enemyPlayer.ownedRegionCount).toBeNull();
+    }
+  });
 });
