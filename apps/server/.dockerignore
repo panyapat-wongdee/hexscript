@@ -3,6 +3,10 @@ build/
 bin/
 out/
 .idea/
+.vscode/
 .git/
+.env
+.env.*
+!.env.example
 *.iml
 *.log
