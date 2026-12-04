@@ -64,6 +64,7 @@ Steps:
 4. Configure **Environment Variables** (Production & Preview as needed):
    - `NEXT_PUBLIC_API_URL` = `https://<your-backend-domain>` (no trailing slash, e.g. `https://hexscript-server.onrender.com`)
    - `NEXT_PUBLIC_WS_URL` = `wss://<your-backend-domain>/ws` (must use `wss://` over HTTPS, e.g. `wss://hexscript-server.onrender.com/ws`)
+   - `NEXT_PUBLIC_SITE_URL` = `https://<your-frontend-domain>` (canonical URL used for `metadataBase`, `robots.txt`, and `sitemap.xml`)
 5. Deploy and copy your assigned Vercel URL (e.g. `https://hexscript.vercel.app`).
 
 > **Important:** `NEXT_PUBLIC_*` variables are inlined into the Next.js client bundle and its `Content-Security-Policy` `connect-src` allowlist at build time. Always supply both `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` in cloud production builds, and trigger a fresh Vercel deployment whenever either changes.
@@ -97,9 +98,13 @@ A ready-to-apply Knative template is provided at [cloudrun-service.yaml](../depl
 
 1. Build and push the server image from `apps/server/Dockerfile` to Artifact Registry (`IMAGE_URL`).
 2. Update `image` and `CORS_ALLOWED_ORIGINS` in `deploy/cloudrun-service.yaml` (replace `PROJECT_ID` / `REGION` and `https://your-app.vercel.app`).
-3. Deploy:
+3. Deploy and grant public unauthenticated invocation for browser clients:
    ```bash
    gcloud run services replace deploy/cloudrun-service.yaml --region=asia-southeast1
+   gcloud run services add-iam-policy-binding hexscript-server \
+     --region=asia-southeast1 \
+     --member="allUsers" \
+     --role="roles/run.invoker"
    ```
 4. Key single-instance resilience settings:
    - `autoscaling.knative.dev/maxScale: "1"` and `minScale: "0"` (scales to zero when idle; on-demand `TurnScheduler` stops its tick loop when `0` rooms exist).
@@ -130,6 +135,7 @@ For a custom host or domain behind a reverse proxy, supply the build-time fronte
 ```bash
 NEXT_PUBLIC_API_URL=https://api.example.com \
 NEXT_PUBLIC_WS_URL=wss://api.example.com/ws \
+NEXT_PUBLIC_SITE_URL=https://play.example.com \
 CORS_ALLOWED_ORIGINS=https://play.example.com \
 HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true \
 docker compose up --build -d

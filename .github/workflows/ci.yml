@@ -100,9 +100,13 @@ jobs:
           SERVER_HEADERS=$(curl -fsS -D - -o /dev/null -H 'Origin: http://localhost:3000' http://localhost:8080/api/health)
           echo "$SERVER_HEADERS" | grep -qi 'Access-Control-Allow-Origin'
           echo "$SERVER_HEADERS" | grep -qi 'X-Content-Type-Options: nosniff'
+          echo "$SERVER_HEADERS" | grep -qi "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'"
           echo "$SERVER_HEADERS" | grep -qi 'Cache-Control: no-store'
+          OVERSIZED_STATUS=$(node -e 'process.stdout.write(JSON.stringify({script:"x".repeat(300000)}))' | curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/plans/validate -H 'Content-Type: application/json' --data-binary @-)
+          [ "$OVERSIZED_STATUS" = "413" ]
           WEB_HEADERS=$(curl -fsS -D - -o /dev/null http://localhost:3000/)
           echo "$WEB_HEADERS" | grep -qi 'Content-Security-Policy:'
+          echo "$WEB_HEADERS" | grep -qi 'http://localhost:8080'
           echo "$WEB_HEADERS" | grep -qi 'X-Frame-Options: DENY'
           echo "$WEB_HEADERS" | grep -qi 'X-Content-Type-Options: nosniff'
           if echo "$WEB_HEADERS" | grep -qi '^X-Powered-By:'; then

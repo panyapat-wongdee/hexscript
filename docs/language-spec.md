@@ -41,7 +41,7 @@ Hexagonal movement and targeting support 6 directions (`1`–`6`):
 | --- | --- | --- | --- |
 | **Move** | `move <dir>` / `move(<expr>)` | `1` budget | Moves the City Crew one hex tile in `<dir>` (or direction code `1..6`; out-of-range codes are safe 0-cost no-ops). Blocked by map edges, opponent-owned tiles, or `OBSTACLE` terrain (the `1`-budget fee is still charged). |
 | **Invest** | `invest <expr>` | `1 + amount` | Deposits `<expr>` from player budget into the current tile (claims neutral tiles up to `maxdeposit`). |
-| **Collect** | `collect <expr>` | `1` budget | Withdraws `<expr>` from the current owned tile's deposit into player budget. |
+| **Collect** | `collect <expr>` | `1` budget | Withdraws `<expr>` from the current owned tile's deposit into player budget. Draining a tile to `0` forfeits ownership; draining your own City Center to `0` triggers immediate self-defeat. |
 | **Shoot** | `shoot <dir> <expr>` / `shoot(<dirExpr>, <expr>)` | `1 + power` | Attacks the adjacent tile in `<dir>` (or direction code `1..6`; out-of-range codes are safe 0-cost no-ops) with power `<expr>`, reducing its deposit / defeating a City Center. `OBSTACLE` tiles absorb the shot without refund. |
 | **Relocate** | `relocate` | `5 * dist + 10` | Moves the player's City Center to the City Crew's current owned position; fails and ends the turn if unowned or unaffordable. |
 | **Log** | `log <expr>` | `0` | Emits a `LOG` event (max `10` per turn) visible to the script owner and open observers (opted-in spectators & `GAME_OVER`). |

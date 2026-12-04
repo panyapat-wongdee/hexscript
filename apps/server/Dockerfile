@@ -6,7 +6,7 @@ COPY gradlew build.gradle settings.gradle ./
 RUN sed -i 's/\r$//' gradlew && chmod +x gradlew \
     && ./gradlew dependencies --no-daemon
 
-COPY src src
+COPY src/main src/main
 RUN ./gradlew bootJar --no-daemon \
     && mkdir -p /app \
     && find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-plain.jar' -exec cp {} /app/app.jar \; \
@@ -17,14 +17,15 @@ FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app/application
 
 RUN addgroup -S hexscript && adduser -S -G hexscript hexscript
-COPY --from=builder /app/application /app/application
+COPY --from=builder --chown=root:hexscript --chmod=a-w,a+rX /app/application /app/application
 
 RUN java -XX:+UseSerialGC -XX:TieredStopAtLevel=1 \
-    -XX:ArchiveClassesAtExit=/app/application/app.jsa \
+    -XX:ArchiveClassesAtExit=/tmp/app.jsa \
     -Dspring.context.exit=onRefresh \
     -jar /app/application/app.jar --server.port=0 \
-    && chown -R root:hexscript /app/application \
-    && chmod -R a-w,a+rX /app/application
+    && mv /tmp/app.jsa /app/application/app.jsa \
+    && chown root:hexscript /app/application/app.jsa \
+    && chmod 0444 /app/application/app.jsa
 
 USER hexscript
 
