@@ -87,23 +87,17 @@ public class RequestBodySizeLimitFilter extends OncePerRequestFilter {
         response.getWriter().write(PAYLOAD_TOO_LARGE_JSON);
     }
 
-    private static boolean hasPayloadTooLargeCause(Throwable ex) {
+    public static boolean hasPayloadTooLargeCause(Throwable ex) {
         Throwable current = ex;
         int depth = 0;
         while (current != null && depth < 16) {
-            if (current instanceof PayloadTooLargeException) {
+            if (current instanceof RequestPayloadTooLargeException) {
                 return true;
             }
             current = current.getCause();
             depth++;
         }
         return false;
-    }
-
-    private static final class PayloadTooLargeException extends RuntimeException {
-        PayloadTooLargeException() {
-            super("Request payload exceeds maximum allowed size");
-        }
     }
 
     private static final class BoundedRequestWrapper extends HttpServletRequestWrapper {
@@ -151,7 +145,7 @@ public class RequestBodySizeLimitFilter extends OncePerRequestFilter {
             }
             bytesRead += count;
             if (bytesRead > maxBytes) {
-                throw new PayloadTooLargeException();
+                throw new RequestPayloadTooLargeException();
             }
         }
 

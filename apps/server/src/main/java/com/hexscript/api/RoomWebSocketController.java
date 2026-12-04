@@ -209,6 +209,9 @@ public class RoomWebSocketController {
         long nowMs = clock.millis();
         if (rateBuckets.size() >= MAX_RATE_BUCKETS) {
             rateBuckets.entrySet().removeIf(entry -> nowMs - entry.getValue().windowStartMs >= STOMP_RATE_WINDOW_MS);
+            if (rateBuckets.size() >= MAX_RATE_BUCKETS) {
+                rateBuckets.clear();
+            }
         }
         String key = principal.seatToken() + ":" + bucket;
         boolean[] limited = new boolean[1];

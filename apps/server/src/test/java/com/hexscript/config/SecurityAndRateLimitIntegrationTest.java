@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -22,6 +23,49 @@ class SecurityAndRateLimitIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Test
+    void chunkedOversizedValidateRequestReturns413() throws Exception {
+        String oversizedJson = "{\"script\":\"" + "x".repeat(270_000) + "\"}";
+        byte[] payloadBytes = oversizedJson.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        mockMvc.perform(servletContext -> {
+                    var req = new org.springframework.mock.web.MockHttpServletRequest(
+                            servletContext, "POST", "/api/plans/validate") {
+                        @Override
+                        public long getContentLengthLong() {
+                            return -1L;
+                        }
+
+                        @Override
+                        public int getContentLength() {
+                            return -1;
+                        }
+                    };
+                    req.setRemoteAddr("198.51.100.201");
+                    req.setContent(payloadBytes);
+                    req.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    req.addHeader("Transfer-Encoding", "chunked");
+                    return req;
+                })
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error").value("PAYLOAD_TOO_LARGE"));
+    }
+
+    @Test
+    void contentLengthOversizedValidateRequestReturns413() throws Exception {
+        String oversizedJson = "{\"script\":\"" + "x".repeat(270_000) + "\"}";
+
+        mockMvc.perform(post("/api/plans/validate")
+                        .with(req -> {
+                            req.setRemoteAddr("198.51.100.202");
+                            return req;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(oversizedJson))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error").value("PAYLOAD_TOO_LARGE"));
+    }
 
     @Test
     void rateLimited429ResponsePreservesCorsAndSecurityHeaders() throws Exception {

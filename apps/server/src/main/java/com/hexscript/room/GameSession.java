@@ -775,6 +775,8 @@ public final class GameSession {
             this.lastActivityEpochMs = nowMs;
             this.ownerLastActivityEpochMs = nowMs;
             this.lastTickEpochMs = nowMs;
+            this.abandonedDeadlineEpochMs = null;
+            this.autoPlayTurnsSinceHumanInteraction = 0;
             this.stateSeq++;
 
             for (PlayerSeat seat : seats) {
@@ -917,6 +919,7 @@ public final class GameSession {
 
             if (phase == TurnPhase.INIT_PLANNING) {
                 seat.setPlan(script, compiled);
+                this.autoPlayTurnsSinceHumanInteraction = 0;
                 lastActivityEpochMs = nowMs;
                 if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                     ownerLastActivityEpochMs = nowMs;
@@ -947,6 +950,7 @@ public final class GameSession {
                     ));
                 }
                 seat.resetConsecutiveRevisionTimeouts();
+                this.autoPlayTurnsSinceHumanInteraction = 0;
                 lastActivityEpochMs = nowMs;
                 if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                     ownerLastActivityEpochMs = nowMs;
@@ -1425,10 +1429,12 @@ public final class GameSession {
             int maxSteps = Math.min(config.maxStatementsPerTurn(), MAX_INSTANT_STEPS_PER_TICK);
             int steps = 0;
             while (phase == TurnPhase.EXECUTING && engine.totalTurn() == startingTotalTurn && steps < maxSteps) {
-                stepSingleActionLocked(nowMs, false);
+                stepSingleActionLocked(nowMs, true);
                 steps++;
             }
-            observePeakStatsLocked();
+            if (steps == 0) {
+                observePeakStatsLocked();
+            }
         } else {
             stepSingleActionLocked(nowMs, true);
         }
@@ -1624,7 +1630,7 @@ public final class GameSession {
         BotPersonality target = null;
         if (centerDeposit < config.initCenterDeposit() / 2) {
             target = BotPersonality.FORTRESS;
-        } else if (botState.budget() >= config.initBudget() * 3) {
+        } else if (config.initBudget() > 0 && botState.budget() >= config.initBudget() * 3) {
             target = BotPersonality.HUNTER;
         }
         if (target == null) {
@@ -1667,7 +1673,7 @@ public final class GameSession {
 
     private void resetMatchStatsLocked() {
         for (int i = 0; i < seats.length; i++) {
-            int ownedCount = engine.territory().ownedCoords(i).size();
+            int ownedCount = engine.territory().countOwned(i);
             int budget = engine.player(i).budget();
             matchStats[i].reset(ownedCount, budget);
         }
@@ -1675,7 +1681,7 @@ public final class GameSession {
 
     private void observePeakStatsLocked() {
         for (int i = 0; i < seats.length; i++) {
-            int ownedCount = engine.territory().ownedCoords(i).size();
+            int ownedCount = engine.territory().countOwned(i);
             int budget = engine.player(i).budget();
             matchStats[i].observePeaks(ownedCount, budget);
         }
@@ -1778,8 +1784,8 @@ public final class GameSession {
             if (phase != TurnPhase.GAME_OVER) {
                 throw new IllegalStateException("Replay is only available after GAME_OVER");
             }
-            if (forfeitedByDisconnect && Boolean.TRUE.equals(config.fogOfWar())) {
-                throw new IllegalStateException("Replay is unavailable after a Fog-of-War disconnect forfeit");
+            if (forfeitedByDisconnect) {
+                throw new IllegalStateException("Replay is unavailable after a disconnect forfeit");
             }
             var finalView = RoomViewProjection.project(this, 0);
             java.util.Map<Integer, String> plans = new java.util.TreeMap<>();

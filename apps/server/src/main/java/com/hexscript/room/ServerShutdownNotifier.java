@@ -1,9 +1,12 @@
 package com.hexscript.room;
 
 import org.springframework.context.SmartLifecycle;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Stops the TurnScheduler and notifies connected STOMP viewers with 503 SERVER_RESTARTING before Tomcat/broker shutdown.
@@ -14,6 +17,7 @@ public class ServerShutdownNotifier implements SmartLifecycle {
     private final RoomManager roomManager;
     private final RoomBroadcaster broadcaster;
     private final TurnScheduler turnScheduler;
+    private final AtomicBoolean shutdownHandled = new AtomicBoolean(false);
     private volatile boolean running;
     private volatile boolean shuttingDown;
 
@@ -31,12 +35,23 @@ public class ServerShutdownNotifier implements SmartLifecycle {
     public void start() {
         running = true;
         shuttingDown = false;
+        shutdownHandled.set(false);
+    }
+
+    @EventListener(ContextClosedEvent.class)
+    public void onContextClosed() {
+        triggerShutdown();
     }
 
     @Override
     public void stop() {
+        triggerShutdown();
+    }
+
+    private void triggerShutdown() {
         shuttingDown = true;
-        if (!running) {
+        if (!shutdownHandled.compareAndSet(false, true)) {
+            running = false;
             return;
         }
         running = false;
