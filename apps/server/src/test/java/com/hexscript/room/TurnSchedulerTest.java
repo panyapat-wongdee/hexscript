@@ -291,4 +291,28 @@ class TurnSchedulerTest {
         assertEquals(TurnPhase.GAME_OVER, session.phase());
         assertEquals(0, session.winnerSeat().orElseThrow());
     }
+
+    @Test
+    void stackOverflowErrorInOneSessionDoesNotStopSchedulerOrOtherRooms() {
+        RoomBroadcaster throwingBroadcaster = mock(RoomBroadcaster.class);
+        TurnScheduler resilientScheduler = new TurnScheduler(roomManager, throwingBroadcaster, clock, 600_000L, 60_000L, 5_000L);
+
+        CreateRoomResponse broken = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Broken", BotDifficulty.EASY, GameConfig.defaults(true), true));
+        CreateRoomResponse healthy = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Healthy", BotDifficulty.EASY, GameConfig.defaults(true), true));
+        GameSession brokenSession = roomManager.findSession(broken.roomId()).orElseThrow();
+        GameSession healthySession = roomManager.findSession(healthy.roomId()).orElseThrow();
+        brokenSession.submitPlan(0, "invest 1\ndone", clock.millis());
+        healthySession.submitPlan(0, "invest 1\ndone", clock.millis());
+        brokenSession.executeTurn(0, clock.millis());
+        healthySession.executeTurn(0, clock.millis());
+
+        org.mockito.Mockito.doThrow(new StackOverflowError("simulated stack overflow"))
+                .when(throwingBroadcaster).broadcastRoomTick(eq(brokenSession));
+
+        long tickAt = clock.millis() + 1_000L;
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> resilientScheduler.tick(tickAt));
+        verify(throwingBroadcaster, times(1)).broadcastRoomTick(eq(healthySession));
+    }
 }

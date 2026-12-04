@@ -372,4 +372,55 @@ class RoomViewProjectionTest {
         assertTrue(bobView.recentEvents().stream()
                 .anyMatch(e -> e.seatIndex() == 1 && "SCRIPT_ERROR".equals(e.type())));
     }
+
+    @Test
+    void historicalFogEventStaysRedactedAfterTileIsLaterScoutedAndSkippedCollectIsPrivate() {
+        GameConfig fogConfig = new GameConfig(10, 10, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 5, 100, false, true, 0);
+        GameSession session = GameSession.withSpawns(
+                "FOGHIST",
+                GameMode.TWO_PLAYER_ONLINE,
+                fogConfig,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(6, 2)),
+                false
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        // Turn 1: Alice does nothing, Bob invests at (6, 2) (out of Alice's vision) and attempts invalid collect 9999
+        session.submitPlan(0, "move down\nmove down\nmove down\ndone", 1_200L);
+        session.submitPlan(1, "invest 50\ncollect 9999\ndone", 1_300L);
+
+        // Execute Alice Turn 1 (moves down 3 times: (2,2)->(3,2)->(4,2)->(5,2), now adjacent to (6,2))
+        // Wait: to test scouting AFTER Bob acted, let Alice stay put Turn 1 and move down Turn 2!
+        session.submitPlan(0, "done", 1_250L);
+        session.executeTurn(0, 1_400L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_500L);
+        }
+        // Bob acts at (6, 2) while Alice is still at (2, 2) (distance 4 > vision 2)
+        session.executeTurn(1, 1_600L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(1_700L);
+        }
+        // Turn 2: Alice moves down into vision of (6, 2)
+        session.submitPlan(0, "move down\nmove down\nmove down\ndone", 1_800L);
+        session.executeTurn(0, 1_900L);
+        while (session.phase() == TurnPhase.EXECUTING) {
+            session.stepExecution(2_000L);
+        }
+
+        RoomViewResponse aliceView = session.viewForSeat(0);
+        // Bob's Turn 1 invest at (6,2) must STILL be redacted even though Alice now scouts (6,2)
+        assertTrue(aliceView.recentEvents().stream()
+                .filter(e -> e.seatIndex() == 1 && e.turn() == 1)
+                .noneMatch(e -> "INVEST".equals(e.type())));
+        assertTrue(aliceView.recentEvents().stream()
+                .anyMatch(e -> e.seatIndex() == 1 && e.turn() == 1 && e.redacted() && "HIDDEN".equals(e.type())));
+        // Bob's skipped collect must be ownerOnly (never shown to Alice)
+        assertTrue(aliceView.recentEvents().stream()
+                .filter(e -> e.seatIndex() == 1)
+                .noneMatch(e -> e.message().contains("Collect 9999 skipped")));
+    }
 }

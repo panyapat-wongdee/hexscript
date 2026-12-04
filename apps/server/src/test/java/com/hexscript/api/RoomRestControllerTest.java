@@ -711,4 +711,34 @@ class RoomRestControllerTest {
         assertFalse(body.contains("com.hexscript"));
         assertFalse(body.contains("jackson"));
     }
+
+    @Test
+    void onePlayerBotFogAndExplicitFalseRejectSpectatorsAtRestBoundary() throws Exception {
+        GameConfig fogConfig = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100_000, 5, true, 10_000, 2, 100, false, true, 0);
+        String fogJson = mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                GameMode.ONE_PLAYER_BOT, "FogSolo", BotDifficulty.NORMAL, fogConfig, true, null, null))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String fogRoomId = objectMapper.readTree(fogJson).get("roomId").asText();
+
+        mockMvc.perform(post("/api/rooms/" + fogRoomId + "/spectate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"viewerName\":\"Sneaky\"}"))
+                .andExpect(status().isForbidden());
+
+        String privateNonFogJson = mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                GameMode.ONE_PLAYER_BOT, "PrivateSolo", BotDifficulty.NORMAL, GameConfig.defaults(true), true, false, null))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String privateRoomId = objectMapper.readTree(privateNonFogJson).get("roomId").asText();
+
+        mockMvc.perform(post("/api/rooms/" + privateRoomId + "/spectate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"viewerName\":\"Sneaky2\"}"))
+                .andExpect(status().isForbidden());
+    }
 }

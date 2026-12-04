@@ -27,8 +27,8 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("X-Frame-Options", "DENY");
         response.setHeader("Referrer-Policy", "no-referrer");
-        String uri = request.getRequestURI();
-        if (uri != null && uri.startsWith("/api/")) {
+        String uri = RequestPathNormalizer.normalizePath(request);
+        if (uri != null && (uri.startsWith("/api/") || "/api".equals(uri))) {
             response.setHeader("Cache-Control", "no-store");
         }
         filterChain.doFilter(request, response);

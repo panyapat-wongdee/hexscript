@@ -108,6 +108,12 @@ public final class PlanExecutor {
                     if (stmt instanceof BlockStmt nested) {
                         if (!nested.statements().isEmpty()) {
                             stack.push(new BlockFrame(nested.statements()));
+                        } else {
+                            if (stepsEvaluatedThisTurn >= maxStepsPerTurn || totalStatementsThisTurn >= maxTurnStatements) {
+                                return finishAtStepLimit();
+                            }
+                            stepsEvaluatedThisTurn++;
+                            totalStatementsThisTurn++;
                         }
                         continue;
                     }
@@ -170,6 +176,14 @@ public final class PlanExecutor {
             String baseMessage = (message == null || message.isBlank())
                     ? ex.getClass().getSimpleName()
                     : message;
+            this.runtimeError = errLine > 0 ? "Line " + errLine + ": " + baseMessage : baseMessage;
+            this.finished = true;
+            this.currentLine = 0;
+            this.stack.clear();
+            return Optional.empty();
+        } catch (StackOverflowError err) {
+            int errLine = this.currentLine;
+            String baseMessage = "Expression evaluation stack limit exceeded";
             this.runtimeError = errLine > 0 ? "Line " + errLine + ": " + baseMessage : baseMessage;
             this.finished = true;
             this.currentLine = 0;

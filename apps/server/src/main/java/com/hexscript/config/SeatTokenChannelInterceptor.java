@@ -3,6 +3,7 @@ package com.hexscript.config;
 import com.hexscript.room.RoomAccessDeniedException;
 import com.hexscript.room.RoomManager;
 import com.hexscript.room.SeatPrincipal;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -12,10 +13,12 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Authenticates STOMP {@code CONNECT} frames via {@code X-Seat-Token} and isolates room destinations.
@@ -30,11 +33,25 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
     private static final String USER_QUEUE_EMOTES = "/user/queue/emotes";
     private static final String TOPIC_ROOMS_PREFIX = "/topic/rooms/";
     private static final String APP_ROOMS_PREFIX = "/app/rooms/";
+    private static final long SEND_RATE_WINDOW_MS = 10_000L;
+    private static final int MAX_SEND_FRAMES_PER_WINDOW = 60;
+    private static final int MAX_SEND_RATE_BUCKETS = 4_096;
+
+    private record SendRateWindow(long windowStartMs, int count) {
+    }
 
     private final RoomManager roomManager;
+    private final Clock clock;
+    private final ConcurrentHashMap<String, SendRateWindow> sendRateBuckets = new ConcurrentHashMap<>();
 
+    @Autowired
     public SeatTokenChannelInterceptor(RoomManager roomManager) {
+        this(roomManager, Clock.systemUTC());
+    }
+
+    public SeatTokenChannelInterceptor(RoomManager roomManager, Clock clock) {
         this.roomManager = Objects.requireNonNull(roomManager, "roomManager must not be null");
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
     @Override
@@ -108,6 +125,33 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
                 throw new RoomAccessDeniedException(
                         "Spectator token cannot send commands to destination: " + destination);
             }
+        }
+        enforcePreDeserializationSendRateLimit(principal.seatToken());
+    }
+
+    private void enforcePreDeserializationSendRateLimit(String seatToken) {
+        long nowMs = clock.millis();
+        if (sendRateBuckets.size() >= MAX_SEND_RATE_BUCKETS) {
+            sendRateBuckets.entrySet().removeIf(e -> nowMs - e.getValue().windowStartMs() >= SEND_RATE_WINDOW_MS * 2);
+            if (sendRateBuckets.size() >= MAX_SEND_RATE_BUCKETS && !sendRateBuckets.containsKey(seatToken)) {
+                sendRateBuckets.clear();
+            }
+        }
+        boolean[] allowed = new boolean[1];
+        sendRateBuckets.compute(seatToken, (token, existing) -> {
+            if (existing == null || nowMs - existing.windowStartMs() >= SEND_RATE_WINDOW_MS) {
+                allowed[0] = true;
+                return new SendRateWindow(nowMs, 1);
+            }
+            if (existing.count() >= MAX_SEND_FRAMES_PER_WINDOW) {
+                allowed[0] = false;
+                return existing;
+            }
+            allowed[0] = true;
+            return new SendRateWindow(existing.windowStartMs(), existing.count() + 1);
+        });
+        if (!allowed[0]) {
+            throw new RoomAccessDeniedException("STOMP send rate limit exceeded; please slow down.");
         }
     }
 

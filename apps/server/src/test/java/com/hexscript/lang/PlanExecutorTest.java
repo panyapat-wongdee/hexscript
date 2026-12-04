@@ -552,4 +552,52 @@ class PlanExecutorTest {
         assertTrue(exec.runtimeError().isEmpty());
         assertEquals(List.of(PlanAction.done()), actions);
     }
+
+    @Test
+    void nestedParenthesizedBinaryChainsEvaluateWithoutStackOverflowOnTightStack() throws Exception {
+        // 25 nested parens x 100-term additive chains = 2,500 binary ops; would overflow -Xss256k if left-recursive
+        StringBuilder expr = new StringBuilder();
+        for (int p = 0; p < 25; p++) {
+            expr.append('(');
+        }
+        expr.append('0');
+        for (int p = 0; p < 25; p++) {
+            for (int c = 0; c < 100; c++) {
+                expr.append("+1");
+            }
+            expr.append(')');
+        }
+        PlanProgram program = PlanParser.parse("x = " + expr + "\ndone");
+        Map<String, Integer> vars = new HashMap<>();
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread tight = new Thread(null, () -> {
+            try {
+                PlanExecutor exec = program.newExecutor(vars, new StubGameContext());
+                List<PlanAction> actions = drain(exec);
+                assertEquals(List.of(PlanAction.done()), actions);
+                assertTrue(exec.runtimeError().isEmpty(), () -> "Unexpected runtime error: " + exec.runtimeError());
+            } catch (Throwable t) {
+                failure.set(t);
+            }
+        }, "tight-stack-256k", 256 * 1024);
+        tight.start();
+        tight.join(5_000);
+        if (failure.get() != null) {
+            throw new AssertionError("Evaluation failed on 256 KB stack", failure.get());
+        }
+        assertEquals(2_500, vars.get("x"));
+    }
+
+    @Test
+    void emptyBlocksAreMeteredAgainstStatementLimit() throws SyntaxError {
+        StringBuilder body = new StringBuilder();
+        for (int i = 0; i < 300; i++) {
+            body.append("{} ");
+        }
+        PlanProgram program = PlanParser.parse("while (1) { " + body + "}\ndone");
+        PlanExecutor exec = program.newExecutor(new HashMap<>(), new StubGameContext(), 100);
+        List<PlanAction> actions = drain(exec);
+        assertTrue(exec.isStepLimitReached());
+        assertEquals(List.of(PlanAction.done()), actions);
+    }
 }

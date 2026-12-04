@@ -230,6 +230,8 @@ public final class BotPlanLibrary {
             case RUSHER -> """
                     steps = 0
                     while (steps < %d) {
+                      if (owner == 1 && budget < 45 && deposit >= 40 && (currow != centerrow || curcol != centercol)) then collect min(deposit - 10, 60)
+                      else if (owner == 1 && budget < 30 && deposit >= 120) then collect min(deposit / 3, 50)
                       if (deposit < maxdeposit / 4 && budget >= 25) then invest min(budget / 3, 40)
                       opp = opponent
                       if (opp > 19) then {
@@ -247,12 +249,14 @@ public final class BotPlanLibrary {
                       }
                       steps = steps + 1
                     }
-                    if (turn >= 5 && ownedcount >= 3 && owner == 1 && budget >= 120) then relocate
+                    if (turn >= 5 && ownedcount >= 3 && owner == 1 && (currow != centerrow || curcol != centercol) && budget >= 120) then relocate
                     done
                     """.formatted(maxSteps);
             case ECONOMIST -> """
                     steps = 0
                     while (steps < %d) {
+                      if (owner == 1 && budget < 80 && deposit >= 90 && (currow != centerrow || curcol != centercol)) then collect min(deposit / 2, 100)
+                      else if (owner == 1 && budget < 40 && deposit >= 150) then collect min(deposit / 4, 60)
                       if (terrain == 1 && deposit < maxdeposit && budget >= 40) then invest min(budget / 2, 120)
                       else if (deposit < 120 && budget >= 30) then invest min(budget / 3, 60)
                       d = random %% 6 + 1
@@ -270,9 +274,12 @@ public final class BotPlanLibrary {
                     done
                     """.formatted(maxSteps);
             case FORTRESS -> """
+                    if (owner == 1 && budget < 60 && deposit >= 80 && (currow != centerrow || curcol != centercol)) then collect min(deposit / 2, 80)
+                    else if (owner == 1 && budget < 35 && deposit >= 160) then collect min(deposit / 4, 50)
                     if (centerdeposit < maxdeposit && budget >= 50) then invest min(budget / 2, 100)
                     steps = 0
                     while (steps < %d) {
+                      if (owner == 1 && budget < 50 && deposit >= 60 && (currow != centerrow || curcol != centercol)) then collect min(deposit - 20, 60)
                       d = random %% 6 + 1
                       if (canmove(d)) then {
                         move(d)
@@ -287,6 +294,8 @@ public final class BotPlanLibrary {
             case HUNTER -> """
                     steps = 0
                     while (steps < %d) {
+                      if (owner == 1 && budget < 60 && deposit >= 50 && (currow != centerrow || curcol != centercol)) then collect min(deposit - 10, 80)
+                      else if (owner == 1 && budget < 35 && deposit >= 140) then collect min(deposit / 3, 60)
                       opp = opponent
                       if (opp > 19) then {
                         d = opp %% 10
@@ -304,7 +313,7 @@ public final class BotPlanLibrary {
                       }
                       steps = steps + 1
                     }
-                    if (turn >= 4 && owner == 1 && budget >= 150) then relocate
+                    if (turn >= 4 && owner == 1 && (currow != centerrow || curcol != centercol) && budget >= 150) then relocate
                     done
                     """.formatted(maxSteps);
             case BALANCED -> SOURCES.get(difficulty);

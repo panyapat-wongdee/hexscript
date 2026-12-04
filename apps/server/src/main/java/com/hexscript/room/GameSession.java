@@ -84,7 +84,17 @@ public final class GameSession {
         }
     }
 
-    record SequencedEvent(long seq, TurnEvent event) {
+    record SequencedEvent(long seq, TurnEvent event, boolean[] visibleToSeatsAtRecord) {
+        SequencedEvent(long seq, TurnEvent event) {
+            this(seq, event, null);
+        }
+
+        Boolean wasVisibleAtRecord(int seatIndex) {
+            if (visibleToSeatsAtRecord == null || seatIndex < 0 || seatIndex >= visibleToSeatsAtRecord.length) {
+                return null;
+            }
+            return visibleToSeatsAtRecord[seatIndex];
+        }
     }
 
     public record PresenceOutcome(boolean stateChanged, List<String> revokedTokens) {
@@ -121,8 +131,11 @@ public final class GameSession {
     private final java.util.Map<String, SpectatorEntry> spectatorTokens = new java.util.LinkedHashMap<>();
     private final long[] lastEmoteEpochMs = { Long.MIN_VALUE / 2, Long.MIN_VALUE / 2 };
 
+    private static final int MAX_UNATTENDED_AUTOPLAY_TURNS_WITHOUT_TURN_LIMIT = 50;
+
     private boolean allowSpectators;
     private volatile boolean quickPlayLobby;
+    private int autoPlayTurnsSinceHumanInteraction;
     private TurnPhase phase;
     private boolean paused;
     private PlaybackSpeed speed = PlaybackSpeed.X1;
@@ -150,7 +163,8 @@ public final class GameSession {
             String seat0Token,
             long nowMs
     ) {
-        this(roomId, mode, config, botDifficulty, seat0Name, seat0Token, nowMs, false);
+        this(roomId, mode, config, botDifficulty, seat0Name, seat0Token, nowMs,
+                mode == GameMode.ONE_PLAYER_BOT && !Boolean.TRUE.equals(config.fogOfWar()));
     }
 
     public GameSession(
@@ -192,7 +206,8 @@ public final class GameSession {
             long nowMs,
             List<HexGrid.Coord> spawns
     ) {
-        return withSpawns(roomId, mode, config, botDifficulty, seat0Name, seat0Token, nowMs, spawns, false);
+        return withSpawns(roomId, mode, config, botDifficulty, seat0Name, seat0Token, nowMs, spawns,
+                mode == GameMode.ONE_PLAYER_BOT && !Boolean.TRUE.equals(config.fogOfWar()));
     }
 
     public static GameSession withSpawns(
@@ -255,8 +270,7 @@ public final class GameSession {
         if (engine.playerCount() != 2) {
             throw new IllegalArgumentException("GameSession requires exactly 2 seats");
         }
-        this.allowSpectators = (mode == GameMode.ONE_PLAYER_BOT && !Boolean.TRUE.equals(config.fogOfWar()))
-                || allowSpectators;
+        this.allowSpectators = allowSpectators;
 
         this.seats = new PlayerSeat[2];
         this.seats[0] = PlayerSeat.humanJoined(0, seat0Name, seat0Token, nowMs);
@@ -443,6 +457,22 @@ public final class GameSession {
 
     public boolean isQuickPlayLobby() {
         return quickPlayLobby;
+    }
+
+    public boolean isJoinExpired(long nowMs, long idleTtlMs, long finishedTtlMs) {
+        lock.lock();
+        try {
+            if (abandonedDeadlineEpochMs != null && nowMs >= abandonedDeadlineEpochMs) {
+                return true;
+            }
+            if (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null
+                    && nowMs - finishedEpochMs >= finishedTtlMs) {
+                return true;
+            }
+            return idleTtlMs > 0 && nowMs - ownerLastActivityEpochMs >= idleTtlMs;
+        } finally {
+            lock.unlock();
+        }
     }
 
     void markQuickPlayLobby() {
@@ -681,7 +711,9 @@ public final class GameSession {
             BotDifficulty resolved = difficulty != null ? difficulty : BotDifficulty.NORMAL;
             seats[1] = PlayerSeat.bot(1, resolved);
             mode = GameMode.ONE_PLAYER_BOT;
-            allowSpectators = true;
+            if (!Boolean.TRUE.equals(config.fogOfWar())) {
+                allowSpectators = true;
+            }
             phase = TurnPhase.INIT_PLANNING;
             phaseDeadlineEpochMs = config.unlimitedTimers()
                     ? null
@@ -778,6 +810,7 @@ public final class GameSession {
                 throw new IllegalRoomStateException("Cannot resign while room is in phase " + phase);
             }
             int winner = 1 - callerSeat;
+            engine.player(callerSeat).markDefeated();
             this.forfeitWinnerSeat = winner;
             this.rematchReady = new boolean[2];
             for (PlayerSeat s : seats) {
@@ -867,6 +900,7 @@ public final class GameSession {
             lastActivityEpochMs = nowMs;
             if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 ownerLastActivityEpochMs = nowMs;
+                autoPlayTurnsSinceHumanInteraction = 0;
             }
             return new EmoteEvent(seatIndex, seat.displayName(), emote, nowMs);
         } finally {
@@ -938,6 +972,7 @@ public final class GameSession {
             }
             if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 ownerLastActivityEpochMs = nowMs;
+                autoPlayTurnsSinceHumanInteraction = 0;
             }
             seats[seatIndex].resetConsecutiveRevisionTimeouts();
             startExecutingActiveSeatLocked(nowMs);
@@ -959,6 +994,7 @@ public final class GameSession {
             lastActivityEpochMs = nowMs;
             if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 ownerLastActivityEpochMs = nowMs;
+                autoPlayTurnsSinceHumanInteraction = 0;
             }
             if (enabled && phase == TurnPhase.REVISION && engine.activeSeatIndex() == seatIndex) {
                 startExecutingActiveSeatLocked(nowMs);
@@ -983,6 +1019,7 @@ public final class GameSession {
             this.lastActivityEpochMs = nowMs;
             if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 this.ownerLastActivityEpochMs = nowMs;
+                this.autoPlayTurnsSinceHumanInteraction = 0;
             }
             this.stateSeq++;
         } finally {
@@ -1002,6 +1039,7 @@ public final class GameSession {
             this.lastActivityEpochMs = nowMs;
             if (seatIndex == 0 || mode == GameMode.ONE_PLAYER_BOT) {
                 this.ownerLastActivityEpochMs = nowMs;
+                this.autoPlayTurnsSinceHumanInteraction = 0;
             }
             this.stateSeq++;
         } finally {
@@ -1307,7 +1345,9 @@ public final class GameSession {
             int botSeatIndex = forfeitedSeat;
             seats[botSeatIndex] = PlayerSeat.bot(botSeatIndex, resolved);
             mode = GameMode.ONE_PLAYER_BOT;
-            allowSpectators = true;
+            if (!Boolean.TRUE.equals(config.fogOfWar())) {
+                allowSpectators = true;
+            }
 
             TurnPhase resumePhase = preForfeitPhase;
             forfeitedByDisconnect = false;
@@ -1375,7 +1415,7 @@ public final class GameSession {
         }
         lastTickEpochMs = nowMs;
         lastActivityEpochMs = nowMs;
-        if (hasHumanAutoPlayLocked()) {
+        if (shouldAutoPlayRefreshOwnerActivityLocked()) {
             ownerLastActivityEpochMs = nowMs;
         }
 
@@ -1530,9 +1570,28 @@ public final class GameSession {
         phaseDeadlineEpochMs = null;
         lastTickEpochMs = nowMs;
         lastActivityEpochMs = nowMs;
-        if (hasHumanAutoPlayLocked()) {
-            ownerLastActivityEpochMs = nowMs;
+        if (shouldAutoPlayRefreshOwnerActivityLocked()) {
+            if (config.maxTurns() == 0) {
+                autoPlayTurnsSinceHumanInteraction++;
+            }
+            if (shouldAutoPlayRefreshOwnerActivityLocked()) {
+                ownerLastActivityEpochMs = nowMs;
+            }
         }
+    }
+
+    private boolean shouldAutoPlayRefreshOwnerActivityLocked() {
+        boolean ownerAutoPlay;
+        if (mode == GameMode.ONE_PLAYER_BOT) {
+            ownerAutoPlay = hasHumanAutoPlayLocked();
+        } else {
+            ownerAutoPlay = !seats[0].isBot() && seats[0].isJoined() && seats[0].isAutoPlay();
+        }
+        if (!ownerAutoPlay) {
+            return false;
+        }
+        return config.maxTurns() > 0
+                || autoPlayTurnsSinceHumanInteraction < MAX_UNATTENDED_AUTOPLAY_TURNS_WITHOUT_TURN_LIMIT;
     }
 
     private boolean hasHumanAutoPlayLocked() {
@@ -1637,7 +1696,18 @@ public final class GameSession {
             eventLog.removeFirst();
         }
         long seq = nextEventSeq++;
-        eventLog.addLast(new SequencedEvent(seq, event));
+        boolean[] visibleAtRecord = null;
+        if (Boolean.TRUE.equals(config.fogOfWar())
+                && event.positionSensitive()
+                && event.row() != null
+                && event.col() != null) {
+            HexGrid.Coord coord = new HexGrid.Coord(event.row(), event.col());
+            visibleAtRecord = new boolean[seats.length];
+            for (int s = 0; s < seats.length; s++) {
+                visibleAtRecord[s] = engine.computeVisionSet(s).contains(coord);
+            }
+        }
+        eventLog.addLast(new SequencedEvent(seq, event, visibleAtRecord));
         if (event.type() != TurnEvent.EventType.LOG && replayEvents.size() < MAX_REPLAY_EVENTS) {
             Integer tileDepositAfter = null;
             Integer tileOwnerAfter = null;

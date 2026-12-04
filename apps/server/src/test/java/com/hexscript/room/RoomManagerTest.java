@@ -695,4 +695,46 @@ class RoomManagerTest {
             assertTrue(count >= 1 && count <= 2);
         }
     }
+
+    @Test
+    void twoConcurrentQuickPlayCallersDeterministicallyPairIntoOneRoom() throws Exception {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock, 3, 600_000L, 60_000L);
+        java.util.concurrent.CountDownLatch startGate = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var f1 = pool.submit(() -> {
+            startGate.await();
+            return manager.quickPlay("QuickA");
+        });
+        var f2 = pool.submit(() -> {
+            startGate.await();
+            return manager.quickPlay("QuickB");
+        });
+        startGate.countDown();
+        JoinRoomResponse r1 = f1.get();
+        JoinRoomResponse r2 = f2.get();
+        pool.shutdown();
+
+        assertEquals(r1.roomId(), r2.roomId());
+        assertEquals(1, manager.activeSessions().size());
+        assertEquals(1, r1.seatIndex() + r2.seatIndex());
+    }
+
+    @Test
+    void joinRoomRejectsAndEvictsExpiredAbandonedLobbyImmediately() {
+        MutableClock clock = new MutableClock(10_000L);
+        RoomManager manager = new RoomManager(clock);
+        CreateRoomResponse room = manager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "GhostHost", null, GameConfig.defaults(), true));
+        SeatPrincipal host = new SeatPrincipal(room.roomId(), 0, room.seatToken());
+        manager.onPrincipalConnected(host, clock.millis());
+        clock.advanceMillis(1_000L);
+        manager.onPrincipalDisconnected(host, clock.millis());
+
+        // Advance past 60s abandoned grace WITHOUT running evictExpiredRooms()
+        clock.advanceMillis(61_000L);
+        assertThrows(RoomNotFoundException.class, () -> manager.joinRoom(room.roomId(), "LateJoiner"));
+        assertTrue(manager.findSession(room.roomId()).isEmpty());
+        assertTrue(manager.resolveSeat(room.seatToken()).isEmpty());
+    }
 }

@@ -47,10 +47,11 @@ public record CreateRoomRequest(
     }
 
     public boolean resolvedAllowSpectators() {
-        if (resolvedMode() == GameMode.ONE_PLAYER_BOT) {
-            return true;
+        if (allowSpectators != null) {
+            return allowSpectators;
         }
-        return Boolean.TRUE.equals(allowSpectators);
+        return resolvedMode() == GameMode.ONE_PLAYER_BOT
+                && !Boolean.TRUE.equals(resolvedConfig().fogOfWar());
     }
 
     public String resolvedPlayerName() {

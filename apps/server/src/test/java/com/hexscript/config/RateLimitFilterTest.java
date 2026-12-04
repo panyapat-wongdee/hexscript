@@ -404,4 +404,24 @@ class RateLimitFilterTest {
         pool.shutdown();
         assertTrue(filter.bucketCount() <= RateLimitFilter.MAX_BUCKETS + 32);
     }
+
+    @Test
+    void matrixParametersDoNotBypassHttpRateLimits() throws Exception {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(300_000L), ZoneOffset.UTC);
+        RateLimitFilter filter = new RateLimitFilter(true, false, clock);
+        FilterChain chain = (req, res) -> {};
+
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms;bypass=" + i);
+            req.setRemoteAddr("198.51.100.70");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest blocked = new MockHttpServletRequest("POST", "/api;x=1/rooms;y=2");
+        blocked.setRemoteAddr("198.51.100.70");
+        MockHttpServletResponse blockedRes = new MockHttpServletResponse();
+        filter.doFilter(blocked, blockedRes, chain);
+        assertEquals(429, blockedRes.getStatus());
+    }
 }

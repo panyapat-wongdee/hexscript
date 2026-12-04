@@ -32,6 +32,10 @@ public record CompareExpr(Expr left, Operator op, Expr right) implements Expr {
         }
         int lv = left.eval(variables, ctx);
         int rv = right.eval(variables, ctx);
+        return apply(lv, op, rv);
+    }
+
+    static int apply(int lv, Operator op, int rv) {
         boolean result = switch (op) {
             case EQ -> lv == rv;
             case NEQ -> lv != rv;
