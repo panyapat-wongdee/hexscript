@@ -40,4 +40,29 @@ describe("MatchHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: /glhf/i }));
     expect(onSendEmote).toHaveBeenCalledWith("GLHF");
   });
+
+  it("hides resign/emotes and renders Spectator badge with Leave Spectate for spectators", () => {
+    const onLeaveSpectate = vi.fn();
+    render(
+      <MatchHeader
+        roomId="SPEC01"
+        mode="TWO_PLAYER_ONLINE"
+        phase="EXECUTING"
+        viewerSeat={-1}
+        spectatorCount={2}
+        realTurn={2}
+        totalTurn={4}
+        unlimitedTimers={true}
+        phaseDeadlineEpochMs={null}
+        connectionStatus="connected"
+        onSyncRoom={vi.fn()}
+        onLeaveSpectate={onLeaveSpectate}
+      />
+    );
+
+    expect(screen.getByText(/spectator mode/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^resign$/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /leave spectate/i }));
+    expect(onLeaveSpectate).toHaveBeenCalledTimes(1);
+  });
 });

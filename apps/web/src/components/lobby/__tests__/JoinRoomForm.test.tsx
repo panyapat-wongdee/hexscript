@@ -41,4 +41,17 @@ describe("JoinRoomForm", () => {
       expect(pushMock).toHaveBeenCalledWith("/play/ABC123");
     });
   });
+
+  it("displays API error inline when join fails (404 / 409)", async () => {
+    const { HexScriptApiError } = await import("@/lib/api");
+    joinRoomMock.mockRejectedValueOnce(new HexScriptApiError("Room not found: NOPE99", 404, "ROOM_NOT_FOUND"));
+
+    render(<JoinRoomForm playerName="GuestBob" />);
+    fireEvent.change(screen.getByLabelText(/room id/i), {
+      target: { value: "NOPE99" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /join match/i }));
+
+    expect(await screen.findByText(/room not found: nope99/i)).toBeInTheDocument();
+  });
 });

@@ -9,5 +9,7 @@ services:
     envVars:
       - key: CORS_ALLOWED_ORIGINS
         sync: false
+      - key: HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS
+        value: "true"
       - key: JAVA_OPTS
-        value: -XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -Xss256k
+        value: -XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k
