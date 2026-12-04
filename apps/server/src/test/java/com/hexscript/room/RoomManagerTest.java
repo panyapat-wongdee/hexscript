@@ -619,6 +619,12 @@ class RoomManagerTest {
         JoinRoomResponse joinedFresh = manager.quickPlay("QuickOne");
         assertEquals(0, joinedFresh.seatIndex());
         assertNotEquals(stale.roomId(), joinedFresh.roomId());
+        var quickSession = manager.findSession(joinedFresh.roomId()).orElseThrow();
+        var quickView = quickSession.viewForSeat(0);
+        assertTrue(Boolean.TRUE.equals(quickView.config().fogOfWar()));
+        assertTrue(Boolean.TRUE.equals(quickView.config().enableTerrain()));
+        assertFalse(quickView.allowSpectators());
+        assertThrows(RoomAccessDeniedException.class, () -> manager.spectateRoom(joinedFresh.roomId(), "Ghost"));
 
         // Second quickPlay joins QuickOne's room cleanly.
         JoinRoomResponse joinedSecond = manager.quickPlay("QuickTwo");
@@ -634,6 +640,7 @@ class RoomManagerTest {
         CreateRoomResponse created = manager.createRoom(new CreateRoomRequest(
                 GameMode.ONE_PLAYER_BOT, "Alice\u0000\u0007", BotDifficulty.EASY, GameConfig.defaults(), true));
         assertEquals("Alice", manager.findSession(created.roomId()).orElseThrow().seat(0).displayName());
+        manager.onPrincipalConnected(new SeatPrincipal(created.roomId(), 0, created.seatToken()), 10_500L);
 
         // Advance to 9m (1m left before 10m idle TTL -> < 120s threshold)
         clock.advanceMillis(540_000L);

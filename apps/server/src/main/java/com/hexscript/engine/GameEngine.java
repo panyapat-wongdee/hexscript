@@ -52,6 +52,7 @@ public final class GameEngine {
     private Optional<Integer> resolvedWinnerSeat = Optional.empty();
     private String winReason = null;
     private final int[] territoryControlStreak;
+    private final Set<HexGrid.Coord>[] cachedVision;
     private final List<TurnEvent> pendingLogEvents = new ArrayList<>();
     private int logsThisTurn = 0;
 
@@ -106,6 +107,9 @@ public final class GameEngine {
         }
         this.players = List.copyOf(createdPlayers);
         this.territoryControlStreak = new int[spawns.size()];
+        @SuppressWarnings("unchecked")
+        Set<HexGrid.Coord>[] visionCache = new Set[spawns.size()];
+        this.cachedVision = visionCache;
     }
 
     private static List<HexGrid.Coord> generateSeparatedSpawns(GameConfig config, int playerCount, Random random) {
@@ -238,6 +242,7 @@ public final class GameEngine {
         if (isGameOver()) {
             throw new IllegalStateException("Cannot start turn after game over");
         }
+        invalidateVisionCache();
         pendingLogEvents.clear();
         logsThisTurn = 0;
         totalTurn++;
@@ -375,15 +380,19 @@ public final class GameEngine {
         }
 
         PlayerState active = players.get(activeSeatIndex);
-        return switch (action.type()) {
-            case DONE -> new ActionOutcome(true, winnerSeat(), TurnEvent.publicEvent(
-                    realTurn, activeSeatIndex, TurnEvent.EventType.DONE, "Seat " + activeSeatIndex + " ended turn"));
-            case MOVE -> executeMove(active, action.direction());
-            case INVEST -> executeInvest(active, action.value());
-            case COLLECT -> executeCollect(active, action.value());
-            case SHOOT -> executeShoot(active, action.direction(), action.value());
-            case RELOCATE -> executeRelocate(active);
-        };
+        try {
+            return switch (action.type()) {
+                case DONE -> new ActionOutcome(true, winnerSeat(), TurnEvent.publicEvent(
+                        realTurn, activeSeatIndex, TurnEvent.EventType.DONE, "Seat " + activeSeatIndex + " ended turn"));
+                case MOVE -> executeMove(active, action.direction());
+                case INVEST -> executeInvest(active, action.value());
+                case COLLECT -> executeCollect(active, action.value());
+                case SHOOT -> executeShoot(active, action.direction(), action.value());
+                case RELOCATE -> executeRelocate(active);
+            };
+        } finally {
+            invalidateVisionCache();
+        }
     }
 
     private ActionOutcome executeMove(PlayerState active, Direction dir) {
@@ -631,7 +640,7 @@ public final class GameEngine {
         }
 
         boolean fogActive = Boolean.TRUE.equals(config.fogOfWar());
-        Set<HexGrid.Coord> vision = fogActive ? computeVisionSet(seatIndex) : null;
+        Set<HexGrid.Coord> vision = fogActive ? cachedVisionSet(seatIndex) : null;
         for (int distance = 1; ; distance++) {
             boolean anyActive = false;
             for (int i = 0; i < dirs.length; i++) {
@@ -668,7 +677,7 @@ public final class GameEngine {
             return 0;
         }
         boolean fogActive = Boolean.TRUE.equals(config.fogOfWar());
-        Set<HexGrid.Coord> vision = fogActive ? computeVisionSet(seatIndex) : null;
+        Set<HexGrid.Coord> vision = fogActive ? cachedVisionSet(seatIndex) : null;
         HexGrid.Coord current = viewer.crew().coord();
         for (int step = 1; ; step++) {
             Optional<HexGrid.Coord> next = HexGrid.step(
@@ -877,6 +886,19 @@ public final class GameEngine {
             return winReason;
         }
         return winnerSeat().isPresent() ? "CITY_CENTER_DESTROYED" : null;
+    }
+
+    void invalidateVisionCache() {
+        java.util.Arrays.fill(cachedVision, null);
+    }
+
+    private Set<HexGrid.Coord> cachedVisionSet(int viewerSeat) {
+        Set<HexGrid.Coord> cached = cachedVision[viewerSeat];
+        if (cached == null) {
+            cached = Set.copyOf(computeVisionSet(viewerSeat));
+            cachedVision[viewerSeat] = cached;
+        }
+        return cached;
     }
 
     public Set<HexGrid.Coord> computeVisionSet(int viewerSeat) {

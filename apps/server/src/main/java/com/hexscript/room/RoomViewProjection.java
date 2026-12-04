@@ -73,7 +73,7 @@ public final class RoomViewProjection {
         Territory territory = engine.territory();
         boolean openObserver = phase == TurnPhase.GAME_OVER
                 || (spectator
-                        ? (mode != GameMode.TWO_PLAYER_ONLINE || !Boolean.TRUE.equals(config.fogOfWar()))
+                        ? allowSpectators
                         : (mode == GameMode.ONE_PLAYER_BOT && !Boolean.TRUE.equals(config.fogOfWar())));
         Set<HexGrid.Coord> vision = (openObserver || spectator)
                 ? Set.of()

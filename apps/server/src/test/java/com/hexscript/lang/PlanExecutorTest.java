@@ -478,4 +478,19 @@ class PlanExecutorTest {
         assertTrue(exec.runtimeError().get().contains("Variable limit exceeded"));
         assertEquals(128, vars.size());
     }
+
+    @Test
+    void capsExcessiveSensorEvaluationsPerActionWithRuntimeError() throws SyntaxError {
+        StringBuilder expr = new StringBuilder("opponent");
+        for (int i = 0; i < 60; i++) {
+            expr.append(" + opponent");
+        }
+        String script = "i = 0\nwhile (i < 1000) {\n x = " + expr + "\n i = i + 1\n}\ndone";
+        PlanProgram program = PlanParser.parse(script);
+        PlanExecutor exec = program.newExecutor(new HashMap<>(), new StubGameContext());
+        List<PlanAction> actions = drain(exec);
+        assertEquals(List.of(), actions);
+        assertTrue(exec.runtimeError().isPresent());
+        assertTrue(exec.runtimeError().get().contains("Sensor evaluation limit exceeded"));
+    }
 }

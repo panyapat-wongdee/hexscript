@@ -309,4 +309,33 @@ class RateLimitFilterTest {
         filter.doFilter(replayOver, replayOverRes, chain);
         assertEquals(429, replayOverRes.getStatus());
     }
+
+    @Test
+    void recognizesIpv4MappedIpv6InternalProxyAddressesWhenTrustingForwardedHeaders() throws Exception {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(100_000L), ZoneOffset.UTC);
+        RateLimitFilter filter = new RateLimitFilter(true, clock);
+        FilterChain chain = (req, res) -> {};
+
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/rooms");
+            req.addHeader("X-Forwarded-For", "198.51.100.42, ::ffff:10.0.0.1");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertEquals(200, res.getStatus());
+        }
+
+        // Different client behind the same ::ffff:10.0.0.1 proxy gets its own bucket
+        MockHttpServletRequest otherClient = new MockHttpServletRequest("POST", "/api/rooms");
+        otherClient.addHeader("X-Forwarded-For", "198.51.100.99, ::ffff:10.0.0.1");
+        MockHttpServletResponse otherRes = new MockHttpServletResponse();
+        filter.doFilter(otherClient, otherRes, chain);
+        assertEquals(200, otherRes.getStatus());
+
+        // Same client 198.51.100.42 is throttled
+        MockHttpServletRequest over = new MockHttpServletRequest("POST", "/api/rooms");
+        over.addHeader("X-Forwarded-For", "198.51.100.42, ::ffff:10.0.0.1");
+        MockHttpServletResponse overRes = new MockHttpServletResponse();
+        filter.doFilter(over, overRes, chain);
+        assertEquals(429, overRes.getStatus());
+    }
 }

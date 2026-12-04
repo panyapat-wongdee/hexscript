@@ -244,6 +244,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static boolean isInternalProxyAddress(String candidate) {
         String lower = candidate.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("::ffff:")) {
+            lower = lower.substring(7);
+        }
         if ("unknown".equals(lower) || "::1".equals(lower) || "localhost".equals(lower)) {
             return true;
         }

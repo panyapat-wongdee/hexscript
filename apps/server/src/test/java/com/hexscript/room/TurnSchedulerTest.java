@@ -160,6 +160,7 @@ class TurnSchedulerTest {
         clock.setMillis(5_000_000L);
         CreateRoomResponse fresh = roomManager.createRoom(new CreateRoomRequest(
                 GameMode.ONE_PLAYER_BOT, "Fresh", BotDifficulty.NORMAL, GameConfig.defaults(true), true));
+        roomManager.onPrincipalConnected(new SeatPrincipal(fresh.roomId(), 0, fresh.seatToken()), 5_000_500L);
 
         // 10_000 + 7_200_000 = 7_210_000 -> stale is evicted at 7_210_001, fresh (5_000_000) stays active
         clock.setMillis(7_210_001L);

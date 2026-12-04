@@ -182,7 +182,7 @@ class RoomViewProjectionTest {
     }
 
     @Test
-    void twoPlayerFogSpectatorMasksAllPlayerInfoUntilGameOver() {
+    void twoPlayerFogSpectatorWithOptInSeesOpenObserverBoardWhilePlayersRemainFogged() {
         GameConfig fogConfig = new GameConfig(6, 6, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 1, 100, false, true);
         GameSession session = GameSession.withSpawns(
                 "FOGSP",
@@ -200,18 +200,22 @@ class RoomViewProjectionTest {
         session.submitPlan(1, "done", 1_300L);
         session.executeTurn(0, 1_400L);
 
+        RoomViewResponse liveSeat0 = session.viewForSeat(0);
+        assertTrue(liveSeat0.tiles().stream().anyMatch(t -> "FOG".equals(t.visibility())));
+
         RoomViewResponse liveSpec = session.viewForSeat(SeatPrincipal.SPECTATOR_SEAT);
-        assertTrue(liveSpec.tiles().stream().allMatch(t -> "FOG".equals(t.visibility()) && t.ownerSeat() == null && t.deposit() == null));
-        assertNull(liveSpec.players().get(0).budget());
-        assertNull(liveSpec.players().get(1).budget());
-        assertNull(liveSpec.players().get(0).crewRow());
-        assertNull(liveSpec.players().get(1).crewRow());
+        assertTrue(liveSpec.tiles().stream().noneMatch(t -> "FOG".equals(t.visibility())));
+        assertNotNull(liveSpec.players().get(0).budget());
+        assertNotNull(liveSpec.players().get(1).budget());
+        assertNotNull(liveSpec.players().get(0).crewRow());
+        assertNotNull(liveSpec.players().get(1).crewRow());
+        assertNull(liveSpec.revealedPlans());
 
         assertTrue(session.stepExecution(2_000L)); // shoot up 100 -> GAME_OVER
         assertEquals(TurnPhase.GAME_OVER, session.phase());
 
         RoomViewResponse finalSpec = session.viewForSeat(SeatPrincipal.SPECTATOR_SEAT);
-        assertTrue(finalSpec.tiles().stream().noneMatch(t -> "FOG".equals(t.visibility())));
+        assertNotNull(finalSpec.revealedPlans());
         assertNotNull(finalSpec.players().get(0).budget());
     }
 
@@ -278,11 +282,11 @@ class RoomViewProjectionTest {
         assertNotNull(seat0View.players().get(0).ownedRegionCount());
         assertNull(seat0View.players().get(1).ownedRegionCount());
 
-        // Spectator in 2P Fog match must see neither player's ownedRegionCount and redacted event type = HIDDEN
+        // Opted-in spectator in 2P Fog match sees open-observer telemetry
         RoomViewResponse specView = session.viewForSeat(SeatPrincipal.SPECTATOR_SEAT);
-        assertNull(specView.players().get(0).ownedRegionCount());
-        assertNull(specView.players().get(1).ownedRegionCount());
-        assertTrue(specView.recentEvents().stream().anyMatch(e -> e.redacted() && "HIDDEN".equals(e.type())));
+        assertNotNull(specView.players().get(0).ownedRegionCount());
+        assertNotNull(specView.players().get(1).ownedRegionCount());
+        assertTrue(specView.recentEvents().stream().noneMatch(e -> e.redacted() || "HIDDEN".equals(e.type())));
 
         // On GAME_OVER, ownedRegionCount is revealed
         session.resign(1, 1_800L);

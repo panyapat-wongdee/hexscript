@@ -184,10 +184,12 @@ class GameEngineTerrainTest {
         Region watchtower = engine.territory().regionAt(3, 4);
         watchtower.setTerrain(Terrain.WATCHTOWER);
         watchtower.claimOrAddDeposit(0, 10);
+        engine.invalidateVisionCache();
         assertEquals(31, ctx.opponent());
 
         // Obstacle at (2, 4) blocks radar ray in fogOfWar even if in range
         engine.territory().regionAt(2, 4).setTerrain(Terrain.OBSTACLE);
+        engine.invalidateVisionCache();
         assertEquals(0, ctx.nearby(Direction.UP));
     }
 
