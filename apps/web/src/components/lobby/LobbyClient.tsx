@@ -50,6 +50,7 @@ import {
   spectateRoom,
 } from "@/lib/api";
 import {
+  MAX_PLAYER_NAME_LENGTH,
   clearSeatSession,
   listSavedRooms,
   loadLastSeatSession,
@@ -589,7 +590,7 @@ export function LobbyClient() {
                   value={welcomeNameInput}
                   onChange={(e) => setWelcomeNameInput(e.target.value)}
                   placeholder="e.g. Commander Nova"
-                  maxLength={32}
+                  maxLength={MAX_PLAYER_NAME_LENGTH}
                   autoComplete="nickname"
                   autoFocus
                 />
@@ -716,7 +717,7 @@ export function LobbyClient() {
                     value={modalNameInput}
                     onChange={(e) => setModalNameInput(e.target.value)}
                     placeholder="Enter new player name"
-                    maxLength={32}
+                    maxLength={MAX_PLAYER_NAME_LENGTH}
                     autoFocus
                   />
                 </div>

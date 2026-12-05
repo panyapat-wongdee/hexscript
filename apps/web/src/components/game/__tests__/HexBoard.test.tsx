@@ -395,8 +395,7 @@ describe("HexBoard", () => {
       expect(onSelectTile).not.toHaveBeenCalled();
     } finally {
       if (!prevPointerEvent) {
-        // @ts-expect-error restore missing PointerEvent in jsdom
-        delete globalThis.PointerEvent;
+        Reflect.deleteProperty(globalThis, "PointerEvent");
       }
     }
 

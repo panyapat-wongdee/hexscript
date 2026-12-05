@@ -572,7 +572,7 @@ describe("turnSimulator", () => {
     expect(res.endBudget).toBe(base.players[0].budget! - 1); // 1-budget fee only
   });
 
-  it("steps random deterministically within 0..998 and does not charge empty {} blocks", () => {
+  it("steps random deterministically within 0..998 and meters empty {} blocks against statement limit", () => {
     const base = makeRoom({
       config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 10 },
       realTurn: 1,
@@ -607,7 +607,7 @@ describe("turnSimulator", () => {
       script: "i = 0\nwhile (i < 4) {\n  i = i + 1\n  if (1) then { }\n}\ndone",
       isDirtyDraft: true,
     });
-    // 1 (i=0) + 5 (while checks) + 4 (i=i+1) + 4 (if) + 1 (done) = 15; empty {} must not burn extra statements
-    expect(emptyBlockRes.stepLimitReached).toBe(false);
+    // 1 (i=0) + 5 (while checks) + 4 (i=i+1) + 4 (if) + 4 (empty {}) + 1 (done) = 19 > 15
+    expect(emptyBlockRes.stepLimitReached).toBe(true);
   });
 });

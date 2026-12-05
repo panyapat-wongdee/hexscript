@@ -233,6 +233,8 @@ export function listSavedRooms(): SeatSession[] {
   return sessions.sort((a, b) => b.savedAt - a.savedAt);
 }
 
+export const MAX_PLAYER_NAME_LENGTH = 24;
+
 export function loadPlayerName(): string | null {
   const storage = getSafeStorage();
   if (!storage) {
@@ -243,7 +245,7 @@ export function loadPlayerName(): string | null {
     if (!raw) {
       return null;
     }
-    const trimmed = raw.trim().slice(0, 32);
+    const trimmed = raw.trim().slice(0, MAX_PLAYER_NAME_LENGTH);
     return trimmed.length > 0 ? trimmed : null;
   } catch {
     return null;
@@ -252,7 +254,7 @@ export function loadPlayerName(): string | null {
 
 export function savePlayerName(name: string): string | null {
   const storage = getSafeStorage();
-  const trimmed = name.trim().slice(0, 32);
+  const trimmed = name.trim().slice(0, MAX_PLAYER_NAME_LENGTH);
   if (!storage || !trimmed) {
     return null;
   }
