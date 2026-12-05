@@ -556,15 +556,9 @@ export function HexBoard({
       return;
     }
     const updateWidth = () => {
-      if (container.clientWidth > 0) {
-        let horizontalPadding = 0;
-        if (typeof getComputedStyle === "function") {
-          const styles = getComputedStyle(container);
-          horizontalPadding =
-            (Number.parseFloat(styles.paddingLeft) || 0) +
-            (Number.parseFloat(styles.paddingRight) || 0);
-        }
-        setContainerWidth(Math.max(1, container.clientWidth - horizontalPadding));
+      const innerWidth = measureInnerWidth(container);
+      if (innerWidth > 0) {
+        setContainerWidth(innerWidth);
       }
     };
     updateWidth();
@@ -579,8 +573,9 @@ export function HexBoard({
         return;
       }
       event.preventDefault();
-      if (container.clientWidth > 0) {
-        setContainerWidth(container.clientWidth);
+      const innerWidth = measureInnerWidth(container);
+      if (innerWidth > 0) {
+        setContainerWidth(innerWidth);
       }
       const delta = event.deltaY < 0 ? 0.15 : -0.15;
       const rect = container.getBoundingClientRect();
@@ -664,10 +659,28 @@ export function HexBoard({
 
   const isDenseGrid = Math.max(rows, cols) >= 22;
 
+  function measureInnerWidth(container: HTMLElement): number {
+    if (container.clientWidth <= 0) {
+      return 0;
+    }
+    let horizontalPadding = 0;
+    if (typeof getComputedStyle === "function") {
+      const styles = getComputedStyle(container);
+      horizontalPadding =
+        (Number.parseFloat(styles.paddingLeft) || 0) +
+        (Number.parseFloat(styles.paddingRight) || 0);
+    }
+    return Math.max(1, container.clientWidth - horizontalPadding);
+  }
+
   function syncContainerWidth() {
     const container = scrollContainerRef.current;
-    if (container && container.clientWidth > 0) {
-      setContainerWidth(container.clientWidth);
+    if (!container) {
+      return;
+    }
+    const innerWidth = measureInnerWidth(container);
+    if (innerWidth > 0) {
+      setContainerWidth(innerWidth);
     }
   }
 

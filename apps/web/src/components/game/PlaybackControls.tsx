@@ -59,7 +59,7 @@ export function canPausePlayback(
   phase: TurnPhase,
   viewerSeat: number,
   activeSeatIndex: number,
-  unlimitedTimers = false
+  unlimitedTimers = true
 ): boolean {
   if (!canControlPlayback(mode, phase, viewerSeat, activeSeatIndex)) {
     return false;
@@ -75,7 +75,7 @@ export function PlaybackControls({
   paused,
   speed,
   autoPlay,
-  unlimitedTimers = false,
+  unlimitedTimers = true,
   onExecuteTurn,
   onSetAutoPlay,
   onSetPlayback,

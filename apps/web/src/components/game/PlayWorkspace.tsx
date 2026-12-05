@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Eye, Loader2, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Eye, Loader2, RefreshCw, WifiOff, X } from "lucide-react";
 import type { StoreApi, UseBoundStore } from "zustand";
 import { ActionFeed } from "@/components/game/ActionFeed";
 import { type BoardVfxEffect, HexBoard } from "@/components/game/HexBoard";
@@ -283,13 +283,19 @@ function RoomContent({
       return;
     }
     savedReplayKeyRef.current = currentGameOverKey;
-    void fetchRoomReplay(room.roomId, undefined, seatToken ?? undefined)
+    const controller = new AbortController();
+    void fetchRoomReplay(room.roomId, controller.signal, seatToken ?? undefined)
       .then((replay) => {
-        saveMatchReplay(replay);
+        if (!controller.signal.aborted) {
+          saveMatchReplay(replay);
+        }
       })
       .catch(() => {
         // Ignore if replay endpoint unavailable in unit mocks or expired
       });
+    return () => {
+      controller.abort();
+    };
   }, [room.phase, room.roomId, room.forfeitedByDisconnect, currentGameOverKey, seatToken]);
   const gameOverDismissed = gameOverDismissedKey === currentGameOverKey;
 
@@ -891,7 +897,7 @@ export function PlayWorkspace({
     const isDeadSpectatorError =
       errorBanner?.code === "ACCESS_DENIED" ||
       errorBanner?.code === "ROOM_NOT_FOUND" ||
-      (!room && errorBanner?.code === "STOMP_ERROR");
+      (!room && errorBanner?.code === "CONNECTION_ERROR");
     if (
       activeSession &&
       activeSession.seatIndex < 0 &&
@@ -1360,10 +1366,18 @@ export function PlayWorkspace({
 
           <Card className="border-border bg-card/90">
             <CardContent className="flex flex-col items-center gap-4 p-8 text-center">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              {connectionStatus === "disconnected" || connectionStatus === "error" ? (
+                <WifiOff className="h-6 w-6 text-amber-400" />
+              ) : (
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              )}
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-foreground">
-                  Connecting to Room {normalizedRoomId}
+                  {connectionStatus === "disconnected"
+                    ? `Disconnected from Room ${normalizedRoomId}`
+                    : connectionStatus === "error"
+                      ? `Connection Error for Room ${normalizedRoomId}`
+                      : `Connecting to Room ${normalizedRoomId}`}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Status: {connectionStatus}
@@ -1371,16 +1385,17 @@ export function PlayWorkspace({
               </div>
               {canRecoverSession && (
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  {connectionStatus === "error" && !fatalSessionError && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={reconnectRoom}
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Reconnect
-                    </Button>
-                  )}
+                  {(connectionStatus === "error" || connectionStatus === "disconnected") &&
+                    !fatalSessionError && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={reconnectRoom}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Reconnect
+                      </Button>
+                    )}
                   <Button
                     type="button"
                     variant="outline"

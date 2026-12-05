@@ -435,7 +435,7 @@ export function MatchHeader({
           </Badge>
         )}
 
-        {connectionStatus === "error" && onReconnect && (
+        {(connectionStatus === "error" || connectionStatus === "disconnected") && onReconnect && (
           <Button
             type="button"
             variant="outline"
@@ -597,8 +597,10 @@ export function MatchHeader({
           {activeEmote && (
             <Badge
               variant="secondary"
+              role="status"
+              aria-live="polite"
               data-testid="emote-toast"
-              className="animate-in fade-in slide-in-from-right-2 border border-primary/40 bg-primary/15 px-3 py-1 text-xs font-medium text-primary"
+              className="border border-primary/40 bg-primary/15 px-3 py-1 text-xs font-medium text-primary"
             >
               {activeEmote.senderName}:{" "}
               {activeEmoteMeta?.toastText ?? activeEmote.emote}
