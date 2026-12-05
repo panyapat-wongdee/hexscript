@@ -572,15 +572,36 @@ function RoomContent({
               { id: "code", label: "Code" },
               { id: "intel", label: "Intel" },
             ] as const
-          ).map((tab) => (
+          ).map((tab, index, allTabs) => (
             <Button
               key={tab.id}
+              id={`mobile-tab-${tab.id}`}
               type="button"
               role="tab"
               aria-selected={mobileTab === tab.id}
+              aria-controls={`mobile-panel-${tab.id}`}
+              tabIndex={mobileTab === tab.id ? 0 : -1}
               size="sm"
               variant={mobileTab === tab.id ? "default" : "ghost"}
               onClick={() => setMobileTab(tab.id)}
+              onKeyDown={(event) => {
+                let nextIndex: number | null = null;
+                if (event.key === "ArrowRight") {
+                  nextIndex = (index + 1) % allTabs.length;
+                } else if (event.key === "ArrowLeft") {
+                  nextIndex = (index - 1 + allTabs.length) % allTabs.length;
+                } else if (event.key === "Home") {
+                  nextIndex = 0;
+                } else if (event.key === "End") {
+                  nextIndex = allTabs.length - 1;
+                }
+                if (nextIndex !== null) {
+                  event.preventDefault();
+                  const nextTab = allTabs[nextIndex];
+                  setMobileTab(nextTab.id);
+                  document.getElementById(`mobile-tab-${nextTab.id}`)?.focus();
+                }
+              }}
             >
               {tab.label}
             </Button>
@@ -589,7 +610,12 @@ function RoomContent({
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
           <div className="space-y-4 lg:col-span-7">
-            <div className={cn(mobileTab === "board" ? "block" : "hidden lg:block")}>
+            <div
+              id="mobile-panel-board"
+              role="tabpanel"
+              aria-labelledby="mobile-tab-board"
+              className={cn(mobileTab === "board" ? "block" : "hidden lg:block")}
+            >
               <HexBoard
                 rows={room.rows}
                 cols={room.cols}
@@ -609,6 +635,9 @@ function RoomContent({
             </div>
 
             <div
+              id="mobile-panel-intel"
+              role="tabpanel"
+              aria-labelledby="mobile-tab-intel"
               className={cn(
                 "grid-cols-1 gap-4 md:grid-cols-2",
                 mobileTab === "intel" ? "grid" : "hidden lg:grid"
@@ -673,6 +702,9 @@ function RoomContent({
             </div>
 
             <div
+              id="mobile-panel-code"
+              role="tabpanel"
+              aria-labelledby="mobile-tab-code"
               className={cn(
                 "space-y-4",
                 mobileTab === "code" ? "block" : "hidden lg:block"

@@ -215,6 +215,18 @@ describe("ReplayWorkspace", () => {
     await act(async () => {
       fireEvent.change(input, { target: { files: [hugeFile] } });
     });
-    expect(screen.getByText(/exceeds 2 mb limit/i)).toBeInTheDocument();
+    const statusMsg = screen.getByText(/exceeds 2 mb limit/i);
+    expect(statusMsg).toBeInTheDocument();
+    expect(statusMsg).toHaveAttribute("role", "status");
+    expect(statusMsg).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("main")).toBeInTheDocument();
+
+    const scriptsBtn = screen.getByRole("button", { name: /show final scripts/i });
+    expect(scriptsBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(scriptsBtn);
+    expect(screen.getByRole("button", { name: /hide final scripts/i })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
   });
 });

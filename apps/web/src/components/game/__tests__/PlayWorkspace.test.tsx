@@ -2575,8 +2575,8 @@ describe("PlayWorkspace", () => {
         publish: vi.fn(),
       }),
       api: {
-        fetchRoom: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
-        checkHealth: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+        getRoom: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+        validatePlan: vi.fn(),
       },
     });
 
@@ -2589,5 +2589,38 @@ describe("PlayWorkspace", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/connecting to room disc02/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /reconnect/i })).toBeInTheDocument();
+  });
+
+  it("wires aria-controls and ArrowLeft/ArrowRight keyboard navigation on mobile workspace tabs", async () => {
+    const base = makeRoom({
+      roomId: "MOB01",
+      mode: "ONE_PLAYER_BOT",
+      phase: "REVISION",
+      viewerSeat: 0,
+    });
+    const { store } = createHarness(base);
+    saveSeatSession({
+      roomId: "MOB01",
+      seatToken: "tok-mob",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Commander 1",
+    });
+
+    render(<PlayWorkspace roomId="MOB01" store={store} skipLocalMonacoBootstrap />);
+
+    const boardTab = await screen.findByRole("tab", { name: "Board" });
+    const codeTab = screen.getByRole("tab", { name: "Code" });
+    expect(boardTab).toHaveAttribute("aria-controls", "mobile-panel-board");
+    expect(boardTab).toHaveAttribute("aria-selected", "true");
+
+    boardTab.focus();
+    fireEvent.keyDown(boardTab, { key: "ArrowRight" });
+    expect(codeTab).toHaveAttribute("aria-selected", "true");
+    expect(codeTab).toHaveFocus();
+
+    fireEvent.keyDown(codeTab, { key: "ArrowLeft" });
+    expect(boardTab).toHaveAttribute("aria-selected", "true");
+    expect(boardTab).toHaveFocus();
   });
 });

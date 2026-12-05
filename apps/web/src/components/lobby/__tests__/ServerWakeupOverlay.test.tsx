@@ -19,4 +19,34 @@ describe("ServerWakeupOverlay", () => {
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it("exposes dialog semantics, focuses Cancel, handles Escape/Tab, and restores focus on close", () => {
+    const onCancel = vi.fn();
+    const trigger = document.createElement("button");
+    trigger.textContent = "Launch";
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const { rerender } = render(
+      <ServerWakeupOverlay open={true} elapsedMs={1000} onCancel={onCancel} />
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(dialog).toHaveAttribute("aria-labelledby");
+    const cancelBtn = screen.getByRole("button", { name: /cancel/i });
+    expect(cancelBtn).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(cancelBtn).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ServerWakeupOverlay open={false} elapsedMs={1000} onCancel={onCancel} />
+    );
+    expect(trigger).toHaveFocus();
+    trigger.remove();
+  });
 });

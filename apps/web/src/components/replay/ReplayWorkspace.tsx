@@ -244,7 +244,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-7xl flex-col gap-4 p-4">
+    <main className="mx-auto flex min-h-screen max-w-7xl flex-col gap-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <Link href="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -275,7 +275,11 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
       </div>
 
       {statusMessage && (
-        <div className="rounded-md border border-border bg-card/80 px-3 py-2 text-xs text-muted-foreground">
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-md border border-border bg-card/80 px-3 py-2 text-xs text-muted-foreground"
+        >
           {statusMessage}
         </div>
       )}
@@ -362,6 +366,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                     variant="ghost"
                     size="sm"
                     className="h-7 px-2 text-xs"
+                    aria-expanded={showFinalPlans}
                     onClick={() => setShowFinalPlans((s) => !s)}
                   >
                     {showFinalPlans ? "Hide Final Scripts" : "Show Final Scripts"}
@@ -495,6 +500,6 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
