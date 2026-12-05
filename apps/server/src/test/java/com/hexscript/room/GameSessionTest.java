@@ -1711,4 +1711,34 @@ class GameSessionTest {
         assertFalse(session.viewForSeat(0).recentEvents().stream()
                 .anyMatch(e -> e.message().contains("Bot adapted to HUNTER")));
     }
+
+    @Test
+    void timedTwoPlayerOnlineRejectsPauseAndStepButAllowsSpeedChange() {
+        GameSession timedOnline = GameSession.withSpawns(
+                "TIMEDP",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(6, 6, 10_000, 100, false),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+        assertThrows(IllegalRoomStateException.class,
+                () -> timedOnline.setPlayback(0, true, PlaybackSpeed.X2, 1_100L));
+        assertFalse(timedOnline.isPaused());
+
+        timedOnline.joinSecondPlayer("Bob", "tok-1", 1_200L);
+        timedOnline.submitPlan(0, "invest 1\ndone", 1_300L);
+        timedOnline.submitPlan(1, "done", 1_400L);
+        timedOnline.executeTurn(0, 1_500L);
+
+        assertThrows(IllegalRoomStateException.class,
+                () -> timedOnline.setPlayback(0, true, null, 1_550L));
+        assertThrows(IllegalRoomStateException.class,
+                () -> timedOnline.stepSinglePlayback(0, 1_560L));
+        timedOnline.setPlayback(0, false, PlaybackSpeed.INSTANT, 1_570L);
+        assertEquals(PlaybackSpeed.INSTANT, timedOnline.speed());
+        assertFalse(timedOnline.isPaused());
+    }
 }

@@ -118,6 +118,7 @@ public final class GameSession {
 
     private static final long UNCONNECTED_JOIN_GRACE_MS = 90_000L;
     static final int MAX_INSTANT_STEPS_PER_TICK = 1_000;
+    private static final long MAX_INSTANT_TICK_NANOS = 20_000_000L;
 
     private final ReentrantLock lock = new ReentrantLock();
     private final String roomId;
@@ -1014,6 +1015,9 @@ public final class GameSession {
         lock.lock();
         try {
             authorizePlaybackControlLocked(seatIndex);
+            if (Boolean.TRUE.equals(paused) && isPauseDisabledLocked()) {
+                throw new IllegalRoomStateException("Pause is disabled in timed 2-player online matches");
+            }
 
             if (paused != null) {
                 this.paused = paused;
@@ -1036,6 +1040,9 @@ public final class GameSession {
         lock.lock();
         try {
             authorizePlaybackControlLocked(seatIndex);
+            if (isPauseDisabledLocked()) {
+                throw new IllegalRoomStateException("Single-step playback is disabled in timed 2-player online matches");
+            }
             if (phase != TurnPhase.EXECUTING || !paused) {
                 throw new IllegalRoomStateException("Playback must be paused during EXECUTING to step");
             }
@@ -1069,6 +1076,10 @@ public final class GameSession {
             throw new IllegalRoomStateException(
                     "Only active seat " + engine.activeSeatIndex() + " can alter playback during " + phase);
         }
+    }
+
+    private boolean isPauseDisabledLocked() {
+        return mode == GameMode.TWO_PLAYER_ONLINE && !config.unlimitedTimers();
     }
 
     public boolean stepExecution(long nowMs) {
@@ -1428,7 +1439,11 @@ public final class GameSession {
             int startingTotalTurn = engine.totalTurn();
             int maxSteps = Math.min(config.maxStatementsPerTurn(), MAX_INSTANT_STEPS_PER_TICK);
             int steps = 0;
-            while (phase == TurnPhase.EXECUTING && engine.totalTurn() == startingTotalTurn && steps < maxSteps) {
+            long startedNanos = System.nanoTime();
+            while (phase == TurnPhase.EXECUTING
+                    && engine.totalTurn() == startingTotalTurn
+                    && steps < maxSteps
+                    && (steps == 0 || System.nanoTime() - startedNanos < MAX_INSTANT_TICK_NANOS)) {
                 stepSingleActionLocked(nowMs, true);
                 steps++;
             }
