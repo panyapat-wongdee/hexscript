@@ -192,7 +192,6 @@ public class RoomRestController {
             @RequestHeader("X-Seat-Token") String seatToken
     ) {
         roomManager.closeRoom(roomId, seatToken);
-        broadcaster.clearRoomBaselines(roomId == null ? "" : roomId.trim().toUpperCase(java.util.Locale.ROOT));
         return ResponseEntity.noContent().build();
     }
 

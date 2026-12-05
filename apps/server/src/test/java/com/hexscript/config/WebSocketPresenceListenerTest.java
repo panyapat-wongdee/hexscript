@@ -25,6 +25,7 @@ import java.time.ZoneOffset;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -135,5 +136,27 @@ class WebSocketPresenceListenerTest {
             listener.onSessionDisconnect(new SessionDisconnectEvent(
                     this, stompMessage(StompCommand.DISCONNECT, wsId, null), wsId, CloseStatus.NORMAL, null));
         }
+    }
+
+    @Test
+    void sessionConnectedDoesNotClearInterceptorSessionCounterWhileDisconnectDoes() {
+        Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(60_000L), ZoneOffset.UTC);
+        RoomManager roomManager = new RoomManager(fixedClock);
+        RoomBroadcaster broadcaster = mock(RoomBroadcaster.class);
+        SeatTokenChannelInterceptor interceptor = mock(SeatTokenChannelInterceptor.class);
+        WebSocketPresenceListener listener = new WebSocketPresenceListener(roomManager, broadcaster, fixedClock);
+        listener.setSeatTokenChannelInterceptor(interceptor);
+
+        CreateRoomResponse room = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.NORMAL, GameConfig.defaults(), true));
+        SeatPrincipal principal = new SeatPrincipal(room.roomId(), 0, room.seatToken());
+
+        listener.onSessionConnected(new SessionConnectedEvent(
+                this, stompMessage(StompCommand.CONNECTED, "ws-pipe-1", principal), principal));
+        verify(interceptor, never()).clearSession("ws-pipe-1");
+
+        listener.onSessionDisconnect(new SessionDisconnectEvent(
+                this, stompMessage(StompCommand.DISCONNECT, "ws-pipe-1", principal), "ws-pipe-1", CloseStatus.NORMAL, principal));
+        verify(interceptor, times(1)).clearSession("ws-pipe-1");
     }
 }

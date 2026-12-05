@@ -106,10 +106,18 @@ public class RoomBroadcaster {
         if (roomId == null || roomId.isBlank()) {
             return;
         }
-        Object roomLock = roomLocks.computeIfAbsent(roomId, ignored -> new Object());
-        synchronized (roomLock) {
+        Object roomLock = roomLocks.remove(roomId);
+        if (roomLock != null) {
+            synchronized (roomLock) {
+                lastSnapshotsByPrincipal.entrySet().removeIf(entry -> roomId.equals(entry.getValue().roomId()));
+            }
+        } else {
             lastSnapshotsByPrincipal.entrySet().removeIf(entry -> roomId.equals(entry.getValue().roomId()));
         }
+    }
+
+    int trackedRoomLockCount() {
+        return roomLocks.size();
     }
 
     public void broadcastServerRestarting(Collection<GameSession> sessions) {
