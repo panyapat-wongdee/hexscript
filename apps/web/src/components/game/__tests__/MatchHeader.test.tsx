@@ -65,4 +65,36 @@ describe("MatchHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: /leave spectate/i }));
     expect(onLeaveSpectate).toHaveBeenCalledTimes(1);
   });
+
+  it("shows Reconnect button when disconnected and exposes accessible emote toast", () => {
+    const onReconnect = vi.fn();
+    render(
+      <MatchHeader
+        roomId="DISC01"
+        mode="ONE_PLAYER_BOT"
+        phase="REVISION"
+        realTurn={1}
+        totalTurn={1}
+        unlimitedTimers={true}
+        phaseDeadlineEpochMs={null}
+        connectionStatus="disconnected"
+        onSyncRoom={vi.fn()}
+        onReconnect={onReconnect}
+        activeEmote={{
+          seatIndex: 0,
+          senderName: "Alice",
+          emote: "GLHF",
+          timestampEpochMs: 1000,
+        }}
+      />
+    );
+
+    const reconnectBtn = screen.getByRole("button", { name: /reconnect/i });
+    fireEvent.click(reconnectBtn);
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+
+    const toast = screen.getByTestId("emote-toast");
+    expect(toast).toHaveAttribute("role", "status");
+    expect(toast).toHaveAttribute("aria-live", "polite");
+  });
 });

@@ -2437,7 +2437,7 @@ describe("PlayWorkspace", () => {
     });
     expect(mockFetchRoomReplay).toHaveBeenLastCalledWith(
       "QPLAY1",
-      undefined,
+      expect.any(AbortSignal),
       "secret-qp-token"
     );
 
@@ -2557,5 +2557,37 @@ describe("PlayWorkspace", () => {
     render(<PlayWorkspace roomId="CTRL01" store={store} skipLocalMonacoBootstrap />);
 
     expect(await screen.findByText("Control 1/2")).toBeInTheDocument();
+  });
+
+  it("shows Reconnect button and non-spinning disconnected state when connectionStatus is disconnected without room", async () => {
+    saveSeatSession({
+      roomId: "DISC02",
+      seatToken: "tok-disc",
+      seatIndex: 0,
+      mode: "TWO_PLAYER_ONLINE",
+      playerName: "Commander 1",
+    });
+
+    const store = createGameStore({
+      transportFactory: () => ({
+        activate: vi.fn(),
+        deactivate: vi.fn(),
+        publish: vi.fn(),
+      }),
+      api: {
+        fetchRoom: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+        checkHealth: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+      },
+    });
+
+    render(<PlayWorkspace roomId="DISC02" store={store} skipLocalMonacoBootstrap />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /cancel/i }));
+
+    expect(
+      await screen.findByText(/disconnected from room disc02/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/connecting to room disc02/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /reconnect/i })).toBeInTheDocument();
   });
 });
