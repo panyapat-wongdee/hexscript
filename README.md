@@ -6,7 +6,7 @@
 
 ## Overview
 
-**HexScript** is a full-stack programmable strategy game built around a custom **Tokenizer → Recursive-Descent Parser → AST Interpreter** paired with a multi-room hexagonal grid game engine (**Java 25 LTS** / **Spring Boot 4.2.0** / **Gradle 9.9.2**) and a modern web client (**Next.js 16** / **React 19** / **TypeScript** / **Tailwind CSS v4** / **shadcn/ui** / **Monaco Editor**).
+**HexScript** is a full-stack programmable strategy game built around a custom **Tokenizer → Recursive-Descent Parser → AST Interpreter** paired with a multi-room hexagonal grid game engine (**Java 25 LTS** / **Spring Boot 4.2.0** / **Gradle 9.9.3**) and a modern web client (**Next.js 16** / **React 19** / **TypeScript** / **Tailwind CSS v4** / **shadcn/ui** / **Monaco Editor**).
 
 Rather than manually clicking unit movements each turn, players author **Construction Plans** using a dedicated scripting language (`while`, `if/then/else`, arithmetic expressions, spatial radar queries, and tactical actions). The server validates syntax into an Abstract Syntax Tree (AST) and executes player strategies turn-by-turn over WebSockets (STOMP) with per-seat authentication, Fog-of-War isolation, and optional turn timers.
 
@@ -54,7 +54,7 @@ flowchart LR
 hexscript/
 ├── .github/workflows/       # GitHub Actions CI (server-ci, web-ci, docker-ci, repo-hygiene)
 ├── apps/
-│   ├── server/              # Java 25 LTS + Spring Boot 4.2.0 + Gradle 9.9.2 backend + Dockerfile
+│   ├── server/              # Java 25 LTS + Spring Boot 4.2.0 + Gradle 9.9.3 backend + Dockerfile
 │   └── web/                 # Next.js 16 standalone + React 19 + Tailwind v4 frontend + Dockerfile
 ├── docs/
 │   ├── architecture.md      # Backend & frontend architecture reference
@@ -73,11 +73,11 @@ hexscript/
 
 | Layer | Current Stack |
 | --- | --- |
-| **Backend Core** | Java 25 LTS (Temurin), Spring Boot 4.2.0, Gradle 9.9.2, Virtual Threads (`spring.threads.virtual.enabled=true`), Java `record` DTOs |
+| **Backend Core** | Java 25 LTS (Temurin), Spring Boot 4.2.0, Gradle 9.9.3, Virtual Threads (`spring.threads.virtual.enabled=true`), Java `record` DTOs |
 | **Language Engine** | Hand-written `PlanTokenizer`, Recursive-Descent `PlanParser` (depth-bounded), `PlanExecutor` with injected `GameContext` & structured diagnostics |
 | **Real-Time & Multi-Room** | REST (`/api/rooms`, `/api/plans/validate`, `/api/health`), 3-room cap with `1m` `GAME_OVER` / `10m` idle auto-eviction, manual `DELETE /api/rooms/{roomId}`, STOMP WebSocket (`/ws`), `X-Seat-Token` auth, `/user/queue/state` Fog-of-War views, `TurnScheduler`, optional timers |
 | **Frontend** | Next.js 16 (App Router, `standalone`), React 19, TypeScript (strict), Tailwind CSS v4, shadcn/ui, Monaco Editor, Motion, Zustand, `@stomp/stompjs`, Public Room Browser & on-demand cold-start wake-up UX |
-| **Testing, Containers & DevOps** | JUnit 5 + Spring Boot 4 / STOMP integration tests, Vitest + React Testing Library, ESLint 9, Multi-stage Dockerfiles + Docker Compose, GitHub Actions CI (`docker-ci` smoke tests) |
+| **Testing, Containers & DevOps** | JUnit 5 + Spring Boot 4 / STOMP integration tests, Vitest + React Testing Library, ESLint 10, Multi-stage Dockerfiles + Docker Compose, GitHub Actions CI (`docker-ci` smoke tests) |
 
 ---
 
@@ -96,7 +96,7 @@ hexscript/
 
 ## Current Status & Quick Start
 
-> **Current Status:** All Phases (0–9) and post-v2 hardening are complete. `apps/server` passes its full JUnit 5 + STOMP test suite and packages an executable `bootJar`; `apps/web` passes ESLint 9 (0 warnings), TypeScript strict checking, Vitest component/store/unit tests, and Next.js standalone production builds; and multi-stage Docker images + `docker-compose.yml` are verified in GitHub Actions `docker-ci`.
+> **Current Status:** All Phases (0–9) and post-v2 hardening are complete. `apps/server` passes its full JUnit 5 + STOMP test suite and packages an executable `bootJar`; `apps/web` passes ESLint 10 (0 warnings), TypeScript strict checking, Vitest component/store/unit tests, and Next.js standalone production builds; and multi-stage Docker images + `docker-compose.yml` are verified in GitHub Actions `docker-ci`.
 
 ### Prerequisites
 - **Java 25 (JDK)** (Eclipse Temurin 25)
@@ -149,7 +149,7 @@ docker compose up --build
 
 ### Cloud Deployment
 
-HexScript is ready for split Cloud deployment (**Vercel** for `apps/web` + **Render / Railway / Fly.io / Google Cloud Run** single-instance Docker container for `apps/server` using [render.yaml](render.yaml) or [cloudrun-service.yaml](deploy/cloudrun-service.yaml)). See [Cloud & Docker Deployment Guide](docs/deployment.md) for environment variables (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `CORS_ALLOWED_ORIGINS`, `PORT`).
+HexScript is ready for split Cloud deployment (**Vercel** for `apps/web` + **Render / Railway / Fly.io / Google Cloud Run** single-instance Docker container for `apps/server` using [render.yaml](render.yaml) or [cloudrun-service.yaml](deploy/cloudrun-service.yaml)). See [Cloud & Docker Deployment Guide](docs/deployment.md) for environment variables (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `NEXT_PUBLIC_SITE_URL`, `CORS_ALLOWED_ORIGINS`, `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS`, `PORT`).
 
 ---
 
