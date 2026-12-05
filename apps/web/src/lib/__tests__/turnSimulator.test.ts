@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { simulateTurnPreview } from "@/lib/turnSimulator";
 import { DEFAULT_GAME_CONFIG, type RoomViewResponse, type TileView } from "@/types/hexscript";

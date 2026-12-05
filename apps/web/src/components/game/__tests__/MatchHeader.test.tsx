@@ -84,7 +84,7 @@ describe("MatchHeader", () => {
           seatIndex: 0,
           senderName: "Alice",
           emote: "GLHF",
-          timestampEpochMs: 1000,
+          sentEpochMs: 1000,
         }}
       />
     );

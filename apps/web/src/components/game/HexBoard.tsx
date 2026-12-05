@@ -12,7 +12,7 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   Compass,
   Crosshair,
@@ -499,6 +499,20 @@ function buildTileAriaLabel(
   return `Hex row ${tile.row}, col ${tile.col}, ${ownerLabel}, ${typeLabel}${depositLabel}${terrainSuffix}`;
 }
 
+function measureInnerWidth(container: HTMLElement): number {
+  if (container.clientWidth <= 0) {
+    return 0;
+  }
+  let horizontalPadding = 0;
+  if (typeof getComputedStyle === "function") {
+    const styles = getComputedStyle(container);
+    horizontalPadding =
+      (Number.parseFloat(styles.paddingLeft) || 0) +
+      (Number.parseFloat(styles.paddingRight) || 0);
+  }
+  return Math.max(1, container.clientWidth - horizontalPadding);
+}
+
 export function HexBoard({
   rows,
   cols,
@@ -658,20 +672,7 @@ export function HexBoard({
   }, [players]);
 
   const isDenseGrid = Math.max(rows, cols) >= 22;
-
-  function measureInnerWidth(container: HTMLElement): number {
-    if (container.clientWidth <= 0) {
-      return 0;
-    }
-    let horizontalPadding = 0;
-    if (typeof getComputedStyle === "function") {
-      const styles = getComputedStyle(container);
-      horizontalPadding =
-        (Number.parseFloat(styles.paddingLeft) || 0) +
-        (Number.parseFloat(styles.paddingRight) || 0);
-    }
-    return Math.max(1, container.clientWidth - horizontalPadding);
-  }
+  const prefersReducedMotion = useReducedMotion();
 
   function syncContainerWidth() {
     const container = scrollContainerRef.current;
@@ -1233,7 +1234,11 @@ export function HexBoard({
                   key={`crew-${player.seatIndex}`}
                   initial={false}
                   animate={{ x: cx + offsetX, y: cy }}
-                  transition={{ type: "spring", stiffness: 260, damping: 24 }}
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0 }
+                      : { type: "spring", stiffness: 260, damping: 24 }
+                  }
                   style={{ pointerEvents: "none" }}
                   data-testid={`crew-marker-${player.seatIndex}`}
                   data-crew-seat={player.seatIndex}

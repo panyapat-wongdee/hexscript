@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useId, useRef } from "react";
 import { Loader2, Server, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,6 +20,36 @@ export function ServerWakeupOverlay({
   description = "Render's free backend sleeps after 15 minutes of inactivity. First request usually takes 30–60 seconds.",
   onCancel,
 }: ServerWakeupOverlayProps) {
+  const titleId = useId();
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    cancelButtonRef.current?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCancel();
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+        cancelButtonRef.current?.focus();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+    };
+  }, [open, onCancel]);
+
   if (!open) {
     return null;
   }
@@ -27,8 +58,9 @@ export function ServerWakeupOverlay({
 
   return (
     <div
-      role="status"
-      aria-live="polite"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
       data-testid="server-wakeup-overlay"
       className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4 backdrop-blur-sm"
     >
@@ -41,7 +73,7 @@ export function ServerWakeupOverlay({
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                <h2 className="text-base font-semibold text-foreground">
+                <h2 id={titleId} className="text-base font-semibold text-foreground">
                   {title}
                 </h2>
               </div>
@@ -55,13 +87,18 @@ export function ServerWakeupOverlay({
             <span className="text-muted-foreground">
               Waiting for <code className="font-mono text-foreground">/api/health</code>
             </span>
-            <span className="font-mono font-semibold text-primary">
+            <span
+              role="status"
+              aria-live="polite"
+              className="font-mono font-semibold text-primary"
+            >
               {seconds}s elapsed
             </span>
           </div>
 
           <div className="flex justify-end">
             <Button
+              ref={cancelButtonRef}
               type="button"
               variant="outline"
               size="sm"
