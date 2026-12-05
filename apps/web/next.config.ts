@@ -37,10 +37,11 @@ function buildContentSecurityPolicy(): string {
     connectOrigins.add("ws://localhost:*");
     connectOrigins.add("ws://127.0.0.1:*");
   } else if (!apiOrigin && !wsOrigin) {
+    console.warn(
+      "[next.config] NEXT_PUBLIC_API_URL and NEXT_PUBLIC_WS_URL are unset in production; CSP connect-src defaults to http://localhost:8080 and ws://localhost:8080."
+    );
     connectOrigins.add("http://localhost:8080");
     connectOrigins.add("ws://localhost:8080");
-    connectOrigins.add("https:");
-    connectOrigins.add("wss:");
   }
 
   return [

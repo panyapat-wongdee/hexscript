@@ -1,6 +1,6 @@
 # HexScript Architecture
 
-This document describes the current **HexScript** full-stack architecture implemented across `apps/server` (**Java 25 LTS**, **Spring Boot 4.2.0**, **Gradle 9.9.2**) and `apps/web` (**Next.js 16**, **React 19**, **Tailwind CSS v4**, **shadcn/ui**, **Monaco Editor**, **Motion**, **Zustand**, **Vitest**), aligned with [the portfolio design spec](superpowers/specs/2026-11-25-upbeat-portfolio-design.md) and [the language specification](language-spec.md).
+This document describes the current **HexScript** full-stack architecture implemented across `apps/server` (**Java 25 LTS**, **Spring Boot 4.2.0**, **Gradle 9.9.3**) and `apps/web` (**Next.js 16**, **React 19**, **Tailwind CSS v4**, **shadcn/ui**, **Monaco Editor**, **Motion**, **Zustand**, **Vitest**), aligned with [the portfolio design spec](superpowers/specs/2026-11-25-upbeat-portfolio-design.md) and [the language specification](language-spec.md).
 
 ---
 
@@ -92,8 +92,8 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
 ## 3. Frontend Architecture (`apps/web`)
 
 ### Framework & Tooling
-- **Stack:** **Next.js 16** (App Router), **React 19**, **TypeScript** (`strict: true`), **Tailwind CSS v4** (`@import "tailwindcss";` + CSS theme tokens in `src/app/globals.css`), **shadcn/ui** primitives (`src/components/ui/`), **ESLint 9** flat config (`eslint.config.mjs`), and **Vitest** + React Testing Library.
-- **Runtime Configuration (`src/lib/env.ts`, `.env.example`):** `getRuntimeEnv()` resolves `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`) and `NEXT_PUBLIC_WS_URL` (default `ws://localhost:8080/ws`).
+- **Stack:** **Next.js 16** (App Router), **React 19**, **TypeScript** (`strict: true`), **Tailwind CSS v4** (`@import "tailwindcss";` + CSS theme tokens in `src/app/globals.css`), **shadcn/ui** primitives (`src/components/ui/`), **ESLint 10** flat config (`eslint.config.mjs`), and **Vitest** + React Testing Library.
+- **Runtime Configuration (`src/lib/env.ts`, `src/lib/siteUrl.ts`, `.env.example`):** `getRuntimeEnv()` resolves `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`) and `NEXT_PUBLIC_WS_URL` (default `ws://localhost:8080/ws`), while `getSiteUrl()` resolves `NEXT_PUBLIC_SITE_URL` (default `http://localhost:3000`).
 
 ### Contracts, API, Storage & State Management
 - **Contracts & REST (`src/types/hexscript.ts`, `src/lib/api.ts`, `src/lib/wakeup.ts`):** TypeScript mirrors of backend DTOs/enums (`RoomBrowserResponse`, `RoomSummaryItem`, `RoomDeltaMessage`, `MatchStatsSummary`, `EmoteType`, `EmoteEvent`, `SpectateRoomRequest/Response`, `BotFillRequest`, 4-tier `BotDifficulty`), `DEFAULT_GAME_CONFIG`, `GAME_CONFIG_LIMITS`, `HexScriptApiError`, REST wrappers (`createRoom`, `joinRoom`, `quickPlay`, `fillLobbyWithBot`, `continueVsBot`, `resignRoom`, `rematchRoom`, `spectateRoom`, `leaveSpectate`, `getRoom`, `fetchRooms`, `fetchRoomReplay`, `closeRoom`, `validatePlan`, `checkServerHealth`), and on-demand cold-start recovery (`executeWithServerWakeup`, zero idle background keep-alive pings).
@@ -114,5 +114,5 @@ The Spring Boot 4.2.0 backend runs on **Java 25 LTS** with **Virtual Threads** e
 ## 4. Container Packaging & Cloud Deployment
 
 - **Backend Container (`apps/server/Dockerfile`):** Multi-stage build compiling and extracting the Spring Boot JAR via `-Djarmode=tools` on `eclipse-temurin:25-jdk-alpine`, pre-generating an AppCDS archive (`app.jsa`) on `eclipse-temurin:25-jre-alpine`, and running as non-root `hexscript` with Render-tuned `$JAVA_OPTS` (`SerialGC`, `MaxRAMPercentage=65.0`, `TieredStopAtLevel=1`, `-Xss256k`), `server.port=${PORT:8080}`, and `wget` healthcheck against `/api/health`.
-- **Frontend Container (`apps/web/Dockerfile`):** Multi-stage `node:24-alpine` build packaging Next.js `output: "standalone"` (`next.config.ts`) under non-root `nextjs` with build-time `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_WS_URL`.
+- **Frontend Container (`apps/web/Dockerfile`):** Multi-stage `node:24-alpine` build packaging Next.js `output: "standalone"` (`next.config.ts`) under non-root `nextjs` with build-time `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, and `NEXT_PUBLIC_SITE_URL`.
 - **Compose & CI (`docker-compose.yml`, `.github/workflows/ci.yml`):** Orchestrates `server` (`:8080`) + `web` (`:3000`) with `service_healthy` gating and runs automated live smoke tests in GitHub Actions (`docker-ci`). See [deployment guide](deployment.md).
