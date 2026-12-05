@@ -506,19 +506,19 @@ class PlanExecutorTest {
         List<PlanAction> actions = drain(exec);
         assertEquals(List.of(), actions);
         assertTrue(exec.runtimeError().isPresent());
-        assertTrue(exec.runtimeError().get().contains("50000"));
+        assertTrue(exec.runtimeError().get().contains("5000"));
     }
 
     @Test
-    void totalTurnSensorLimitReports250000AcrossActions() throws SyntaxError {
+    void totalTurnSensorLimitReports25000AcrossActions() throws SyntaxError {
         StringBuilder expr = new StringBuilder("opponent");
         for (int i = 0; i < 99; i++) {
             expr.append(" + opponent");
         }
-        // 100 sensor evals per iteration * 500 = 50,000 per action; 6 actions = 300,000 > 250,000
+        // 100 sensor evals per iteration * 49 = 4,900 per action; 6 actions = 29,400 > 25,000
         StringBuilder script = new StringBuilder();
         for (int a = 0; a < 6; a++) {
-            script.append("i = 0\nwhile (i < 490) {\n x = ").append(expr).append("\n i = i + 1\n}\ninvest 1\n");
+            script.append("i = 0\nwhile (i < 49) {\n x = ").append(expr).append("\n i = i + 1\n}\ninvest 1\n");
         }
         script.append("done");
         PlanProgram program = PlanParser.parse(script.toString());
@@ -526,7 +526,7 @@ class PlanExecutorTest {
         List<PlanAction> actions = drain(exec);
         assertTrue(actions.size() < 7);
         assertTrue(exec.runtimeError().isPresent());
-        assertTrue(exec.runtimeError().get().contains("250000"));
+        assertTrue(exec.runtimeError().get().contains("25000"));
     }
 
     @Test
