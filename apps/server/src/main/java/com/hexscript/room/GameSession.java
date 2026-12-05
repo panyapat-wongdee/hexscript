@@ -1158,37 +1158,41 @@ public final class GameSession {
     public RoomViewResponse viewForSeat(int viewerSeat, long idleTtlMs, long finishedTtlMs, long nowMs) {
         lock.lock();
         try {
-            boolean canContinueVsBot = phase == TurnPhase.GAME_OVER
-                    && forfeitedByDisconnect
-                    && forfeitWinnerSeat != null
-                    && viewerSeat == forfeitWinnerSeat
-                    && forfeitedSeat != null;
-            return RoomViewProjection.projectLocked(
-                    roomId,
-                    mode,
-                    phase,
-                    paused,
-                    speed,
-                    phaseDeadlineEpochMs,
-                    engine,
-                    seats,
-                    new ArrayList<>(eventLog),
-                    stateSeq,
-                    matchStatsSummaryLocked(),
-                    allowSpectators,
-                    spectatorTokens.size(),
-                    viewerSeat,
-                    forfeitWinnerSeat,
-                    forfeitedByDisconnect,
-                    canContinueVsBot,
-                    evictionDeadlineLocked(idleTtlMs, finishedTtlMs, nowMs),
-                    evictionReasonLocked(idleTtlMs, finishedTtlMs, nowMs),
-                    nowMs,
-                    List.of(rematchReady[0], rematchReady[1])
-            );
+            return projectLockedForSeat(viewerSeat, idleTtlMs, finishedTtlMs, nowMs);
         } finally {
             lock.unlock();
         }
+    }
+
+    private RoomViewResponse projectLockedForSeat(int viewerSeat, long idleTtlMs, long finishedTtlMs, long nowMs) {
+        boolean canContinueVsBot = phase == TurnPhase.GAME_OVER
+                && forfeitedByDisconnect
+                && forfeitWinnerSeat != null
+                && viewerSeat == forfeitWinnerSeat
+                && forfeitedSeat != null;
+        return RoomViewProjection.projectLocked(
+                roomId,
+                mode,
+                phase,
+                paused,
+                speed,
+                phaseDeadlineEpochMs,
+                engine,
+                seats,
+                new ArrayList<>(eventLog),
+                stateSeq,
+                matchStatsSummaryLocked(),
+                allowSpectators,
+                spectatorTokens.size(),
+                viewerSeat,
+                forfeitWinnerSeat,
+                forfeitedByDisconnect,
+                canContinueVsBot,
+                evictionDeadlineLocked(idleTtlMs, finishedTtlMs, nowMs),
+                evictionReasonLocked(idleTtlMs, finishedTtlMs, nowMs),
+                nowMs,
+                List.of(rematchReady[0], rematchReady[1])
+        );
     }
 
     public boolean markSeatConnected(int seatIndex, String seatToken, long nowMs) {
@@ -1802,7 +1806,7 @@ public final class GameSession {
             if (forfeitedByDisconnect) {
                 throw new IllegalStateException("Replay is unavailable after a disconnect forfeit");
             }
-            var finalView = RoomViewProjection.project(this, 0);
+            var finalView = projectLockedForSeat(0, 600_000L, 60_000L, nowMs);
             java.util.Map<Integer, String> plans = new java.util.TreeMap<>();
             plans.put(0, seats[0].planSource());
             plans.put(1, seats[1].planSource());

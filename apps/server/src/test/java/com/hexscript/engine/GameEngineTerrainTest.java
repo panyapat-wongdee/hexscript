@@ -276,4 +276,26 @@ class GameEngineTerrainTest {
         assertEquals(2, engine.territoryControlStreak(0));
         assertEquals(2, engine.territoryControlStreak(1));
     }
+
+    @Test
+    void thirtyByThirtySymmetricTerrainKeepsSpawnsAndNeighborsPassable() {
+        GameConfig config = new GameConfig(
+                30, 30, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true, 10_000,
+                null, 50, true, false, 0
+        );
+        GameEngine engine = GameEngine.withSpawns(
+                config,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(27, 27)),
+                new java.util.Random(42)
+        );
+        Territory territory = engine.territory();
+        for (int seat = 0; seat < 2; seat++) {
+            HexGrid.Coord spawn = engine.player(seat).centerCoord();
+            assertEquals(com.hexscript.engine.Terrain.NORMAL, territory.regionAt(spawn.row(), spawn.col()).terrain());
+            for (HexGrid.Coord neighbor : HexGrid.neighbors(30, 30, spawn.row(), spawn.col())) {
+                assertFalse(
+                        territory.regionAt(neighbor.row(), neighbor.col()).terrain() == com.hexscript.engine.Terrain.OBSTACLE);
+            }
+        }
+    }
 }

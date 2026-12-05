@@ -59,9 +59,6 @@ public class WebSocketPresenceListener {
             return;
         }
         boolean[] stateChanged = new boolean[1];
-        if (seatTokenChannelInterceptor != null) {
-            seatTokenChannelInterceptor.clearSession(wsSessionId);
-        }
         long nowMs = clock.millis();
         synchronized (presenceLock) {
             if (disconnectedTombstones.remove(wsSessionId) != null) {

@@ -227,7 +227,7 @@ public final class Territory {
 
     private boolean isAdjacentOrEqualToAny(HexGrid.Coord coord, List<HexGrid.Coord> spawns) {
         for (HexGrid.Coord spawn : spawns) {
-            if (HexGrid.shortestDistance(rows, cols, coord.row(), coord.col(), spawn.row(), spawn.col()) <= 1) {
+            if (coord.equals(spawn) || HexGrid.neighbors(rows, cols, spawn.row(), spawn.col()).contains(coord)) {
                 return true;
             }
         }

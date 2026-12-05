@@ -176,6 +176,10 @@ class RoomBroadcasterTest {
                 eq("tok-1"), eq("/queue/errors"), org.mockito.ArgumentMatchers.any(com.hexscript.api.dto.ApiErrorResponse.class));
         verify(messagingTemplate).convertAndSendToUser(
                 eq("spec-1"), eq("/queue/errors"), org.mockito.ArgumentMatchers.any(com.hexscript.api.dto.ApiErrorResponse.class));
+        assertEquals(0, broadcaster.trackedRoomLockCount());
+
+        broadcaster.clearRoomBaselines("UNKNOWN_CLOSED_ROOM");
+        assertEquals(0, broadcaster.trackedRoomLockCount());
     }
 
     private static void assertFalseAllTilesReplaced(List<TileView> changedTiles, int totalTiles) {
