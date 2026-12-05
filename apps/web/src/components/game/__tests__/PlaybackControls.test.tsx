@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   PlaybackControls,
   canControlPlayback,
+  canPausePlayback,
 } from "@/components/game/PlaybackControls";
 
 describe("PlaybackControls", () => {
@@ -47,5 +48,34 @@ describe("PlaybackControls", () => {
 
     fireEvent.click(screen.getByRole("switch"));
     expect(onSetAutoPlay).toHaveBeenCalledWith(true);
+  });
+
+  it("disables Pause and Step in timed 2P Online matches while keeping speed controls enabled", () => {
+    expect(canPausePlayback("TWO_PLAYER_ONLINE", "EXECUTING", 0, 0, false)).toBe(false);
+    expect(canPausePlayback("TWO_PLAYER_ONLINE", "EXECUTING", 0, 0, true)).toBe(true);
+    expect(canPausePlayback("ONE_PLAYER_BOT", "EXECUTING", 0, 1, false)).toBe(true);
+
+    const onSetPlayback = vi.fn();
+    render(
+      <PlaybackControls
+        mode="TWO_PLAYER_ONLINE"
+        phase="EXECUTING"
+        viewerSeat={0}
+        activeSeatIndex={0}
+        paused={false}
+        speed="X1"
+        autoPlay={false}
+        unlimitedTimers={false}
+        onExecuteTurn={vi.fn()}
+        onSetAutoPlay={vi.fn()}
+        onSetPlayback={onSetPlayback}
+        onStepPlayback={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: /pause playback/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /step one action/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "X4" }));
+    expect(onSetPlayback).toHaveBeenCalledWith(null, "X4");
   });
 });

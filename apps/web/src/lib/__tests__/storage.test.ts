@@ -7,11 +7,13 @@ import {
   listSavedRooms,
   loadLastRoomId,
   loadLastSeatSession,
+  loadPlayerName,
   loadRoomDraft,
   loadSavedScripts,
   loadSeatSession,
   loadSfxMuted,
   saveCustomScript,
+  savePlayerName,
   saveRoomDraft,
   saveSeatSession,
   saveSfxMuted,
@@ -256,5 +258,11 @@ describe("storage helpers", () => {
     saveRoomDraft("RM02", "move up\ndone");
     clearSeatSession("RM02");
     expect(loadRoomDraft("RM02")).toBeNull();
+  });
+
+  it("truncates persisted player names to 24 characters matching server GameConfig", () => {
+    const saved = savePlayerName("A".repeat(32));
+    expect(saved).toHaveLength(24);
+    expect(loadPlayerName()).toBe("A".repeat(24));
   });
 });

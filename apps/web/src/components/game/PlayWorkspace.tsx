@@ -382,6 +382,10 @@ function RoomContent({
     (room.mode === "ONE_PLAYER_BOT" ||
       room.activeSeatIndex === room.viewerSeat);
 
+  const canPause =
+    canControlPlayback &&
+    !(room.mode === "TWO_PLAYER_ONLINE" && !room.config.unlimitedTimers);
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (isSpectator) {
@@ -408,7 +412,7 @@ function RoomContent({
         return;
       }
       if (isStepKey) {
-        if (canControlPlayback && room.paused) {
+        if (canPause && room.paused) {
           event.preventDefault();
           onStepPlayback();
         }
@@ -417,7 +421,7 @@ function RoomContent({
       if (room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat) {
         event.preventDefault();
         onExecuteTurn();
-      } else if (canControlPlayback) {
+      } else if (canPause) {
         event.preventDefault();
         onSetPlayback(!room.paused, null);
       }
@@ -425,7 +429,7 @@ function RoomContent({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
-    canControlPlayback,
+    canPause,
     isSpectator,
     onExecuteTurn,
     onSetPlayback,
@@ -653,6 +657,7 @@ function RoomContent({
                   paused={room.paused}
                   speed={room.speed}
                   autoPlay={viewerPlayer?.autoPlay ?? false}
+                  unlimitedTimers={room.config.unlimitedTimers}
                   onExecuteTurn={onExecuteTurn}
                   onSetAutoPlay={onSetAutoPlay}
                   onSetPlayback={onSetPlayback}

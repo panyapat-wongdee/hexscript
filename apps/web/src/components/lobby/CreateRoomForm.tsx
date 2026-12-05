@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { createRoom, HexScriptApiError } from "@/lib/api";
 import { maxCornerHexDistance } from "@/lib/hexGeometry";
-import { saveSeatSession } from "@/lib/storage";
+import { MAX_PLAYER_NAME_LENGTH, saveSeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import {
   type BotDifficulty,
@@ -471,7 +471,7 @@ export function CreateRoomForm({
             value={localPlayerName}
             onChange={(e) => setLocalPlayerName(e.target.value)}
             placeholder="Player 1"
-            maxLength={32}
+            maxLength={MAX_PLAYER_NAME_LENGTH}
             autoComplete="nickname"
           />
         </div>

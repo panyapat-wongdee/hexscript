@@ -816,6 +816,8 @@ export function* stepHexScriptStatements(
     switch (stmt.type) {
       case "block":
         if (stmt.statements.length === 0) {
+          segmentStatements++;
+          ctx.executedStatements++;
           return;
         }
         for (const inner of stmt.statements) {

@@ -37,7 +37,12 @@ import {
   normalizeRoomId,
   spectateRoom,
 } from "@/lib/api";
-import { loadPlayerName, saveSeatSession, type SeatSession } from "@/lib/storage";
+import {
+  MAX_PLAYER_NAME_LENGTH,
+  loadPlayerName,
+  saveSeatSession,
+  type SeatSession,
+} from "@/lib/storage";
 import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import { cn } from "@/lib/utils";
 import { executeWithServerWakeup } from "@/lib/wakeup";
@@ -292,7 +297,7 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
                 value={playerName}
                 onChange={(e) => setPlayerName(e.target.value)}
                 placeholder="Player 2"
-                maxLength={32}
+                maxLength={MAX_PLAYER_NAME_LENGTH}
                 autoComplete="nickname"
               />
             </div>

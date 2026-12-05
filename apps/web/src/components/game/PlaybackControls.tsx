@@ -16,6 +16,7 @@ export interface PlaybackControlsProps {
   paused: boolean;
   speed: PlaybackSpeed;
   autoPlay: boolean;
+  unlimitedTimers?: boolean;
   onExecuteTurn: () => void;
   onSetAutoPlay: (enabled: boolean) => void;
   onSetPlayback: (paused: boolean | null, speed: PlaybackSpeed | null) => void;
@@ -50,6 +51,22 @@ export function canControlPlayback(
   return activeSeatIndex === viewerSeat;
 }
 
+/**
+ * Mirrors server `GameSession.isPauseDisabledLocked` — timed 2P Online matches disallow pause/step.
+ */
+export function canPausePlayback(
+  mode: GameMode,
+  phase: TurnPhase,
+  viewerSeat: number,
+  activeSeatIndex: number,
+  unlimitedTimers = false
+): boolean {
+  if (!canControlPlayback(mode, phase, viewerSeat, activeSeatIndex)) {
+    return false;
+  }
+  return !(mode === "TWO_PLAYER_ONLINE" && !unlimitedTimers);
+}
+
 export function PlaybackControls({
   mode,
   phase,
@@ -58,6 +75,7 @@ export function PlaybackControls({
   paused,
   speed,
   autoPlay,
+  unlimitedTimers = false,
   onExecuteTurn,
   onSetAutoPlay,
   onSetPlayback,
@@ -71,6 +89,13 @@ export function PlaybackControls({
     viewerSeat,
     activeSeatIndex
   );
+  const pauseAllowed = canPausePlayback(
+    mode,
+    phase,
+    viewerSeat,
+    activeSeatIndex,
+    unlimitedTimers
+  );
 
   let playbackHint: string | null = null;
   if (phase === "GAME_OVER") {
@@ -80,6 +105,8 @@ export function PlaybackControls({
       phase === "LOBBY" || phase === "INIT_PLANNING"
         ? "Only the Host can adjust playback before Turn 1."
         : "Only the active player can adjust playback.";
+  } else if (!pauseAllowed) {
+    playbackHint = "Pause is disabled in timed 2P Online matches.";
   }
 
   return (
@@ -123,9 +150,14 @@ export function PlaybackControls({
             type="button"
             variant={paused ? "default" : "outline"}
             size="sm"
-            disabled={!playbackAllowed}
+            disabled={!pauseAllowed}
             onClick={() => onSetPlayback(!paused, null)}
             aria-label={paused ? "Resume playback" : "Pause playback"}
+            title={
+              !pauseAllowed && playbackAllowed
+                ? "Pause is disabled in timed 2P Online matches"
+                : undefined
+            }
           >
             {paused ? (
               <>
@@ -144,13 +176,15 @@ export function PlaybackControls({
             type="button"
             variant="outline"
             size="sm"
-            disabled={!(playbackAllowed && phase === "EXECUTING" && paused && onStepPlayback)}
+            disabled={!(pauseAllowed && phase === "EXECUTING" && paused && onStepPlayback)}
             onClick={onStepPlayback}
             aria-label="Step one action"
             title={
-              playbackAllowed && phase === "EXECUTING" && paused
-                ? "Step (+1 Action) [N]"
-                : "Pause playback to step one action at a time"
+              !pauseAllowed && playbackAllowed
+                ? "Single-step is disabled in timed 2P Online matches"
+                : pauseAllowed && phase === "EXECUTING" && paused
+                  ? "Step (+1 Action) [N]"
+                  : "Pause playback to step one action at a time"
             }
           >
             <StepForward className="h-3.5 w-3.5" />
