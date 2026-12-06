@@ -32,9 +32,18 @@ class SecurityHeadersFilterTest {
 
         SecurityHeadersFilter trustedProxyFilter = new SecurityHeadersFilter(true);
         MockHttpServletRequest httpsReq = new MockHttpServletRequest("GET", "/api/health");
-        httpsReq.addHeader("X-Forwarded-Proto", "https");
+        httpsReq.setRemoteAddr("10.0.0.2");
+        httpsReq.addHeader("X-Forwarded-Proto", "https, http");
         MockHttpServletResponse httpsRes = new MockHttpServletResponse();
         trustedProxyFilter.doFilter(httpsReq, httpsRes, (req, res) -> {});
         assertEquals("max-age=31536000; includeSubDomains", httpsRes.getHeader("Strict-Transport-Security"));
+
+        // Untrusted public IP must NOT trigger HSTS even when trustForwardedHeaders=true
+        MockHttpServletRequest spoofedReq = new MockHttpServletRequest("GET", "/api/health");
+        spoofedReq.setRemoteAddr("203.0.113.5");
+        spoofedReq.addHeader("X-Forwarded-Proto", "https");
+        MockHttpServletResponse spoofedRes = new MockHttpServletResponse();
+        trustedProxyFilter.doFilter(spoofedReq, spoofedRes, (req, res) -> {});
+        assertNull(spoofedRes.getHeader("Strict-Transport-Security"));
     }
 }

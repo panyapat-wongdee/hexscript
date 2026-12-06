@@ -138,7 +138,8 @@ public class GlobalExceptionHandler {
         }
         String trimmed = msg.trim();
         if (trimmed.isEmpty() || trimmed.length() > 160
-                || trimmed.contains("com.") || trimmed.contains("java.")) {
+                || trimmed.contains("com.") || trimmed.contains("java.")
+                || trimmed.contains("tools.jackson") || trimmed.contains("org.") || trimmed.contains("jakarta.")) {
             return null;
         }
         return trimmed;
