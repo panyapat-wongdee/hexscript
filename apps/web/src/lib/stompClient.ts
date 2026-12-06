@@ -119,6 +119,13 @@ function isEmotePayload(value: unknown): value is EmoteEvent {
 }
 
 const RECONNECT_DELAYS_MS = [2000, 4000, 8000, 15000, 15000];
+const FATAL_STOMP_ERROR_CODES = new Set([
+  "ACCESS_DENIED",
+  "ROOM_NOT_FOUND",
+  "ROOM_CLOSED",
+  "ROOM_EXPIRED",
+  "SERVER_RESTARTING",
+]);
 
 /**
  * Creates a single-room STOMP-over-WebSocket transport backed by `@stomp/stompjs`.
@@ -132,6 +139,7 @@ export function createStompTransport(
   let manualReconnectPending = false;
   let retryDeactivatePending = false;
   let stompErrorActive = false;
+  let pendingMinReconnectDelayMs = 0;
   let reconnectAttempts = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let subscriptions: StompSubscription[] = [];
@@ -170,6 +178,7 @@ export function createStompTransport(
     }
 
     stompErrorActive = false;
+    pendingMinReconnectDelayMs = 0;
     reconnectAttempts = 0;
     clearReconnectTimer();
     clearSubscriptions();
@@ -245,22 +254,38 @@ export function createStompTransport(
       return;
     }
 
-    stompErrorActive = true;
     const headerMsg = frame.headers?.message?.trim();
     const bodyText = frame.body?.trim();
     const fallbackMessage = headerMsg || bodyText || "STOMP broker error";
 
-    options.onStatusChange("error", fallbackMessage);
-
+    let errorPayload: unknown;
     if (bodyText) {
       const parsed = safeParseJson(bodyText);
-      if (parsed.ok) {
-        options.onErrorPayload(parsed.value);
-        return;
-      }
+      errorPayload = parsed.ok ? parsed.value : classifyStompFallbackError(fallbackMessage);
+    } else {
+      errorPayload = classifyStompFallbackError(fallbackMessage);
     }
 
-    options.onErrorPayload(classifyStompFallbackError(fallbackMessage));
+    const errorCode =
+      typeof errorPayload === "object" &&
+      errorPayload !== null &&
+      "error" in errorPayload &&
+      typeof (errorPayload as { error?: unknown }).error === "string"
+        ? (errorPayload as { error: string }).error
+        : undefined;
+
+    const isFatal = errorCode !== undefined && FATAL_STOMP_ERROR_CODES.has(errorCode);
+    if (isFatal) {
+      stompErrorActive = true;
+      pendingMinReconnectDelayMs = 0;
+      options.onStatusChange("error", fallbackMessage);
+    } else {
+      stompErrorActive = false;
+      pendingMinReconnectDelayMs = errorCode === "RATE_LIMITED" ? 4_000 : 0;
+      options.onStatusChange("reconnecting", fallbackMessage);
+    }
+
+    options.onErrorPayload(errorPayload);
   };
 
   client.onWebSocketError = () => {
@@ -277,6 +302,7 @@ export function createStompTransport(
     reconnectAttempts += 1;
     if (reconnectAttempts > maxReconnectAttempts) {
       disposed = true;
+      pendingMinReconnectDelayMs = 0;
       clearReconnectTimer();
       clearSubscriptions();
       void client.deactivate();
@@ -284,7 +310,8 @@ export function createStompTransport(
       return;
     }
     const delayIdx = Math.min(reconnectAttempts - 1, RECONNECT_DELAYS_MS.length - 1);
-    const delayMs = RECONNECT_DELAYS_MS[delayIdx];
+    const delayMs = Math.max(RECONNECT_DELAYS_MS[delayIdx], pendingMinReconnectDelayMs);
+    pendingMinReconnectDelayMs = 0;
     clearReconnectTimer();
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
@@ -317,6 +344,7 @@ export function createStompTransport(
       }
       retryDeactivatePending = false;
       stompErrorActive = false;
+      pendingMinReconnectDelayMs = 0;
       reconnectAttempts = 0;
       clearReconnectTimer();
       options.onStatusChange("connecting");
@@ -328,6 +356,7 @@ export function createStompTransport(
       manualReconnectPending = true;
       retryDeactivatePending = false;
       stompErrorActive = false;
+      pendingMinReconnectDelayMs = 0;
       reconnectAttempts = 0;
       clearReconnectTimer();
       clearSubscriptions();
@@ -347,6 +376,7 @@ export function createStompTransport(
         return;
       }
       disposed = true;
+      pendingMinReconnectDelayMs = 0;
       clearReconnectTimer();
       clearSubscriptions();
       return client.deactivate();

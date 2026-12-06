@@ -156,7 +156,15 @@ export function createGameStore(deps: GameStoreDeps = {}) {
   let hasReceivedSnapshot = false;
   let hasReceivedStompSnapshot = false;
   let lastDeltaSyncEpochMs = 0;
+  let pendingDeltaSyncTimer: ReturnType<typeof setTimeout> | null = null;
   let lintTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearPendingDeltaSyncTimer() {
+    if (pendingDeltaSyncTimer !== null) {
+      clearTimeout(pendingDeltaSyncTimer);
+      pendingDeltaSyncTimer = null;
+    }
+  }
 
   function clearLintTimer() {
     if (lintTimer !== null) {
@@ -209,6 +217,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           snapshot.realTurn < (state.room?.realTurn ?? 0));
       hasReceivedSnapshot = true;
       lastDeltaSyncEpochMs = 0;
+      clearPendingDeltaSyncTimer();
 
       const newMatchResetPatch = isNewMatchReset
         ? {
@@ -216,11 +225,13 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             highlightedTile: null,
             activeEmote: null,
             errorBanner: null,
+            serverDiagnostics: [],
           }
         : {};
 
       const shouldPrefillStarter =
         snapshot.viewerSeat >= 0 &&
+        snapshot.phase !== "GAME_OVER" &&
         (isInitial ||
           (snapshot.phase === "INIT_PLANNING" &&
             incomingPlan === "" &&
@@ -291,12 +302,27 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         (prev.stateSeq ?? 0) !== delta.baseSeq
       ) {
         const nowMs = Date.now();
-        if (nowMs - lastDeltaSyncEpochMs >= DELTA_SYNC_COOLDOWN_MS) {
+        const elapsed = nowMs - lastDeltaSyncEpochMs;
+        if (elapsed >= DELTA_SYNC_COOLDOWN_MS) {
+          clearPendingDeltaSyncTimer();
           lastDeltaSyncEpochMs = nowMs;
           publishToRoom("sync", {});
+        } else if (pendingDeltaSyncTimer === null) {
+          const waitMs = Math.max(50, DELTA_SYNC_COOLDOWN_MS - elapsed);
+          const syncEpoch = connectionEpoch;
+          pendingDeltaSyncTimer = setTimeout(() => {
+            pendingDeltaSyncTimer = null;
+            if (syncEpoch !== connectionEpoch) {
+              return;
+            }
+            lastDeltaSyncEpochMs = Date.now();
+            publishToRoom("sync", {});
+          }, waitMs);
         }
         return false;
       }
+
+      clearPendingDeltaSyncTimer();
 
       let mergedTiles = prev.tiles;
       if (delta.changedTiles.length > 0) {
@@ -478,6 +504,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         }
         hasReceivedStompSnapshot = false;
         lastDeltaSyncEpochMs = 0;
+        clearPendingDeltaSyncTimer();
 
         activeWakeAbort?.abort();
         activeWakeAbort = null;
@@ -682,6 +709,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         hasReceivedSnapshot = false;
         hasReceivedStompSnapshot = false;
         lastDeltaSyncEpochMs = 0;
+        clearPendingDeltaSyncTimer();
         clearLintTimer();
         activeWakeAbort?.abort();
         activeWakeAbort = null;

@@ -612,13 +612,30 @@ describe("turnSimulator", () => {
 
     const emptyBlockRes = simulateTurnPreview({
       room: makeRoom({
-        config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 15 },
+        config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 14 },
         realTurn: 1,
       }),
       script: "i = 0\nwhile (i < 4) {\n  i = i + 1\n  if (1) then { }\n}\ndone",
       isDirtyDraft: true,
     });
-    // 1 (i=0) + 5 (while checks) + 4 (i=i+1) + 4 (if) + 4 (empty {}) + 1 (done) = 19 > 15
+    // 1 (i=0) + 5 (while checks) + 4 (i=i+1) + 4 (if) + 1 (done) = 15 > 14
     expect(emptyBlockRes.stepLimitReached).toBe(true);
+  });
+
+  it("does not optimistically credit +500 Ruin bounty on FOG tiles", () => {
+    const base = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, fogOfWar: true },
+      realTurn: 1,
+    });
+    const tiles = base.tiles.map((t) =>
+      t.row === 1 && t.col === 2 ? { ...t, visibility: "FOG" as const, terrain: "RUIN" as const } : t
+    );
+    const res = simulateTurnPreview({
+      room: { ...base, tiles },
+      script: "move up\ndone",
+      isDirtyDraft: true,
+    });
+    expect(res.endBudget).toBe(base.players[0].budget! - 1);
+    expect(res.steps[0].note).toContain("unconfirmed FOG Ruin");
   });
 });

@@ -199,4 +199,73 @@ describe("createStompTransport", () => {
     expect(statuses).not.toContain("disconnected");
     expect(statuses).not.toContain("error");
   });
+
+  it("auto-reconnects with >=4s delay after recoverable RATE_LIMITED STOMP error", async () => {
+    const { createStompTransport } = await import("../stompClient");
+    const statuses: string[] = [];
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "RATE1",
+      seatToken: "tok-0",
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
+      onStatusChange: (status) => statuses.push(status),
+    });
+
+    transport.activate();
+    const client = clientInstances.at(-1)!;
+    client.onConnect?.();
+
+    client.onStompError?.({
+      headers: { message: "Rate limit exceeded" },
+      body: JSON.stringify({
+        status: 429,
+        error: "RATE_LIMITED",
+        message: "Rate limit exceeded",
+        diagnostics: [],
+      }),
+    });
+    client.onWebSocketClose?.();
+
+    expect(statuses).toContain("reconnecting");
+    expect(statuses).not.toContain("error");
+
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(client.deactivate).toHaveBeenCalledTimes(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(client.deactivate).toHaveBeenCalledTimes(1);
+  });
+
+  it("halts auto-reconnect after fatal ROOM_CLOSED STOMP error", async () => {
+    const { createStompTransport } = await import("../stompClient");
+    const statuses: string[] = [];
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "DEAD1",
+      seatToken: "tok-0",
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
+      onStatusChange: (status) => statuses.push(status),
+    });
+
+    transport.activate();
+    const client = clientInstances.at(-1)!;
+    client.onConnect?.();
+
+    client.onStompError?.({
+      headers: { message: "Room closed" },
+      body: JSON.stringify({
+        status: 410,
+        error: "ROOM_CLOSED",
+        message: "Room closed by host.",
+        diagnostics: [],
+      }),
+    });
+    client.onWebSocketClose?.();
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(statuses).toContain("error");
+    expect(client.deactivate).toHaveBeenCalledTimes(0);
+  });
 });
