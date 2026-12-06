@@ -33,10 +33,12 @@ import {
   resignRoom,
 } from "@/lib/api";
 import {
+  getSfxVolume,
   playSfxCue,
   playTurnReady,
   playUrgentTick,
   resumeSfxContext,
+  setSfxVolume,
 } from "@/lib/sound";
 import {
   simulateTurnPreview,
@@ -171,11 +173,13 @@ interface RoomContentProps {
   continuingVsBot: boolean;
   rematching: boolean;
   sfxMuted: boolean;
+  sfxVolume: number;
   followAction: boolean;
   vfxEffects: BoardVfxEffect[];
   activeEmote: EmoteEvent | null;
   clockOffsetMs?: number;
   onToggleSfx: () => void;
+  onChangeSfxVolume: (volume: number) => void;
   onToggleFollowAction: (next: boolean) => void;
   onSyncRoom: () => void;
   onReconnect?: () => void;
@@ -222,11 +226,13 @@ function RoomContent({
   continuingVsBot,
   rematching,
   sfxMuted,
+  sfxVolume,
   followAction,
   vfxEffects,
   activeEmote,
   clockOffsetMs = 0,
   onToggleSfx,
+  onChangeSfxVolume,
   onToggleFollowAction,
   onSyncRoom,
   onReconnect,
@@ -361,10 +367,18 @@ function RoomContent({
       seed,
       result,
     });
+    return result;
   };
 
   const handleSimulate = () => {
-    runSimulation(simRandomSeed);
+    return runSimulation(simRandomSeed);
+  };
+
+  const handleMobileSimulate = () => {
+    const result = runSimulation(simRandomSeed);
+    if (!result.valid || Boolean(result.runtimeError) || Boolean(result.revCostInsufficient)) {
+      setMobileTab("code");
+    }
   };
 
   const handleChangeSimRandomSeed = (nextSeed: number) => {
@@ -496,6 +510,8 @@ function RoomContent({
           leavingSpectate={leavingSpectate}
           sfxMuted={sfxMuted}
           onToggleSfx={onToggleSfx}
+          sfxVolume={sfxVolume}
+          onChangeSfxVolume={onChangeSfxVolume}
           activeEmote={activeEmote}
           onSendEmote={onSendEmote}
         />
@@ -805,7 +821,7 @@ function RoomContent({
               size="sm"
               variant="outline"
               aria-label="Quick Simulate"
-              onClick={handleSimulate}
+              onClick={handleMobileSimulate}
               disabled={room.phase === "LOBBY" || room.phase === "EXECUTING"}
             >
               Simulate
@@ -822,7 +838,9 @@ function RoomContent({
             >
               {room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat && !isDirty
                 ? "Execute Turn"
-                : "Submit Plan"}
+                : room.phase === "REVISION" && isDirty && room.config.revCost > 0
+                  ? `Revise (-${room.config.revCost})`
+                  : "Submit Plan"}
             </Button>
           </div>
         )}
@@ -853,6 +871,7 @@ export function PlayWorkspace({
   const [botFillError, setBotFillError] = useState<ErrorBanner | null>(null);
   const [rematchError, setRematchError] = useState<ErrorBanner | null>(null);
   const [sfxMuted, setSfxMuted] = useState<boolean>(() => loadSfxMuted());
+  const [sfxVolume, setSfxVolumeState] = useState<number>(() => getSfxVolume());
   const [followAction, setFollowAction] = useState(true);
   const [vfxEffects, setVfxEffects] = useState<BoardVfxEffect[]>([]);
 
@@ -908,6 +927,10 @@ export function PlayWorkspace({
   const fatalSessionError = store((state) => state.fatalSessionError);
   const room = store((state) => state.room);
   const clockOffsetMs = store((state) => state.clockOffsetMs);
+  const clockOffsetMsRef = useRef(clockOffsetMs);
+  useEffect(() => {
+    clockOffsetMsRef.current = clockOffsetMs;
+  }, [clockOffsetMs]);
   const errorBanner = store((state) => state.errorBanner);
   const draftPlan = store((state) => state.draftPlan);
   const isDirty = store((state) => state.isDirty);
@@ -1168,33 +1191,38 @@ export function PlayWorkspace({
     };
   }, [highlightTile, store]);
 
+  const timerPhase = room?.phase ?? null;
+  const timerActiveSeat = room?.activeSeatIndex ?? -1;
+  const timerViewerSeat = room?.viewerSeat ?? -1;
+  const timerDeadlineMs = room?.phaseDeadlineEpochMs ?? null;
+  const timerUnlimited = room?.config.unlimitedTimers ?? true;
+
   useEffect(() => {
     lastUrgentSecondRef.current = null;
     if (
-      !room ||
-      room.config.unlimitedTimers ||
-      room.phaseDeadlineEpochMs === null ||
-      room.viewerSeat < 0 ||
+      timerPhase === null ||
+      timerUnlimited ||
+      timerDeadlineMs === null ||
+      timerViewerSeat < 0 ||
       sfxMuted
     ) {
       return;
     }
     const isMyTurnTimer =
-      room.phase === "INIT_PLANNING" ||
-      (room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat);
+      timerPhase === "INIT_PLANNING" ||
+      (timerPhase === "REVISION" && timerActiveSeat === timerViewerSeat);
     if (!isMyTurnTimer) {
       return;
     }
-    const deadlineMs = room.phaseDeadlineEpochMs;
     const interval = setInterval(() => {
-      const remainingSec = Math.ceil((deadlineMs - (Date.now() + clockOffsetMs)) / 1000);
+      const remainingSec = Math.ceil((timerDeadlineMs - (Date.now() + clockOffsetMsRef.current)) / 1000);
       if (remainingSec >= 1 && remainingSec <= 5 && lastUrgentSecondRef.current !== remainingSec) {
         lastUrgentSecondRef.current = remainingSec;
         playUrgentTick(sfxMutedRef.current);
       }
     }, 500);
     return () => clearInterval(interval);
-  }, [clockOffsetMs, room, sfxMuted]);
+  }, [timerActiveSeat, timerDeadlineMs, timerPhase, timerUnlimited, timerViewerSeat, sfxMuted]);
 
   function handleToggleSfx() {
     setSfxMuted((prev) => {
@@ -1228,6 +1256,9 @@ export function PlayWorkspace({
     try {
       await closeRoom(normalizedRoomId, activeToken);
     } catch (error) {
+      if (activeRoomIdRef.current !== normalizedRoomId) {
+        return;
+      }
       // If room already auto-evicted (404), treat as closed locally cleanly.
       if (!(error instanceof HexScriptApiError && error.status === 404)) {
         setCloseError({
@@ -1239,6 +1270,9 @@ export function PlayWorkspace({
         setClosingRoom(false);
         return;
       }
+    }
+    if (activeRoomIdRef.current !== normalizedRoomId) {
+      return;
     }
     clearSeatSession(normalizedRoomId);
     setJoinedSession(null);
@@ -1259,6 +1293,9 @@ export function PlayWorkspace({
       await leaveSpectate(normalizedRoomId, activeToken);
     } catch {
       // Clear local spectator session even if the room already expired or closed.
+    }
+    if (activeRoomIdRef.current !== normalizedRoomId) {
+      return;
     }
     clearSeatSession(normalizedRoomId);
     setJoinedSession(null);
@@ -1292,13 +1329,18 @@ export function PlayWorkspace({
         applySnapshot(updated);
       }
     } catch (error) {
+      if (activeRoomIdRef.current !== normalizedRoomId) {
+        return;
+      }
       setCloseError({
         code: error instanceof HexScriptApiError ? error.code : "RESIGN_FAILED",
         message:
           error instanceof Error ? error.message : "Failed to resign match.",
       });
     } finally {
-      setResigning(false);
+      if (activeRoomIdRef.current === normalizedRoomId) {
+        setResigning(false);
+      }
     }
   }
 
@@ -1314,13 +1356,18 @@ export function PlayWorkspace({
         applySnapshot(updated);
       }
     } catch (error) {
+      if (activeRoomIdRef.current !== normalizedRoomId) {
+        return;
+      }
       setRematchError({
         code: error instanceof HexScriptApiError ? error.code : "REMATCH_FAILED",
         message:
           error instanceof Error ? error.message : "Failed to start rematch.",
       });
     } finally {
-      setRematching(false);
+      if (activeRoomIdRef.current === normalizedRoomId) {
+        setRematching(false);
+      }
     }
   }
 
@@ -1344,6 +1391,9 @@ export function PlayWorkspace({
         applySnapshot(updated);
       }
     } catch (error) {
+      if (activeRoomIdRef.current !== normalizedRoomId) {
+        return;
+      }
       setBotFillError({
         code: error instanceof HexScriptApiError ? error.code : "BOT_FILL_FAILED",
         message:
@@ -1352,7 +1402,9 @@ export function PlayWorkspace({
             : "Failed to switch room to Bot mode.",
       });
     } finally {
-      setConvertingToBot(false);
+      if (activeRoomIdRef.current === normalizedRoomId) {
+        setConvertingToBot(false);
+      }
     }
   }
 
@@ -1376,6 +1428,9 @@ export function PlayWorkspace({
         applySnapshot(updated);
       }
     } catch (error) {
+      if (activeRoomIdRef.current !== normalizedRoomId) {
+        return;
+      }
       setBotFillError({
         code:
           error instanceof HexScriptApiError ? error.code : "CONTINUE_BOT_FAILED",
@@ -1385,7 +1440,9 @@ export function PlayWorkspace({
             : "Failed to continue match vs Bot.",
       });
     } finally {
-      setContinuingVsBot(false);
+      if (activeRoomIdRef.current === normalizedRoomId) {
+        setContinuingVsBot(false);
+      }
     }
   }
 
@@ -1555,11 +1612,16 @@ export function PlayWorkspace({
         continuingVsBot={continuingVsBot}
         rematching={rematching}
         sfxMuted={sfxMuted}
+        sfxVolume={sfxVolume}
         followAction={followAction}
         vfxEffects={vfxEffects}
         activeEmote={activeEmote}
         clockOffsetMs={clockOffsetMs}
         onToggleSfx={handleToggleSfx}
+        onChangeSfxVolume={(next) => {
+          setSfxVolume(next);
+          setSfxVolumeState(getSfxVolume());
+        }}
         onToggleFollowAction={setFollowAction}
         onSyncRoom={syncRoom}
         onReconnect={!fatalSessionError ? reconnectRoom : undefined}

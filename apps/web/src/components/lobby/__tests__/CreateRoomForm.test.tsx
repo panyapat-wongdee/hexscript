@@ -172,4 +172,15 @@ describe("CreateRoomForm Phase 3 toggles", () => {
     fireEvent.change(territoryInput, { target: { value: "65" } });
     expect(territoryInput.value).toBe("65");
   });
+
+  it("associates role=group containers via aria-labelledby and gives Bot Personality focus-visible ring", () => {
+    render(<CreateRoomForm playerName="Commander" />);
+    const difficultyGroup = screen.getByRole("group", { name: /bot difficulty/i });
+    const personalityGroup = screen.getByRole("group", { name: /bot personality/i });
+    expect(difficultyGroup).toHaveAttribute("aria-labelledby", "bot-difficulty-label");
+    expect(personalityGroup).toHaveAttribute("aria-labelledby", "bot-personality-label");
+
+    const rusherBtn = screen.getByRole("button", { name: /rusher/i });
+    expect(rusherBtn.className).toContain("focus-visible:ring-2");
+  });
 });

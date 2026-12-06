@@ -456,4 +456,48 @@ describe("replay storage and URL hash sharing", () => {
     expect(isValidReplay({ ...valid, events: [{ turn: 1, seatIndex: 0, type: "MOVE", message: {}, row: 0, col: 1 }] })).toBe(false);
     expect(isValidReplay({ ...valid, finalPlans: { "0": {} } })).toBe(false);
   });
+
+  it("retains multiple same-room rematches via composite key and sets historical budget to null", () => {
+    const storeMap = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => storeMap.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          storeMap.set(k, v);
+        },
+        removeItem: (k: string) => {
+          storeMap.delete(k);
+        },
+      },
+    });
+
+    const match1: HexScriptReplayV1 = {
+      ...makeSampleReplay("REMATCH1", 1_000),
+      players: [
+        {
+          seatIndex: 0,
+          displayName: "Alice",
+          bot: false,
+          botDifficulty: null,
+          joined: true,
+          submittedInitialPlan: true,
+          autoPlay: false,
+          defeated: false,
+          budget: 500,
+          ownedRegionCount: 1,
+          cityCenterRow: 0,
+          cityCenterCol: 0,
+          crewRow: 0,
+          crewCol: 0,
+        },
+      ],
+    };
+    const match2 = makeSampleReplay("REMATCH1", 2_000);
+    saveMatchReplay(match1);
+    const both = saveMatchReplay(match2);
+    expect(both).toHaveLength(2);
+
+    const frame0 = buildReplayFrameAtCursor(match1, 0);
+    expect(frame0.players[0].budget).toBeNull();
+  });
 });

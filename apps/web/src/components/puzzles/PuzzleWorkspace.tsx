@@ -34,7 +34,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { HexCoord } from "@/lib/hexGeometry";
 import { validateHexScript } from "@/lib/hexscriptValidator";
-import { playSfxCue, resumeSfxContext } from "@/lib/sound";
+import { getSfxVolume, playSfxCue, resumeSfxContext, setSfxVolume } from "@/lib/sound";
 import { loadSfxMuted, saveSfxMuted } from "@/lib/storage";
 import {
   createPuzzleSession,
@@ -106,6 +106,8 @@ export function PuzzleWorkspace({
   } | null>(null);
   const [sfxMutedOverride, setSfxMuted] = useState<boolean | null>(null);
   const sfxMuted = sfxMutedOverride ?? (isClient ? loadSfxMuted() : false);
+  const [sfxVolumeOverride, setSfxVolumeOverride] = useState<number | null>(null);
+  const sfxVolume = sfxVolumeOverride ?? (isClient ? getSfxVolume() : 0.7);
   const [followAction, setFollowAction] = useState(true);
   const [vfxEffects, setVfxEffects] = useState<BoardVfxEffect[]>([]);
   const [progressVersion, setProgressVersion] = useState(0);
@@ -294,6 +296,9 @@ export function PuzzleWorkspace({
         Boolean(target instanceof HTMLElement && target.isContentEditable);
 
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        if (target instanceof Element && target.closest(".monaco-editor")) {
+          return;
+        }
         if (!hasSyntaxErrors) {
           event.preventDefault();
           handleRunInstantRef.current();
@@ -445,8 +450,12 @@ export function PuzzleWorkspace({
   }
 
   function handleSimulate() {
+    const simRoom =
+      session.phase === "GAME_OVER"
+        ? toRoomViewResponse(createPuzzleSession(mission))
+        : roomView;
     const preview = simulateTurnPreview({
-      room: roomView,
+      room: simRoom,
       script: draftPlan,
       isDirtyDraft: true,
       randomSeedValue: simSeed,
@@ -512,6 +521,21 @@ export function PuzzleWorkspace({
                 <Volume2 className="h-4 w-4 text-primary" />
               )}
             </Button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(sfxVolume * 100)}
+              aria-label="Sound effects volume"
+              title={`Sound effects volume: ${Math.round(sfxVolume * 100)}%`}
+              onChange={(e) => {
+                const next = Number(e.target.value) / 100;
+                setSfxVolume(next);
+                setSfxVolumeOverride(getSfxVolume());
+              }}
+              className="h-1.5 w-16 cursor-pointer accent-primary"
+            />
             <Link
               href="/how-to-play"
               className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
@@ -838,11 +862,18 @@ export function PuzzleWorkspace({
                   onChangeRandomSeed={(nextSeed) => {
                     setSimSeed(nextSeed);
                     if (simulationPreview !== null && roomView) {
+                      const simRoom =
+                        session.phase === "GAME_OVER"
+                          ? toRoomViewResponse(createPuzzleSession(mission))
+                          : roomView;
                       setSimulationPreview(
                         simulateTurnPreview({
-                          room: roomView,
+                          room: simRoom,
                           script: draftPlan,
-                          isDirtyDraft: draftPlan !== (session.seats[0]?.planSource ?? ""),
+                          isDirtyDraft:
+                            session.phase === "GAME_OVER"
+                              ? true
+                              : draftPlan !== (session.seats[0]?.planSource ?? ""),
                           randomSeedValue: nextSeed,
                         })
                       );

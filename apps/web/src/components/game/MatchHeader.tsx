@@ -66,6 +66,8 @@ export interface MatchHeaderProps {
   leavingSpectate?: boolean;
   sfxMuted?: boolean;
   onToggleSfx?: () => void;
+  sfxVolume?: number;
+  onChangeSfxVolume?: (volume: number) => void;
   activeEmote?: EmoteEvent | null;
   onSendEmote?: (emote: EmoteType) => void;
 }
@@ -210,6 +212,8 @@ export function MatchHeader({
   leavingSpectate = false,
   sfxMuted = false,
   onToggleSfx,
+  sfxVolume = 0.7,
+  onChangeSfxVolume,
   activeEmote = null,
   onSendEmote,
 }: MatchHeaderProps) {
@@ -449,22 +453,37 @@ export function MatchHeader({
         )}
 
         {onToggleSfx && (
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={onToggleSfx}
-            aria-label="Toggle sound effects"
-            aria-pressed={sfxMuted}
-            title={sfxMuted ? "Sound effects muted" : "Sound effects enabled"}
-          >
-            {sfxMuted ? (
-              <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />
-            ) : (
-              <Volume2 className="h-3.5 w-3.5 text-primary" />
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-8 w-8"
+              onClick={onToggleSfx}
+              aria-label="Toggle sound effects"
+              aria-pressed={sfxMuted}
+              title={sfxMuted ? "Sound effects muted" : "Sound effects enabled"}
+            >
+              {sfxMuted ? (
+                <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5 text-primary" />
+              )}
+            </Button>
+            {onChangeSfxVolume && (
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(sfxVolume * 100)}
+                aria-label="Sound effects volume"
+                title={`Sound effects volume: ${Math.round(sfxVolume * 100)}%`}
+                onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
+                className="hidden h-1.5 w-14 cursor-pointer accent-primary sm:block"
+              />
             )}
-          </Button>
+          </div>
         )}
 
         <Button

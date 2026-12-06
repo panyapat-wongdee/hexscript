@@ -87,7 +87,8 @@ const nextConfig: NextConfig = {
         value: buildContentSecurityPolicy(),
       },
     ];
-    if (process.env.NODE_ENV === "production") {
+    const siteOrigin = extractOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+    if (process.env.NODE_ENV === "production" && siteOrigin?.startsWith("https://")) {
       securityHeaders.push({
         key: "Strict-Transport-Security",
         value: "max-age=63072000; includeSubDomains",

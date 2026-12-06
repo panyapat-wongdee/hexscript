@@ -930,7 +930,52 @@ describe("TileInspector", () => {
     );
 
     const scrollEl = screen.getByTestId("hex-board-scroll-container");
-    expect(scrollEl.style.touchAction).toBe("pan-y");
+    expect(scrollEl.style.touchAction).toBe("none");
+
+    // Two-finger pinch from 100% zoom updates zoom level cleanly
+    const prevPE = globalThis.PointerEvent;
+    class TestPointerEvent extends MouseEvent {
+      readonly pointerId: number;
+      readonly pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 0;
+        this.pointerType = init.pointerType ?? "mouse";
+      }
+    }
+    globalThis.PointerEvent = TestPointerEvent as unknown as typeof PointerEvent;
+    try {
+      const pinchRender = render(
+        <HexBoard
+          rows={4}
+          cols={4}
+          tiles={tiles4x4}
+          players={buildPlayers()}
+          viewerSeat={0}
+          activeSeatIndex={0}
+          selectedTile={{ row: 0, col: 0 }}
+          highlightedTile={null}
+          onSelectTile={vi.fn()}
+        />
+      );
+      const pinchScroll = pinchRender.getAllByTestId("hex-board-scroll-container").at(-1)!;
+      fireEvent(pinchScroll, new TestPointerEvent("pointerdown", { bubbles: true, pointerId: 1, pointerType: "touch", clientX: 100, clientY: 100 }));
+      fireEvent(pinchScroll, new TestPointerEvent("pointerdown", { bubbles: true, pointerId: 2, pointerType: "touch", clientX: 200, clientY: 100 }));
+      fireEvent(pinchScroll, new TestPointerEvent("pointermove", { bubbles: true, pointerId: 2, pointerType: "touch", clientX: 300, clientY: 100 }));
+      fireEvent(pinchScroll, new TestPointerEvent("pointerup", { bubbles: true, pointerId: 2, pointerType: "touch" }));
+      fireEvent(pinchScroll, new TestPointerEvent("pointerup", { bubbles: true, pointerId: 1, pointerType: "touch" }));
+      expect(pinchRender.getAllByTestId("board-zoom-level").at(-1)!).toHaveTextContent("200%");
+
+      // Mouse drag acquires pointer capture
+      const captureSpy = vi.fn();
+      pinchScroll.setPointerCapture = captureSpy;
+      fireEvent(pinchScroll, new TestPointerEvent("pointerdown", { bubbles: true, pointerId: 3, pointerType: "mouse", button: 0, clientX: 50, clientY: 50 }));
+      expect(captureSpy).toHaveBeenCalledWith(3);
+      fireEvent(pinchScroll, new TestPointerEvent("pointerup", { bubbles: true, pointerId: 3, pointerType: "mouse" }));
+      pinchRender.unmount();
+    } finally {
+      globalThis.PointerEvent = prevPE;
+    }
 
     const tiles2x2 = tiles4x4.filter((t) => t.row < 2 && t.col < 2);
     rerender(

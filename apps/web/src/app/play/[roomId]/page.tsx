@@ -30,5 +30,5 @@ export default async function PlayRoomPage({ params }: PlayRoomPageProps) {
   if (!normalizedRoomId) {
     notFound();
   }
-  return <PlayWorkspace roomId={normalizedRoomId} />;
+  return <PlayWorkspace key={normalizedRoomId} roomId={normalizedRoomId} />;
 }

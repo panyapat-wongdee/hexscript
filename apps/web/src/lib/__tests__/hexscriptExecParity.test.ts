@@ -2,7 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { simulateTurnPreview } from "@/lib/turnSimulator";
-import { DEFAULT_GAME_CONFIG, type RoomViewResponse, type TileView, type TerrainType } from "@/types/hexscript";
+import {
+  DEFAULT_GAME_CONFIG,
+  type RoomViewResponse,
+  type TileTerrain,
+  type TileView,
+} from "@/types/hexscript";
 
 interface ExecParityCase {
   id: string;
@@ -15,7 +20,7 @@ interface ExecParityCase {
   interestPct: number;
   maxStatementsPerTurn: number;
   fogOfWar: boolean;
-  terrains?: Array<{ row: number; col: number; terrain: TerrainType }>;
+  terrains?: Array<{ row: number; col: number; terrain: TileTerrain }>;
   script: string;
   expectedCrew?: [number, number];
   expectedCenter?: [number, number];
@@ -28,7 +33,7 @@ interface ExecParityCase {
 
 function buildRoomForCase(tc: ExecParityCase): RoomViewResponse {
   const [s0, s1] = tc.spawns;
-  const terrainMap = new Map<string, TerrainType>();
+  const terrainMap = new Map<string, TileTerrain>();
   for (const spec of tc.terrains ?? []) {
     terrainMap.set(`${spec.row},${spec.col}`, spec.terrain);
   }
@@ -42,11 +47,11 @@ function buildRoomForCase(tc: ExecParityCase): RoomViewResponse {
       tiles.push({
         row: r,
         col: c,
-        type: isS0 || isS1 ? "CITY_CENTER" : "REGION",
+        type: isS0 || isS1 ? "CITY_CENTER" : "NEUTRAL",
         terrain,
         ownerSeat: isS0 ? 0 : isS1 ? 1 : null,
         deposit: isS0 || isS1 ? tc.initCenterDeposit : null,
-        visibility: isS0 ? "VISIBLE" : tc.fogOfWar && isS1 ? "ENEMY" : "VISIBLE",
+        visibility: isS0 ? "OWNED" : isS1 ? "ENEMY" : "SCOUTED",
       });
     }
   }
@@ -65,6 +70,7 @@ function buildRoomForCase(tc: ExecParityCase): RoomViewResponse {
     winnerSeat: null,
     paused: false,
     speed: "X1",
+    unlimitedTimers: true,
     allowSpectators: true,
     spectatorCount: 0,
     forfeitedByDisconnect: false,
@@ -99,12 +105,12 @@ function buildRoomForCase(tc: ExecParityCase): RoomViewResponse {
         displayName: "Seat0",
         bot: false,
         botDifficulty: null,
-        botPersonality: null,
         joined: true,
         connected: true,
         defeated: false,
         autoPlay: false,
-        hasSubmittedPlan: false,
+        submittedInitialPlan: false,
+        ownedRegionCount: 1,
         budget: tc.initBudget,
         cityCenterRow: s0[0],
         cityCenterCol: s0[1],
@@ -116,12 +122,12 @@ function buildRoomForCase(tc: ExecParityCase): RoomViewResponse {
         displayName: "Seat1",
         bot: false,
         botDifficulty: null,
-        botPersonality: null,
         joined: true,
         connected: true,
         defeated: false,
         autoPlay: false,
-        hasSubmittedPlan: false,
+        submittedInitialPlan: false,
+        ownedRegionCount: 1,
         budget: tc.initBudget,
         cityCenterRow: s1[0],
         cityCenterCol: s1[1],

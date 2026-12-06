@@ -28,6 +28,7 @@ import {
   decodeReplayFromHashAsync,
   deleteMatchReplay,
   encodeReplayToHashAsync,
+  getReplayStorageKey,
   isValidReplay,
   loadMatchReplayHistory,
   saveMatchReplay,
@@ -119,17 +120,35 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   }, [initialRoomId]);
 
   useEffect(() => {
+    function handleHashChange() {
+      if (!window.location.hash) return;
+      void decodeReplayFromHashAsync(window.location.hash).then((hashReplay) => {
+        if (!hashReplay) return;
+        const next = saveMatchReplay(hashReplay);
+        setHistory(next);
+        setActiveReplay(hashReplay);
+        setCursor(0);
+        setPlaying(false);
+        setSelectedTile(null);
+        setShowFinalPlans(false);
+      });
+    }
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, []);
+
+  useEffect(() => {
     if (!activeReplay) return;
     function handleKeyDown(e: KeyboardEvent) {
       const target = e.target;
       if (
-        target instanceof HTMLElement &&
+        target instanceof Element &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
           target.tagName === "BUTTON" ||
           target.tagName === "A" ||
-          target.isContentEditable ||
+          (target instanceof HTMLElement && target.isContentEditable) ||
           Boolean(target.closest('[role="button"]')))
       ) {
         return;
@@ -306,11 +325,15 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
             {history.length === 0 && (
               <p className="text-xs text-muted-foreground">No cached replays yet. Finish a match or import a JSON file.</p>
             )}
-            {history.map((item) => (
+            {history.map((item) => {
+              const itemKey = getReplayStorageKey(item);
+              const isSelected =
+                activeReplay !== null && getReplayStorageKey(activeReplay) === itemKey;
+              return (
               <div
-                key={item.roomId}
+                key={itemKey}
                 className={`flex items-center justify-between rounded-md border px-2.5 py-1.5 text-xs ${
-                  activeReplay?.roomId === item.roomId ? "border-primary bg-primary/10" : "border-border/60"
+                  isSelected ? "border-primary bg-primary/10" : "border-border/60"
                 }`}
               >
                 <button
@@ -335,9 +358,9 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                   className="h-7 w-7"
                   aria-label={`Delete replay ${item.roomId}`}
                   onClick={() => {
-                    const next = deleteMatchReplay(item.roomId);
+                    const next = deleteMatchReplay(itemKey);
                     setHistory(next);
-                    if (activeReplay?.roomId === item.roomId) {
+                    if (isSelected) {
                       setActiveReplay(next[0] ?? null);
                       setCursor(0);
                       setPlaying(false);
@@ -349,7 +372,8 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               </div>
-            ))}
+              );
+            })}
           </CardContent>
         </Card>
 

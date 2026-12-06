@@ -19,5 +19,17 @@ export default defineConfig({
     exclude: ["node_modules/**", "e2e/**"],
     globals: false,
     css: false,
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "lcov"],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/__tests__/**", "src/types/**"],
+      thresholds: {
+        lines: 78,
+        statements: 78,
+        functions: 80,
+        branches: 72,
+      },
+    },
   },
 });

@@ -20,11 +20,10 @@ describe("sound synthesizer", () => {
     expect(() => playSfxCue("victory", true)).not.toThrow();
   });
 
-  it("triggers Web Audio oscillator cues when unmuted and AudioContext exists", () => {
+  it("triggers Web Audio oscillator cues when unmuted and AudioContext exists", async () => {
     const start = vi.fn();
     const stop = vi.fn();
     const connect = vi.fn();
-    const resume = vi.fn().mockResolvedValue(undefined);
     const createOscillator = vi.fn(() => ({
       type: "sine",
       frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
@@ -37,15 +36,18 @@ describe("sound synthesizer", () => {
       connect,
     }));
 
+    const ctxObj = {
+      state: "suspended" as AudioContextState,
+      currentTime: 0,
+      destination: {},
+      resume: vi.fn().mockImplementation(async () => {
+        ctxObj.state = "running";
+      }),
+      createOscillator,
+      createGain,
+    };
     const MockAudioContext = vi.fn(function () {
-      return {
-        state: "suspended",
-        currentTime: 0,
-        destination: {},
-        resume,
-        createOscillator,
-        createGain,
-      };
+      return ctxObj;
     });
 
     vi.stubGlobal("window", { AudioContext: MockAudioContext });
@@ -54,6 +56,7 @@ describe("sound synthesizer", () => {
     expect(createOscillator).not.toHaveBeenCalled();
 
     resumeSfxContext();
+    await Promise.resolve();
     playSfxCue("shoot", false);
     expect(createOscillator).toHaveBeenCalled();
     expect(createGain).toHaveBeenCalled();
@@ -112,5 +115,43 @@ describe("sound synthesizer", () => {
     expect(sound.getSfxVolume()).toBe(0.5);
     expect(() => sound.playTurnReady(false)).not.toThrow();
     expect(() => sound.playUrgentTick(false)).not.toThrow();
+  });
+
+  it("defers scheduling tones until suspended AudioContext.resume resolves to running", async () => {
+    vi.resetModules();
+    const oscStart = vi.fn();
+    const mockCtx = {
+      state: "suspended" as AudioContextState,
+      currentTime: 0,
+      destination: {},
+      resume: vi.fn().mockImplementation(async () => {
+        mockCtx.state = "running";
+      }),
+      createOscillator: vi.fn(() => ({
+        type: "sine",
+        frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        start: oscStart,
+        stop: vi.fn(),
+      })),
+      createGain: vi.fn(() => ({
+        gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        connect: vi.fn(),
+      })),
+    };
+    vi.stubGlobal("window", {
+      AudioContext: vi.fn(function () {
+        return mockCtx;
+      }),
+    });
+
+    const sound = await import("../sound");
+    sound.playTurnReady(false);
+    expect(mockCtx.resume).toHaveBeenCalledTimes(1);
+    expect(oscStart).not.toHaveBeenCalled();
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(oscStart).toHaveBeenCalledTimes(1);
   });
 });

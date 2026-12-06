@@ -149,48 +149,59 @@ export function playSfxCue(cue: SfxCue, muted: boolean): void {
   lastPlayedByCue.set(cue, now);
   try {
     if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-      void ctx.resume().catch(() => {
-        // Ignore resume errors
-      });
+      void ctx.resume()
+        .then(() => {
+          if (ctx.state === "running") {
+            dispatchSfxCue(ctx, cue);
+          }
+        })
+        .catch(() => {
+          // Ignore resume errors
+        });
+      return;
     }
-    switch (cue) {
-      case "move":
-        scheduleTone(ctx, "sine", 240, 320, 0.07, 0, 0.04);
-        break;
-      case "invest":
-        scheduleTone(ctx, "triangle", 440, 660, 0.12, 0, 0.055);
-        break;
-      case "collect":
-        scheduleTone(ctx, "sine", 587, 880, 0.14, 0, 0.055);
-        break;
-      case "shoot":
-        scheduleTone(ctx, "sawtooth", 340, 95, 0.16, 0, 0.07);
-        break;
-      case "relocate":
-        scheduleTone(ctx, "sine", 330, 520, 0.15, 0, 0.055);
-        scheduleTone(ctx, "sine", 520, 740, 0.14, 0.08, 0.05);
-        break;
-      case "error":
-        scheduleTone(ctx, "square", 210, 140, 0.16, 0, 0.045);
-        break;
-      case "victory":
-        scheduleTone(ctx, "triangle", 523, 523, 0.11, 0, 0.06);
-        scheduleTone(ctx, "triangle", 659, 659, 0.11, 0.09, 0.06);
-        scheduleTone(ctx, "triangle", 784, 1046, 0.22, 0.18, 0.07);
-        break;
-      case "defeat":
-        scheduleTone(ctx, "sawtooth", 280, 190, 0.16, 0, 0.055);
-        scheduleTone(ctx, "sawtooth", 190, 110, 0.24, 0.14, 0.055);
-        break;
-      case "turnReady":
-        scheduleTone(ctx, "sine", 523, 784, 0.14, 0, 0.05);
-        break;
-      case "urgentTick":
-        scheduleTone(ctx, "triangle", 880, 660, 0.06, 0, 0.035);
-        break;
-    }
+    dispatchSfxCue(ctx, cue);
   } catch {
     // Ignore audio synthesis errors in headless/restricted browsers
+  }
+}
+
+function dispatchSfxCue(ctx: AudioContext, cue: SfxCue) {
+  switch (cue) {
+    case "move":
+      scheduleTone(ctx, "sine", 240, 320, 0.07, 0, 0.04);
+      break;
+    case "invest":
+      scheduleTone(ctx, "triangle", 440, 660, 0.12, 0, 0.055);
+      break;
+    case "collect":
+      scheduleTone(ctx, "sine", 587, 880, 0.14, 0, 0.055);
+      break;
+    case "shoot":
+      scheduleTone(ctx, "sawtooth", 340, 95, 0.16, 0, 0.07);
+      break;
+    case "relocate":
+      scheduleTone(ctx, "sine", 330, 520, 0.15, 0, 0.055);
+      scheduleTone(ctx, "sine", 520, 740, 0.14, 0.08, 0.05);
+      break;
+    case "error":
+      scheduleTone(ctx, "square", 210, 140, 0.16, 0, 0.045);
+      break;
+    case "victory":
+      scheduleTone(ctx, "triangle", 523, 523, 0.11, 0, 0.06);
+      scheduleTone(ctx, "triangle", 659, 659, 0.11, 0.09, 0.06);
+      scheduleTone(ctx, "triangle", 784, 1046, 0.22, 0.18, 0.07);
+      break;
+    case "defeat":
+      scheduleTone(ctx, "sawtooth", 280, 190, 0.16, 0, 0.055);
+      scheduleTone(ctx, "sawtooth", 190, 110, 0.24, 0.14, 0.055);
+      break;
+    case "turnReady":
+      scheduleTone(ctx, "sine", 523, 784, 0.14, 0, 0.05);
+      break;
+    case "urgentTick":
+      scheduleTone(ctx, "triangle", 880, 660, 0.06, 0, 0.035);
+      break;
   }
 }
 
