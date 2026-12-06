@@ -878,4 +878,76 @@ describe("TileInspector", () => {
     fireEvent.pointerUp(scrollEl, { pointerId: 2, clientX: 80, clientY: 80 });
     expect(screen.getByText("100%")).toBeInTheDocument();
   });
+
+  it("renders distinct Seat 1 (teal) and Seat 2 (rose) colors in spectator/replay mode (viewerSeat=-1)", () => {
+    const spectatorTiles: TileView[] = [
+      { row: 0, col: 0, visibility: "OWNED", ownerSeat: 0, type: "CITY_CENTER", deposit: 100 },
+      { row: 0, col: 1, visibility: "OWNED", ownerSeat: 0, type: "TERRITORY", deposit: 25 },
+      { row: 1, col: 0, visibility: "ENEMY", ownerSeat: 1, type: "CITY_CENTER", deposit: 100 },
+      { row: 1, col: 1, visibility: "ENEMY", ownerSeat: 1, type: "TERRITORY", deposit: 25 },
+    ];
+    const { container } = render(
+      <HexBoard
+        rows={2}
+        cols={2}
+        tiles={spectatorTiles}
+        players={buildPlayers()}
+        viewerSeat={-1}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    const seat0Tile = container.querySelector('[data-row="0"][data-col="1"] polygon');
+    const seat1Tile = container.querySelector('[data-row="1"][data-col="1"] polygon');
+    const seat0Crown = container.querySelector('[data-testid="city-center-0-0"]');
+    const seat1Crown = container.querySelector('[data-testid="city-center-1-0"]');
+
+    expect(seat0Tile?.getAttribute("fill")).toBe("#0b3632");
+    expect(seat1Tile?.getAttribute("fill")).toBe("#381722");
+    expect(seat0Crown?.getAttribute("fill")).toBe("#2dd4bf");
+    expect(seat1Crown?.getAttribute("fill")).toBe("#fb7185");
+    expect(screen.getByText("Seat 1")).toBeInTheDocument();
+    expect(screen.getByText("Seat 2")).toBeInTheDocument();
+  });
+
+  it("recovers roving tabIndex to (0,0) when grid shrinks and uses pan-y touchAction at zoom 1", () => {
+    const tiles4x4 = buildSample4x4Tiles();
+    const { container, rerender } = render(
+      <HexBoard
+        rows={4}
+        cols={4}
+        tiles={tiles4x4}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={{ row: 3, col: 3 }}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    const scrollEl = screen.getByTestId("hex-board-scroll-container");
+    expect(scrollEl.style.touchAction).toBe("pan-y");
+
+    const tiles2x2 = tiles4x4.filter((t) => t.row < 2 && t.col < 2);
+    rerender(
+      <HexBoard
+        rows={2}
+        cols={2}
+        tiles={tiles2x2}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={{ row: 3, col: 3 }}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    const tile00 = container.querySelector('[data-row="0"][data-col="0"]');
+    expect(tile00?.getAttribute("tabindex")).toBe("0");
+  });
 });

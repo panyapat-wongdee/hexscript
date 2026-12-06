@@ -103,6 +103,8 @@ interface HexGeometryItem {
 }
 
 interface HexTileGridProps {
+  rows: number;
+  cols: number;
   geometries: HexGeometryItem[];
   tileMap: Map<string, TileView>;
   viewerSeat: number;
@@ -116,6 +118,8 @@ interface HexTileGridProps {
 }
 
 const HexTileGrid = memo(function HexTileGrid({
+  rows,
+  cols,
   geometries,
   tileMap,
   viewerSeat,
@@ -163,7 +167,15 @@ const HexTileGrid = memo(function HexTileGrid({
           tile.deposit !== null &&
           (isOwned || isEnemy || tile.deposit > 0);
 
-        const activeTabTile = focusedTile ?? selectedTile;
+        const rawTabTile = focusedTile ?? selectedTile;
+        const activeTabTile =
+          rawTabTile &&
+          rawTabTile.row >= 0 &&
+          rawTabTile.row < rows &&
+          rawTabTile.col >= 0 &&
+          rawTabTile.col < cols
+            ? rawTabTile
+            : null;
         return (
           <g
             key={`${row}-${col}`}
@@ -342,14 +354,20 @@ interface TilePalette {
 function classifyTile(tile: TileView, viewerSeat: number) {
   const isSpectator = viewerSeat < 0;
   const isFog = tile.visibility === "FOG" || tile.type === "HIDDEN";
-  const isOwned = !isFog && !isSpectator && tile.visibility === "OWNED";
+  const isOwned =
+    !isFog &&
+    (isSpectator
+      ? tile.ownerSeat === 0 || tile.visibility === "OWNED"
+      : tile.visibility === "OWNED");
   const isEnemy =
     !isFog &&
-    !isSpectator &&
-    (tile.visibility === "ENEMY" ||
-      (tile.visibility === "SCOUTED" &&
-        tile.ownerSeat !== null &&
-        tile.ownerSeat !== viewerSeat));
+    (isSpectator
+      ? (tile.ownerSeat !== null && tile.ownerSeat !== 0) ||
+        tile.visibility === "ENEMY"
+      : tile.visibility === "ENEMY" ||
+        (tile.visibility === "SCOUTED" &&
+          tile.ownerSeat !== null &&
+          tile.ownerSeat !== viewerSeat));
   const isScouted = !isFog && tile.visibility === "SCOUTED";
   const isCityCenter = !isFog && tile.type === "CITY_CENTER";
   const terrain = tile.terrain ?? "NORMAL";
@@ -769,6 +787,7 @@ export function HexBoard({
         y: event.clientY,
       });
       if (activePointersRef.current.size === 2) {
+        syncContainerWidth();
         const pts = Array.from(activePointersRef.current.values());
         pinchStartDistRef.current = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         pinchStartZoomRef.current = zoom;
@@ -1073,7 +1092,7 @@ export function HexBoard({
       >
         <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-3 rounded-xs border border-[#14b8a6] bg-[#0b3632]" />
-          Owned
+          {viewerSeat < 0 ? "Seat 1" : "Owned"}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-3 rounded-xs border-2 border-[#2dd4bf] bg-[#0d4a42]" />
@@ -1081,7 +1100,7 @@ export function HexBoard({
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-3 rounded-xs border border-[#f43f5e] bg-[#381722]" />
-          Enemy
+          {viewerSeat < 0 ? "Seat 2" : "Enemy"}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-3 rounded-xs border border-[#64748b] bg-[#172336]" />
@@ -1133,7 +1152,7 @@ export function HexBoard({
           handlePointerUpOrCancel(event);
           setHoveredCoord(null);
         }}
-        style={{ touchAction: zoom > 1 ? "none" : "pan-y pinch-zoom" }}
+        style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
         className="relative h-full max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
         data-testid="hex-board-scroll-container"
       >
@@ -1146,6 +1165,8 @@ export function HexBoard({
           className="mx-auto block select-none"
         >
           <HexTileGrid
+            rows={rows}
+            cols={cols}
             geometries={tileGeometries}
             tileMap={tileMap}
             viewerSeat={viewerSeat}

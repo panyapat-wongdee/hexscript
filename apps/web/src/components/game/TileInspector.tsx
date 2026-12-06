@@ -133,6 +133,7 @@ export function TileInspector({
     ? []
     : players.filter(
         (player) =>
+          !player.defeated &&
           player.crewRow === selectedTile.row &&
           player.crewCol === selectedTile.col
       );
@@ -293,7 +294,10 @@ export function TileInspector({
                 <Badge
                   key={crew.seatIndex}
                   variant={
-                    crew.seatIndex === viewerSeat ? "default" : "destructive"
+                    crew.seatIndex === viewerSeat ||
+                    (viewerSeat < 0 && crew.seatIndex === 0)
+                      ? "default"
+                      : "destructive"
                   }
                 >
                   {crew.displayName ?? `Seat ${crew.seatIndex + 1}`}{" "}

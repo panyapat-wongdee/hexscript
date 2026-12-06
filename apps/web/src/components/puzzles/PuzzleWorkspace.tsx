@@ -678,6 +678,7 @@ export function PuzzleWorkspace({
             <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
               <div className="space-y-4">
                 <HexBoard
+                  key={mission.id}
                   rows={roomView.rows}
                   cols={roomView.cols}
                   tiles={roomView.tiles}
