@@ -16,6 +16,8 @@ spec:
         run.googleapis.com/cpu-throttling: "true"
         run.googleapis.com/sessionAffinity: "true"
     spec:
+      # Recommended: bind a dedicated least-privilege runtime service account with zero project-wide roles
+      # serviceAccountName: hexscript-runner@PROJECT_ID.iam.gserviceaccount.com
       containerConcurrency: 80
       timeoutSeconds: 3600
       containers:
