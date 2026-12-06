@@ -4,6 +4,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
@@ -26,6 +28,7 @@ import java.util.regex.Pattern;
 @Order(Ordered.LOWEST_PRECEDENCE - 10)
 public class RateLimitFilter extends OncePerRequestFilter {
 
+    private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
     private static final long WINDOW_MS = 60_000L;
     private static final long STALE_EVICTION_MS = 300_000L;
     public static final int MAX_BUCKETS = 2_000;
@@ -133,6 +136,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             bucket = buckets.computeIfAbsent(bucketKey, ignored -> new Bucket(rule.capacity(), nowMs));
         }
         if (!bucket.tryConsume(rule.capacity(), nowMs)) {
+            log.warn("HTTP rate limit exceeded rule={} method={} path={}", rule.key(), request.getMethod(), normalizedUri);
             response.setStatus(429);
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType("application/json");

@@ -1,5 +1,7 @@
 package com.hexscript.room;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
@@ -14,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Component
 public class ServerShutdownNotifier implements SmartLifecycle {
 
+    private static final Logger log = LoggerFactory.getLogger(ServerShutdownNotifier.class);
     private final RoomManager roomManager;
     private final RoomBroadcaster broadcaster;
     private final TurnScheduler turnScheduler;
@@ -56,7 +59,9 @@ public class ServerShutdownNotifier implements SmartLifecycle {
         }
         running = false;
         turnScheduler.stop();
-        broadcaster.broadcastServerRestarting(roomManager.activeSessions());
+        var active = roomManager.activeSessions();
+        log.info("Graceful shutdown initiated; notifying {} active rooms", active.size());
+        broadcaster.broadcastServerRestarting(active);
     }
 
     public boolean isShuttingDown() {

@@ -7,6 +7,8 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -27,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 @Order(Ordered.LOWEST_PRECEDENCE - 5)
 public class RequestBodySizeLimitFilter extends OncePerRequestFilter {
 
+    private static final Logger log = LoggerFactory.getLogger(RequestBodySizeLimitFilter.class);
     private static final String PAYLOAD_TOO_LARGE_JSON =
             "{\"status\":413,\"error\":\"PAYLOAD_TOO_LARGE\","
                     + "\"message\":\"Request payload exceeds maximum allowed size.\","
@@ -53,6 +56,8 @@ public class RequestBodySizeLimitFilter extends OncePerRequestFilter {
         }
 
         if (request.getContentLengthLong() > maxRequestBodyBytes) {
+            log.warn("Rejected oversized request body method={} path={} contentLength={} limit={}",
+                    request.getMethod(), normalizedUri, request.getContentLengthLong(), maxRequestBodyBytes);
             writePayloadTooLarge(response);
             return;
         }
@@ -62,6 +67,8 @@ public class RequestBodySizeLimitFilter extends OncePerRequestFilter {
             filterChain.doFilter(wrapped, response);
         } catch (Throwable ex) {
             if (hasPayloadTooLargeCause(ex)) {
+                log.warn("Rejected oversized streaming request body method={} path={} limit={}",
+                        request.getMethod(), normalizedUri, maxRequestBodyBytes);
                 if (!response.isCommitted()) {
                     writePayloadTooLarge(response);
                 }

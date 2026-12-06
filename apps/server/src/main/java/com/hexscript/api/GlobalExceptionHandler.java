@@ -87,8 +87,55 @@ public class GlobalExceptionHandler {
             return build(HttpStatus.valueOf(413), "PAYLOAD_TOO_LARGE",
                     "Request payload exceeds maximum allowed size.");
         }
+        String safeConfigError = extractSafeIllegalArgumentMessage(ex);
+        if (safeConfigError != null) {
+            return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", safeConfigError);
+        }
         log.debug("Unreadable JSON request payload", ex);
         return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Malformed JSON request payload");
+    }
+
+    private static String extractSafeIllegalArgumentMessage(Throwable ex) {
+        Throwable current = ex;
+        int depth = 0;
+        while (current != null && depth < 12) {
+            if (current instanceof IllegalArgumentException iae) {
+                String safe = sanitizeValidationMessage(iae.getMessage());
+                if (safe != null) {
+                    return safe;
+                }
+            }
+            if ("ValueInstantiationException".equals(current.getClass().getSimpleName())) {
+                String msg = current.getMessage();
+                if (msg != null) {
+                    int problemIdx = msg.indexOf("problem: ");
+                    if (problemIdx >= 0) {
+                        String rest = msg.substring(problemIdx + "problem: ".length());
+                        int newlineIdx = rest.indexOf('\n');
+                        String candidate = newlineIdx >= 0 ? rest.substring(0, newlineIdx) : rest;
+                        String safe = sanitizeValidationMessage(candidate);
+                        if (safe != null) {
+                            return safe;
+                        }
+                    }
+                }
+            }
+            current = current.getCause();
+            depth++;
+        }
+        return null;
+    }
+
+    private static String sanitizeValidationMessage(String msg) {
+        if (msg == null) {
+            return null;
+        }
+        String trimmed = msg.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 160
+                || trimmed.contains("com.") || trimmed.contains("java.")) {
+            return null;
+        }
+        return trimmed;
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)

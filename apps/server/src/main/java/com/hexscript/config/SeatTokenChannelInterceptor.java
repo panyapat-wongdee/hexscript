@@ -3,6 +3,8 @@ package com.hexscript.config;
 import com.hexscript.room.RoomAccessDeniedException;
 import com.hexscript.room.RoomManager;
 import com.hexscript.room.SeatPrincipal;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -25,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class SeatTokenChannelInterceptor implements ChannelInterceptor {
 
+    private static final Logger log = LoggerFactory.getLogger(SeatTokenChannelInterceptor.class);
     public static final String SEAT_TOKEN_HEADER = "X-Seat-Token";
 
     private static final String USER_QUEUE_STATE = "/user/queue/state";
@@ -115,7 +118,7 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
         if (!allowedDestination) {
             throw new RoomAccessDeniedException("Unauthorized STOMP subscription destination: " + destination);
         }
-        enforcePreDeserializationSendRateLimit(principal.seatToken());
+        enforcePreDeserializationSendRateLimit(principal.seatToken(), principal.roomId());
         String sessionId = accessor.getSessionId();
         if (sessionId != null && !sessionId.isBlank()) {
             String subId = accessor.getSubscriptionId();
@@ -161,23 +164,47 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
         SeatPrincipal principal = requireActiveSeatPrincipal(accessor);
         String destination = accessor.getDestination();
         if (destination == null || !destination.startsWith(APP_ROOMS_PREFIX)) {
+            log.warn("Rejected STOMP SEND to unauthorized destination={}", destination);
             throw new RoomAccessDeniedException("Unauthorized STOMP send destination: " + destination);
         }
-        String targetRoomId = extractRoomIdSegment(destination, APP_ROOMS_PREFIX);
-        if (targetRoomId.isEmpty() || !targetRoomId.equals(principal.roomId())) {
+        String rest = destination.substring(APP_ROOMS_PREFIX.length());
+        int slashIdx = rest.indexOf('/');
+        String rawRoomId = (slashIdx >= 0 ? rest.substring(0, slashIdx) : rest).trim();
+        if (!isAsciiRoomIdSegment(rawRoomId)) {
+            log.warn("Rejected STOMP SEND with invalid room segment destination={}", destination);
+            throw new RoomAccessDeniedException("Seat token is not authorized for room destination: " + destination);
+        }
+        String targetRoomId = rawRoomId.toUpperCase(Locale.ROOT);
+        if (!targetRoomId.equals(principal.roomId())) {
+            log.warn("Rejected STOMP SEND for mismatched room destination={} principalRoom={}", destination, principal.roomId());
             throw new RoomAccessDeniedException("Seat token is not authorized for room destination: " + destination);
         }
         if (principal.isSpectator()) {
-            String suffix = destination.substring((APP_ROOMS_PREFIX + targetRoomId).length());
+            String suffix = slashIdx >= 0 ? rest.substring(slashIdx) : "";
             if (!"/sync".equals(suffix)) {
+                log.warn("Rejected spectator STOMP SEND to non-sync destination={}", destination);
                 throw new RoomAccessDeniedException(
                         "Spectator token cannot send commands to destination: " + destination);
             }
         }
-        enforcePreDeserializationSendRateLimit(principal.seatToken());
+        enforcePreDeserializationSendRateLimit(principal.seatToken(), principal.roomId());
     }
 
-    private void enforcePreDeserializationSendRateLimit(String seatToken) {
+    private static boolean isAsciiRoomIdSegment(String segment) {
+        if (segment.isEmpty() || segment.length() > 16) {
+            return false;
+        }
+        for (int i = 0; i < segment.length(); i++) {
+            char ch = segment.charAt(i);
+            boolean alnum = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
+            if (!alnum) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void enforcePreDeserializationSendRateLimit(String seatToken, String roomId) {
         long nowMs = clock.millis();
         if (sendRateBuckets.size() >= MAX_SEND_RATE_BUCKETS) {
             sendRateBuckets.entrySet().removeIf(e -> nowMs - e.getValue().windowStartMs() >= SEND_RATE_WINDOW_MS * 2);
@@ -199,6 +226,7 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
             return new SendRateWindow(existing.windowStartMs(), existing.count() + 1);
         });
         if (!allowed[0]) {
+            log.warn("STOMP send rate limit exceeded for room={}", roomId);
             throw new RoomAccessDeniedException("STOMP send rate limit exceeded; please slow down.");
         }
     }
