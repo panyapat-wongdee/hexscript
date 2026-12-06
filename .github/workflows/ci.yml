@@ -50,7 +50,7 @@ jobs:
           retention-days: 7
 
       - name: Scan backend dependencies for High/Critical CVEs
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           scan-type: fs
           scan-ref: apps/server
@@ -122,7 +122,7 @@ jobs:
         run: docker compose build
 
       - name: Scan built server image for High/Critical CVEs
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           image-ref: hexscript-server:latest
           format: table
@@ -131,7 +131,7 @@ jobs:
           exit-code: "1"
 
       - name: Scan built web image for High/Critical CVEs
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           image-ref: hexscript-web:latest
           format: table
