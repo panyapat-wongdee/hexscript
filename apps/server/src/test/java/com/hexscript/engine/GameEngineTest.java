@@ -854,4 +854,50 @@ class GameEngineTest {
         engine.territory().clearRegionsOwnedBy(5);
         assertEquals(0, engine.territory().countOwned(5));
     }
+
+    @Test
+    void pickSpawnOn30x30WithMaxCornerDistanceSatisfiesMinSpawnDistanceQuickly() {
+        int maxCornerDist = GameConfig.maxCornerDistance(30, 30);
+        GameConfig config = new GameConfig(
+                30, 30, 300, 1800, 10_000, 100, 100, 1_000_000, 5, true,
+                10_000, maxCornerDist, 100, false, false, 0
+        );
+        long startNs = System.nanoTime();
+        Random rng = new Random(42L);
+        for (int i = 0; i < 20; i++) {
+            GameEngine engine = new GameEngine(config, 2, rng);
+            int dist = HexGrid.shortestDistance(
+                    30, 30,
+                    engine.player(0).centerRow(), engine.player(0).centerCol(),
+                    engine.player(1).centerRow(), engine.player(1).centerCol()
+            );
+            assertTrue(dist >= maxCornerDist, "Expected dist >= " + maxCornerDist + " but got " + dist);
+        }
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+        assertTrue(elapsedMs < 1_000L, "30x30 max-distance spawns took too long: " + elapsedMs + "ms");
+    }
+
+    @Test
+    void nonVisionChangingActionsPreserveCachedVisionSetInstance() {
+        GameConfig fogConfig = new GameConfig(
+                6, 6, 300, 1800, 10_000, 100, 50, 1_000_000, 5, true,
+                10_000, 2, 100, false, true, 0
+        );
+        GameEngine engine = GameEngine.withSpawns(fogConfig, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(5, 5)
+        ));
+        engine.startTurn();
+        var initialVision = engine.cachedVisionSet(0);
+
+        // INVEST on already-owned tile and non-depleting COLLECT preserve cached vision
+        engine.executeAction(PlanAction.invest(10));
+        org.junit.jupiter.api.Assertions.assertSame(initialVision, engine.cachedVisionSet(0));
+        engine.executeAction(PlanAction.collect(5));
+        org.junit.jupiter.api.Assertions.assertSame(initialVision, engine.cachedVisionSet(0));
+
+        // MOVE onto unowned tile invalidates cached vision
+        engine.executeAction(PlanAction.move(Direction.UP));
+        org.junit.jupiter.api.Assertions.assertNotSame(initialVision, engine.cachedVisionSet(0));
+    }
 }

@@ -136,6 +136,29 @@ public final class GameEngine {
             Random random
     ) {
         if (existing.isEmpty()) {
+            if (minPreferredDist <= 0) {
+                return new HexGrid.Coord(random.nextInt(rows), random.nextInt(cols));
+            }
+            List<HexGrid.Coord> validFirst = new ArrayList<>();
+            int maxR = rows - 1;
+            int maxC = cols - 1;
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    int maxCornerDist = Math.max(
+                            Math.max(
+                                    HexGrid.shortestDistance(rows, cols, r, c, 0, 0),
+                                    HexGrid.shortestDistance(rows, cols, r, c, 0, maxC)),
+                            Math.max(
+                                    HexGrid.shortestDistance(rows, cols, r, c, maxR, 0),
+                                    HexGrid.shortestDistance(rows, cols, r, c, maxR, maxC)));
+                    if (maxCornerDist >= minPreferredDist) {
+                        validFirst.add(new HexGrid.Coord(r, c));
+                    }
+                }
+            }
+            if (!validFirst.isEmpty()) {
+                return validFirst.get(random.nextInt(validFirst.size()));
+            }
             return new HexGrid.Coord(random.nextInt(rows), random.nextInt(cols));
         }
         for (int attempt = 0; attempt < 64; attempt++) {
@@ -145,21 +168,46 @@ public final class GameEngine {
             }
         }
         List<HexGrid.Coord> preferred = new ArrayList<>();
-        List<HexGrid.Coord> fallback = new ArrayList<>();
+        List<HexGrid.Coord> maxDistFallback = new ArrayList<>();
+        int bestFallbackDist = -1;
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
                 HexGrid.Coord coord = new HexGrid.Coord(r, c);
                 if (existing.contains(coord)) {
                     continue;
                 }
-                fallback.add(coord);
-                if (isWellSeparated(rows, cols, coord, existing, minPreferredDist)) {
+                int minDist = minDistanceToExisting(rows, cols, coord, existing);
+                if (minDist >= minPreferredDist) {
                     preferred.add(coord);
+                } else if (preferred.isEmpty()) {
+                    if (minDist > bestFallbackDist) {
+                        bestFallbackDist = minDist;
+                        maxDistFallback.clear();
+                        maxDistFallback.add(coord);
+                    } else if (minDist == bestFallbackDist) {
+                        maxDistFallback.add(coord);
+                    }
                 }
             }
         }
-        List<HexGrid.Coord> pool = preferred.isEmpty() ? fallback : preferred;
+        List<HexGrid.Coord> pool = preferred.isEmpty() ? maxDistFallback : preferred;
         return pool.get(random.nextInt(pool.size()));
+    }
+
+    private static int minDistanceToExisting(
+            int rows,
+            int cols,
+            HexGrid.Coord candidate,
+            List<HexGrid.Coord> existing
+    ) {
+        int minDist = Integer.MAX_VALUE;
+        for (HexGrid.Coord other : existing) {
+            int d = HexGrid.shortestDistance(rows, cols, candidate.row(), candidate.col(), other.row(), other.col());
+            if (d < minDist) {
+                minDist = d;
+            }
+        }
+        return minDist;
     }
 
     private static boolean isWellSeparated(
@@ -380,19 +428,15 @@ public final class GameEngine {
         }
 
         PlayerState active = players.get(activeSeatIndex);
-        try {
-            return switch (action.type()) {
-                case DONE -> new ActionOutcome(true, winnerSeat(), TurnEvent.publicEvent(
-                        realTurn, activeSeatIndex, TurnEvent.EventType.DONE, "Seat " + activeSeatIndex + " ended turn"));
-                case MOVE -> executeMove(active, action.direction());
-                case INVEST -> executeInvest(active, action.value());
-                case COLLECT -> executeCollect(active, action.value());
-                case SHOOT -> executeShoot(active, action.direction(), action.value());
-                case RELOCATE -> executeRelocate(active);
-            };
-        } finally {
-            invalidateVisionCache();
-        }
+        return switch (action.type()) {
+            case DONE -> new ActionOutcome(true, winnerSeat(), TurnEvent.publicEvent(
+                    realTurn, activeSeatIndex, TurnEvent.EventType.DONE, "Seat " + activeSeatIndex + " ended turn"));
+            case MOVE -> executeMove(active, action.direction());
+            case INVEST -> executeInvest(active, action.value());
+            case COLLECT -> executeCollect(active, action.value());
+            case SHOOT -> executeShoot(active, action.direction(), action.value());
+            case RELOCATE -> executeRelocate(active);
+        };
     }
 
     private ActionOutcome executeMove(PlayerState active, Direction dir) {
@@ -422,6 +466,7 @@ public final class GameEngine {
                     crew.row(), crew.col(), true));
         }
         crew.moveTo(dest.row(), dest.col());
+        invalidateVisionCache();
         boolean claimedRuin = false;
         if (destRegion.terrain() == Terrain.RUIN) {
             destRegion.consumeRuin();
@@ -471,8 +516,12 @@ public final class GameEngine {
                             + ") (tile already at maxDeposit " + config.maxDeposit() + ")",
                     crew.row(), crew.col(), true));
         }
+        boolean wasUnowned = region.ownerSeat() == Region.UNOWNED;
         active.spend(actual);
         region.claimOrAddDeposit(active.seatIndex(), actual);
+        if (wasUnowned) {
+            invalidateVisionCache();
+        }
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.INVEST,
                 "Invested " + actual + " at (" + crew.row() + ", " + crew.col() + ")",
@@ -506,6 +555,9 @@ public final class GameEngine {
             return defeatSeat(active.seatIndex(), true,
                     "Seat " + active.seatIndex() + " withdrew its City Center at (" + crew.row() + ", " + crew.col() + ") and was defeated",
                     crew.row(), crew.col()).withMetrics(metrics);
+        }
+        if (lostRegion) {
+            invalidateVisionCache();
         }
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.COLLECT,
@@ -568,6 +620,9 @@ public final class GameEngine {
                             + targetCoord.row() + ", " + targetCoord.col() + ")",
                     targetCoord.row(), targetCoord.col()).withMetrics(metrics);
         }
+        if (lostRegion) {
+            invalidateVisionCache();
+        }
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.SHOOT,
                 "Shot (" + targetCoord.row() + ", " + targetCoord.col() + ") for " + effectiveDamage
@@ -598,6 +653,7 @@ public final class GameEngine {
             territory.regionAt(active.centerRow(), active.centerCol()).setCityCenter(false);
             crewRegion.setCityCenter(true);
             active.relocateCenter(crew.row(), crew.col());
+            invalidateVisionCache();
         }
         return new ActionOutcome(false, Optional.empty(), TurnEvent.locatedEvent(
                 realTurn, active.seatIndex(), TurnEvent.EventType.RELOCATE,
@@ -608,6 +664,7 @@ public final class GameEngine {
     private ActionOutcome defeatSeat(int defeatedSeat, boolean selfDefeat, String message, int row, int col) {
         players.get(defeatedSeat).markDefeated();
         territory.clearRegionsOwnedBy(defeatedSeat);
+        invalidateVisionCache();
         Optional<Integer> winner = winnerSeat();
         boolean turnEnded = selfDefeat || winner.isPresent();
         return new ActionOutcome(turnEnded, winner, TurnEvent.locatedEvent(

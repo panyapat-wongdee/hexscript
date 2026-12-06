@@ -28,14 +28,15 @@ class BotPlanLibraryTest {
     @Test
     void hardBotUsesRelocateToAdvanceOnDefault20x15Map() {
         GameConfig config = GameConfig.defaults(); // 20x15, minSpawnDistance >= 9
-        GameSession session = new GameSession(
+        GameSession session = GameSession.withSpawns(
                 "BOT20X15",
                 GameMode.ONE_PLAYER_BOT,
                 config,
                 BotDifficulty.HARD,
                 "PassiveHuman",
                 "tok-0",
-                1_000L
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(17, 12))
         );
         session.submitPlan(0, "done", 1_100L);
 

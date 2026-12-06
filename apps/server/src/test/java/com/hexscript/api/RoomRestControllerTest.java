@@ -790,7 +790,7 @@ class RoomRestControllerTest {
     }
 
     @Test
-    void unknownRouteWrongMethodUnsupportedMediaTypeReturn404_405_415AndQuickPlayBlankNameDefaultsToPlayer1() throws Exception {
+    void unknownRouteWrongMethodUnsupportedMediaTypeReturn404_405_415AndQuickPlayBlankNameDefaultsToQuickPlayer() throws Exception {
         mockMvc.perform(get("/api/does-not-exist"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error", is("NOT_FOUND")));
