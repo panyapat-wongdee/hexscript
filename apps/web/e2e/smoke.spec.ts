@@ -42,16 +42,17 @@ test.describe("HexScript Browser E2E Smoke Suite", () => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: /hexscript/i }).first()).toBeVisible();
 
-    // Complete first-visit callsign onboarding if shown
+    // Wait for Lobby hydration (either onboarding or main lobby appears)
     const enterLobbyBtn = page.getByRole("button", { name: /enter lobby/i });
-    if (await enterLobbyBtn.isVisible().catch(() => false)) {
+    const createBtn = page.getByRole("button", { name: /launch match/i });
+    await expect(enterLobbyBtn.or(createBtn).first()).toBeVisible({ timeout: 15_000 });
+    if (await enterLobbyBtn.isVisible()) {
       await page.getByLabel(/player name/i).first().fill("E2ECommander");
       await enterLobbyBtn.click();
     }
 
     // Create a 1P vs Bot room
-    const createBtn = page.getByRole("button", { name: /launch match/i });
-    await expect(createBtn).toBeVisible();
+    await expect(createBtn).toBeVisible({ timeout: 10_000 });
     await createBtn.click();
 
     await page.waitForURL(/\/play\/[A-Z0-9]+/i, { timeout: 20_000 });
