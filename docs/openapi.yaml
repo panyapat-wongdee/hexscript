@@ -15,8 +15,16 @@ paths:
       responses:
         "200":
           description: Server is healthy and accepting rooms
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
         "503":
           description: Server is shutting down (SHUTTING_DOWN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
   /api/rooms:
     get:
       summary: List active rooms for lobby browser
@@ -27,6 +35,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoomBrowserResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     post:
       summary: Create a new 1P Bot or 2P Online room
       requestBody:
@@ -47,8 +57,10 @@ paths:
         "409":
           $ref: "#/components/responses/ErrorResponse"
         "413":
-          $ref: "#/components/responses/ErrorResponse"
+          $ref: "#/components/responses/PayloadTooLarge"
         "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
           $ref: "#/components/responses/ErrorResponse"
   /api/rooms/quick-play:
     post:
@@ -66,9 +78,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/JoinRoomResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
         "409":
           $ref: "#/components/responses/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
           $ref: "#/components/responses/ErrorResponse"
   /api/rooms/{roomId}:
     parameters:
@@ -88,6 +106,8 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
         "404":
           $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       summary: Close room (host only, or sole human in 1P Bot)
       security:
@@ -99,6 +119,8 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
         "404":
           $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/rooms/{roomId}/join:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -117,12 +139,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/JoinRoomResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
         "404":
           $ref: "#/components/responses/ErrorResponse"
         "409":
           $ref: "#/components/responses/ErrorResponse"
-        "410":
-          $ref: "#/components/responses/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/rooms/{roomId}/spectate:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -141,10 +167,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SpectateRoomResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
         "403":
           $ref: "#/components/responses/ErrorResponse"
         "404":
           $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       summary: Leave spectator session
       security:
@@ -152,6 +186,12 @@ paths:
       responses:
         "204":
           description: Spectator removed
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/rooms/{roomId}/bot-fill:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -172,10 +212,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoomViewResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
         "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
           $ref: "#/components/responses/ErrorResponse"
         "409":
           $ref: "#/components/responses/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/rooms/{roomId}/continue-bot:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -196,10 +244,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoomViewResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
         "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
           $ref: "#/components/responses/ErrorResponse"
         "409":
           $ref: "#/components/responses/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/rooms/{roomId}/rematch:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -216,8 +272,12 @@ paths:
                 $ref: "#/components/schemas/RoomViewResponse"
         "403":
           $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
         "409":
           $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/rooms/{roomId}/resign:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -234,8 +294,12 @@ paths:
                 $ref: "#/components/schemas/RoomViewResponse"
         "403":
           $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
         "409":
           $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/rooms/{roomId}/replay:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -260,6 +324,8 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
         "409":
           $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/plans/validate:
     post:
       summary: Statically validate a HexScript construction plan
@@ -276,27 +342,45 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SyntaxCheckResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
         "413":
-          $ref: "#/components/responses/ErrorResponse"
+          $ref: "#/components/responses/PayloadTooLarge"
         "429":
-          $ref: "#/components/responses/ErrorResponse"
+          $ref: "#/components/responses/RateLimited"
 
 x-stomp-endpoints:
   endpoint: /ws
   authHeader: X-Seat-Token
   userQueues:
-    - /user/queue/state
-    - /user/queue/emotes
-    - /user/queue/errors
+    - destination: /user/queue/state
+      payloads:
+        - $ref: "#/components/schemas/RoomViewResponse"
+        - $ref: "#/components/schemas/RoomDeltaMessage"
+    - destination: /user/queue/emotes
+      payloads:
+        - $ref: "#/components/schemas/EmoteEvent"
+    - destination: /user/queue/errors
+      payloads:
+        - $ref: "#/components/schemas/ApiErrorResponse"
+        - $ref: "#/components/schemas/SyntaxCheckResponse"
   appDestinations:
-    - /app/rooms/{roomId}/plan
-    - /app/rooms/{roomId}/turn/execute
-    - /app/rooms/{roomId}/turn/auto-play
-    - /app/rooms/{roomId}/playback
-    - /app/rooms/{roomId}/playback/step
-    - /app/rooms/{roomId}/sync
-    - /app/rooms/{roomId}/emote
-    - /app/rooms/{roomId}/resign
+    /app/rooms/{roomId}/plan:
+      requestSchema:
+        $ref: "#/components/schemas/PlanSubmitRequest"
+    /app/rooms/{roomId}/turn/execute: {}
+    /app/rooms/{roomId}/turn/auto-play:
+      requestSchema:
+        $ref: "#/components/schemas/AutoPlayRequest"
+    /app/rooms/{roomId}/playback:
+      requestSchema:
+        $ref: "#/components/schemas/PlaybackRequest"
+    /app/rooms/{roomId}/playback/step: {}
+    /app/rooms/{roomId}/sync: {}
+    /app/rooms/{roomId}/emote:
+      requestSchema:
+        $ref: "#/components/schemas/EmoteRequest"
+    /app/rooms/{roomId}/resign: {}
 
 components:
   securitySchemes:
@@ -309,9 +393,10 @@ components:
       name: roomId
       in: path
       required: true
+      description: Room identifier (case-insensitive on input; normalized to uppercase server-side).
       schema:
         type: string
-        pattern: "^[A-Z0-9]{1,16}$"
+        pattern: "^[A-Za-z0-9]{1,16}$"
   responses:
     ErrorResponse:
       description: Structured API error
@@ -319,7 +404,64 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiErrorResponse"
+    PayloadTooLarge:
+      description: Request payload exceeds configured body size limit
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiErrorResponse"
+    RateLimited:
+      description: Per-IP rate limit exceeded
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiErrorResponse"
   schemas:
+    GameMode:
+      type: string
+      enum: [ONE_PLAYER_BOT, TWO_PLAYER_ONLINE]
+    TurnPhase:
+      type: string
+      enum: [LOBBY, INIT_PLANNING, REVISION, EXECUTING, GAME_OVER]
+    PlaybackSpeed:
+      type: string
+      enum: [X1, X2, X4, INSTANT]
+    BotDifficulty:
+      type: string
+      enum: [EASY, NORMAL, HARD, EXPERT]
+    BotPersonality:
+      type: string
+      enum: [BALANCED, RUSHER, ECONOMIST, FORTRESS, HUNTER]
+    EmoteType:
+      type: string
+      enum: [GREET, GOOD_LUCK, NICE_MOVE, GG, THINKING]
+    HealthResponse:
+      type: object
+      required: [status, service]
+      properties:
+        status:
+          type: string
+          enum: [UP, SHUTTING_DOWN]
+        service:
+          type: string
+          const: hexscript-server
+        activeRooms:
+          type: integer
+          minimum: 0
+    SyntaxDiagnostic:
+      type: object
+      required: [line, column, message]
+      properties:
+        line: { type: integer }
+        column: { type: integer }
+        message: { type: string }
     ApiErrorResponse:
       type: object
       required: [status, error, message, diagnostics]
@@ -329,14 +471,20 @@ components:
         message: { type: string }
         diagnostics:
           type: array
-          items: { type: object }
+          items: { $ref: "#/components/schemas/SyntaxDiagnostic" }
     CreateRoomRequest:
       type: object
       properties:
-        mode: { type: string, enum: [ONE_PLAYER_BOT, TWO_PLAYER_ONLINE] }
+        mode: { $ref: "#/components/schemas/GameMode" }
         playerName: { type: string, maxLength: 24 }
-        botDifficulty: { type: [string, "null"], enum: [EASY, NORMAL, HARD, EXPERT, null] }
-        botPersonality: { type: [string, "null"], enum: [BALANCED, RUSHER, ECONOMIST, FORTRESS, HUNTER, null] }
+        botDifficulty:
+          oneOf:
+            - $ref: "#/components/schemas/BotDifficulty"
+            - type: "null"
+        botPersonality:
+          oneOf:
+            - $ref: "#/components/schemas/BotPersonality"
+            - type: "null"
         config: { $ref: "#/components/schemas/GameConfig" }
         unlimitedTimers: { type: [boolean, "null"] }
         allowSpectators: { type: [boolean, "null"] }
@@ -347,8 +495,8 @@ components:
         roomId: { type: string }
         seatToken: { type: string }
         seatIndex: { type: integer }
-        mode: { type: string }
-        phase: { type: string }
+        mode: { $ref: "#/components/schemas/GameMode" }
+        phase: { $ref: "#/components/schemas/TurnPhase" }
     JoinRoomRequest:
       type: object
       properties:
@@ -360,8 +508,8 @@ components:
         roomId: { type: string }
         seatToken: { type: string }
         seatIndex: { type: integer }
-        mode: { type: string }
-        phase: { type: string }
+        mode: { $ref: "#/components/schemas/GameMode" }
+        phase: { $ref: "#/components/schemas/TurnPhase" }
     SpectateRoomRequest:
       type: object
       properties:
@@ -373,12 +521,15 @@ components:
         roomId: { type: string }
         spectatorToken: { type: string }
         seatIndex: { type: integer }
-        mode: { type: string }
-        phase: { type: string }
+        mode: { $ref: "#/components/schemas/GameMode" }
+        phase: { $ref: "#/components/schemas/TurnPhase" }
     BotFillRequest:
       type: object
       properties:
-        botDifficulty: { type: [string, "null"] }
+        botDifficulty:
+          oneOf:
+            - $ref: "#/components/schemas/BotDifficulty"
+            - type: "null"
     SyntaxCheckRequest:
       type: object
       properties:
@@ -390,7 +541,37 @@ components:
         valid: { type: boolean }
         diagnostics:
           type: array
-          items: { type: object }
+          items: { $ref: "#/components/schemas/SyntaxDiagnostic" }
+    PlanSubmitRequest:
+      type: object
+      properties:
+        script: { type: string }
+    AutoPlayRequest:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    PlaybackRequest:
+      type: object
+      properties:
+        paused: { type: [boolean, "null"] }
+        speed:
+          oneOf:
+            - $ref: "#/components/schemas/PlaybackSpeed"
+            - type: "null"
+    EmoteRequest:
+      type: object
+      required: [emote]
+      properties:
+        emote: { $ref: "#/components/schemas/EmoteType" }
+    EmoteEvent:
+      type: object
+      required: [seatIndex, senderName, emote, sentEpochMs]
+      properties:
+        seatIndex: { type: integer }
+        senderName: { type: string }
+        emote: { $ref: "#/components/schemas/EmoteType" }
+        sentEpochMs: { type: integer }
     GameConfig:
       type: object
       required: [rows, cols, initPlanSeconds, planRevSeconds, initBudget, initCenterDeposit, revCost, maxDeposit, interestPct, unlimitedTimers, maxStatementsPerTurn]
@@ -406,50 +587,195 @@ components:
         interestPct: { type: integer, minimum: 0, maximum: 100 }
         unlimitedTimers: { type: boolean }
         maxStatementsPerTurn: { type: integer, minimum: 100, maximum: 50000 }
-        minSpawnDistance: { type: integer }
-        maxTurns: { type: integer, minimum: 0, maximum: 500 }
-        enableTerrain: { type: boolean }
-        fogOfWar: { type: boolean }
-        territoryWinPercent: { type: integer }
+        minSpawnDistance: { type: [integer, "null"], minimum: 1 }
+        maxTurns: { type: [integer, "null"], minimum: 0, maximum: 500 }
+        enableTerrain: { type: [boolean, "null"] }
+        fogOfWar: { type: [boolean, "null"] }
+        territoryWinPercent:
+          oneOf:
+            - type: integer
+              const: 0
+            - type: integer
+              minimum: 50
+              maximum: 90
+            - type: "null"
+    RoomSummaryItem:
+      type: object
+      required: [roomId, mode, phase, hostName, joinedPlayers, maxPlayers, rows, cols, realTurn, lastActivityEpochMs, allowSpectators, spectatorCount]
+      properties:
+        roomId: { type: string }
+        mode: { $ref: "#/components/schemas/GameMode" }
+        phase: { $ref: "#/components/schemas/TurnPhase" }
+        hostName: { type: string }
+        guestName: { type: [string, "null"] }
+        botDifficulty:
+          oneOf:
+            - $ref: "#/components/schemas/BotDifficulty"
+            - type: "null"
+        joinedPlayers: { type: integer }
+        maxPlayers: { type: integer }
+        rows: { type: integer }
+        cols: { type: integer }
+        realTurn: { type: integer }
+        lastActivityEpochMs: { type: integer }
+        finishedEpochMs: { type: [integer, "null"] }
+        allowSpectators: { type: boolean }
+        spectatorCount: { type: integer }
+        evictionDeadlineEpochMs: { type: [integer, "null"] }
+        evictionReason: { type: [string, "null"] }
     RoomBrowserResponse:
       type: object
-      required: [activeCount, maxRooms, rooms]
+      required: [activeCount, maxRooms, rooms, serverNowEpochMs]
       properties:
         activeCount: { type: integer }
         maxRooms: { type: integer }
         rooms:
           type: array
-          items: { type: object }
+          items: { $ref: "#/components/schemas/RoomSummaryItem" }
         serverNowEpochMs: { type: integer }
+    PlayerSummaryView:
+      type: object
+      required: [seatIndex, displayName, bot, joined, submittedInitialPlan, autoPlay, defeated, connected]
+      properties:
+        seatIndex: { type: integer }
+        displayName: { type: string }
+        bot: { type: boolean }
+        botDifficulty:
+          oneOf:
+            - $ref: "#/components/schemas/BotDifficulty"
+            - type: "null"
+        joined: { type: boolean }
+        submittedInitialPlan: { type: boolean }
+        autoPlay: { type: boolean }
+        defeated: { type: boolean }
+        budget: { type: [integer, "null"] }
+        ownedRegionCount: { type: [integer, "null"] }
+        cityCenterRow: { type: [integer, "null"] }
+        cityCenterCol: { type: [integer, "null"] }
+        crewRow: { type: [integer, "null"] }
+        crewCol: { type: [integer, "null"] }
+        connected: { type: boolean }
+        disconnectDeadlineEpochMs: { type: [integer, "null"] }
+    TileView:
+      type: object
+      required: [row, col, visibility, type, terrain]
+      properties:
+        row: { type: integer }
+        col: { type: integer }
+        visibility: { type: string, enum: [OWNED, SCOUTED, ENEMY, FOG] }
+        ownerSeat: { type: [integer, "null"] }
+        type: { type: string, enum: [CITY_CENTER, CLAIMED, NEUTRAL, HIDDEN] }
+        deposit: { type: [integer, "null"] }
+        terrain: { type: string, enum: [NORMAL, GOLD_VEIN, OBSTACLE, FORTRESS, RUIN, WATCHTOWER] }
+    TurnEventView:
+      type: object
+      required: [turn, seatIndex, type, message, redacted, seq]
+      properties:
+        turn: { type: integer }
+        seatIndex: { type: integer }
+        type: { type: string }
+        message: { type: string }
+        row: { type: [integer, "null"] }
+        col: { type: [integer, "null"] }
+        redacted: { type: boolean }
+        seq: { type: integer }
+        tileDepositAfter: { type: [integer, "null"] }
+        tileOwnerAfter: { type: [integer, "null"] }
+        tileTypeAfter: { type: [string, "null"] }
+        crewRowAfter: { type: [integer, "null"] }
+        crewColAfter: { type: [integer, "null"] }
+        centerRowAfter: { type: [integer, "null"] }
+        centerColAfter: { type: [integer, "null"] }
+        ruinClaimed: { type: [boolean, "null"] }
+    PlayerMatchStatsView:
+      type: object
+      required: [seatIndex, shotsFired, totalDamageDealt, totalInvested, totalCollected, peakOwnedRegions, peakBudget]
+      properties:
+        seatIndex: { type: integer }
+        shotsFired: { type: integer }
+        totalDamageDealt: { type: integer }
+        totalInvested: { type: integer }
+        totalCollected: { type: integer }
+        peakOwnedRegions: { type: integer }
+        peakBudget: { type: integer }
+    MatchStatsSummary:
+      type: object
+      required: [players]
+      properties:
+        players:
+          type: array
+          items: { $ref: "#/components/schemas/PlayerMatchStatsView" }
     RoomViewResponse:
       type: object
-      required: [roomId, mode, phase, viewerSeat, realTurn, totalTurn, activeSeatIndex, paused, speed, unlimitedTimers, rows, cols, config, myPlan, players, tiles, recentEvents, myVariables]
+      required:
+        - kind
+        - roomId
+        - mode
+        - phase
+        - viewerSeat
+        - realTurn
+        - totalTurn
+        - activeSeatIndex
+        - paused
+        - speed
+        - unlimitedTimers
+        - rows
+        - cols
+        - config
+        - myPlan
+        - players
+        - tiles
+        - recentEvents
+        - myVariables
+        - stateSeq
+        - allowSpectators
+        - spectatorCount
+        - forfeitedByDisconnect
+        - canContinueVsBot
+        - serverNowEpochMs
+        - rematchReady
+        - territoryControlStreak
       properties:
         roomId: { type: string }
-        mode: { type: string }
-        phase: { type: string }
+        mode: { $ref: "#/components/schemas/GameMode" }
+        phase: { $ref: "#/components/schemas/TurnPhase" }
         viewerSeat: { type: integer }
         realTurn: { type: integer }
         totalTurn: { type: integer }
         activeSeatIndex: { type: integer }
         winnerSeat: { type: [integer, "null"] }
         paused: { type: boolean }
-        speed: { type: string }
+        speed: { $ref: "#/components/schemas/PlaybackSpeed" }
         unlimitedTimers: { type: boolean }
         phaseDeadlineEpochMs: { type: [integer, "null"] }
         rows: { type: integer }
         cols: { type: integer }
         config: { $ref: "#/components/schemas/GameConfig" }
         myPlan: { type: string }
-        players: { type: array, items: { type: object } }
-        tiles: { type: array, items: { type: object } }
-        recentEvents: { type: array, items: { type: object } }
-        myVariables: { type: object }
+        players:
+          type: array
+          items: { $ref: "#/components/schemas/PlayerSummaryView" }
+        tiles:
+          type: array
+          items: { $ref: "#/components/schemas/TileView" }
+        recentEvents:
+          type: array
+          items: { $ref: "#/components/schemas/TurnEventView" }
+        myVariables:
+          type: object
+          additionalProperties: { type: integer }
         currentExecutingLine: { type: [integer, "null"] }
-        kind: { type: string }
+        kind: { type: string, const: SNAPSHOT }
         stateSeq: { type: integer }
-        postMatchStats: { type: [object, "null"] }
-        revealedPlans: { type: [object, "null"] }
+        postMatchStats:
+          oneOf:
+            - $ref: "#/components/schemas/MatchStatsSummary"
+            - type: "null"
+        revealedPlans:
+          oneOf:
+            - type: object
+              additionalProperties: { type: string }
+            - type: "null"
         allowSpectators: { type: boolean }
         spectatorCount: { type: integer }
         forfeitedByDisconnect: { type: boolean }
@@ -457,21 +783,106 @@ components:
         evictionDeadlineEpochMs: { type: [integer, "null"] }
         evictionReason: { type: [string, "null"] }
         serverNowEpochMs: { type: integer }
-        rematchReady: { type: array, items: { type: boolean } }
+        rematchReady:
+          type: array
+          items: { type: boolean }
         winReason: { type: [string, "null"] }
-        territoryControlStreak: { type: array, items: { type: integer } }
+        territoryControlStreak:
+          type: array
+          items: { type: integer }
+    RoomDeltaMessage:
+      type: object
+      required:
+        - kind
+        - roomId
+        - stateSeq
+        - baseSeq
+        - phase
+        - realTurn
+        - totalTurn
+        - activeSeatIndex
+        - paused
+        - speed
+        - players
+        - changedTiles
+        - appendedEvents
+        - myVariables
+        - forfeitedByDisconnect
+        - canContinueVsBot
+        - spectatorCount
+        - allowSpectators
+        - serverNowEpochMs
+        - rematchReady
+        - territoryControlStreak
+      properties:
+        kind: { type: string, const: DELTA }
+        roomId: { type: string }
+        stateSeq: { type: integer }
+        baseSeq: { type: integer }
+        phase: { $ref: "#/components/schemas/TurnPhase" }
+        realTurn: { type: integer }
+        totalTurn: { type: integer }
+        activeSeatIndex: { type: integer }
+        winnerSeat: { type: [integer, "null"] }
+        paused: { type: boolean }
+        speed: { $ref: "#/components/schemas/PlaybackSpeed" }
+        phaseDeadlineEpochMs: { type: [integer, "null"] }
+        players:
+          type: array
+          items: { $ref: "#/components/schemas/PlayerSummaryView" }
+        changedTiles:
+          type: array
+          items: { $ref: "#/components/schemas/TileView" }
+        appendedEvents:
+          type: array
+          items: { $ref: "#/components/schemas/TurnEventView" }
+        myVariables:
+          type: object
+          additionalProperties: { type: integer }
+        currentExecutingLine: { type: [integer, "null"] }
+        postMatchStats:
+          oneOf:
+            - $ref: "#/components/schemas/MatchStatsSummary"
+            - type: "null"
+        revealedPlans:
+          oneOf:
+            - type: object
+              additionalProperties: { type: string }
+            - type: "null"
+        forfeitedByDisconnect: { type: boolean }
+        canContinueVsBot: { type: boolean }
+        evictionDeadlineEpochMs: { type: [integer, "null"] }
+        evictionReason: { type: [string, "null"] }
+        spectatorCount: { type: integer }
+        allowSpectators: { type: boolean }
+        serverNowEpochMs: { type: integer }
+        rematchReady:
+          type: array
+          items: { type: boolean }
+        winReason: { type: [string, "null"] }
+        territoryControlStreak:
+          type: array
+          items: { type: integer }
     MatchReplayResponse:
       type: object
       required: [version, roomId, mode, config, recordedAtEpochMs, players, initialTiles, events, finalPlans]
       properties:
-        version: { type: string }
+        version: { type: string, const: HexScriptReplayV1 }
         roomId: { type: string }
-        mode: { type: string }
+        mode: { $ref: "#/components/schemas/GameMode" }
         config: { $ref: "#/components/schemas/GameConfig" }
         recordedAtEpochMs: { type: integer }
         winnerSeat: { type: [integer, "null"] }
         winReason: { type: [string, "null"] }
-        players: { type: array, items: { type: object } }
-        initialTiles: { type: array, items: { type: object } }
-        events: { type: array, items: { type: object } }
-        finalPlans: { type: object }
+        players:
+          type: array
+          items: { $ref: "#/components/schemas/PlayerSummaryView" }
+        initialTiles:
+          type: array
+          items: { $ref: "#/components/schemas/TileView" }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/TurnEventView" }
+        finalPlans:
+          type: object
+          additionalProperties: { type: string }
