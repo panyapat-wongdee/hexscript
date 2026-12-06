@@ -10,6 +10,8 @@ import com.hexscript.api.dto.SpectateRoomRequest;
 import com.hexscript.api.dto.SpectateRoomResponse;
 import com.hexscript.bot.BotDifficulty;
 import com.hexscript.engine.GameConfig;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @Service
 public class RoomManager {
 
+    private static final Logger log = LoggerFactory.getLogger(RoomManager.class);
     public static final int DEFAULT_MAX_ACTIVE_ROOMS = 3;
 
     private static final String ROOM_ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -144,6 +147,7 @@ public class RoomManager {
         synchronized (roomCreationLock) {
             evictExpiredRooms(nowMs);
             if (sessions.size() >= maxActiveRooms) {
+                log.warn("Room creation rejected: capacity reached ({}/{})", sessions.size(), maxActiveRooms);
                 throw new RoomCapacityException(
                         "Room capacity reached (" + maxActiveRooms + "/" + maxActiveRooms
                                 + "). Join an open room or wait for an inactive room to close.");
@@ -182,6 +186,7 @@ public class RoomManager {
             }
 
             CreateRoomResponse response = new CreateRoomResponse(roomId, seatToken, 0, created.mode(), created.phase());
+            log.info("Room created roomId={} mode={} activeRooms={}", roomId, mode, sessions.size());
             Runnable listener = onRoomCreatedListener;
             if (listener != null) {
                 listener.run();
@@ -506,6 +511,7 @@ public class RoomManager {
             }
         }
         if (removed != null) {
+            log.info("Room closed by host roomId={} activeRooms={}", targetRoomId, sessions.size());
             RoomBroadcaster broadcaster = this.roomBroadcaster;
             if (broadcaster != null) {
                 broadcaster.broadcastRoomClosed(removed, "ROOM_CLOSED", "Room closed by host.");
@@ -530,6 +536,9 @@ public class RoomManager {
                 }
                 return session;
             });
+        }
+        if (!evictedSessions.isEmpty()) {
+            log.info("Evicted {} expired rooms; activeRooms={}", evictedSessions.size(), sessions.size());
         }
         RoomBroadcaster broadcaster = this.roomBroadcaster;
         if (broadcaster != null) {

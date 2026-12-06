@@ -29,8 +29,8 @@ public class CorsConfig {
     public CorsFilter corsFilter() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOriginPatterns(List.of(allowedOriginPatterns));
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("*"));
+        config.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("Content-Type", "X-Seat-Token", "Accept"));
         config.setAllowCredentials(false);
         config.setMaxAge(3600L);
 
@@ -52,7 +52,7 @@ public class CorsConfig {
         }
         String[] normalized = Arrays.stream(rawOrigins)
                 .filter(s -> s != null)
-                .map(String::trim)
+                .map(s -> s.trim().replaceAll("/+$", ""))
                 .filter(s -> !s.isEmpty())
                 .toArray(String[]::new);
         return normalized.length == 0 ? new String[]{DEFAULT_ALLOWED_ORIGIN} : normalized;

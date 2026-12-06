@@ -819,4 +819,27 @@ class RoomRestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.players[0].displayName", is("Quick Player")));
     }
+
+    @Test
+    void createRoomWithOutOfRangeConfigReturnsSpecificValidationMessage() throws Exception {
+        mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "mode": "ONE_PLAYER_BOT",
+                                  "playerName": "Alice",
+                                  "config": {
+                                    "rows": 100, "cols": 8,
+                                    "initPlanSeconds": 300, "planRevSeconds": 1800,
+                                    "initBudget": 10000, "initCenterDeposit": 100,
+                                    "revCost": 100, "maxDeposit": 1000000,
+                                    "interestPct": 5, "unlimitedTimers": true,
+                                    "maxStatementsPerTurn": 10000
+                                  }
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", is("BAD_REQUEST")))
+                .andExpect(jsonPath("$.message", containsString("rows")));
+    }
 }

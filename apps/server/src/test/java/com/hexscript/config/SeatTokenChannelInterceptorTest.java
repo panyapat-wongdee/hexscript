@@ -198,6 +198,17 @@ class SeatTokenChannelInterceptorTest {
         sendSubscribeFrame("sess-1", "sub-fresh", "/user/queue/state", principalA);
     }
 
+    @Test
+    void spectatorSendWithUnicodeCaseExpandingRoomIdThrowsAccessDeniedNotIndexOutOfBounds() {
+        SeatPrincipal specPrincipal = new SeatPrincipal("SS" + roomB.roomId().substring(0, 4), SeatPrincipal.SPECTATOR_SEAT, specBToken());
+        assertThrows(RoomAccessDeniedException.class,
+                () -> sendFrame(StompCommand.SEND, "/app/rooms/ß" + roomB.roomId().substring(0, 4), specPrincipal));
+    }
+
+    private String specBToken() {
+        return roomManager.spectateRoom(roomB.roomId(), "Watcher").spectatorToken();
+    }
+
     private void sendSubscribeFrame(String sessionId, String subId, String destination, SeatPrincipal principal) {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
         accessor.setSessionId(sessionId);
