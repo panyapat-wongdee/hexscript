@@ -163,28 +163,29 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
     private void authorizeSend(StompHeaderAccessor accessor) {
         SeatPrincipal principal = requireActiveSeatPrincipal(accessor);
         String destination = accessor.getDestination();
+        String safeDest = LogSanitizer.sanitize(destination);
         if (destination == null || !destination.startsWith(APP_ROOMS_PREFIX)) {
-            log.warn("Rejected STOMP SEND to unauthorized destination={}", destination);
-            throw new RoomAccessDeniedException("Unauthorized STOMP send destination: " + destination);
+            log.warn("Rejected STOMP SEND to unauthorized destination={}", safeDest);
+            throw new RoomAccessDeniedException("Unauthorized STOMP send destination: " + safeDest);
         }
         String rest = destination.substring(APP_ROOMS_PREFIX.length());
         int slashIdx = rest.indexOf('/');
         String rawRoomId = (slashIdx >= 0 ? rest.substring(0, slashIdx) : rest).trim();
         if (!isAsciiRoomIdSegment(rawRoomId)) {
-            log.warn("Rejected STOMP SEND with invalid room segment destination={}", destination);
-            throw new RoomAccessDeniedException("Seat token is not authorized for room destination: " + destination);
+            log.warn("Rejected STOMP SEND with invalid room segment destination={}", safeDest);
+            throw new RoomAccessDeniedException("Seat token is not authorized for room destination: " + safeDest);
         }
         String targetRoomId = rawRoomId.toUpperCase(Locale.ROOT);
         if (!targetRoomId.equals(principal.roomId())) {
-            log.warn("Rejected STOMP SEND for mismatched room destination={} principalRoom={}", destination, principal.roomId());
-            throw new RoomAccessDeniedException("Seat token is not authorized for room destination: " + destination);
+            log.warn("Rejected STOMP SEND for mismatched room destination={} principalRoom={}", safeDest, principal.roomId());
+            throw new RoomAccessDeniedException("Seat token is not authorized for room destination: " + safeDest);
         }
         if (principal.isSpectator()) {
             String suffix = slashIdx >= 0 ? rest.substring(slashIdx) : "";
             if (!"/sync".equals(suffix)) {
-                log.warn("Rejected spectator STOMP SEND to non-sync destination={}", destination);
+                log.warn("Rejected spectator STOMP SEND to non-sync destination={}", safeDest);
                 throw new RoomAccessDeniedException(
-                        "Spectator token cannot send commands to destination: " + destination);
+                        "Spectator token cannot send commands to destination: " + safeDest);
             }
         }
         enforcePreDeserializationSendRateLimit(principal.seatToken(), principal.roomId());

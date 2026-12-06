@@ -58,10 +58,6 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         if (request.isSecure()) {
             return true;
         }
-        if (!trustForwardedHeaders) {
-            return false;
-        }
-        String proto = request.getHeader("X-Forwarded-Proto");
-        return proto != null && "https".equalsIgnoreCase(proto.trim());
+        return ForwardedHeaderSupport.isForwardedHttps(request, trustForwardedHeaders);
     }
 }

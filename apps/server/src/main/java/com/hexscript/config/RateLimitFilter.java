@@ -136,7 +136,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             bucket = buckets.computeIfAbsent(bucketKey, ignored -> new Bucket(rule.capacity(), nowMs));
         }
         if (!bucket.tryConsume(rule.capacity(), nowMs)) {
-            log.warn("HTTP rate limit exceeded rule={} method={} path={}", rule.key(), request.getMethod(), normalizedUri);
+            log.warn("HTTP rate limit exceeded rule={} method={} path={}",
+                    rule.key(), request.getMethod(), LogSanitizer.sanitize(normalizedUri));
             response.setStatus(429);
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType("application/json");
@@ -235,7 +236,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static String resolveClientIp(HttpServletRequest request, boolean trustForwardedHeaders) {
         String remote = request.getRemoteAddr();
         String normalizedRemote = (remote == null || remote.isBlank()) ? "unknown" : remote.trim();
-        if (trustForwardedHeaders && isInternalProxyAddress(normalizedRemote)) {
+        if (trustForwardedHeaders && ForwardedHeaderSupport.isInternalProxyAddress(normalizedRemote)) {
             var xffHeaders = request.getHeaders("X-Forwarded-For");
             if (xffHeaders != null) {
                 java.util.List<String> headerValues = new java.util.ArrayList<>();
@@ -256,7 +257,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                         if (rightmostNonBlank == null) {
                             rightmostNonBlank = candidate;
                         }
-                        if (!isInternalProxyAddress(candidate)) {
+                        if (!ForwardedHeaderSupport.isInternalProxyAddress(candidate)) {
                             return candidate;
                         }
                     }
@@ -267,51 +268,5 @@ public class RateLimitFilter extends OncePerRequestFilter {
             }
         }
         return normalizedRemote;
-    }
-
-    private static boolean isInternalProxyAddress(String candidate) {
-        String lower = candidate.toLowerCase(java.util.Locale.ROOT);
-        if (lower.startsWith("::ffff:")) {
-            lower = lower.substring(7);
-        }
-        if ("unknown".equals(lower)
-                || "::1".equals(lower)
-                || "0:0:0:0:0:0:0:1".equals(lower)
-                || "localhost".equals(lower)) {
-            return true;
-        }
-        if (lower.startsWith("10.")
-                || lower.startsWith("127.")
-                || lower.startsWith("192.168.")
-                || lower.startsWith("169.254.")
-                || lower.startsWith("fc")
-                || lower.startsWith("fd")
-                || lower.startsWith("fe80:")) {
-            return true;
-        }
-        if (lower.startsWith("100.")) {
-            int secondDot = lower.indexOf('.', 4);
-            if (secondDot > 4) {
-                try {
-                    int secondOctet = Integer.parseInt(lower.substring(4, secondDot));
-                    return secondOctet >= 64 && secondOctet <= 127;
-                } catch (NumberFormatException ignored) {
-                    return false;
-                }
-            }
-        }
-        if (lower.startsWith("172.")) {
-            int firstDot = 3;
-            int secondDot = lower.indexOf('.', firstDot + 1);
-            if (secondDot > firstDot + 1) {
-                try {
-                    int secondOctet = Integer.parseInt(lower.substring(firstDot + 1, secondDot));
-                    return secondOctet >= 16 && secondOctet <= 31;
-                } catch (NumberFormatException ignored) {
-                    return false;
-                }
-            }
-        }
-        return false;
     }
 }

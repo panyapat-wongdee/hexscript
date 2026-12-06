@@ -57,7 +57,7 @@ public class RequestBodySizeLimitFilter extends OncePerRequestFilter {
 
         if (request.getContentLengthLong() > maxRequestBodyBytes) {
             log.warn("Rejected oversized request body method={} path={} contentLength={} limit={}",
-                    request.getMethod(), normalizedUri, request.getContentLengthLong(), maxRequestBodyBytes);
+                    request.getMethod(), LogSanitizer.sanitize(normalizedUri), request.getContentLengthLong(), maxRequestBodyBytes);
             writePayloadTooLarge(response);
             return;
         }
@@ -68,7 +68,7 @@ public class RequestBodySizeLimitFilter extends OncePerRequestFilter {
         } catch (Throwable ex) {
             if (hasPayloadTooLargeCause(ex)) {
                 log.warn("Rejected oversized streaming request body method={} path={} limit={}",
-                        request.getMethod(), normalizedUri, maxRequestBodyBytes);
+                        request.getMethod(), LogSanitizer.sanitize(normalizedUri), maxRequestBodyBytes);
                 if (!response.isCommitted()) {
                     writePayloadTooLarge(response);
                 }
