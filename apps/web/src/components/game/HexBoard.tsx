@@ -794,6 +794,13 @@ export function HexBoard({
         dragStateRef.current.active = false;
         return;
       }
+      if (event.pointerType === "mouse") {
+        try {
+          container.setPointerCapture?.(event.pointerId);
+        } catch {
+          // Ignore synthetic pointer events without active pointer capture support
+        }
+      }
     }
     if (dragStateRef.current.active) {
       return;
@@ -823,12 +830,19 @@ export function HexBoard({
         const pts = Array.from(activePointersRef.current.values());
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         const scale = dist / Math.max(1, pinchStartDistRef.current);
-        setZoom(
-          Math.min(
-            MAX_ZOOM,
-            Math.max(MIN_ZOOM, Number((pinchStartZoomRef.current * scale).toFixed(2)))
-          )
+        const nextZoom = Math.min(
+          MAX_ZOOM,
+          Math.max(MIN_ZOOM, Number((pinchStartZoomRef.current * scale).toFixed(2)))
         );
+        if (nextZoom !== zoom && zoom > 0) {
+          const rect = container.getBoundingClientRect();
+          const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+          const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+          const ratio = nextZoom / zoom;
+          container.scrollLeft = (container.scrollLeft + midX) * ratio - midX;
+          container.scrollTop = (container.scrollTop + midY) * ratio - midY;
+        }
+        setZoom(nextZoom);
         return;
       }
     }
@@ -849,7 +863,15 @@ export function HexBoard({
   }
 
   function handlePointerUpOrCancel(event?: PointerEvent<HTMLDivElement>) {
+    const container = scrollContainerRef.current;
     if (event?.pointerId !== undefined) {
+      if (container && container.hasPointerCapture?.(event.pointerId)) {
+        try {
+          container.releasePointerCapture?.(event.pointerId);
+        } catch {
+          // Ignore release failures
+        }
+      }
       activePointersRef.current.delete(event.pointerId);
       if (activePointersRef.current.size < 2) {
         pinchStartDistRef.current = null;
@@ -1148,11 +1170,10 @@ export function HexBoard({
         onPointerUp={handlePointerUpOrCancel}
         onPointerCancel={handlePointerUpOrCancel}
         onClickCapture={handleClickCapture}
-        onPointerLeave={(event) => {
-          handlePointerUpOrCancel(event);
+        onPointerLeave={() => {
           setHoveredCoord(null);
         }}
-        style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
+        style={{ touchAction: "none" }}
         className="relative h-full max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
         data-testid="hex-board-scroll-container"
       >

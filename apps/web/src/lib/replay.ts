@@ -162,8 +162,17 @@ export function loadMatchReplayHistory(): HexScriptReplayV1[] {
   }
 }
 
+export function getReplayStorageKey(
+  replay: Pick<HexScriptReplayV1, "roomId" | "recordedAtEpochMs">
+): string {
+  return `${replay.roomId}:${replay.recordedAtEpochMs}`;
+}
+
 export function saveMatchReplay(replay: HexScriptReplayV1): HexScriptReplayV1[] {
-  const existing = loadMatchReplayHistory().filter((item) => item.roomId !== replay.roomId);
+  const targetKey = getReplayStorageKey(replay);
+  const existing = loadMatchReplayHistory().filter(
+    (item) => getReplayStorageKey(item) !== targetKey
+  );
   const next = [replay, ...existing]
     .sort((a, b) => b.recordedAtEpochMs - a.recordedAtEpochMs)
     .slice(0, MAX_REPLAY_COUNT);
@@ -191,8 +200,10 @@ export function saveMatchReplay(replay: HexScriptReplayV1): HexScriptReplayV1[] 
   return next;
 }
 
-export function deleteMatchReplay(roomId: string): HexScriptReplayV1[] {
-  const next = loadMatchReplayHistory().filter((item) => item.roomId !== roomId);
+export function deleteMatchReplay(keyOrRoomId: string): HexScriptReplayV1[] {
+  const next = loadMatchReplayHistory().filter(
+    (item) => getReplayStorageKey(item) !== keyOrRoomId && item.roomId !== keyOrRoomId
+  );
   if (typeof window !== "undefined" && window.localStorage) {
     try {
       window.localStorage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(next));
@@ -394,6 +405,7 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
     const center = initialCenters.get(p.seatIndex);
     return {
       ...p,
+      budget: null,
       defeated: false,
       cityCenterRow: center ? center.row : p.cityCenterRow,
       cityCenterCol: center ? center.col : p.cityCenterCol,

@@ -137,6 +137,7 @@ export interface SyntaxCheckResponse {
 export interface HealthResponse {
   status: string;
   service?: string;
+  activeRooms?: number;
 }
 
 export interface RoomSummaryItem {

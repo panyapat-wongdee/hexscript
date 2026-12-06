@@ -2667,4 +2667,37 @@ describe("PlayWorkspace", () => {
       window.matchMedia = prevMatchMedia;
     }
   });
+
+  it("switches to Code tab on mobile Quick Simulate error and shows Revise (-revCost) on dirty REVISION", async () => {
+    const base = makeRoom({
+      roomId: "MOB01",
+      mode: "ONE_PLAYER_BOT",
+      phase: "REVISION",
+      activeSeatIndex: 0,
+      viewerSeat: 0,
+      myPlan: "done",
+    });
+    const { store } = createHarness(base);
+    saveSeatSession({
+      roomId: "MOB01",
+      seatToken: "tok-mob",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Commander 1",
+    });
+
+    render(<PlayWorkspace roomId="MOB01" store={store} skipLocalMonacoBootstrap />);
+    await screen.findByTestId("mobile-sticky-action-bar");
+
+    act(() => {
+      store.getState().setDraftPlan("invalid_kw ???");
+    });
+
+    const stickyBar = screen.getByTestId("mobile-sticky-action-bar");
+    expect(stickyBar).toHaveTextContent(`Revise (-${base.config.revCost})`);
+
+    const quickSimBtn = screen.getByRole("button", { name: "Quick Simulate" });
+    fireEvent.click(quickSimBtn);
+    expect(screen.getByRole("tab", { name: "Code" })).toHaveAttribute("aria-selected", "true");
+  });
 });

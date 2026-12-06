@@ -243,4 +243,27 @@ describe("ReplayWorkspace", () => {
       Object.defineProperty(navigator, "clipboard", { value: prevClipboard, configurable: true });
     }
   });
+
+  it("ignores ArrowRight/Space on SVG hex role=button tiles and loads #replay2= on hashchange", async () => {
+    const r = makeReplay();
+    saveMatchReplay(r);
+    render(<ReplayWorkspace />);
+
+    const tile00 = await screen.findByRole("button", { name: /Hex row 0, col 0/i });
+    tile00.focus();
+    fireEvent.keyDown(tile00, { key: "ArrowRight", bubbles: true });
+    // Cursor should still be 0 (not scrubbed to 1)
+    const scrubber = screen.getByRole("slider", { name: /replay timeline/i }) as HTMLInputElement;
+    expect(scrubber.value).toBe("0");
+
+    const hashReplay = { ...makeReplay(), roomId: "HASH99" };
+    const { encodeReplayToHashAsync } = await import("@/lib/replay");
+    const hash = await encodeReplayToHashAsync(hashReplay);
+    window.location.hash = hash;
+    await act(async () => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    const matches = await screen.findAllByText("HASH99");
+    expect(matches.length).toBeGreaterThanOrEqual(1);
+  });
 });

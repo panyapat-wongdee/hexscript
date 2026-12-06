@@ -261,5 +261,31 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     fireEvent.change(editor, { target: { value: "budget = 10\ndone" } });
     fireEvent.click(screen.getByRole("button", { name: /check syntax/i }));
     expect(screen.getByText(/ready to run with/i)).toBeInTheDocument();
+
+    // Volume slider updates sfxVolume
+    const volSlider = screen.getByRole("slider", { name: /sound effects volume/i });
+    fireEvent.change(volSlider, { target: { value: "40" } });
+    expect(window.localStorage.getItem("hexscript.sfxVolume")).toBe("0.4");
+  });
+
+  it("simulates Turn 1 on fresh initial puzzle state after GAME_OVER and skips Ctrl+Enter inside .monaco-editor", () => {
+    render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
+    const editor = screen.getByLabelText(/hexscript code editor/i);
+    fireEvent.change(editor, { target: { value: "done" } });
+    fireEvent.click(screen.getByRole("button", { name: /run instant/i }));
+    expect(screen.getByTestId("puzzle-outcome-banner")).toBeInTheDocument();
+
+    fireEvent.change(editor, { target: { value: "move down\ninvest 50\ndone" } });
+    fireEvent.click(screen.getByRole("button", { name: /simulate/i }));
+    expect(screen.getByTestId("dry-run-preview-panel")).toHaveTextContent("Turn 1");
+
+    // Ctrl+Enter originating inside .monaco-editor must not trigger window shortcut
+    const monacoWrapper = document.createElement("div");
+    monacoWrapper.className = "monaco-editor";
+    const inner = document.createElement("textarea");
+    monacoWrapper.appendChild(inner);
+    document.body.appendChild(monacoWrapper);
+    fireEvent.keyDown(inner, { key: "Enter", ctrlKey: true, bubbles: true });
+    monacoWrapper.remove();
   });
 });

@@ -479,14 +479,20 @@ export function CreateRoomForm({
 
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <Label>Match Archetype</Label>
+          <span id="match-archetype-label" className="text-sm font-medium leading-none">
+            Match Archetype
+          </span>
           {archetype === "custom" && (
             <span className="rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
               Custom
             </span>
           )}
         </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          role="group"
+          aria-labelledby="match-archetype-label"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4"
+        >
           {MATCH_ARCHETYPES.map((preset) => {
             const selected = archetype === preset.id;
             return (
@@ -513,8 +519,14 @@ export function CreateRoomForm({
       </div>
 
       <div className="space-y-2">
-        <Label>Match Mode</Label>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <span id="match-mode-label" className="block text-sm font-medium leading-none">
+          Match Mode
+        </span>
+        <div
+          role="group"
+          aria-labelledby="match-mode-label"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        >
           <button
             type="button"
             aria-pressed={mode === "ONE_PLAYER_BOT"}
@@ -548,11 +560,13 @@ export function CreateRoomForm({
 
       {mode === "ONE_PLAYER_BOT" && (
         <div className="space-y-2">
-          <Label htmlFor="bot-difficulty">Bot Difficulty</Label>
+          <span id="bot-difficulty-label" className="block text-sm font-medium leading-none">
+            Bot Difficulty
+          </span>
           <div
             id="bot-difficulty"
             role="group"
-            aria-label="Bot Difficulty"
+            aria-labelledby="bot-difficulty-label"
             className="grid grid-cols-1 gap-2 sm:grid-cols-2"
           >
             {BOT_DIFFICULTIES.map((option) => {
@@ -579,11 +593,13 @@ export function CreateRoomForm({
             })}
           </div>
           <div className="space-y-1.5 pt-2">
-            <Label htmlFor="bot-personality">Bot Personality</Label>
+            <span id="bot-personality-label" className="block text-sm font-medium leading-none">
+              Bot Personality
+            </span>
             <div
               id="bot-personality"
               role="group"
-              aria-label="Bot Personality"
+              aria-labelledby="bot-personality-label"
               className="flex flex-wrap gap-1.5"
             >
               {BOT_PERSONALITIES.map((option) => {
@@ -595,7 +611,7 @@ export function CreateRoomForm({
                     aria-pressed={selected}
                     onClick={() => setBotPersonality(option.value)}
                     className={cn(
-                      "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                      "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       selected
                         ? "border-primary bg-primary/15 text-foreground"
                         : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
