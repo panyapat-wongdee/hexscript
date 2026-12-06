@@ -182,6 +182,98 @@ class RoomBroadcasterTest {
         assertEquals(0, broadcaster.trackedRoomLockCount());
     }
 
+    @Test
+    void clearRoomBaselinesPreservesActiveRoomLockWhileEvictRoomRemovesIt() {
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+
+        GameSession session = GameSession.withSpawns(
+                "ACT101",
+                GameMode.ONE_PLAYER_BOT,
+                config6x6(),
+                com.hexscript.bot.BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        broadcaster.broadcastRoomState(session);
+        assertEquals(1, broadcaster.trackedRoomLockCount());
+
+        broadcaster.clearRoomBaselines("ACT101");
+        assertEquals(1, broadcaster.trackedRoomLockCount());
+
+        broadcaster.evictRoom("ACT101");
+        assertEquals(0, broadcaster.trackedRoomLockCount());
+    }
+
+    @Test
+    void retainActiveRoomsWithLivePredicateDoesNotPruneNewlyCreatedRoom() {
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+
+        GameSession active = GameSession.withSpawns(
+                "LIVE1",
+                GameMode.ONE_PLAYER_BOT,
+                config6x6(),
+                com.hexscript.bot.BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        GameSession stale = GameSession.withSpawns(
+                "OLD1",
+                GameMode.ONE_PLAYER_BOT,
+                config6x6(),
+                com.hexscript.bot.BotDifficulty.EASY,
+                "Bob",
+                "tok-1",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        broadcaster.broadcastRoomState(active);
+        broadcaster.broadcastRoomState(stale);
+        assertEquals(2, broadcaster.trackedRoomLockCount());
+
+        broadcaster.retainActiveRooms(roomId -> "LIVE1".equals(roomId));
+        assertEquals(1, broadcaster.trackedRoomLockCount());
+    }
+
+    @Test
+    void unconnectedSpectatorDoesNotGetPreSeededForDeltaBeforeSnapshot() {
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+
+        GameSession session = GameSession.withSpawns(
+                "SPC888",
+                GameMode.ONE_PLAYER_BOT,
+                config6x6(),
+                com.hexscript.bot.BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5)),
+                true
+        );
+        session.submitPlan(0, "invest 10\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+        // Spectator added via REST while EXECUTING, before WS connect/subscribe
+        session.addSpectator("spec-unconn", "Watcher");
+        broadcaster.broadcastRoomState(session);
+        reset(messagingTemplate);
+
+        // Spectator now connects and a scheduler tick runs before /sync
+        session.markSeatConnected(SeatPrincipal.SPECTATOR_SEAT, "spec-unconn", 1_500L);
+        assertTrue(session.stepExecution(1_800L));
+        broadcaster.broadcastRoomTick(session);
+
+        ArgumentCaptor<Object> specCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSendToUser(eq("spec-unconn"), eq("/queue/state"), specCaptor.capture());
+        RoomViewResponse firstDelivered = assertInstanceOf(RoomViewResponse.class, specCaptor.getValue());
+        assertEquals("SNAPSHOT", firstDelivered.kind());
+    }
+
     private static void assertFalseAllTilesReplaced(List<TileView> changedTiles, int totalTiles) {
         assertTrue(!changedTiles.isEmpty() && changedTiles.size() < totalTiles,
                 "Expected partial changedTiles (< " + totalTiles + "), got " + changedTiles.size());

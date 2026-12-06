@@ -958,7 +958,7 @@ public final class GameEngine {
                 territoryControlStreak[seat] = 0;
                 continue;
             }
-            int owned = territory.ownedCoords(seat).size();
+            int owned = territory.countOwned(seat);
             if (owned * 100 >= nonObstacles * thresholdPct) {
                 territoryControlStreak[seat]++;
                 if (territoryControlStreak[seat] >= 2) {

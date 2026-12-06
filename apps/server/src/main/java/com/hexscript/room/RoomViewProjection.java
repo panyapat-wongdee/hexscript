@@ -149,7 +149,7 @@ public final class RoomViewProjection {
     }
 
     private static Set<HexGrid.Coord> computeVisionSet(GameEngine engine, int viewerSeat) {
-        return engine.computeVisionSet(viewerSeat);
+        return engine.cachedVisionSet(viewerSeat);
     }
 
     private static List<TileView> projectTiles(

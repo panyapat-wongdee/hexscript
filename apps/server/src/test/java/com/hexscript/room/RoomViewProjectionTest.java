@@ -463,4 +463,37 @@ class RoomViewProjectionTest {
         assertTrue(aliceView.recentEvents().stream()
                 .anyMatch(e -> e.seatIndex() == 1 && e.turn() == 1 && e.redacted() && "HIDDEN".equals(e.type())));
     }
+
+    @Test
+    void destroyingIsolatedOpponentTileInFogStillShowsShootEventToVictim() {
+        GameConfig fogConfig = new GameConfig(8, 8, 30, 60, 10_000, 100, 100, 1_000_000, 5, true, 10_000, 5, 100, false, true, 0);
+        GameSession session = GameSession.withSpawns(
+                "FOGKILL",
+                GameMode.TWO_PLAYER_ONLINE,
+                fogConfig,
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(6, 6)),
+                false
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        // Bob owns an isolated outpost at (3,2) adjacent to Alice's City Center (2,2)
+        session.engine().territory().regionAt(3, 2).claimOrAddDeposit(1, 5);
+
+        session.submitPlan(0, "shoot down 50\ndone", 1_200L);
+        session.submitPlan(1, "done", 1_300L);
+        session.executeTurn(0, 1_400L);
+
+        // Execute shoot down 50 -> destroys Bob's isolated tile at (3,2)
+        assertTrue(session.stepExecution(1_800L));
+
+        RoomViewResponse bobView = session.viewForSeat(1);
+        assertTrue(bobView.recentEvents().stream()
+                .anyMatch(e -> "SHOOT".equals(e.type())
+                        && !e.redacted()
+                        && Integer.valueOf(3).equals(e.row())
+                        && Integer.valueOf(2).equals(e.col())));
+    }
 }

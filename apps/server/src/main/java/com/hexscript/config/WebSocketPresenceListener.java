@@ -9,6 +9,7 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
+import org.springframework.web.socket.messaging.SessionSubscribeEvent;
 
 import java.security.Principal;
 import java.time.Clock;
@@ -64,7 +65,13 @@ public class WebSocketPresenceListener {
             if (disconnectedTombstones.remove(wsSessionId) != null) {
                 return;
             }
-            principalByWsSessionId.put(wsSessionId, principal);
+            SeatPrincipal previous = principalByWsSessionId.put(wsSessionId, principal);
+            if (previous != null && !Objects.equals(previous.seatToken(), principal.seatToken())) {
+                activeSessionsByToken.computeIfPresent(previous.seatToken(), (t, set) -> {
+                    set.remove(wsSessionId);
+                    return set.isEmpty() ? null : set;
+                });
+            }
             activeSessionsByToken.compute(principal.seatToken(), (token, existing) -> {
                 Set<String> set = existing != null ? existing : ConcurrentHashMap.newKeySet();
                 if (set.isEmpty()) {
@@ -76,6 +83,18 @@ public class WebSocketPresenceListener {
         }
         if (stateChanged[0]) {
             roomManager.findSession(principal.roomId()).ifPresent(broadcaster::broadcastRoomState);
+        }
+    }
+
+    @EventListener
+    public void onSessionSubscribe(SessionSubscribeEvent event) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.wrap(event.getMessage());
+        if (!"/user/queue/state".equals(accessor.getDestination())) {
+            return;
+        }
+        SeatPrincipal principal = extractPrincipal(event.getUser(), accessor.getUser());
+        if (principal != null) {
+            broadcaster.clearPrincipalBaseline(principal.getName());
         }
     }
 

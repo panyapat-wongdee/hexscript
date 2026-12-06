@@ -185,7 +185,7 @@ public class TurnScheduler {
             if (!roomManager.isEmpty()) {
                 return false;
             }
-            broadcaster.retainActiveRooms(Set.of());
+            broadcaster.retainActiveRooms(ignored -> false);
             stop();
             return true;
         }
@@ -223,9 +223,7 @@ public class TurnScheduler {
         if (lastEvictionEpochMs == Long.MIN_VALUE || nowMs - lastEvictionEpochMs >= evictionIntervalMs) {
             lastEvictionEpochMs = nowMs;
             roomManager.evictExpiredRooms(nowMs, idleTtlMs, finishedTtlMs);
-            broadcaster.retainActiveRooms(roomManager.activeSessions().stream()
-                    .map(GameSession::roomId)
-                    .collect(java.util.stream.Collectors.toSet()));
+            broadcaster.retainActiveRooms(roomId -> roomManager.findSession(roomId).isPresent());
             if (stopIfEmpty()) {
                 return;
             }

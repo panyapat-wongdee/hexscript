@@ -529,11 +529,18 @@ public final class GameSession {
                 && nowMs - seats[0].joinedAtEpochMs() >= 30_000L) {
             return seats[0].joinedAtEpochMs() + UNCONNECTED_JOIN_GRACE_MS;
         }
-        if (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null) {
-            return finishedEpochMs + finishedTtlMs;
+        Long finishedDeadline = (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null)
+                ? finishedEpochMs + finishedTtlMs
+                : null;
+        Long idleDeadline = (idleTtlMs > 0) ? ownerLastActivityEpochMs + idleTtlMs : null;
+        if (finishedDeadline != null && idleDeadline != null) {
+            return Math.min(finishedDeadline, idleDeadline);
         }
-        if (idleTtlMs > 0 && (ownerLastActivityEpochMs + idleTtlMs) - nowMs < 120_000L) {
-            return ownerLastActivityEpochMs + idleTtlMs;
+        if (finishedDeadline != null) {
+            return finishedDeadline;
+        }
+        if (idleDeadline != null && idleDeadline - nowMs < 120_000L) {
+            return idleDeadline;
         }
         return null;
     }
@@ -550,10 +557,17 @@ public final class GameSession {
                 && nowMs - seats[0].joinedAtEpochMs() >= 30_000L) {
             return "UNCONNECTED";
         }
-        if (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null) {
+        Long finishedDeadline = (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null)
+                ? finishedEpochMs + finishedTtlMs
+                : null;
+        Long idleDeadline = (idleTtlMs > 0) ? ownerLastActivityEpochMs + idleTtlMs : null;
+        if (finishedDeadline != null && idleDeadline != null) {
+            return idleDeadline < finishedDeadline ? "IDLE" : "GAME_OVER";
+        }
+        if (finishedDeadline != null) {
             return "GAME_OVER";
         }
-        if (idleTtlMs > 0 && (ownerLastActivityEpochMs + idleTtlMs) - nowMs < 120_000L) {
+        if (idleDeadline != null && idleDeadline - nowMs < 120_000L) {
             return "IDLE";
         }
         return null;
@@ -655,6 +669,29 @@ public final class GameSession {
                 principals.add(new SeatPrincipal(roomId, SeatPrincipal.SPECTATOR_SEAT, token));
             }
             return List.copyOf(principals);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean isViewerConnected(SeatPrincipal principal) {
+        if (principal == null) {
+            return false;
+        }
+        lock.lock();
+        try {
+            if (principal.isSpectator()) {
+                SpectatorEntry entry = spectatorTokens.get(principal.seatToken());
+                return entry != null && entry.wsConnected;
+            }
+            int idx = principal.seatIndex();
+            if (idx < 0 || idx >= seats.length) {
+                return false;
+            }
+            PlayerSeat seat = seats[idx];
+            return seat.isJoined()
+                    && Objects.equals(principal.seatToken(), seat.seatToken())
+                    && seat.isWsConnected();
         } finally {
             lock.unlock();
         }
@@ -1252,6 +1289,7 @@ public final class GameSession {
                 return false;
             }
             seat.markDisconnected(nowMs + playerGraceMs);
+            rematchReady[seatIndex] = false;
             if (allHumanSeatsDisconnectedLocked()) {
                 abandonedDeadlineEpochMs = nowMs + abandonedGraceMs;
             }
@@ -1496,6 +1534,7 @@ public final class GameSession {
         activeSeat.setLastExecutedLine(executedLine > 0 ? executedLine : null);
 
         PlanAction action = nextOpt.get();
+        List<java.util.Set<HexGrid.Coord>> preVision = capturePreActionVisionLocked();
         GameEngine.ActionOutcome outcome = engine.executeAction(action);
         matchStats[activeIdx].record(outcome.metrics());
         if (observePeaks) {
@@ -1509,7 +1548,7 @@ public final class GameSession {
                     "Seat " + activeIdx + " reached turn statement limit (" + config.maxStatementsPerTurn() + ")"
             ));
         }
-        recordEventLocked(outcome.event());
+        recordEventLocked(outcome.event(), preVision);
 
         if (outcome.winnerSeat().isPresent() || engine.isGameOver()) {
             int winner = outcome.winnerSeat().orElseGet(() -> engine.winnerSeat().orElseThrow());
@@ -1717,7 +1756,22 @@ public final class GameSession {
         return new MatchStatsSummary(items);
     }
 
+    private List<java.util.Set<HexGrid.Coord>> capturePreActionVisionLocked() {
+        if (!(Boolean.TRUE.equals(config.fogOfWar()) || mode == GameMode.TWO_PLAYER_ONLINE)) {
+            return null;
+        }
+        List<java.util.Set<HexGrid.Coord>> pre = new ArrayList<>(seats.length);
+        for (int s = 0; s < seats.length; s++) {
+            pre.add(engine.cachedVisionSet(s));
+        }
+        return pre;
+    }
+
     private void recordEventLocked(TurnEvent event) {
+        recordEventLocked(event, null);
+    }
+
+    private void recordEventLocked(TurnEvent event, List<java.util.Set<HexGrid.Coord>> preVision) {
         if (eventLog.size() >= MAX_EVENT_HISTORY) {
             eventLog.removeFirst();
         }
@@ -1731,7 +1785,8 @@ public final class GameSession {
             HexGrid.Coord coord = new HexGrid.Coord(event.row(), event.col());
             visibleAtRecord = new boolean[seats.length];
             for (int s = 0; s < seats.length; s++) {
-                visibleAtRecord[s] = engine.cachedVisionSet(s).contains(coord);
+                boolean visibleBefore = preVision != null && s < preVision.size() && preVision.get(s).contains(coord);
+                visibleAtRecord[s] = visibleBefore || engine.cachedVisionSet(s).contains(coord);
             }
         }
         eventLog.addLast(new SequencedEvent(seq, event, visibleAtRecord));
