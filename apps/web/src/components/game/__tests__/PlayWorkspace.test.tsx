@@ -2623,4 +2623,48 @@ describe("PlayWorkspace", () => {
     expect(boardTab).toHaveAttribute("aria-selected", "true");
     expect(boardTab).toHaveFocus();
   });
+
+  it("renders ServerWakeupOverlay when reconnecting an already-loaded room and omits desktop tabpanel roles", async () => {
+    const base = makeRoom({
+      roomId: "WAKE02",
+      mode: "ONE_PLAYER_BOT",
+      phase: "REVISION",
+      viewerSeat: 0,
+    });
+    const prevMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(min-width: 1024px)",
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const { store } = createHarness(base);
+      saveSeatSession({
+        roomId: "WAKE02",
+        seatToken: "tok-wake",
+        seatIndex: 0,
+        mode: "ONE_PLAYER_BOT",
+        playerName: "Commander 1",
+      });
+
+      render(<PlayWorkspace roomId="WAKE02" store={store} skipLocalMonacoBootstrap />);
+      await screen.findByTestId("hex-board-scroll-container");
+
+      // Desktop viewport must not expose orphaned tabpanel roles tied to hidden mobile tabs
+      expect(screen.queryAllByRole("tabpanel")).toHaveLength(0);
+
+      // Simulate wakingUp while room is already hydrated (preserveState: true)
+      act(() => {
+        store.setState({ wakingUp: true, wakeElapsedMs: 5_000 });
+      });
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    } finally {
+      window.matchMedia = prevMatchMedia;
+    }
+  });
 });

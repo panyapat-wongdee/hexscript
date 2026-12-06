@@ -4,16 +4,6 @@ import type { SyntaxDiagnostic } from "@/types/hexscript";
 export const HEXSCRIPT_LANGUAGE_ID = "hexscript";
 export const HEXSCRIPT_THEME_ID = "hexscript-dark";
 
-export const HEXSCRIPT_KEYWORDS = [
-  "if",
-  "then",
-  "else",
-  "while",
-  "opponent",
-  "nearby",
-  "canmove",
-] as const;
-
 export const HEXSCRIPT_FUNCTIONS = ["min", "max", "abs"] as const;
 
 export const HEXSCRIPT_ACTIONS = [
@@ -584,10 +574,7 @@ export function registerHexScriptLanguage(monaco: typeof Monaco): void {
 
       const fullSource = typeof model.getValue === "function" ? model.getValue() : "";
       const seenLabels = new Set(HEXSCRIPT_COMPLETION_ITEMS.map((i) => i.label));
-      const assignRegex = /\b([a-zA-Z][a-zA-Z0-9_]*)\s*=/g;
-      let match: RegExpExecArray | null;
-      while ((match = assignRegex.exec(fullSource)) !== null) {
-        const varName = match[1];
+      for (const varName of extractAssignedVariables(fullSource)) {
         if (!seenLabels.has(varName)) {
           seenLabels.add(varName);
           suggestions.push({
@@ -611,6 +598,24 @@ export function registerHexScriptLanguage(monaco: typeof Monaco): void {
       return { suggestions };
     },
   });
+}
+
+export function extractAssignedVariables(source: string): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  const assignRegex = /\b([a-zA-Z][a-zA-Z0-9_]*)\s*=(?!=)/g;
+  for (const rawLine of source.split(/\r?\n/)) {
+    const codeOnly = rawLine.replace(/#.*$/, "");
+    let match: RegExpExecArray | null;
+    while ((match = assignRegex.exec(codeOnly)) !== null) {
+      const varName = match[1];
+      if (!seen.has(varName)) {
+        seen.add(varName);
+        result.push(varName);
+      }
+    }
+  }
+  return result;
 }
 
 const MARKER_SEVERITY_WARNING = 4 as Monaco.MarkerSeverity;

@@ -32,7 +32,12 @@ import {
   rematchRoom,
   resignRoom,
 } from "@/lib/api";
-import { playSfxCue, resumeSfxContext } from "@/lib/sound";
+import {
+  playSfxCue,
+  playTurnReady,
+  playUrgentTick,
+  resumeSfxContext,
+} from "@/lib/sound";
 import {
   simulateTurnPreview,
   type TurnSimulationResult,
@@ -255,6 +260,21 @@ function RoomContent({
     }
   }
   const [mobileTab, setMobileTab] = useState<"board" | "code" | "intel">("board");
+  const isDesktopViewport = useSyncExternalStore(
+    (onStoreChange) => {
+      if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+        return () => {};
+      }
+      const mql = window.matchMedia("(min-width: 1024px)");
+      mql.addEventListener?.("change", onStoreChange);
+      return () => mql.removeEventListener?.("change", onStoreChange);
+    },
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(min-width: 1024px)").matches,
+    () => false
+  );
   const [simulationState, setSimulationState] = useState<{
     draft: string;
     phase: string;
@@ -612,8 +632,8 @@ function RoomContent({
           <div className="space-y-4 lg:col-span-7">
             <div
               id="mobile-panel-board"
-              role="tabpanel"
-              aria-labelledby="mobile-tab-board"
+              role={isDesktopViewport ? undefined : "tabpanel"}
+              aria-labelledby={isDesktopViewport ? undefined : "mobile-tab-board"}
               className={cn(mobileTab === "board" ? "block" : "hidden lg:block")}
             >
               <HexBoard
@@ -636,8 +656,8 @@ function RoomContent({
 
             <div
               id="mobile-panel-intel"
-              role="tabpanel"
-              aria-labelledby="mobile-tab-intel"
+              role={isDesktopViewport ? undefined : "tabpanel"}
+              aria-labelledby={isDesktopViewport ? undefined : "mobile-tab-intel"}
               className={cn(
                 "grid-cols-1 gap-4 md:grid-cols-2",
                 mobileTab === "intel" ? "grid" : "hidden lg:grid"
@@ -703,8 +723,8 @@ function RoomContent({
 
             <div
               id="mobile-panel-code"
-              role="tabpanel"
-              aria-labelledby="mobile-tab-code"
+              role={isDesktopViewport ? undefined : "tabpanel"}
+              aria-labelledby={isDesktopViewport ? undefined : "mobile-tab-code"}
               className={cn(
                 "space-y-4",
                 mobileTab === "code" ? "block" : "hidden lg:block"
@@ -840,6 +860,8 @@ export function PlayWorkspace({
   const followActionRef = useRef(followAction);
   const prevEventsRef = useRef<TurnEventView[] | null>(null);
   const prevCrewBySeatRef = useRef<Map<number, TileCoord>>(new Map());
+  const prevPhaseStateRef = useRef<{ phase: string; activeSeatIndex: number; realTurn: number } | null>(null);
+  const lastUrgentSecondRef = useRef<number | null>(null);
   const vfxIdRef = useRef(0);
   const vfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const activeRoomIdRef = useRef(normalizedRoomId);
@@ -975,8 +997,27 @@ export function PlayWorkspace({
       if (!nextRoom) {
         prevEventsRef.current = null;
         prevCrewBySeatRef.current.clear();
+        prevPhaseStateRef.current = null;
         return;
       }
+
+      const prevPhaseState = prevPhaseStateRef.current;
+      if (
+        prevPhaseState !== null &&
+        nextRoom.viewerSeat >= 0 &&
+        nextRoom.phase === "REVISION" &&
+        nextRoom.activeSeatIndex === nextRoom.viewerSeat &&
+        (prevPhaseState.phase !== "REVISION" ||
+          prevPhaseState.activeSeatIndex !== nextRoom.viewerSeat ||
+          prevPhaseState.realTurn !== nextRoom.realTurn)
+      ) {
+        playTurnReady(sfxMutedRef.current);
+      }
+      prevPhaseStateRef.current = {
+        phase: nextRoom.phase,
+        activeSeatIndex: nextRoom.activeSeatIndex,
+        realTurn: nextRoom.realTurn,
+      };
 
       const prevEvents = prevEventsRef.current;
       if (prevEvents === null) {
@@ -1126,6 +1167,34 @@ export function PlayWorkspace({
       timers.clear();
     };
   }, [highlightTile, store]);
+
+  useEffect(() => {
+    lastUrgentSecondRef.current = null;
+    if (
+      !room ||
+      room.config.unlimitedTimers ||
+      room.phaseDeadlineEpochMs === null ||
+      room.viewerSeat < 0 ||
+      sfxMuted
+    ) {
+      return;
+    }
+    const isMyTurnTimer =
+      room.phase === "INIT_PLANNING" ||
+      (room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat);
+    if (!isMyTurnTimer) {
+      return;
+    }
+    const deadlineMs = room.phaseDeadlineEpochMs;
+    const interval = setInterval(() => {
+      const remainingSec = Math.ceil((deadlineMs - (Date.now() + clockOffsetMs)) / 1000);
+      if (remainingSec >= 1 && remainingSec <= 5 && lastUrgentSecondRef.current !== remainingSec) {
+        lastUrgentSecondRef.current = remainingSec;
+        playUrgentTick(sfxMutedRef.current);
+      }
+    }, 500);
+    return () => clearInterval(interval);
+  }, [clockOffsetMs, room, sfxMuted]);
 
   function handleToggleSfx() {
     setSfxMuted((prev) => {
@@ -1464,72 +1533,79 @@ export function PlayWorkspace({
   }
 
   return (
-    <RoomContent
-      key={normalizedRoomId}
-      room={room}
-      seatToken={activeToken}
-      connectionStatus={connectionStatus}
-      fatalSessionError={fatalSessionError}
-      errorBanner={visibleErrorBanner}
-      draftPlan={draftPlan}
-      isDirty={isDirty}
-      validating={validating}
-      editorDiagnostics={editorDiagnostics}
-      selectedTile={selectedTile}
-      highlightedTile={highlightedTile}
-      skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
-      closingRoom={closingRoom}
-      resigning={resigning}
-      leavingSpectate={leavingSpectate}
-      convertingToBot={convertingToBot}
-      continuingVsBot={continuingVsBot}
-      rematching={rematching}
-      sfxMuted={sfxMuted}
-      followAction={followAction}
-      vfxEffects={vfxEffects}
-      activeEmote={activeEmote}
-      clockOffsetMs={clockOffsetMs}
-      onToggleSfx={handleToggleSfx}
-      onToggleFollowAction={setFollowAction}
-      onSyncRoom={syncRoom}
-      onReconnect={!fatalSessionError ? reconnectRoom : undefined}
-      onCloseRoom={
-        room.viewerSeat === 0 ||
-        (room.mode === "ONE_PLAYER_BOT" && room.viewerSeat >= 0)
-          ? () => void handleCloseRoom()
-          : undefined
-      }
-      onResign={room.viewerSeat >= 0 ? () => void handleResign() : undefined}
-      onLeaveSpectate={
-        room.viewerSeat < 0 ? () => void handleLeaveSpectate() : undefined
-      }
-      onRematch={room.viewerSeat >= 0 ? () => void handleRematch() : undefined}
-      onContinueVsBot={
-        room.viewerSeat >= 0
-          ? (difficulty) => void handleContinueVsBot(difficulty)
-          : undefined
-      }
-      onSendEmote={
-        room.mode === "TWO_PLAYER_ONLINE" && room.viewerSeat >= 0
-          ? sendEmote
-          : undefined
-      }
-      onConvertToBot={
-        room.viewerSeat === 0 && room.mode === "TWO_PLAYER_ONLINE"
-          ? (difficulty) => void handleConvertToBot(difficulty)
-          : undefined
-      }
-      onClearError={handleClearErrorBanner}
-      onResetInvalidSession={handleResetInvalidSession}
-      onSelectTile={selectTile}
-      onFocusTile={handleFocusTile}
-      onExecuteTurn={executeTurn}
-      onSetAutoPlay={setAutoPlay}
-      onSetPlayback={setPlayback}
-      onStepPlayback={stepPlayback}
-      onChangeDraft={setDraftPlan}
-      onValidateDraft={() => void validateDraftPlan()}
-      onSubmitPlan={submitPlan}
-    />
+    <>
+      <RoomContent
+        key={normalizedRoomId}
+        room={room}
+        seatToken={activeToken}
+        connectionStatus={connectionStatus}
+        fatalSessionError={fatalSessionError}
+        errorBanner={visibleErrorBanner}
+        draftPlan={draftPlan}
+        isDirty={isDirty}
+        validating={validating}
+        editorDiagnostics={editorDiagnostics}
+        selectedTile={selectedTile}
+        highlightedTile={highlightedTile}
+        skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
+        closingRoom={closingRoom}
+        resigning={resigning}
+        leavingSpectate={leavingSpectate}
+        convertingToBot={convertingToBot}
+        continuingVsBot={continuingVsBot}
+        rematching={rematching}
+        sfxMuted={sfxMuted}
+        followAction={followAction}
+        vfxEffects={vfxEffects}
+        activeEmote={activeEmote}
+        clockOffsetMs={clockOffsetMs}
+        onToggleSfx={handleToggleSfx}
+        onToggleFollowAction={setFollowAction}
+        onSyncRoom={syncRoom}
+        onReconnect={!fatalSessionError ? reconnectRoom : undefined}
+        onCloseRoom={
+          room.viewerSeat === 0 ||
+          (room.mode === "ONE_PLAYER_BOT" && room.viewerSeat >= 0)
+            ? () => void handleCloseRoom()
+            : undefined
+        }
+        onResign={room.viewerSeat >= 0 ? () => void handleResign() : undefined}
+        onLeaveSpectate={
+          room.viewerSeat < 0 ? () => void handleLeaveSpectate() : undefined
+        }
+        onRematch={room.viewerSeat >= 0 ? () => void handleRematch() : undefined}
+        onContinueVsBot={
+          room.viewerSeat >= 0
+            ? (difficulty) => void handleContinueVsBot(difficulty)
+            : undefined
+        }
+        onSendEmote={
+          room.mode === "TWO_PLAYER_ONLINE" && room.viewerSeat >= 0
+            ? sendEmote
+            : undefined
+        }
+        onConvertToBot={
+          room.viewerSeat === 0 && room.mode === "TWO_PLAYER_ONLINE"
+            ? (difficulty) => void handleConvertToBot(difficulty)
+            : undefined
+        }
+        onClearError={handleClearErrorBanner}
+        onResetInvalidSession={handleResetInvalidSession}
+        onSelectTile={selectTile}
+        onFocusTile={handleFocusTile}
+        onExecuteTurn={executeTurn}
+        onSetAutoPlay={setAutoPlay}
+        onSetPlayback={setPlayback}
+        onStepPlayback={stepPlayback}
+        onChangeDraft={setDraftPlan}
+        onValidateDraft={() => void validateDraftPlan()}
+        onSubmitPlan={submitPlan}
+      />
+      <ServerWakeupOverlay
+        open={wakingUp}
+        elapsedMs={wakeElapsedMs}
+        onCancel={cancelWakeup}
+      />
+    </>
   );
 }
