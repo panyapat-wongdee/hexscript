@@ -37,8 +37,8 @@ test.describe("HexScript 2P Multiplayer, Spectator & Rematch E2E", () => {
 
       // Guest joins via direct room link Join Gate
       await guestPage.goto(`/play/${roomId}`, { waitUntil: "domcontentloaded" });
-      await guestPage.getByLabel(/your name/i).fill("GuestBeta");
-      await guestPage.getByRole("button", { name: /join as seat 2/i }).click();
+      await guestPage.getByLabel(/player name/i).fill("GuestBeta");
+      await guestPage.getByRole("button", { name: /join match/i }).click();
       await expect(guestPage.getByTestId("hex-board-scroll-container")).toBeVisible({ timeout: 20_000 });
 
       // Both players submit initial plans
