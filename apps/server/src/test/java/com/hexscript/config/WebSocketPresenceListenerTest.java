@@ -17,6 +17,7 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
+import org.springframework.web.socket.messaging.SessionSubscribeEvent;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -158,5 +159,55 @@ class WebSocketPresenceListenerTest {
         listener.onSessionDisconnect(new SessionDisconnectEvent(
                 this, stompMessage(StompCommand.DISCONNECT, "ws-pipe-1", principal), "ws-pipe-1", CloseStatus.NORMAL, principal));
         verify(interceptor, times(1)).clearSession("ws-pipe-1");
+    }
+
+    @Test
+    void sessionSubscribeToUserStateQueueClearsBaseline() {
+        Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(70_000L), ZoneOffset.UTC);
+        RoomManager roomManager = new RoomManager(fixedClock);
+        RoomBroadcaster broadcaster = mock(RoomBroadcaster.class);
+        WebSocketPresenceListener listener = new WebSocketPresenceListener(roomManager, broadcaster, fixedClock);
+
+        CreateRoomResponse room = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "Alice", BotDifficulty.NORMAL, GameConfig.defaults(), true));
+        SeatPrincipal principal = new SeatPrincipal(room.roomId(), 0, room.seatToken());
+
+        StompHeaderAccessor subAccessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        subAccessor.setSessionId("ws-sub-1");
+        subAccessor.setDestination("/user/queue/state");
+        subAccessor.setUser(principal);
+        Message<byte[]> subMsg = MessageBuilder.createMessage(new byte[0], subAccessor.getMessageHeaders());
+        listener.onSessionSubscribe(new SessionSubscribeEvent(this, subMsg, principal));
+
+        verify(broadcaster, times(1)).clearPrincipalBaseline(principal.getName());
+    }
+
+    @Test
+    void reconnectingSameWsSessionIdWithNewPrincipalCleansOldTokenMapping() {
+        Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(80_000L), ZoneOffset.UTC);
+        RoomManager roomManager = new RoomManager(fixedClock);
+        RoomBroadcaster broadcaster = mock(RoomBroadcaster.class);
+        WebSocketPresenceListener listener = new WebSocketPresenceListener(roomManager, broadcaster, fixedClock);
+
+        CreateRoomResponse room = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(), true));
+        var guest = roomManager.joinRoom(room.roomId(), "Bob");
+        SeatPrincipal p0 = new SeatPrincipal(room.roomId(), 0, room.seatToken());
+        SeatPrincipal p1 = new SeatPrincipal(room.roomId(), 1, guest.seatToken());
+        GameSession session = roomManager.findSession(room.roomId()).orElseThrow();
+
+        // First ws-rebind bound to p0, then overwritten by p1
+        listener.onSessionConnected(new SessionConnectedEvent(
+                this, stompMessage(StompCommand.CONNECTED, "ws-rebind", p0), p0));
+        listener.onSessionConnected(new SessionConnectedEvent(
+                this, stompMessage(StompCommand.CONNECTED, "ws-rebind", p1), p1));
+
+        // Now a second connection for p0 connects and disconnects -> p0 should become disconnected
+        listener.onSessionConnected(new SessionConnectedEvent(
+                this, stompMessage(StompCommand.CONNECTED, "ws-p0-2", p0), p0));
+        listener.onSessionDisconnect(new SessionDisconnectEvent(
+                this, stompMessage(StompCommand.DISCONNECT, "ws-p0-2", p0), "ws-p0-2", CloseStatus.NORMAL, p0));
+
+        assertFalse(session.viewForSeat(0).players().get(0).connected());
     }
 }

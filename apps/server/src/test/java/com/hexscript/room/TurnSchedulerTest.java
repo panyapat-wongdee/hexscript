@@ -240,7 +240,7 @@ class TurnSchedulerTest {
         org.mockito.Mockito.reset(spyBroadcaster);
         schedulerWithSpy.tick(620_000L);
         org.mockito.Mockito.verify(spyBroadcaster).retainActiveRooms(org.mockito.ArgumentMatchers.argThat(
-                ids -> !ids.contains(oldRoom.roomId())));
+                isActive -> !isActive.test(oldRoom.roomId())));
     }
 
     @Test

@@ -1741,4 +1741,54 @@ class GameSessionTest {
         assertEquals(PlaybackSpeed.INSTANT, timedOnline.speed());
         assertFalse(timedOnline.isPaused());
     }
+
+    @Test
+    void markSeatDisconnectedClearsRematchReady() {
+        GameSession session = GameSession.withSpawns(
+                "RMTCH1",
+                GameMode.TWO_PLAYER_ONLINE,
+                configWith(6, 6, 10_000, 100, true),
+                null,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+        session.joinSecondPlayer("Bob", "tok-1", 1_100L);
+        session.submitPlan(0, "shoot up 100\ndone", 1_200L);
+        session.submitPlan(1, "done", 1_300L);
+        session.executeTurn(0, 1_400L);
+        session.stepExecution(1_800L);
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+
+        session.rematch(0, 2_000L);
+        assertTrue(session.viewForSeat(1).rematchReady().get(0));
+
+        session.markSeatDisconnected(0, "tok-0", 2_500L, 60_000L, 10_000L, 60_000L);
+        assertFalse(session.viewForSeat(1).rematchReady().get(0));
+    }
+
+    @Test
+    void gameOverEvictionDeadlineUsesEarliestOfFinishedAndIdle() {
+        GameSession session = GameSession.withSpawns(
+                "EVICT1",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(6, 6, 10_000, 100, true),
+                BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+        session.submitPlan(0, "shoot up 100\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+        session.stepExecution(1_500L);
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+
+        // ownerLastActivityEpochMs was 1_200 (executeTurn); finishedEpochMs was 1_500.
+        // With idleTtlMs=5_000 (deadline 6_200) and finishedTtlMs=60_000 (deadline 61_500),
+        // earliest deadline is 6_200 with reason IDLE.
+        assertEquals(6_200L, session.evictionDeadlineEpochMs(5_000L, 60_000L, 2_000L));
+        assertEquals("IDLE", session.evictionReason(5_000L, 60_000L, 2_000L));
+    }
 }

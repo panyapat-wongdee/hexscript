@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * Projects and pushes viewer-scoped room snapshots, incremental EXECUTING deltas, and emotes over STOMP user queues.
@@ -57,6 +58,9 @@ public class RoomBroadcaster {
         Object roomLock = roomLocks.computeIfAbsent(session.roomId(), ignored -> new Object());
         synchronized (roomLock) {
             for (SeatPrincipal principal : session.allViewerPrincipals()) {
+                if (principal.isSpectator() && !session.isViewerConnected(principal)) {
+                    continue;
+                }
                 RoomViewResponse next = session.viewForSeat(principal.seatIndex(), idleTtlMs, finishedTtlMs, clock.millis());
                 RoomViewResponse prev = lastSnapshotsByPrincipal.get(principal.getName());
                 if (prev != null
@@ -106,6 +110,20 @@ public class RoomBroadcaster {
         if (roomId == null || roomId.isBlank()) {
             return;
         }
+        Object roomLock = roomLocks.get(roomId);
+        if (roomLock != null) {
+            synchronized (roomLock) {
+                lastSnapshotsByPrincipal.entrySet().removeIf(entry -> roomId.equals(entry.getValue().roomId()));
+            }
+        } else {
+            lastSnapshotsByPrincipal.entrySet().removeIf(entry -> roomId.equals(entry.getValue().roomId()));
+        }
+    }
+
+    public void evictRoom(String roomId) {
+        if (roomId == null || roomId.isBlank()) {
+            return;
+        }
         Object roomLock = roomLocks.remove(roomId);
         if (roomLock != null) {
             synchronized (roomLock) {
@@ -144,17 +162,29 @@ public class RoomBroadcaster {
         for (SeatPrincipal principal : session.allViewerPrincipals()) {
             messagingTemplate.convertAndSendToUser(principal.seatToken(), USER_ERROR_QUEUE, payload);
         }
-        clearRoomBaselines(session.roomId());
+        evictRoom(session.roomId());
     }
 
-    public void retainActiveRooms(Set<String> activeRoomIds) {
-        if (activeRoomIds == null || activeRoomIds.isEmpty()) {
+    public void retainActiveRooms(Predicate<String> isActiveRoom) {
+        if (isActiveRoom == null) {
             lastSnapshotsByPrincipal.clear();
             roomLocks.clear();
             return;
         }
-        lastSnapshotsByPrincipal.entrySet().removeIf(entry -> !activeRoomIds.contains(entry.getValue().roomId()));
-        roomLocks.keySet().retainAll(activeRoomIds);
+        for (String roomId : roomLocks.keySet()) {
+            if (!isActiveRoom.test(roomId)) {
+                roomLocks.computeIfPresent(roomId, (id, lock) -> {
+                    if (isActiveRoom.test(id)) {
+                        return lock;
+                    }
+                    synchronized (lock) {
+                        lastSnapshotsByPrincipal.entrySet().removeIf(entry -> id.equals(entry.getValue().roomId()));
+                    }
+                    return null;
+                });
+            }
+        }
+        lastSnapshotsByPrincipal.entrySet().removeIf(entry -> !isActiveRoom.test(entry.getValue().roomId()));
     }
 
     private static boolean canSendDelta(RoomViewResponse prev, RoomViewResponse next) {
