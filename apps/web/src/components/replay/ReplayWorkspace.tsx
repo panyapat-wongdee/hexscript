@@ -389,6 +389,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               )}
               <div className="h-[460px] overflow-hidden rounded-lg border border-border/70 bg-card/40 p-2">
                 <HexBoard
+                  key={activeReplay.roomId}
                   rows={activeReplay.config.rows}
                   cols={activeReplay.config.cols}
                   tiles={frame.tiles}

@@ -107,4 +107,34 @@ describe("TileInspector terrain telemetry", () => {
     fireEvent.click(screen.getByRole("button", { name: /copy/i }));
     expect(writeText).toHaveBeenCalledWith("4, 5");
   });
+
+  it("omits defeated players from stationed City Crew and colors Seat 0 default in spectator mode", () => {
+    const modifiedPlayers = players.map((p) =>
+      p.seatIndex === 1 ? { ...p, defeated: true, crewRow: 1, crewCol: 1 } : { ...p, crewRow: 1, crewCol: 1 }
+    );
+    const tiles: TileView[] = [
+      {
+        row: 1,
+        col: 1,
+        visibility: "OWNED",
+        ownerSeat: 0,
+        type: "CITY_CENTER",
+        deposit: 100,
+        terrain: "NORMAL",
+      },
+    ];
+    render(
+      <TileInspector
+        selectedTile={{ row: 1, col: 1 }}
+        tiles={tiles}
+        players={modifiedPlayers}
+        viewerSeat={-1}
+      />
+    );
+
+    expect(screen.queryByText(/Bot/)).not.toBeInTheDocument();
+    const seat0Badge = screen.getByText(/\(P1\)/);
+    expect(seat0Badge.className).toContain("bg-primary");
+    expect(seat0Badge.className).not.toContain("destructive");
+  });
 });
