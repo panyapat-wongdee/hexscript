@@ -167,4 +167,36 @@ describe("createStompTransport", () => {
       { status: 503, error: "STOMP_TRANSIENT_ERROR", message: "Temporary broker hiccup", diagnostics: [] },
     ]);
   });
+
+  it("reports reconnecting during initial-connect retry backoff and suppresses retry deactivate callbacks", async () => {
+    const { createStompTransport } = await import("../stompClient");
+    const statuses: string[] = [];
+
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "room-1",
+      seatToken: "token-1",
+      maxReconnectAttempts: 2,
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
+      onStatusChange: (s) => statuses.push(s),
+    });
+
+    transport.activate();
+    const client = clientInstances[0];
+    // Initial handshake closes before onConnect ever fired
+    client.onWebSocketClose?.();
+    expect(statuses).toEqual(["connecting", "reconnecting"]);
+
+    // When retry timer fires deactivate(), spurious close/disconnect must not bump attempts
+    client.deactivate.mockImplementationOnce(() => {
+      client.onWebSocketClose?.();
+      client.onDisconnect?.();
+      return Promise.resolve();
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(client.activate).toHaveBeenCalledTimes(2);
+    expect(statuses).not.toContain("disconnected");
+    expect(statuses).not.toContain("error");
+  });
 });

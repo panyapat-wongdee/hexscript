@@ -1475,4 +1475,102 @@ describe("gameStore", () => {
     expect(store.getState().fatalSessionError).toBe(false);
     expect(store.getState().errorBanner?.code).toBe("RATE_LIMITED");
   });
+
+  it("throttles delta-mismatch /sync requests within cooldown and retries after cooldown expires", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-06T00:00:00.000Z"));
+      const { factory, created } = createMockTransportFactory();
+      const snap = makeRoomSnapshot({
+        roomId: "SYNC1",
+        phase: "EXECUTING",
+        stateSeq: 10,
+      });
+      const store = createGameStore({
+        transportFactory: factory,
+        api: {
+          getRoom: vi.fn().mockResolvedValue(snap),
+          validatePlan: vi.fn(),
+        },
+        wakeup: async (op) => op(new AbortController().signal),
+        env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+      });
+
+      await store.getState().connectRoom("SYNC1", "tok-0");
+      const transport = created[0]!;
+      transport.options.onStatusChange("connected");
+      transport.publish.mockClear();
+
+      // Fire 15 consecutive mismatched deltas within 500ms -> should emit only 1 /sync
+      for (let i = 0; i < 15; i++) {
+        transport.options.onDelta?.({
+          kind: "DELTA",
+          roomId: "SYNC1",
+          stateSeq: 12 + i,
+          baseSeq: 11 + i,
+          phase: "EXECUTING",
+          realTurn: 1,
+          totalTurn: 1,
+          activeSeatIndex: 0,
+          myVariables: {},
+          paused: false,
+          speed: "X4",
+          phaseDeadlineEpochMs: null,
+          currentExecutingLine: null,
+          players: [],
+          changedTiles: [],
+          appendedEvents: [],
+          winnerSeat: null,
+          spectatorCount: 0,
+          allowSpectators: true,
+          forfeitedByDisconnect: false,
+          canContinueVsBot: false,
+          evictionDeadlineEpochMs: null,
+          evictionReason: null,
+          serverNowEpochMs: Date.now(),
+          rematchReady: [false, false],
+          winReason: null,
+          territoryControlStreak: [0, 0],
+        });
+        vi.advanceTimersByTime(20);
+      }
+      expect(transport.publish).toHaveBeenCalledTimes(1);
+      expect(transport.publish).toHaveBeenCalledWith("/app/rooms/SYNC1/sync", {});
+
+      // After > 1000ms cooldown, another gap triggers a retry /sync
+      vi.advanceTimersByTime(1_000);
+      transport.options.onDelta?.({
+        kind: "DELTA",
+        roomId: "SYNC1",
+        stateSeq: 30,
+        baseSeq: 29,
+        phase: "EXECUTING",
+        realTurn: 1,
+        totalTurn: 1,
+        activeSeatIndex: 0,
+        myVariables: {},
+        paused: false,
+        speed: "X4",
+        phaseDeadlineEpochMs: null,
+        currentExecutingLine: null,
+        players: [],
+        changedTiles: [],
+        appendedEvents: [],
+        winnerSeat: null,
+        spectatorCount: 0,
+        allowSpectators: true,
+        forfeitedByDisconnect: false,
+        canContinueVsBot: false,
+        evictionDeadlineEpochMs: null,
+        evictionReason: null,
+        serverNowEpochMs: Date.now(),
+        rematchReady: [false, false],
+        winReason: null,
+        territoryControlStreak: [0, 0],
+      });
+      expect(transport.publish).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

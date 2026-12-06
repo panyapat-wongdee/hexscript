@@ -130,7 +130,7 @@ export function createStompTransport(
   const maxReconnectAttempts = options.maxReconnectAttempts ?? 5;
   let disposed = false;
   let manualReconnectPending = false;
-  let hasConnected = false;
+  let retryDeactivatePending = false;
   let stompErrorActive = false;
   let reconnectAttempts = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -169,7 +169,6 @@ export function createStompTransport(
       return;
     }
 
-    hasConnected = true;
     stompErrorActive = false;
     reconnectAttempts = 0;
     clearReconnectTimer();
@@ -265,14 +264,14 @@ export function createStompTransport(
   };
 
   client.onWebSocketError = () => {
-    if (disposed || manualReconnectPending || stompErrorActive) {
+    if (disposed || manualReconnectPending || retryDeactivatePending || stompErrorActive) {
       return;
     }
     options.onStatusChange("reconnecting");
   };
 
   client.onWebSocketClose = () => {
-    if (disposed || manualReconnectPending || stompErrorActive) {
+    if (disposed || manualReconnectPending || retryDeactivatePending || stompErrorActive) {
       return;
     }
     reconnectAttempts += 1;
@@ -290,18 +289,20 @@ export function createStompTransport(
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       if (!disposed && !stompErrorActive) {
+        retryDeactivatePending = true;
         void client.deactivate().finally(() => {
+          retryDeactivatePending = false;
           if (!disposed && !stompErrorActive) {
             client.activate();
           }
         });
       }
     }, delayMs);
-    options.onStatusChange(hasConnected ? "reconnecting" : "disconnected");
+    options.onStatusChange("reconnecting");
   };
 
   client.onDisconnect = () => {
-    if (disposed) {
+    if (disposed || manualReconnectPending || retryDeactivatePending) {
       return;
     }
     clearReconnectTimer();
@@ -314,6 +315,7 @@ export function createStompTransport(
       if (disposed) {
         return;
       }
+      retryDeactivatePending = false;
       stompErrorActive = false;
       reconnectAttempts = 0;
       clearReconnectTimer();
@@ -324,6 +326,7 @@ export function createStompTransport(
     reconnect() {
       disposed = false;
       manualReconnectPending = true;
+      retryDeactivatePending = false;
       stompErrorActive = false;
       reconnectAttempts = 0;
       clearReconnectTimer();
@@ -339,6 +342,7 @@ export function createStompTransport(
 
     deactivate() {
       manualReconnectPending = false;
+      retryDeactivatePending = false;
       if (disposed) {
         return;
       }

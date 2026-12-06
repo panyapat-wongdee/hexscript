@@ -755,10 +755,10 @@ export function* stepHexScriptStatements(
   let totalSensorEvalsThisTurn = 0;
   let exprEvalsThisAction = 0;
   let totalExprEvalsThisTurn = 0;
-  const MAX_SENSOR_EVALS_PER_ACTION = 50_000;
-  const MAX_TOTAL_TURN_SENSOR_EVALS = 250_000;
-  const MAX_EXPR_EVALS_PER_ACTION = 500_000;
-  const MAX_TOTAL_TURN_EXPR_EVALS = 2_500_000;
+  const MAX_SENSOR_EVALS_PER_ACTION = 5_000;
+  const MAX_TOTAL_TURN_SENSOR_EVALS = 25_000;
+  const MAX_EXPR_EVALS_PER_ACTION = 50_000;
+  const MAX_TOTAL_TURN_EXPR_EVALS = 250_000;
   const recordSensorEval = () => {
     sensorEvalsThisAction += 1;
     totalSensorEvalsThisTurn += 1;
