@@ -57,7 +57,7 @@ Hexagonal movement and targeting support 6 directions (`1`–`6`):
 
 ### Territory Control & Script Safety Limits
 - **Territory Control Win:** When `territoryWinPercent` (`50..90`) is configured, owning at least that percentage of non-obstacle tiles at the end of `2` consecutive full rounds starting from `turn >= 6` wins the match (`TERRITORY_CONTROL`).
-- **Safety Limits:** Scripts are capped at `32,768` characters, `8,192` tokens, `128` chained binary operators, `32` AST nesting depth, `128` distinct user variables per seat, `50,000` sensor evaluations (`opponent`, `nearby`, `canmove`, `random`, `ownedcount`) per action (`250,000` per turn), and `500,000` AST expression evaluations per action (`2,500,000` per turn).
+- **Safety Limits:** Scripts are capped at `32,768` characters, `8,192` tokens, `128` chained binary operators, `32` AST nesting depth, `128` distinct user variables per seat, `5,000` sensor evaluations (`opponent`, `nearby`, `canmove`, `random`, `ownedcount`) per action (`25,000` per turn), and `50,000` AST expression evaluations per action (`250,000` per turn).
 
 ---
 

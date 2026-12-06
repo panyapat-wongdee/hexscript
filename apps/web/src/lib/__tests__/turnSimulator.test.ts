@@ -543,16 +543,26 @@ describe("turnSimulator", () => {
     expect(emptyWhile.stepLimitReached).toBe(false);
     expect(whileRes.runtimeError).toBeNull();
 
-    // Dense expression loop exceeds 500,000 expression evals
+    // Dense expression loop exceeds 50,000 expression evals (matching PlanExecutor.java)
     const arithChain = Array.from({ length: 101 }, () => "1").join(" + ");
     const exprRes = simulateTurnPreview({
       room: makeRoom({
         config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 25_000 },
       }),
-      script: `i = 0\nwhile (i < 6000) {\n x = ${arithChain}\n i = i + 1\n}\ndone`,
+      script: `i = 0\nwhile (i < 600) {\n x = ${arithChain}\n i = i + 1\n}\ndone`,
       isDirtyDraft: true,
     });
-    expect(exprRes.runtimeError).toMatch(/Expression evaluation limit exceeded/i);
+    expect(exprRes.runtimeError).toMatch(/Expression evaluation limit exceeded \(max 50000\)/i);
+
+    // Dense sensor loop exceeds 5,000 sensor evals per action (matching PlanExecutor.java)
+    const sensorRes = simulateTurnPreview({
+      room: makeRoom({
+        config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 25_000 },
+      }),
+      script: "i = 0\nwhile (i < 5100) {\n x = ownedcount\n i = i + 1\n}\ndone",
+      isDirtyDraft: true,
+    });
+    expect(sensorRes.runtimeError).toMatch(/Sensor evaluation limit exceeded \(max 5000\)/i);
   });
 
   it("uses Math.floor(maxDeposit - deposit) for fractional deposits matching GameEngine", () => {

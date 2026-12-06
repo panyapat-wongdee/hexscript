@@ -152,8 +152,10 @@ export function createGameStore(deps: GameStoreDeps = {}) {
   let validateAbort: AbortController | null = null;
   let connectionEpoch = 0;
   let validationEpoch = 0;
+  const DELTA_SYNC_COOLDOWN_MS = 1_000;
   let hasReceivedSnapshot = false;
   let hasReceivedStompSnapshot = false;
+  let lastDeltaSyncEpochMs = 0;
   let lintTimer: ReturnType<typeof setTimeout> | null = null;
 
   function clearLintTimer() {
@@ -206,6 +208,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         ((state.room?.phase === "GAME_OVER" && snapshot.phase !== "GAME_OVER") ||
           snapshot.realTurn < (state.room?.realTurn ?? 0));
       hasReceivedSnapshot = true;
+      lastDeltaSyncEpochMs = 0;
 
       const newMatchResetPatch = isNewMatchReset
         ? {
@@ -287,7 +290,11 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         prev.roomId !== delta.roomId ||
         (prev.stateSeq ?? 0) !== delta.baseSeq
       ) {
-        publishToRoom("sync", {});
+        const nowMs = Date.now();
+        if (nowMs - lastDeltaSyncEpochMs >= DELTA_SYNC_COOLDOWN_MS) {
+          lastDeltaSyncEpochMs = nowMs;
+          publishToRoom("sync", {});
+        }
         return false;
       }
 
@@ -470,6 +477,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           hasReceivedSnapshot = false;
         }
         hasReceivedStompSnapshot = false;
+        lastDeltaSyncEpochMs = 0;
 
         activeWakeAbort?.abort();
         activeWakeAbort = null;
@@ -673,6 +681,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         validationEpoch += 1;
         hasReceivedSnapshot = false;
         hasReceivedStompSnapshot = false;
+        lastDeltaSyncEpochMs = 0;
         clearLintTimer();
         activeWakeAbort?.abort();
         activeWakeAbort = null;
