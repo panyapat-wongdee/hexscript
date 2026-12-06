@@ -103,9 +103,7 @@ Hexagonal movement and targeting support 6 directions (`1`–`6`):
 
 ---
 
-## 6. Example Construction Plan (Excerpt)
-
-Excerpt from `apps/server/src/ConstructionPlan.txt` (adjacent-target directions condensed):
+## 6. Example Construction Plan
 
 ```text
 t = t + 1  # keeping track of the turn number

@@ -38,12 +38,12 @@ jobs:
           java-version: "25"
           cache: "gradle"
 
-      - name: Run full backend test suite and package bootJar
-        run: ./gradlew test bootJar --no-daemon
+      - name: Run full backend test suite, JaCoCo verification, and package bootJar
+        run: ./gradlew test jacocoTestReport jacocoTestCoverageVerification bootJar --no-daemon
 
       - name: Upload JUnit HTML report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: server-junit-report
           path: apps/server/build/reports/tests/test
@@ -88,11 +88,20 @@ jobs:
       - name: Run TypeScript typecheck
         run: npm run typecheck
 
-      - name: Run Vitest suite
-        run: npm run test:run -- --maxWorkers=2
+      - name: Run Vitest suite with V8 coverage thresholds
+        run: npm run test:coverage -- --maxWorkers=2
 
       - name: Build Next.js production bundle
         run: npm run build
+
+      - name: Scan frontend lockfile & devDependencies for High/Critical CVEs
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: apps/web
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
 
   docker-ci:
     name: Docker Compose Build & Container Smoke Test
@@ -206,6 +215,10 @@ jobs:
           echo "$WEB_HEADERS" | grep -qi 'X-Frame-Options: DENY'
           echo "$WEB_HEADERS" | grep -qi 'X-Content-Type-Options: nosniff'
           echo "$WEB_HEADERS" | grep -qi 'Cross-Origin-Opener-Policy: same-origin'
+          if echo "$WEB_HEADERS" | grep -qi '^Strict-Transport-Security:'; then
+            echo "Unexpected Strict-Transport-Security on plain HTTP localhost!"
+            exit 1
+          fi
           if echo "$WEB_HEADERS" | grep -qi '^X-Powered-By:'; then
             echo "Unexpected X-Powered-By header!"
             exit 1
@@ -218,14 +231,31 @@ jobs:
           curl -fsS http://localhost:3000/sitemap.xml | grep -qi "how-to-play"
           curl -fsS http://localhost:3000/manifest.webmanifest | grep -qi "HexScript"
 
+      - name: Cache Playwright Chromium browser
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('apps/web/package-lock.json') }}
+
       - name: Run Playwright browser E2E smoke tests
         working-directory: apps/web
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:3000
+          PLAYWRIGHT_API_URL: http://localhost:8080
         run: |
           npm ci
           npx playwright install --with-deps chromium
           npm run test:e2e
+
+      - name: Upload Playwright report & traces on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-e2e-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
 
       - name: Dump container logs on failure
         if: failure()
@@ -256,6 +286,8 @@ jobs:
           test -f docs/deployment.md
           test -f docs/openapi.yaml
           test -f docs/parity/hexscript-corpus.json
+          test -f docs/parity/hexscript-exec-corpus.json
+          test -f apps/server/gradle.lockfile
           test -f .gitattributes
           test -f .editorconfig
           test -f docker-compose.yml
@@ -268,7 +300,7 @@ jobs:
           test -f apps/server/.env.example
           test -f apps/server/gradle/wrapper/gradle-wrapper.jar
           test -x apps/server/gradlew
-          if git ls-files | grep -E '(^|/)(node_modules|\.next|build|\.gradle|\.idea|\.vscode|\.vercel|out|\.superpowers|coverage|apps/server/bin)/|(\.tsbuildinfo|\.class|\.DS_Store|next-env\.d\.ts)$'; then
+          if git ls-files | grep -E '(^|/)(node_modules|\.next|build|\.gradle|\.idea|\.vscode|\.vercel|out|\.superpowers|coverage|playwright-report|test-results|apps/server/bin)/|(\.tsbuildinfo|\.class|\.DS_Store|next-env\.d\.ts)$'; then
             echo "Forbidden generated/cache files are tracked in git!"
             exit 1
           fi
