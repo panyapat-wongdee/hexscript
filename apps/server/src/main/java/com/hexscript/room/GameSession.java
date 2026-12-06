@@ -137,6 +137,7 @@ public final class GameSession {
 
     private boolean allowSpectators;
     private volatile boolean quickPlayLobby;
+    private volatile boolean closed;
     private int autoPlayTurnsSinceHumanInteraction;
     private TurnPhase phase;
     private boolean paused;
@@ -517,9 +518,21 @@ public final class GameSession {
         }
     }
 
-    private Long evictionDeadlineLocked(long idleTtlMs, long finishedTtlMs, long nowMs) {
+    public void markClosed() {
+        this.closed = true;
+    }
+
+    public boolean isClosed() {
+        return closed;
+    }
+
+    private record EvictionCandidate(long deadlineEpochMs, String reason) {
+    }
+
+    private EvictionCandidate earliestEvictionLocked(long idleTtlMs, long finishedTtlMs, long nowMs) {
+        EvictionCandidate earliest = null;
         if (abandonedDeadlineEpochMs != null) {
-            return abandonedDeadlineEpochMs;
+            earliest = new EvictionCandidate(abandonedDeadlineEpochMs, "ABANDONED");
         }
         if (!seats[0].isWsConnected()
                 && seats[0].joinedAtEpochMs() > 0
@@ -527,50 +540,39 @@ public final class GameSession {
                 && !seats[0].isAutoPlay()
                 && !(mode == GameMode.TWO_PLAYER_ONLINE && seats[1].isJoined())
                 && nowMs - seats[0].joinedAtEpochMs() >= 30_000L) {
-            return seats[0].joinedAtEpochMs() + UNCONNECTED_JOIN_GRACE_MS;
+            EvictionCandidate unconnected = new EvictionCandidate(
+                    seats[0].joinedAtEpochMs() + UNCONNECTED_JOIN_GRACE_MS, "UNCONNECTED");
+            if (earliest == null || unconnected.deadlineEpochMs() < earliest.deadlineEpochMs()) {
+                earliest = unconnected;
+            }
         }
-        Long finishedDeadline = (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null)
-                ? finishedEpochMs + finishedTtlMs
-                : null;
-        Long idleDeadline = (idleTtlMs > 0) ? ownerLastActivityEpochMs + idleTtlMs : null;
-        if (finishedDeadline != null && idleDeadline != null) {
-            return Math.min(finishedDeadline, idleDeadline);
+        if (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null) {
+            EvictionCandidate finished = new EvictionCandidate(finishedEpochMs + finishedTtlMs, "GAME_OVER");
+            if (earliest == null || finished.deadlineEpochMs() < earliest.deadlineEpochMs()) {
+                earliest = finished;
+            }
         }
-        if (finishedDeadline != null) {
-            return finishedDeadline;
+        if (idleTtlMs > 0) {
+            long idleDeadline = ownerLastActivityEpochMs + idleTtlMs;
+            boolean showIdle = earliest != null || idleDeadline - nowMs < 120_000L;
+            if (showIdle) {
+                EvictionCandidate idle = new EvictionCandidate(idleDeadline, "IDLE");
+                if (earliest == null || idle.deadlineEpochMs() < earliest.deadlineEpochMs()) {
+                    earliest = idle;
+                }
+            }
         }
-        if (idleDeadline != null && idleDeadline - nowMs < 120_000L) {
-            return idleDeadline;
-        }
-        return null;
+        return earliest;
+    }
+
+    private Long evictionDeadlineLocked(long idleTtlMs, long finishedTtlMs, long nowMs) {
+        EvictionCandidate earliest = earliestEvictionLocked(idleTtlMs, finishedTtlMs, nowMs);
+        return earliest != null ? earliest.deadlineEpochMs() : null;
     }
 
     private String evictionReasonLocked(long idleTtlMs, long finishedTtlMs, long nowMs) {
-        if (abandonedDeadlineEpochMs != null) {
-            return "ABANDONED";
-        }
-        if (!seats[0].isWsConnected()
-                && seats[0].joinedAtEpochMs() > 0
-                && !seats[0].hasSubmittedInitialPlan()
-                && !seats[0].isAutoPlay()
-                && !(mode == GameMode.TWO_PLAYER_ONLINE && seats[1].isJoined())
-                && nowMs - seats[0].joinedAtEpochMs() >= 30_000L) {
-            return "UNCONNECTED";
-        }
-        Long finishedDeadline = (phase == TurnPhase.GAME_OVER && finishedTtlMs > 0 && finishedEpochMs != null)
-                ? finishedEpochMs + finishedTtlMs
-                : null;
-        Long idleDeadline = (idleTtlMs > 0) ? ownerLastActivityEpochMs + idleTtlMs : null;
-        if (finishedDeadline != null && idleDeadline != null) {
-            return idleDeadline < finishedDeadline ? "IDLE" : "GAME_OVER";
-        }
-        if (finishedDeadline != null) {
-            return "GAME_OVER";
-        }
-        if (idleDeadline != null && idleDeadline - nowMs < 120_000L) {
-            return "IDLE";
-        }
-        return null;
+        EvictionCandidate earliest = earliestEvictionLocked(idleTtlMs, finishedTtlMs, nowMs);
+        return earliest != null ? earliest.reason() : null;
     }
 
     public long lastTickEpochMs() {
@@ -682,7 +684,7 @@ public final class GameSession {
         try {
             if (principal.isSpectator()) {
                 SpectatorEntry entry = spectatorTokens.get(principal.seatToken());
-                return entry != null && entry.wsConnected;
+                return entry != null && entry.wsConnected && entry.connected;
             }
             int idx = principal.seatIndex();
             if (idx < 0 || idx >= seats.length) {
@@ -691,7 +693,8 @@ public final class GameSession {
             PlayerSeat seat = seats[idx];
             return seat.isJoined()
                     && Objects.equals(principal.seatToken(), seat.seatToken())
-                    && seat.isWsConnected();
+                    && seat.isWsConnected()
+                    && seat.isConnected();
         } finally {
             lock.unlock();
         }
@@ -778,6 +781,12 @@ public final class GameSession {
                         "Room " + roomId + " ended by forfeit; use Continue vs Bot instead of rematch");
             }
             if (mode == GameMode.TWO_PLAYER_ONLINE) {
+                if (!seats[callerSeat].isConnected()) {
+                    throw new IllegalRoomStateException(
+                            "CALLER_DISCONNECTED",
+                            "Reconnect to the room before requesting a rematch."
+                    );
+                }
                 int otherSeat = 1 - callerSeat;
                 if (!seats[otherSeat].isJoined() || !seats[otherSeat].isConnected()) {
                     throw new IllegalRoomStateException(
@@ -821,7 +830,9 @@ public final class GameSession {
                 seat.mutableVariables().clear();
                 seat.setActiveExecutor(null);
                 seat.setLastExecutedLine(null);
-                seat.clearDisconnectDeadline();
+                if (seat.isConnected()) {
+                    seat.clearDisconnectDeadline();
+                }
                 seat.resetConsecutiveRevisionTimeouts();
                 if (seat.isBot()) {
                     seat.setAutoPlay(true);

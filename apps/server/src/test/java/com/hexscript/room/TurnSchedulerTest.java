@@ -315,4 +315,12 @@ class TurnSchedulerTest {
         org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> resilientScheduler.tick(tickAt));
         verify(throwingBroadcaster, times(1)).broadcastRoomTick(eq(healthySession));
     }
+
+    @Test
+    void ensureRunningIsNoOpAfterStopForShutdown() {
+        scheduler.stopForShutdown();
+        assertTrue(scheduler.isShuttingDown());
+        scheduler.ensureRunning();
+        assertFalse(scheduler.isRunning());
+    }
 }

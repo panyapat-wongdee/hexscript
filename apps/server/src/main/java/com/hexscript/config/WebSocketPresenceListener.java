@@ -61,6 +61,7 @@ public class WebSocketPresenceListener {
         }
         boolean[] stateChanged = new boolean[1];
         long nowMs = clock.millis();
+        SeatPrincipal[] displacedPrincipal = new SeatPrincipal[1];
         synchronized (presenceLock) {
             if (disconnectedTombstones.remove(wsSessionId) != null) {
                 return;
@@ -69,17 +70,28 @@ public class WebSocketPresenceListener {
             if (previous != null && !Objects.equals(previous.seatToken(), principal.seatToken())) {
                 activeSessionsByToken.computeIfPresent(previous.seatToken(), (t, set) -> {
                     set.remove(wsSessionId);
-                    return set.isEmpty() ? null : set;
+                    if (set.isEmpty()) {
+                        displacedPrincipal[0] = previous;
+                        stateChanged[0] |= roomManager.onPrincipalDisconnected(previous, nowMs);
+                        return null;
+                    }
+                    return set;
                 });
             }
             activeSessionsByToken.compute(principal.seatToken(), (token, existing) -> {
                 Set<String> set = existing != null ? existing : ConcurrentHashMap.newKeySet();
                 if (set.isEmpty()) {
-                    stateChanged[0] = roomManager.onPrincipalConnected(principal, nowMs);
+                    stateChanged[0] |= roomManager.onPrincipalConnected(principal, nowMs);
                 }
                 set.add(wsSessionId);
                 return set;
             });
+        }
+        if (displacedPrincipal[0] != null) {
+            broadcaster.clearPrincipalBaseline(displacedPrincipal[0].roomId(), displacedPrincipal[0].getName());
+            if (stateChanged[0] && !Objects.equals(displacedPrincipal[0].roomId(), principal.roomId())) {
+                roomManager.findSession(displacedPrincipal[0].roomId()).ifPresent(broadcaster::broadcastRoomState);
+            }
         }
         if (stateChanged[0]) {
             roomManager.findSession(principal.roomId()).ifPresent(broadcaster::broadcastRoomState);
@@ -94,7 +106,7 @@ public class WebSocketPresenceListener {
         }
         SeatPrincipal principal = extractPrincipal(event.getUser(), accessor.getUser());
         if (principal != null) {
-            broadcaster.clearPrincipalBaseline(principal.getName());
+            broadcaster.clearPrincipalBaseline(principal.roomId(), principal.getName());
         }
     }
 
@@ -141,7 +153,7 @@ public class WebSocketPresenceListener {
             });
         }
         if (lastSessionClosed[0]) {
-            broadcaster.clearPrincipalBaseline(principal.seatToken());
+            broadcaster.clearPrincipalBaseline(principal.roomId(), principal.seatToken());
         }
         if (stateChanged[0]) {
             roomManager.findSession(principal.roomId()).ifPresent(broadcaster::broadcastRoomState);

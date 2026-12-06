@@ -9,6 +9,7 @@ import com.hexscript.room.RoomAccessDeniedException;
 import com.hexscript.room.RoomCapacityException;
 import com.hexscript.room.RoomJoinException;
 import com.hexscript.room.RoomNotFoundException;
+import com.hexscript.room.ServerShuttingDownException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,11 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(ServerShuttingDownException.class)
+    public ResponseEntity<ApiErrorResponse> handleServerShuttingDown(ServerShuttingDownException ex) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "SERVER_RESTARTING", ex.getMessage());
+    }
 
     @ExceptionHandler(RoomNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleRoomNotFound(RoomNotFoundException ex) {

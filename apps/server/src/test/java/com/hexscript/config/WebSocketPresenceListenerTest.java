@@ -129,7 +129,7 @@ class WebSocketPresenceListenerTest {
         listener.onSessionDisconnect(new SessionDisconnectEvent(
                 this, stompMessage(StompCommand.DISCONNECT, "ws-spec-1", specPrincipal), "ws-spec-1", CloseStatus.NORMAL, specPrincipal));
 
-        verify(broadcaster, times(1)).clearPrincipalBaseline(spec.spectatorToken());
+        verify(broadcaster, times(1)).clearPrincipalBaseline(room.roomId(), spec.spectatorToken());
 
         // Stress unmatched disconnects beyond 4,096 without throwing or unbounded growth
         for (int i = 0; i < 4_200; i++) {
@@ -179,7 +179,7 @@ class WebSocketPresenceListenerTest {
         Message<byte[]> subMsg = MessageBuilder.createMessage(new byte[0], subAccessor.getMessageHeaders());
         listener.onSessionSubscribe(new SessionSubscribeEvent(this, subMsg, principal));
 
-        verify(broadcaster, times(1)).clearPrincipalBaseline(principal.getName());
+        verify(broadcaster, times(1)).clearPrincipalBaseline(room.roomId(), principal.getName());
     }
 
     @Test
@@ -196,11 +196,14 @@ class WebSocketPresenceListenerTest {
         SeatPrincipal p1 = new SeatPrincipal(room.roomId(), 1, guest.seatToken());
         GameSession session = roomManager.findSession(room.roomId()).orElseThrow();
 
-        // First ws-rebind bound to p0, then overwritten by p1
+        // First ws-rebind bound to p0, then overwritten by p1 -> triggers disconnect & baseline clear for p0
         listener.onSessionConnected(new SessionConnectedEvent(
                 this, stompMessage(StompCommand.CONNECTED, "ws-rebind", p0), p0));
         listener.onSessionConnected(new SessionConnectedEvent(
                 this, stompMessage(StompCommand.CONNECTED, "ws-rebind", p1), p1));
+
+        assertFalse(session.viewForSeat(0).players().get(0).connected());
+        verify(broadcaster, times(1)).clearPrincipalBaseline(p0.roomId(), p0.getName());
 
         // Now a second connection for p0 connects and disconnects -> p0 should become disconnected
         listener.onSessionConnected(new SessionConnectedEvent(

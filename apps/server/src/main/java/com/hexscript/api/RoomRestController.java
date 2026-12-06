@@ -167,7 +167,7 @@ public class RoomRestController {
             @RequestHeader("X-Seat-Token") String seatToken
     ) {
         roomManager.leaveSpectate(roomId, seatToken);
-        broadcaster.clearPrincipalBaseline(seatToken);
+        broadcaster.clearPrincipalBaseline(roomId.trim().toUpperCase(java.util.Locale.ROOT), seatToken);
         roomManager.findSession(roomId).ifPresent(broadcaster::broadcastRoomState);
         return ResponseEntity.noContent().build();
     }
