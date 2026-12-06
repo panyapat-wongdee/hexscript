@@ -80,34 +80,12 @@ public final class HexGrid {
         if (!isInBounds(rows, cols, sRow, sCol) || !isInBounds(rows, cols, eRow, eCol)) {
             throw new IllegalArgumentException("Coordinates must be within grid bounds");
         }
-        if (sRow == eRow && sCol == eCol) {
-            return 0;
-        }
-        boolean[][] visited = new boolean[rows][cols];
-        Deque<int[]> queue = new ArrayDeque<>();
-        visited[sRow][sCol] = true;
-        queue.addLast(new int[]{sRow, sCol, 0});
-
-        while (!queue.isEmpty()) {
-            int[] current = queue.removeFirst();
-            int curRow = current[0];
-            int curCol = current[1];
-            int dist = current[2];
-            for (Direction dir : Direction.values()) {
-                Optional<Coord> maybeNext = step(rows, cols, curRow, curCol, dir);
-                if (maybeNext.isEmpty()) {
-                    continue;
-                }
-                Coord next = maybeNext.get();
-                if (next.row() == eRow && next.col() == eCol) {
-                    return dist + 1;
-                }
-                if (!visited[next.row()][next.col()]) {
-                    visited[next.row()][next.col()] = true;
-                    queue.addLast(new int[]{next.row(), next.col(), dist + 1});
-                }
-            }
-        }
-        throw new IllegalStateException("Target coordinate unreachable on grid");
+        int q1 = sCol;
+        int r1 = sRow - (sCol + (sCol & 1)) / 2;
+        int q2 = eCol;
+        int r2 = eRow - (eCol + (eCol & 1)) / 2;
+        int dq = q1 - q2;
+        int dr = r1 - r2;
+        return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
     }
 }

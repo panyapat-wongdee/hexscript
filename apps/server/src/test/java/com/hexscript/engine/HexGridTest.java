@@ -142,4 +142,36 @@ class HexGridTest {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void shortestDistanceMatchesReferenceBfsForEveryPairOnRectangularGrid() {
+        int rows = 9;
+        int cols = 8;
+        for (int sr = 0; sr < rows; sr++) {
+            for (int sc = 0; sc < cols; sc++) {
+                int[][] bfsDist = new int[rows][cols];
+                for (int[] row : bfsDist) {
+                    java.util.Arrays.fill(row, -1);
+                }
+                java.util.Deque<HexGrid.Coord> queue = new java.util.ArrayDeque<>();
+                bfsDist[sr][sc] = 0;
+                queue.add(new HexGrid.Coord(sr, sc));
+                while (!queue.isEmpty()) {
+                    HexGrid.Coord cur = queue.removeFirst();
+                    for (HexGrid.Coord next : HexGrid.neighbors(rows, cols, cur.row(), cur.col())) {
+                        if (bfsDist[next.row()][next.col()] < 0) {
+                            bfsDist[next.row()][next.col()] = bfsDist[cur.row()][cur.col()] + 1;
+                            queue.add(next);
+                        }
+                    }
+                }
+                for (int er = 0; er < rows; er++) {
+                    for (int ec = 0; ec < cols; ec++) {
+                        assertEquals(bfsDist[er][ec], HexGrid.shortestDistance(rows, cols, sr, sc, er, ec),
+                                "Mismatch for (" + sr + "," + sc + ") -> (" + er + "," + ec + ")");
+                    }
+                }
+            }
+        }
+    }
 }

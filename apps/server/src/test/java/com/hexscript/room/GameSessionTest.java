@@ -1400,9 +1400,7 @@ class GameSessionTest {
             session.stepExecution(1_300L);
         }
         if (session.phase() != TurnPhase.GAME_OVER) {
-            if (session.phase() != TurnPhase.GAME_OVER) {
             session.resign(0, 1_400L);
-        }
         }
 
         var replay = session.replayAtGameOver(1_500L);
