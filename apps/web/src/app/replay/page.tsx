@@ -5,6 +5,9 @@ import { ReplayWorkspace } from "@/components/replay/ReplayWorkspace";
 export const metadata: Metadata = {
   title: "Match Replay Theater",
   description: "Review local match replays, scrub turn-by-turn actions, and share replay links.",
+  alternates: {
+    canonical: "/replay",
+  },
 };
 
 export default async function ReplayPage({

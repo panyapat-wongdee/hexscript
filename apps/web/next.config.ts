@@ -1,9 +1,18 @@
 import type { NextConfig } from "next";
 
+const ALLOWED_CONNECT_PROTOCOLS = new Set(["http:", "https:", "ws:", "wss:"]);
+
 function extractOrigin(rawUrl: string | undefined): string | null {
   if (!rawUrl) return null;
   try {
-    return new URL(rawUrl).origin;
+    const parsed = new URL(rawUrl);
+    if (!ALLOWED_CONNECT_PROTOCOLS.has(parsed.protocol)) {
+      return null;
+    }
+    if (!parsed.origin || parsed.origin === "null") {
+      return null;
+    }
+    return parsed.origin;
   } catch {
     return null;
   }
@@ -72,6 +81,7 @@ const nextConfig: NextConfig = {
       { key: "X-Frame-Options", value: "DENY" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+      { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
       {
         key: "Content-Security-Policy",
         value: buildContentSecurityPolicy(),

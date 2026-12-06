@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import { LobbyClient } from "@/components/lobby/LobbyClient";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 export default function HomePage() {
   return (

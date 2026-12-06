@@ -27,6 +27,9 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "How to Play & HexScript Reference",
   description: "Complete HexScript v2 language reference, terrain rules, Fog of War guide, and match lifecycle.",
+  alternates: {
+    canonical: "/how-to-play",
+  },
 };
 
 const GUIDE_SECTIONS = [

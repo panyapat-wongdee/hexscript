@@ -20,18 +20,18 @@ export const metadata: Metadata = {
     apple: "/logo.png",
   },
   openGraph: {
+    siteName: "HexScript",
+    url: "/",
     title: "HexScript — Programmable Hexagonal Strategy",
     description:
       "Write HexScript construction plans, duel AI or 2P opponents under Fog of War, solve 10 tactical puzzles, and review match replays.",
     type: "website",
-    images: [{ url: "/logo.png", width: 256, height: 256, alt: "HexScript logo" }],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "HexScript",
     description:
       "Turn-based hexagonal strategy game driven by live construction-plan scripting.",
-    images: ["/logo.png"],
   },
 };
 
