@@ -1537,8 +1537,9 @@ describe("gameStore", () => {
       expect(transport.publish).toHaveBeenCalledTimes(1);
       expect(transport.publish).toHaveBeenCalledWith("/app/rooms/SYNC1/sync", {});
 
-      // After > 1000ms cooldown, another gap triggers a retry /sync
+      // Advancing 1000ms fires the trailing /sync for the suppressed cooldown mismatch
       vi.advanceTimersByTime(1_000);
+      expect(transport.publish).toHaveBeenCalledTimes(2);
       transport.options.onDelta?.({
         kind: "DELTA",
         roomId: "SYNC1",
@@ -1568,9 +1569,51 @@ describe("gameStore", () => {
         winReason: null,
         territoryControlStreak: [0, 0],
       });
+      // Suppressed again within the new cooldown window until timer fires
+      expect(transport.publish).toHaveBeenCalledTimes(2);
+
+      // Snapshot arrival cancels pending trailing /sync
+      transport.options.onState?.(makeRoomSnapshot({ roomId: "SYNC1", stateSeq: 30 }));
+      vi.advanceTimersByTime(1_000);
       expect(transport.publish).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("clears stale serverDiagnostics on dirty rematch and skips saved draft on GAME_OVER", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(
+          makeRoomSnapshot({ roomId: "REM1", phase: "GAME_OVER", realTurn: 5, myPlan: "done" })
+        ),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    localStorage.setItem("hexscript.draft.REM1", "move up\ndone");
+    await store.getState().connectRoom("REM1", "tok-0");
+    // GAME_OVER must NOT restore saved local draft into dirty state
+    expect(store.getState().isDirty).toBe(false);
+    expect(store.getState().draftPlan).toBe("done");
+
+    store.getState().setDraftPlan("bad syntax");
+    created[0].options.onErrorPayload({
+      status: 400,
+      error: "INVALID_PLAN",
+      message: "bad",
+      diagnostics: [{ line: 1, column: 1, message: "bad" }],
+    });
+    expect(store.getState().serverDiagnostics).toHaveLength(1);
+
+    created[0].options.onState?.(
+      makeRoomSnapshot({ roomId: "REM1", phase: "INIT_PLANNING", realTurn: 1, myPlan: "", stateSeq: 99 })
+    );
+    expect(store.getState().serverDiagnostics).toEqual([]);
+    localStorage.removeItem("hexscript.draft.REM1");
   });
 });

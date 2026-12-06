@@ -816,8 +816,6 @@ export function* stepHexScriptStatements(
     switch (stmt.type) {
       case "block":
         if (stmt.statements.length === 0) {
-          segmentStatements++;
-          ctx.executedStatements++;
           return;
         }
         for (const inner of stmt.statements) {
@@ -1064,13 +1062,17 @@ export function* stepHexScriptStatements(
             return;
           }
           ctx.crewCoord = next;
+          const isFog = ctx.fogSafePreview && (!destTile || destTile.visibility === "FOG");
           let ruinNote = "";
           if (destTile?.terrain === "RUIN") {
-            destTile.terrain = "NORMAL";
-            ctx.budget += 500;
-            ruinNote = " (+500 Ruin bounty)";
+            if (isFog) {
+              ruinNote = " (unconfirmed FOG Ruin — bounty not guaranteed)";
+            } else {
+              destTile.terrain = "NORMAL";
+              ctx.budget += 500;
+              ruinNote = " (+500 Ruin bounty)";
+            }
           }
-          const isFog = ctx.fogSafePreview && (!destTile || destTile.visibility === "FOG");
           yield makeStep({
             action: "MOVE",
             direction: moveDir,

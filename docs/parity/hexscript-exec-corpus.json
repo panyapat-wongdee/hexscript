@@ -1,0 +1,113 @@
+{
+  "version": "HexScriptExecCorpusV1",
+  "cases": [
+    {
+      "id": "move_invest_done_tax_and_ownership",
+      "rows": 6,
+      "cols": 6,
+      "spawns": [[2, 2], [5, 5]],
+      "initBudget": 1000,
+      "initCenterDeposit": 100,
+      "maxDeposit": 10000,
+      "interestPct": 5,
+      "maxStatementsPerTurn": 100,
+      "fogOfWar": false,
+      "script": "move down\ninvest 100\ndone",
+      "expectedCrew": [3, 2],
+      "expectedEndBudget": 898,
+      "expectedOwnedDepositAtCrew": 100,
+      "expectedStepLimitReached": false
+    },
+    {
+      "id": "fortress_halves_shoot_damage",
+      "rows": 6,
+      "cols": 6,
+      "spawns": [[2, 2], [1, 2]],
+      "initBudget": 1000,
+      "initCenterDeposit": 100,
+      "maxDeposit": 10000,
+      "interestPct": 5,
+      "maxStatementsPerTurn": 100,
+      "fogOfWar": false,
+      "terrains": [
+        { "row": 1, "col": 2, "terrain": "FORTRESS" }
+      ],
+      "script": "shoot up 40\ndone",
+      "expectedCrew": [2, 2],
+      "expectedEndBudget": 959,
+      "expectedTargetDeposit": { "row": 1, "col": 2, "deposit": 80 },
+      "expectedStepLimitReached": false
+    },
+    {
+      "id": "visible_ruin_awards_500_once",
+      "rows": 6,
+      "cols": 6,
+      "spawns": [[2, 2], [5, 5]],
+      "initBudget": 1000,
+      "initCenterDeposit": 100,
+      "maxDeposit": 10000,
+      "interestPct": 5,
+      "maxStatementsPerTurn": 100,
+      "fogOfWar": false,
+      "terrains": [
+        { "row": 1, "col": 2, "terrain": "RUIN" }
+      ],
+      "script": "move up\nmove down\nmove up\ndone",
+      "expectedCrew": [1, 2],
+      "expectedEndBudget": 1497,
+      "expectedStepLimitReached": false
+    },
+    {
+      "id": "relocate_moves_city_center_and_charges_distance_cost",
+      "rows": 6,
+      "cols": 6,
+      "spawns": [[2, 2], [5, 5]],
+      "initBudget": 1000,
+      "initCenterDeposit": 100,
+      "maxDeposit": 10000,
+      "interestPct": 5,
+      "maxStatementsPerTurn": 100,
+      "fogOfWar": false,
+      "script": "move down\ninvest 50\nrelocate\ndone",
+      "expectedCrew": [3, 2],
+      "expectedCenter": [3, 2],
+      "expectedEndBudget": 933,
+      "expectedStepLimitReached": false
+    },
+    {
+      "id": "fog_obstacle_occludes_opponent_and_nearby",
+      "rows": 6,
+      "cols": 6,
+      "spawns": [[2, 2], [0, 2]],
+      "initBudget": 1000,
+      "initCenterDeposit": 100,
+      "maxDeposit": 10000,
+      "interestPct": 5,
+      "maxStatementsPerTurn": 100,
+      "fogOfWar": true,
+      "terrains": [
+        { "row": 1, "col": 2, "terrain": "OBSTACLE" }
+      ],
+      "script": "opp = opponent\nnb = nearby up\ndone",
+      "expectedCrew": [2, 2],
+      "expectedVariables": { "opp": 0, "nb": 0 },
+      "expectedStepLimitReached": false
+    },
+    {
+      "id": "empty_while_block_counts_only_loop_check_per_iteration",
+      "rows": 6,
+      "cols": 6,
+      "spawns": [[2, 2], [5, 5]],
+      "initBudget": 1000,
+      "initCenterDeposit": 100,
+      "maxDeposit": 10000,
+      "interestPct": 5,
+      "maxStatementsPerTurn": 100,
+      "fogOfWar": false,
+      "script": "while (1) { }\ndone",
+      "expectedCrew": [2, 2],
+      "expectedEndBudget": 1000,
+      "expectedStepLimitReached": true
+    }
+  ]
+}
