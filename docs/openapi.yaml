@@ -1,0 +1,477 @@
+openapi: 3.1.0
+info:
+  title: HexScript API
+  version: 1.0.0
+  description: |
+    Stateless, Zero-DB in-memory REST and STOMP WebSocket API for HexScript, a programmable hexagonal strategy game.
+servers:
+  - url: http://localhost:8080
+    description: Local Docker / Spring Boot server
+security: []
+paths:
+  /api/health:
+    get:
+      summary: Service liveness and shutdown status
+      responses:
+        "200":
+          description: Server is healthy and accepting rooms
+        "503":
+          description: Server is shutting down (SHUTTING_DOWN)
+  /api/rooms:
+    get:
+      summary: List active rooms for lobby browser
+      responses:
+        "200":
+          description: Active room summaries and capacity limits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomBrowserResponse"
+    post:
+      summary: Create a new 1P Bot or 2P Online room
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoomRequest"
+      responses:
+        "201":
+          description: Room created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateRoomResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/rooms/quick-play:
+    post:
+      summary: Join an open 2P lobby or create a new 2P room
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinRoomRequest"
+      responses:
+        "200":
+          description: Joined or created room
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinRoomResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/rooms/{roomId}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    get:
+      summary: Fetch authorized room snapshot
+      security:
+        - SeatTokenAuth: []
+      responses:
+        "200":
+          description: Room snapshot scoped to caller seat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomViewResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      summary: Close room (host only, or sole human in 1P Bot)
+      security:
+        - SeatTokenAuth: []
+      responses:
+        "204":
+          description: Room closed
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/rooms/{roomId}/join:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      summary: Join an open 2P Online room as Seat 2
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinRoomRequest"
+      responses:
+        "200":
+          description: Joined room
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinRoomResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+        "410":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/rooms/{roomId}/spectate:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      summary: Join a room as an open-observer spectator
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpectateRoomRequest"
+      responses:
+        "200":
+          description: Spectator session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpectateRoomResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      summary: Leave spectator session
+      security:
+        - SeatTokenAuth: []
+      responses:
+        "204":
+          description: Spectator removed
+  /api/rooms/{roomId}/bot-fill:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      summary: Convert an unfilled 2P lobby into 1P vs Bot
+      security:
+        - SeatTokenAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotFillRequest"
+      responses:
+        "200":
+          description: Converted to 1P vs Bot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomViewResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/rooms/{roomId}/continue-bot:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      summary: Resume a disconnect-forfeited 2P match against a Bot
+      security:
+        - SeatTokenAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotFillRequest"
+      responses:
+        "200":
+          description: Resumed vs Bot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomViewResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/rooms/{roomId}/rematch:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      summary: Request or start a rematch after GAME_OVER
+      security:
+        - SeatTokenAuth: []
+      responses:
+        "200":
+          description: Updated room state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomViewResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/rooms/{roomId}/resign:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      summary: Resign the current match
+      security:
+        - SeatTokenAuth: []
+      responses:
+        "200":
+          description: Updated room state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomViewResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/rooms/{roomId}/replay:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    get:
+      summary: Fetch full match replay after GAME_OVER
+      parameters:
+        - name: X-Seat-Token
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full HexScriptReplayV1 payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchReplayResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/plans/validate:
+    post:
+      summary: Statically validate a HexScript construction plan
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyntaxCheckRequest"
+      responses:
+        "200":
+          description: Validation diagnostics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyntaxCheckResponse"
+        "413":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+
+x-stomp-endpoints:
+  endpoint: /ws
+  authHeader: X-Seat-Token
+  userQueues:
+    - /user/queue/state
+    - /user/queue/emotes
+    - /user/queue/errors
+  appDestinations:
+    - /app/rooms/{roomId}/plan
+    - /app/rooms/{roomId}/turn/execute
+    - /app/rooms/{roomId}/turn/auto-play
+    - /app/rooms/{roomId}/playback
+    - /app/rooms/{roomId}/playback/step
+    - /app/rooms/{roomId}/sync
+    - /app/rooms/{roomId}/emote
+    - /app/rooms/{roomId}/resign
+
+components:
+  securitySchemes:
+    SeatTokenAuth:
+      type: apiKey
+      in: header
+      name: X-Seat-Token
+  parameters:
+    RoomId:
+      name: roomId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[A-Z0-9]{1,16}$"
+  responses:
+    ErrorResponse:
+      description: Structured API error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiErrorResponse"
+  schemas:
+    ApiErrorResponse:
+      type: object
+      required: [status, error, message, diagnostics]
+      properties:
+        status: { type: integer }
+        error: { type: string }
+        message: { type: string }
+        diagnostics:
+          type: array
+          items: { type: object }
+    CreateRoomRequest:
+      type: object
+      properties:
+        mode: { type: string, enum: [ONE_PLAYER_BOT, TWO_PLAYER_ONLINE] }
+        playerName: { type: string, maxLength: 24 }
+        botDifficulty: { type: [string, "null"], enum: [EASY, NORMAL, HARD, EXPERT, null] }
+        botPersonality: { type: [string, "null"], enum: [BALANCED, RUSHER, ECONOMIST, FORTRESS, HUNTER, null] }
+        config: { $ref: "#/components/schemas/GameConfig" }
+        unlimitedTimers: { type: [boolean, "null"] }
+        allowSpectators: { type: [boolean, "null"] }
+    CreateRoomResponse:
+      type: object
+      required: [roomId, seatToken, seatIndex, mode, phase]
+      properties:
+        roomId: { type: string }
+        seatToken: { type: string }
+        seatIndex: { type: integer }
+        mode: { type: string }
+        phase: { type: string }
+    JoinRoomRequest:
+      type: object
+      properties:
+        playerName: { type: string, maxLength: 24 }
+    JoinRoomResponse:
+      type: object
+      required: [roomId, seatToken, seatIndex, mode, phase]
+      properties:
+        roomId: { type: string }
+        seatToken: { type: string }
+        seatIndex: { type: integer }
+        mode: { type: string }
+        phase: { type: string }
+    SpectateRoomRequest:
+      type: object
+      properties:
+        viewerName: { type: string, maxLength: 24 }
+    SpectateRoomResponse:
+      type: object
+      required: [roomId, spectatorToken, seatIndex, mode, phase]
+      properties:
+        roomId: { type: string }
+        spectatorToken: { type: string }
+        seatIndex: { type: integer }
+        mode: { type: string }
+        phase: { type: string }
+    BotFillRequest:
+      type: object
+      properties:
+        botDifficulty: { type: [string, "null"] }
+    SyntaxCheckRequest:
+      type: object
+      properties:
+        script: { type: string }
+    SyntaxCheckResponse:
+      type: object
+      required: [valid, diagnostics]
+      properties:
+        valid: { type: boolean }
+        diagnostics:
+          type: array
+          items: { type: object }
+    GameConfig:
+      type: object
+      required: [rows, cols, initPlanSeconds, planRevSeconds, initBudget, initCenterDeposit, revCost, maxDeposit, interestPct, unlimitedTimers, maxStatementsPerTurn]
+      properties:
+        rows: { type: integer, minimum: 4, maximum: 30 }
+        cols: { type: integer, minimum: 4, maximum: 30 }
+        initPlanSeconds: { type: integer, minimum: 0, maximum: 3600 }
+        planRevSeconds: { type: integer, minimum: 0, maximum: 3600 }
+        initBudget: { type: integer, minimum: 0, maximum: 1000000 }
+        initCenterDeposit: { type: integer, minimum: 1, maximum: 100000 }
+        revCost: { type: integer, minimum: 0, maximum: 100000 }
+        maxDeposit: { type: integer, minimum: 1, maximum: 10000000 }
+        interestPct: { type: integer, minimum: 0, maximum: 100 }
+        unlimitedTimers: { type: boolean }
+        maxStatementsPerTurn: { type: integer, minimum: 100, maximum: 50000 }
+        minSpawnDistance: { type: integer }
+        maxTurns: { type: integer, minimum: 0, maximum: 500 }
+        enableTerrain: { type: boolean }
+        fogOfWar: { type: boolean }
+        territoryWinPercent: { type: integer }
+    RoomBrowserResponse:
+      type: object
+      required: [activeCount, maxRooms, rooms]
+      properties:
+        activeCount: { type: integer }
+        maxRooms: { type: integer }
+        rooms:
+          type: array
+          items: { type: object }
+        serverNowEpochMs: { type: integer }
+    RoomViewResponse:
+      type: object
+      required: [roomId, mode, phase, viewerSeat, realTurn, totalTurn, activeSeatIndex, paused, speed, unlimitedTimers, rows, cols, config, myPlan, players, tiles, recentEvents, myVariables]
+      properties:
+        roomId: { type: string }
+        mode: { type: string }
+        phase: { type: string }
+        viewerSeat: { type: integer }
+        realTurn: { type: integer }
+        totalTurn: { type: integer }
+        activeSeatIndex: { type: integer }
+        winnerSeat: { type: [integer, "null"] }
+        paused: { type: boolean }
+        speed: { type: string }
+        unlimitedTimers: { type: boolean }
+        phaseDeadlineEpochMs: { type: [integer, "null"] }
+        rows: { type: integer }
+        cols: { type: integer }
+        config: { $ref: "#/components/schemas/GameConfig" }
+        myPlan: { type: string }
+        players: { type: array, items: { type: object } }
+        tiles: { type: array, items: { type: object } }
+        recentEvents: { type: array, items: { type: object } }
+        myVariables: { type: object }
+        currentExecutingLine: { type: [integer, "null"] }
+        kind: { type: string }
+        stateSeq: { type: integer }
+        postMatchStats: { type: [object, "null"] }
+        revealedPlans: { type: [object, "null"] }
+        allowSpectators: { type: boolean }
+        spectatorCount: { type: integer }
+        forfeitedByDisconnect: { type: boolean }
+        canContinueVsBot: { type: boolean }
+        evictionDeadlineEpochMs: { type: [integer, "null"] }
+        evictionReason: { type: [string, "null"] }
+        serverNowEpochMs: { type: integer }
+        rematchReady: { type: array, items: { type: boolean } }
+        winReason: { type: [string, "null"] }
+        territoryControlStreak: { type: array, items: { type: integer } }
+    MatchReplayResponse:
+      type: object
+      required: [version, roomId, mode, config, recordedAtEpochMs, players, initialTiles, events, finalPlans]
+      properties:
+        version: { type: string }
+        roomId: { type: string }
+        mode: { type: string }
+        config: { $ref: "#/components/schemas/GameConfig" }
+        recordedAtEpochMs: { type: integer }
+        winnerSeat: { type: [integer, "null"] }
+        winReason: { type: [string, "null"] }
+        players: { type: array, items: { type: object } }
+        initialTiles: { type: array, items: { type: object } }
+        events: { type: array, items: { type: object } }
+        finalPlans: { type: object }
