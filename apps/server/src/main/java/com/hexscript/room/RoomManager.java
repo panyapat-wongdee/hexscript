@@ -60,6 +60,11 @@ public class RoomManager {
     private final long spectatorGraceMs;
     private final long abandonedRoomGraceMs;
     private volatile Runnable onRoomCreatedListener;
+    private volatile java.util.function.BooleanSupplier shuttingDownSupplier = () -> false;
+
+    public void setShuttingDownSupplier(java.util.function.BooleanSupplier shuttingDownSupplier) {
+        this.shuttingDownSupplier = shuttingDownSupplier != null ? shuttingDownSupplier : () -> false;
+    }
     private volatile RoomBroadcaster roomBroadcaster;
 
     @Autowired
@@ -139,6 +144,9 @@ public class RoomManager {
 
     private CreateRoomResponse createRoomInternal(CreateRoomRequest request, boolean quickPlayLobby) {
         Objects.requireNonNull(request, "request must not be null");
+        if (shuttingDownSupplier.getAsBoolean()) {
+            throw new ServerShuttingDownException("Server is restarting; please try again shortly.");
+        }
         GameMode mode = request.resolvedMode();
         GameConfig config = request.resolvedConfig();
         String playerName = request.resolvedPlayerName();
@@ -237,6 +245,9 @@ public class RoomManager {
     }
 
     public JoinRoomResponse quickPlay(String playerName) {
+        if (shuttingDownSupplier.getAsBoolean()) {
+            throw new ServerShuttingDownException("Server is restarting; please try again shortly.");
+        }
         String resolvedName = (playerName == null || playerName.isBlank()) ? "Quick Player" : playerName.trim();
         synchronized (roomCreationLock) {
             evictExpiredRooms(clock.millis());
@@ -361,7 +372,7 @@ public class RoomManager {
         for (String revokedToken : outcome.revokedTokens()) {
             seatTokens.remove(revokedToken);
             if (rb != null) {
-                rb.clearPrincipalBaseline(revokedToken);
+                rb.clearPrincipalBaseline(session.roomId(), revokedToken);
             }
         }
         return outcome.stateChanged();
@@ -511,6 +522,7 @@ public class RoomManager {
             }
         }
         if (removed != null) {
+            removed.markClosed();
             log.info("Room closed by host roomId={} activeRooms={}", targetRoomId, sessions.size());
             RoomBroadcaster broadcaster = this.roomBroadcaster;
             if (broadcaster != null) {
@@ -543,6 +555,7 @@ public class RoomManager {
         RoomBroadcaster broadcaster = this.roomBroadcaster;
         if (broadcaster != null) {
             for (GameSession removed : evictedSessions) {
+                removed.markClosed();
                 broadcaster.broadcastRoomClosed(removed, "ROOM_EXPIRED", "Room expired due to inactivity or completion.");
             }
         }
@@ -566,6 +579,7 @@ public class RoomManager {
         RoomBroadcaster broadcaster = this.roomBroadcaster;
         if (broadcaster != null) {
             for (GameSession removed : evictedSessions) {
+                removed.markClosed();
                 broadcaster.broadcastRoomClosed(removed, "IDLE_TIMEOUT", "Room closed due to inactivity.");
             }
         }

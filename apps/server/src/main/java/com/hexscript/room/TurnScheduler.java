@@ -154,15 +154,34 @@ public class TurnScheduler {
         }
     }
 
+    private volatile boolean shuttingDown;
+
     public void ensureRunning() {
         if (taskScheduler == null) {
             return;
         }
         synchronized (lifecycleLock) {
+            if (shuttingDown) {
+                return;
+            }
             if (scheduledFuture == null || scheduledFuture.isDone() || scheduledFuture.isCancelled()) {
                 scheduledFuture = taskScheduler.scheduleWithFixedDelay(this::scheduledTick, Duration.ofMillis(tickMs));
             }
         }
+    }
+
+    public void stopForShutdown() {
+        synchronized (lifecycleLock) {
+            shuttingDown = true;
+            if (scheduledFuture != null) {
+                scheduledFuture.cancel(false);
+                scheduledFuture = null;
+            }
+        }
+    }
+
+    public boolean isShuttingDown() {
+        return shuttingDown;
     }
 
     public void stop() {

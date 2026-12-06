@@ -57,6 +57,10 @@ public class RoomBroadcaster {
         Objects.requireNonNull(session, "session must not be null");
         Object roomLock = roomLocks.computeIfAbsent(session.roomId(), ignored -> new Object());
         synchronized (roomLock) {
+            if (session.isClosed()) {
+                roomLocks.remove(session.roomId(), roomLock);
+                return;
+            }
             for (SeatPrincipal principal : session.allViewerPrincipals()) {
                 if (principal.isSpectator() && !session.isViewerConnected(principal)) {
                     continue;
@@ -88,6 +92,10 @@ public class RoomBroadcaster {
         Objects.requireNonNull(principal, "principal must not be null");
         Object roomLock = roomLocks.computeIfAbsent(session.roomId(), ignored -> new Object());
         synchronized (roomLock) {
+            if (session.isClosed()) {
+                roomLocks.remove(session.roomId(), roomLock);
+                return;
+            }
             RoomViewResponse view = session.viewForSeat(principal.seatIndex(), idleTtlMs, finishedTtlMs, clock.millis());
             RoomViewResponse prev = lastSnapshotsByPrincipal.get(principal.getName());
             if (prev != null
@@ -100,8 +108,16 @@ public class RoomBroadcaster {
         }
     }
 
-    public void clearPrincipalBaseline(String principalName) {
-        if (principalName != null && !principalName.isBlank()) {
+    public void clearPrincipalBaseline(String roomId, String principalName) {
+        if (principalName == null || principalName.isBlank()) {
+            return;
+        }
+        Object roomLock = (roomId != null && !roomId.isBlank()) ? roomLocks.get(roomId) : null;
+        if (roomLock != null) {
+            synchronized (roomLock) {
+                lastSnapshotsByPrincipal.remove(principalName);
+            }
+        } else {
             lastSnapshotsByPrincipal.remove(principalName);
         }
     }

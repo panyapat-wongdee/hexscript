@@ -1264,10 +1264,13 @@ class GameSessionTest {
         assertEquals(TurnPhase.GAME_OVER, session.phase());
         assertEquals(List.of(true, false), session.viewForSeat(0).rematchReady());
 
-        // If Seat 1 disconnects during GAME_OVER, Seat 1 rematch or Seat 0 retry is rejected with OPPONENT_DISCONNECTED
+        // If Seat 1 disconnects during GAME_OVER, Seat 1 rematch or Seat 0 retry is rejected
         session.markSeatDisconnected(1, "tok-1", 1_400L, 60_000L, 10_000L, 60_000L);
         IllegalRoomStateException ex = assertThrows(IllegalRoomStateException.class, () -> session.rematch(0, 1_500L));
         assertEquals("OPPONENT_DISCONNECTED", ex.errorCode());
+        IllegalRoomStateException callerEx = assertThrows(IllegalRoomStateException.class, () -> session.rematch(1, 1_550L));
+        assertEquals("CALLER_DISCONNECTED", callerEx.errorCode());
+        assertNotNull(session.seat(1).disconnectDeadlineEpochMs());
 
         // Seat 1 reconnects and accepts rematch -> resets cleanly & clears disconnect deadlines
         session.markSeatConnected(1, "tok-1", 1_600L);
@@ -1790,5 +1793,10 @@ class GameSessionTest {
         // earliest deadline is 6_200 with reason IDLE.
         assertEquals(6_200L, session.evictionDeadlineEpochMs(5_000L, 60_000L, 2_000L));
         assertEquals("IDLE", session.evictionReason(5_000L, 60_000L, 2_000L));
+
+        // Even if host disconnects later (abandonedDeadline = 62_000), earliest of GAME_OVER (11_500) / IDLE (6_200) wins.
+        session.markSeatDisconnected(0, "tok-0", 2_000L, 60_000L, 10_000L, 60_000L);
+        assertEquals(11_500L, session.evictionDeadlineEpochMs(100_000L, 10_000L, 2_500L));
+        assertEquals("GAME_OVER", session.evictionReason(100_000L, 10_000L, 2_500L));
     }
 }

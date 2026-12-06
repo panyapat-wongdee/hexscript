@@ -274,6 +274,108 @@ class RoomBroadcasterTest {
         assertEquals("SNAPSHOT", firstDelivered.kind());
     }
 
+    @Test
+    void disconnectedSpectatorDuringGracePeriodDoesNotGetPreSeededForDelta() {
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+
+        GameSession session = GameSession.withSpawns(
+                "SPC889",
+                GameMode.ONE_PLAYER_BOT,
+                config6x6(),
+                com.hexscript.bot.BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5)),
+                true
+        );
+        session.submitPlan(0, "invest 10\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+        session.addSpectator("spec-grace", "Watcher");
+        session.markSeatConnected(SeatPrincipal.SPECTATOR_SEAT, "spec-grace", 1_300L);
+        broadcaster.broadcastRoomState(session);
+
+        // Spectator disconnects during grace period (connected=false, wsConnected still true)
+        session.markSeatDisconnected(SeatPrincipal.SPECTATOR_SEAT, "spec-grace", 1_400L, 60_000L, 10_000L, 60_000L);
+        broadcaster.clearPrincipalBaseline("SPC889", "spec-grace");
+        reset(messagingTemplate);
+
+        // Tick runs while spectator is in grace period -> must NOT project or pre-seed baseline
+        assertTrue(session.stepExecution(1_500L));
+        broadcaster.broadcastRoomTick(session);
+        verify(messagingTemplate, org.mockito.Mockito.never())
+                .convertAndSendToUser(eq("spec-grace"), eq("/queue/state"), org.mockito.ArgumentMatchers.any());
+
+        // Spectator reconnects before grace expires -> receives full SNAPSHOT, not DELTA
+        session.markSeatConnected(SeatPrincipal.SPECTATOR_SEAT, "spec-grace", 1_600L);
+        assertTrue(session.stepExecution(1_700L));
+        broadcaster.broadcastRoomTick(session);
+
+        ArgumentCaptor<Object> specCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSendToUser(eq("spec-grace"), eq("/queue/state"), specCaptor.capture());
+        RoomViewResponse firstDelivered = assertInstanceOf(RoomViewResponse.class, specCaptor.getValue());
+        assertEquals("SNAPSHOT", firstDelivered.kind());
+    }
+
+    @Test
+    void broadcastOnClosedSessionDoesNotRecreateRoomLockOrBaseline() {
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+
+        GameSession session = GameSession.withSpawns(
+                "CLS901",
+                GameMode.ONE_PLAYER_BOT,
+                config6x6(),
+                com.hexscript.bot.BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        broadcaster.broadcastRoomState(session);
+        assertEquals(1, broadcaster.trackedRoomLockCount());
+
+        session.markClosed();
+        broadcaster.evictRoom("CLS901");
+        assertEquals(0, broadcaster.trackedRoomLockCount());
+
+        reset(messagingTemplate);
+        broadcaster.broadcastRoomState(session);
+        broadcaster.sendStateToSeat(session, new SeatPrincipal("CLS901", 0, "tok-0"));
+        assertEquals(0, broadcaster.trackedRoomLockCount());
+        verify(messagingTemplate, org.mockito.Mockito.never())
+                .convertAndSendToUser(eq("tok-0"), eq("/queue/state"), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void clearPrincipalBaselineSynchronizesWithConcurrentBroadcastRoomTick() throws Exception {
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+
+        GameSession session = GameSession.withSpawns(
+                "SYNC99",
+                GameMode.ONE_PLAYER_BOT,
+                config6x6(),
+                com.hexscript.bot.BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(5, 5))
+        );
+        session.submitPlan(0, "invest 10\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+        broadcaster.broadcastRoomState(session);
+        broadcaster.clearPrincipalBaseline("SYNC99", "tok-0");
+        reset(messagingTemplate);
+
+        broadcaster.broadcastRoomTick(session);
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSendToUser(eq("tok-0"), eq("/queue/state"), captor.capture());
+        RoomViewResponse snap = assertInstanceOf(RoomViewResponse.class, captor.getValue());
+        assertEquals("SNAPSHOT", snap.kind());
+    }
+
     private static void assertFalseAllTilesReplaced(List<TileView> changedTiles, int totalTiles) {
         assertTrue(!changedTiles.isEmpty() && changedTiles.size() < totalTiles,
                 "Expected partial changedTiles (< " + totalTiles + "), got " + changedTiles.size());

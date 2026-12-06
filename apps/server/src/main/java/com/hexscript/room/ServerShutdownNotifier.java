@@ -32,6 +32,7 @@ public class ServerShutdownNotifier implements SmartLifecycle {
         this.roomManager = Objects.requireNonNull(roomManager, "roomManager must not be null");
         this.broadcaster = Objects.requireNonNull(broadcaster, "broadcaster must not be null");
         this.turnScheduler = Objects.requireNonNull(turnScheduler, "turnScheduler must not be null");
+        this.roomManager.setShuttingDownSupplier(this::isShuttingDown);
     }
 
     @Override
@@ -58,7 +59,7 @@ public class ServerShutdownNotifier implements SmartLifecycle {
             return;
         }
         running = false;
-        turnScheduler.stop();
+        turnScheduler.stopForShutdown();
         var active = roomManager.activeSessions();
         log.info("Graceful shutdown initiated; notifying {} active rooms", active.size());
         broadcaster.broadcastServerRestarting(active);
