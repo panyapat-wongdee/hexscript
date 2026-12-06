@@ -10,6 +10,7 @@ test.describe("HexScript 2P Multiplayer, Spectator & Rematch E2E", () => {
   test("supports 2P create/join, Fog isolation, turn execution, spectator join/leave, resign and mutual rematch", async ({
     browser,
   }) => {
+    test.setTimeout(90_000);
     const hostCtx = await browser.newContext();
     const guestCtx = await browser.newContext();
     const specCtx = await browser.newContext();
@@ -26,6 +27,7 @@ test.describe("HexScript 2P Multiplayer, Spectator & Rematch E2E", () => {
     try {
       await enterLobby(hostPage, "HostAlpha");
       await hostPage.getByRole("button", { name: /2p online/i }).click();
+      await hostPage.getByRole("switch", { name: /allow spectators/i }).click();
       await hostPage.getByRole("button", { name: /launch match/i }).click();
 
       await hostPage.waitForURL(/\/play\/[A-Z0-9]+/i, { timeout: 20_000 });

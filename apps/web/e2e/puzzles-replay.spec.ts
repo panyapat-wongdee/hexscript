@@ -10,6 +10,11 @@ test.describe("HexScript Puzzles, Replay & Error Recovery E2E", () => {
     // 1. Solve Mission 1 on /puzzles and verify persistence across reload
     await page.goto("/puzzles", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: /puzzle missions/i })).toBeVisible();
+    const monacoLines = page.locator(".monaco-editor .view-lines").first();
+    await expect(monacoLines).toBeVisible({ timeout: 20_000 });
+    await monacoLines.click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText("move down\ninvest 80\nmove downright\ninvest 40\ndone");
     await page.getByRole("button", { name: /run instant/i }).click();
     await expect(page.getByTestId("puzzle-outcome-banner")).toContainText(/solved|victory/i, {
       timeout: 15_000,
