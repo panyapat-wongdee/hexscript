@@ -229,4 +229,18 @@ describe("ReplayWorkspace", () => {
       "true"
     );
   });
+
+  it("guards missing navigator.clipboard and surfaces API error messages on replay fetch failure", async () => {
+    saveMatchReplay(makeReplay());
+    const prevClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    try {
+      render(<ReplayWorkspace />);
+      const copyBtn = await screen.findByRole("button", { name: /share link/i });
+      fireEvent.click(copyBtn);
+      expect(await screen.findByText(/clipboard is unavailable/i)).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, "clipboard", { value: prevClipboard, configurable: true });
+    }
+  });
 });

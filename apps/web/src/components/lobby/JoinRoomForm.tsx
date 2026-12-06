@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { HexScriptApiError, joinRoom, normalizeRoomId } from "@/lib/api";
-import { saveSeatSession } from "@/lib/storage";
+import { MAX_PLAYER_NAME_LENGTH, saveSeatSession } from "@/lib/storage";
 
 export interface JoinRoomFormProps {
   initialRoomId?: string;
@@ -107,7 +107,7 @@ export function JoinRoomForm({
             value={localPlayerName}
             onChange={(e) => setLocalPlayerName(e.target.value)}
             placeholder="Player 2"
-            maxLength={32}
+            maxLength={MAX_PLAYER_NAME_LENGTH}
             autoComplete="nickname"
           />
         </div>

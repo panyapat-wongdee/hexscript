@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { SeatSession } from "@/lib/storage";
+import { MAX_PLAYER_NAME_LENGTH, type SeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { RoomBrowserResponse, RoomSummaryItem } from "@/types/hexscript";
 
@@ -248,7 +248,7 @@ export function RoomBrowser({
             value={joinCallsign}
             onChange={(e) => setCustomCallsign(e.target.value)}
             placeholder="Commander 2"
-            maxLength={32}
+            maxLength={MAX_PLAYER_NAME_LENGTH}
             className="h-8 text-xs sm:max-w-[220px]"
           />
         </div>

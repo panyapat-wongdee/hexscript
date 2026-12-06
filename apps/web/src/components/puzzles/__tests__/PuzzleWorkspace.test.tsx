@@ -247,4 +247,19 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     fireEvent.keyDown(tile, { key: " ", code: "Space" });
     expect(screen.queryByRole("button", { name: /pause/i })).not.toBeInTheDocument();
   });
+
+  it("unmutes SFX on first click when initially muted in localStorage and distinguishes warnings from errors", () => {
+    window.localStorage.setItem("hexscript.sfxMuted.v1", "true");
+    render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
+
+    const sfxBtn = screen.getByRole("button", { name: /unmute sound effects/i });
+    fireEvent.click(sfxBtn);
+    expect(screen.getByRole("button", { name: /mute sound effects/i })).toBeInTheDocument();
+    expect(window.localStorage.getItem("hexscript.sfxMuted.v1")).toBe("false");
+
+    const editor = screen.getByLabelText(/hexscript code editor/i);
+    fireEvent.change(editor, { target: { value: "budget = 10\ndone" } });
+    fireEvent.click(screen.getByRole("button", { name: /check syntax/i }));
+    expect(screen.getByText(/ready to run with/i)).toBeInTheDocument();
+  });
 });

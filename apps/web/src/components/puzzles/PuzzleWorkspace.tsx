@@ -412,23 +412,30 @@ export function PuzzleWorkspace({
 
   function handleCheckSyntax() {
     const issues = validateHexScript(draftPlan);
+    const errors = issues.filter((issue) => issue.severity === "error");
     if (issues.length === 0) {
       setValidationNotice({
         ok: true,
         message: "Syntax valid — ready to run or simulate.",
       });
-    } else {
+    } else if (errors.length === 0) {
       const first = issues[0]!;
       setValidationNotice({
+        ok: true,
+        message: `Ready to run with ${issues.length} ${issues.length === 1 ? "warning" : "warnings"} (Line ${first.line}: ${first.message})`,
+      });
+    } else {
+      const first = errors[0]!;
+      setValidationNotice({
         ok: false,
-        message: `${issues.length} syntax ${issues.length === 1 ? "issue" : "issues"} found (Line ${first.line}: ${first.message})`,
+        message: `${errors.length} syntax ${errors.length === 1 ? "issue" : "issues"} found (Line ${first.line}: ${first.message})`,
       });
     }
   }
 
   function handleToggleSfx() {
     setSfxMuted((prev) => {
-      const next = !prev;
+      const next = !(prev ?? loadSfxMuted());
       saveSfxMuted(next);
       if (!next) {
         resumeSfxContext();

@@ -21,7 +21,7 @@ import { TileInspector } from "@/components/game/TileInspector";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { fetchRoomReplay } from "@/lib/api";
+import { fetchRoomReplay, HexScriptApiError } from "@/lib/api";
 import { loadSeatSession } from "@/lib/storage";
 import {
   buildReplayFrameAtCursor,
@@ -97,9 +97,15 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
           setHistory(next);
           setActiveReplay(fetched);
           setCursor(0);
-        } catch {
+        } catch (err) {
           if (!controller.signal.aborted) {
-            setStatusMessage(`Replay for room ${initialRoomId} is not in local history and has expired from server memory.`);
+            if (err instanceof HexScriptApiError && err.status !== 404) {
+              setStatusMessage(err.message);
+            } else {
+              setStatusMessage(
+                `Replay for room ${initialRoomId} is not in local history and has expired from server memory.`
+              );
+            }
           }
         }
       } else if (loaded[0]) {
@@ -198,6 +204,13 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
 
   async function handleCopyShareLink() {
     if (!activeReplay) return;
+    if (
+      typeof navigator === "undefined" ||
+      typeof navigator.clipboard?.writeText !== "function"
+    ) {
+      setStatusMessage("Clipboard is unavailable in this browser context.");
+      return;
+    }
     try {
       const hash = await encodeReplayToHashAsync(activeReplay);
       const url = `${window.location.origin}/replay${hash}`;
