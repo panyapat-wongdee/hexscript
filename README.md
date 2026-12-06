@@ -60,6 +60,8 @@ hexscript/
 │   ├── architecture.md      # Backend & frontend architecture reference
 │   ├── deployment.md        # Cloud deployment (Render / Railway / Fly.io + Vercel) & Docker guide
 │   ├── language-spec.md     # HexScript Construction Plan grammar & semantics
+│   ├── openapi.yaml         # OpenAPI 3.1 REST & x-stomp-endpoints contract
+│   ├── parity/              # Shared Java <-> TypeScript syntax & execution parity corpora
 │   └── superpowers/         # Design specs & milestone implementation plans
 ├── deploy/
 │   └── cloudrun-service.yaml # Google Cloud Run single-instance service template
@@ -77,14 +79,14 @@ hexscript/
 | **Language Engine** | Hand-written `PlanTokenizer`, Recursive-Descent `PlanParser` (depth-bounded), `PlanExecutor` with injected `GameContext` & structured diagnostics |
 | **Real-Time & Multi-Room** | REST (`/api/rooms`, `/api/plans/validate`, `/api/health`), 3-room cap with `1m` `GAME_OVER` / `10m` idle auto-eviction, manual `DELETE /api/rooms/{roomId}`, STOMP WebSocket (`/ws`), `X-Seat-Token` auth, `/user/queue/state` Fog-of-War views, `TurnScheduler`, optional timers |
 | **Frontend** | Next.js 16 (App Router, `standalone`), React 19, TypeScript (strict), Tailwind CSS v4, shadcn/ui, Monaco Editor, Motion, Zustand, `@stomp/stompjs`, Public Room Browser & on-demand cold-start wake-up UX |
-| **Testing, Containers & DevOps** | JUnit 5 + Spring Boot 4 / STOMP integration tests, Vitest + React Testing Library, ESLint 10, Multi-stage Dockerfiles + Docker Compose, GitHub Actions CI (`docker-ci` smoke tests) |
+| **Testing, Containers & DevOps** | JUnit 5 + JaCoCo + Spring Boot 4 / STOMP integration tests, Vitest + V8 coverage + React Testing Library, ESLint 10, Playwright E2E (desktop + mobile), Trivy CVE scans, Multi-stage Dockerfiles + Docker Compose, GitHub Actions CI |
 
 ---
 
 ## Development Roadmap
 
 - [x] **Phase 0 — Monorepo & GitHub Baseline:** Unified repo layout (`apps/server`, `apps/web`), Git hygiene, baseline CI, architecture & language docs.
-- [x] **Phase 1 — Multi-Room Backend & Stack Upgrade:** Replaced static singletons with `GameContext` injection, added `RoomManager` + ephemeral `X-Seat-Token` auth, `TurnScheduler`, **1P vs Bot** + **2P Online** Fog-of-War, optional timers, REST (`/api/rooms`, `/api/plans/validate`), STOMP (`/ws`, `/app/rooms/*`, `/user/queue/state`, `/user/queue/errors`), upgraded backend to **Java 25 LTS / Spring Boot 4.2.0 / Gradle 9.9.2** with virtual threads, and upgraded `apps/web` foundation to **Next.js 16 / React 19 / Tailwind CSS v4 / shadcn/ui / Monaco Editor / Motion / Zustand / Vitest**.
+- [x] **Phase 1 — Multi-Room Backend & Stack Upgrade:** Replaced static singletons with `GameContext` injection, added `RoomManager` + ephemeral `X-Seat-Token` auth, `TurnScheduler`, **1P vs Bot** + **2P Online** Fog-of-War, optional timers, REST (`/api/rooms`, `/api/plans/validate`), STOMP (`/ws`, `/app/rooms/*`, `/user/queue/state`, `/user/queue/errors`), upgraded backend to **Java 25 LTS / Spring Boot 4.2.0 / Gradle 9.9.3** with virtual threads, and upgraded `apps/web` foundation to **Next.js 16 / React 19 / Tailwind CSS v4 / shadcn/ui / Monaco Editor / Motion / Zustand / Vitest**.
 - [x] **Phase 2 — Full Gameplay UI (`apps/web`):** Lobby & room creation/join flow (`/`), dedicated `/how-to-play` reference guide, single Zustand + `@stomp/stompjs` store, SVG + Motion `HexBoard` with Fog-of-War & `TileInspector`, custom Monaco `HexScriptEditor` with Monarch highlighting & diagnostic markers, and `/play/[roomId]` live match workspace with HUD, turn/playback controls, countdown timers, and `ActionFeed`.
 - [x] **Phase 3 — CI Docker Verification, Cloud Deployment & Polish:** Backend `/api/health` readiness endpoint, multi-stage Dockerfiles (`eclipse-temurin:25-jre-alpine`, `node:24-alpine` standalone), `docker-compose.yml` with healthchecks, GitHub Actions `docker-ci` live container smoke tests, `render.yaml` & `docs/deployment.md`, and portfolio documentation polish.
 - [x] **Phase 4 — Gameplay Polish, Live IDE Debugger, 4-Tier Bots & Board UX:** International 4-tier bot skill levels (`EASY`, `NORMAL`, `HARD`, `EXPERT`) with a tactical hunter `EXPERT` AI, AST line tracking & viewer-scoped live script debugger (`myVariables`, `currentExecutingLine`, Monaco executing-line highlight, collapsible `Reference`/snippet drawer, `localStorage` saved scripts, `Ctrl/Cmd+Enter` & guarded `Space` shortcuts), `HexBoard` tactical VFX, wheel zoom, drag-pan, Fog-safe hover tooltip, `Center Crew`/`Follow Action`, procedural Web Audio SFX toggle, Match Archetypes (`Quick Duel`, `Standard`, `Mega Map`), editable Room Browser callsign, and `POST /api/rooms/{roomId}/bot-fill`.
@@ -113,7 +115,7 @@ The Spring Boot server starts on `http://localhost:8080` with REST endpoints und
 
 ```bash
 cd apps/server
-./gradlew clean test bootJar --no-daemon
+./gradlew clean test jacocoTestReport jacocoTestCoverageVerification bootJar --no-daemon
 ```
 
 ### Run & Verify Frontend (`apps/web`)
@@ -132,8 +134,9 @@ To run all frontend quality gates:
 cd apps/web
 npm run lint
 npm run typecheck
-npm run test:run
+npm run test:coverage
 npm run build
+npm run test:e2e   # against running local or Docker Compose stack
 ```
 
 ### Run via Docker Compose (Optional)
@@ -158,7 +161,9 @@ HexScript is ready for split Cloud deployment (**Vercel** for `apps/web` + **Ren
 - [Architecture Overview](docs/architecture.md)
 - [Cloud & Docker Deployment Guide](docs/deployment.md)
 - [Construction Plan Language Specification](docs/language-spec.md)
-- [Shared Java ↔ TypeScript DSL Parity Corpus](docs/parity/hexscript-corpus.json)
+- [OpenAPI 3.1 API Specification](docs/openapi.yaml)
+- [Shared Java ↔ TypeScript DSL Syntax Parity Corpus](docs/parity/hexscript-corpus.json)
+- [Shared Java ↔ TypeScript Execution Parity Corpus](docs/parity/hexscript-exec-corpus.json)
 
 ---
 

@@ -97,7 +97,7 @@ Because HexScript keeps authoritative match state in JVM memory (`RoomManager` +
 A ready-to-apply Knative template is provided at [cloudrun-service.yaml](../deploy/cloudrun-service.yaml):
 
 1. Build and push the server image from `apps/server/Dockerfile` to Artifact Registry (`IMAGE_URL`).
-2. Update `image` and `CORS_ALLOWED_ORIGINS` in `deploy/cloudrun-service.yaml` (replace `PROJECT_ID` / `REGION` and `https://your-app.vercel.app`), and optionally set `serviceAccountName` to a dedicated least-privilege service account (zero GCP IAM roles are needed at runtime).
+2. Update `image` (pinning an immutable `@sha256:DIGEST` built from `apps/server/Dockerfile`), `CORS_ALLOWED_ORIGINS` (`https://your-app.vercel.app`), and `serviceAccountName` (`hexscript-runner@PROJECT_ID.iam.gserviceaccount.com` — a dedicated least-privilege service account with zero project-wide roles) in `deploy/cloudrun-service.yaml`.
 3. Deploy and grant public unauthenticated invocation for browser clients:
    ```bash
    gcloud run services replace deploy/cloudrun-service.yaml --region=asia-southeast1
@@ -131,6 +131,8 @@ docker compose up --build -d
 - WebSocket endpoint: `ws://localhost:8080/ws`
 
 For a custom host or domain behind a reverse proxy, supply the build-time frontend URLs, runtime CORS origin, and reverse-proxy header trust:
+
+> **Security Warning:** `docker-compose.yml` binds host ports to `127.0.0.1` by default (`${HEXSCRIPT_BIND_HOST:-127.0.0.1}`). When setting `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true`, **never** expose `:8080` on `0.0.0.0` (the Docker bridge gateway `172.x.x.1` is classified as an internal proxy, so direct external access to `:8080` would let callers spoof `X-Forwarded-For`). Keep `:8080` bound to `127.0.0.1` or an internal Docker network behind Nginx/Caddy.
 
 ```bash
 NEXT_PUBLIC_API_URL=https://api.example.com \

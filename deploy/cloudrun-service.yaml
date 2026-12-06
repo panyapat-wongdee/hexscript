@@ -16,12 +16,12 @@ spec:
         run.googleapis.com/cpu-throttling: "true"
         run.googleapis.com/sessionAffinity: "true"
     spec:
-      # Recommended: bind a dedicated least-privilege runtime service account with zero project-wide roles
-      # serviceAccountName: hexscript-runner@PROJECT_ID.iam.gserviceaccount.com
+      # Dedicated least-privilege runtime service account with zero project-wide roles
+      serviceAccountName: hexscript-runner@PROJECT_ID.iam.gserviceaccount.com
       containerConcurrency: 80
       timeoutSeconds: 3600
       containers:
-        - image: REGION-docker.pkg.dev/PROJECT_ID/hexscript/hexscript-server:latest
+        - image: REGION-docker.pkg.dev/PROJECT_ID/hexscript/hexscript-server@sha256:DIGEST
           ports:
             - name: http1
               containerPort: 8080

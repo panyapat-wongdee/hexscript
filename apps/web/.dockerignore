@@ -15,6 +15,10 @@ npm-debug.log*
 **/*.test.tsx
 vitest.config.ts
 vitest.setup.ts
+playwright.config.ts
+e2e/
+playwright-report/
+test-results/
 eslint.config.mjs
 AGENTS.md
 Dockerfile
