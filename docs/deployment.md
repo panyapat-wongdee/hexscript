@@ -97,7 +97,7 @@ Because HexScript keeps authoritative match state in JVM memory (`RoomManager` +
 A ready-to-apply Knative template is provided at [cloudrun-service.yaml](../deploy/cloudrun-service.yaml):
 
 1. Build and push the server image from `apps/server/Dockerfile` to Artifact Registry (`IMAGE_URL`).
-2. Update `image` and `CORS_ALLOWED_ORIGINS` in `deploy/cloudrun-service.yaml` (replace `PROJECT_ID` / `REGION` and `https://your-app.vercel.app`).
+2. Update `image` and `CORS_ALLOWED_ORIGINS` in `deploy/cloudrun-service.yaml` (replace `PROJECT_ID` / `REGION` and `https://your-app.vercel.app`), and optionally set `serviceAccountName` to a dedicated least-privilege service account (zero GCP IAM roles are needed at runtime).
 3. Deploy and grant public unauthenticated invocation for browser clients:
    ```bash
    gcloud run services replace deploy/cloudrun-service.yaml --region=asia-southeast1

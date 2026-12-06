@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM eclipse-temurin:25-jdk-alpine AS builder
+FROM eclipse-temurin:25-jdk-alpine@sha256:22edbb1021420ae6e248519d1af07577742314d67d4c60fcbb2e285b7e47fa78 AS builder
 WORKDIR /workspace
 
 COPY gradle gradle
@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.gradle \
     && test -s /app/app.jar \
     && java -Djarmode=tools -jar /app/app.jar extract --destination /app/application
 
-FROM eclipse-temurin:25-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS runtime
 WORKDIR /app/application
 
 RUN addgroup -S hexscript && adduser -S -G hexscript hexscript

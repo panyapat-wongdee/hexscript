@@ -5,6 +5,10 @@ services:
     ports:
       - "8080:8080"
     mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    pids_limit: 128
     cap_drop:
       - ALL
     security_opt:
@@ -31,6 +35,11 @@ services:
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
     ports:
       - "3000:3000"
+    mem_limit: 384m
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=32m
+    pids_limit: 128
     cap_drop:
       - ALL
     security_opt:
