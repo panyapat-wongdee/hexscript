@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS runtime
 WORKDIR /app/application
 
-RUN addgroup -S hexscript && adduser -S -G hexscript hexscript
+RUN apk upgrade --no-cache && addgroup -S hexscript && adduser -S -G hexscript hexscript
 COPY --from=builder --chown=root:hexscript --chmod=a-w,a+rX /app/application /app/application
 
 RUN java -Xmx512m -XX:+UseCompressedOops -XX:+UseSerialGC -XX:TieredStopAtLevel=1 \
