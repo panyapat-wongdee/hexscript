@@ -268,4 +268,98 @@ describe("createStompTransport", () => {
     expect(statuses).toContain("error");
     expect(client.deactivate).toHaveBeenCalledTimes(0);
   });
+
+  it("invokes onReconnectExhausted instead of error when retries are exhausted", async () => {
+    const { createStompTransport } = await import("../stompClient");
+    const statuses: string[] = [];
+    const onReconnectExhausted = vi.fn();
+
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "WAKE01",
+      seatToken: "tok-0",
+      maxReconnectAttempts: 1,
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
+      onStatusChange: (status) => statuses.push(status),
+      onReconnectExhausted,
+    });
+
+    transport.activate();
+    const client = clientInstances.at(-1)!;
+    client.connected = true;
+    client.onConnect?.();
+
+    client.onWebSocketClose?.();
+    await vi.advanceTimersByTimeAsync(2_100);
+    client.onWebSocketClose?.();
+
+    expect(onReconnectExhausted).toHaveBeenCalledTimes(1);
+    expect(statuses).not.toContain("error");
+  });
+
+  it("treats INVALID_SEAT_TOKEN STOMP error as fatal without reconnecting", async () => {
+    const { createStompTransport } = await import("../stompClient");
+    const statuses: string[] = [];
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "AUTH01",
+      seatToken: "bad-tok",
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
+      onStatusChange: (status) => statuses.push(status),
+    });
+
+    transport.activate();
+    const client = clientInstances.at(-1)!;
+    client.onStompError?.({
+      headers: { message: "Invalid seat token" },
+      body: JSON.stringify({
+        status: 403,
+        error: "INVALID_SEAT_TOKEN",
+        message: "Invalid seat token",
+        diagnostics: [],
+      }),
+    });
+    client.onWebSocketClose?.();
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(statuses).toContain("error");
+    expect(client.deactivate).toHaveBeenCalledTimes(0);
+  });
+
+  it("defers initial /sync after subscribing and cancels pending /sync on deactivate", async () => {
+    const { createStompTransport } = await import("../stompClient");
+    const transport = createStompTransport({
+      wsUrl: "ws://localhost:8080/ws",
+      roomId: "SYNC99",
+      seatToken: "tok-0",
+      syncDelayMs: 50,
+      onState: vi.fn(),
+      onErrorPayload: vi.fn(),
+      onStatusChange: vi.fn(),
+    });
+
+    transport.activate();
+    const client = clientInstances.at(-1)!;
+    client.connected = true;
+    client.onConnect?.();
+
+    // Subscribed immediately, but /sync deferred by 50ms
+    expect(client.subscribe).toHaveBeenCalled();
+    expect(client.publish).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(50);
+    expect(client.publish).toHaveBeenCalledWith({
+      destination: "/app/rooms/SYNC99/sync",
+      body: "{}",
+    });
+
+    // Reconnect and deactivate before 50ms -> pending /sync must be cancelled
+    client.publish.mockClear();
+    client.onConnect?.();
+    await transport.deactivate();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(client.publish).not.toHaveBeenCalled();
+  });
 });

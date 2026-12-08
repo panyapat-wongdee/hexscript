@@ -103,8 +103,63 @@ async function parseErrorFromResponse(response: Response): Promise<HexScriptApiE
   return new HexScriptApiError(trimmed, response.status, `HTTP_${response.status}`);
 }
 
+export const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
+
+function createTimeoutError(timeoutMs: number): Error {
+  const err = new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`);
+  err.name = "TimeoutError";
+  return err;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init?: RequestInit,
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  const callerSignal = init?.signal ?? undefined;
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onCallerAbort = () => {
+    controller.abort(callerSignal?.reason);
+  };
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+  }
+
+  const timerId =
+    !controller.signal.aborted && timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort(createTimeoutError(timeoutMs));
+        }, timeoutMs)
+      : null;
+
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (timedOut) {
+      throw createTimeoutError(timeoutMs);
+    }
+    throw err;
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
+    callerSignal?.removeEventListener("abort", onCallerAbort);
+  }
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${path}`, init);
+  const response = await fetchWithTimeout(`${getApiBaseUrl()}${path}`, init);
   if (!response.ok) {
     throw await parseErrorFromResponse(response);
   }
@@ -270,7 +325,7 @@ export async function closeRoom(
   if (!trimmedToken) {
     throw new HexScriptApiError("Seat token is required", 403, "ACCESS_DENIED");
   }
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${getApiBaseUrl()}/api/rooms/${encodeURIComponent(normalizedId)}`,
     {
       method: "DELETE",
@@ -358,7 +413,7 @@ export async function leaveSpectate(
   if (!trimmedToken) {
     throw new HexScriptApiError("Seat token is required", 403, "ACCESS_DENIED");
   }
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${getApiBaseUrl()}/api/rooms/${encodeURIComponent(normalizedId)}/spectate`,
     {
       method: "DELETE",

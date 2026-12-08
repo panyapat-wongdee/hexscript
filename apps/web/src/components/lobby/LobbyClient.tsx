@@ -226,6 +226,8 @@ export function LobbyClient() {
       return;
     }
     wasNameModalOpenRef.current = true;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setNameModalOpen(false);
@@ -252,7 +254,10 @@ export function LobbyClient() {
       }
     }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [nameModalOpen]);
 
   const pruneStaleLocalSessions = useCallback((data: { rooms: { roomId: string }[] }) => {
@@ -527,18 +532,72 @@ export function LobbyClient() {
 
   if (!isClient) {
     return (
-      <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-6 text-center">
-        <div className="h-32 w-32 rounded-2xl border border-primary/30 bg-card/90 p-2 shadow-lg sm:h-36 sm:w-36" />
-        <div className="space-y-2">
-          <h1 className="text-4xl font-bold tracking-tight text-foreground">
-            HexScript
-          </h1>
-          <p className="max-w-lg text-sm leading-relaxed text-muted-foreground">
-            Write tactical scripts to command your City Crew, claim hex
-            territory, and outsmart rivals in real time.
-          </p>
+      <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-8 text-center">
+        <div className="flex flex-col items-center gap-4">
+          <Image
+            src="/logo.png"
+            alt="HexScript logo"
+            width={144}
+            height={144}
+            priority
+            className="h-32 w-32 rounded-2xl border border-primary/30 bg-card/90 p-2 shadow-lg shadow-primary/10 sm:h-36 sm:w-36"
+          />
+          <div className="space-y-2">
+            <h1 className="text-4xl font-bold tracking-tight text-foreground">
+              HexScript
+            </h1>
+            <p className="max-w-lg text-sm leading-relaxed text-muted-foreground">
+              Write tactical scripts to command your City Crew, claim hex
+              territory, and outsmart rivals in real time.
+            </p>
+          </div>
+          <nav aria-label="Primary links" className="flex flex-wrap justify-center gap-2">
+            <Link
+              href="/puzzles"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              Puzzles
+            </Link>
+            <Link
+              href="/replay"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              <History className="h-4 w-4 text-primary" />
+              Replays
+            </Link>
+            <Link
+              href="/how-to-play"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              <BookOpen className="h-4 w-4 text-primary" />
+              How to Play
+            </Link>
+          </nav>
         </div>
         <div className="h-44 w-full max-w-lg animate-pulse rounded-xl border border-border/70 bg-card/60" />
+        <section
+          aria-label="Key Capabilities"
+          className="grid w-full gap-4 text-left md:grid-cols-3"
+        >
+          {FEATURE_HIGHLIGHTS.map((feature) => {
+            const Icon = feature.icon;
+            return (
+              <Card key={feature.title} className="bg-card/75 backdrop-blur-xs">
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    <Icon className="h-4 w-4 text-primary" />
+                    {feature.title}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {feature.description}
+                  </p>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </section>
       </div>
     );
   }

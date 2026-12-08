@@ -396,6 +396,16 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                       {formatWinReason(activeReplay.winReason)}
                     </span>
                   )}
+                  {activeReplay.truncated === true && (
+                    <Badge
+                      variant="outline"
+                      data-testid="replay-truncated-badge"
+                      className="border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-200"
+                      title="This match exceeded the server replay event cap; later events were omitted."
+                    >
+                      Truncated (event cap reached)
+                    </Badge>
+                  )}
                 </div>
                 {activeReplay.finalPlans && Object.keys(activeReplay.finalPlans).length > 0 && (
                   <Button

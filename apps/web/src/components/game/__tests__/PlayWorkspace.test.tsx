@@ -1064,6 +1064,7 @@ describe("PlayWorkspace", () => {
 
     const closeButtons = screen.getAllByRole("button", { name: /close room/i });
     await user.click(closeButtons[0]);
+    await user.click(screen.getByRole("button", { name: /confirm close/i }));
 
     await waitFor(() => {
       expect(mockCloseRoom).toHaveBeenCalledWith("CLOS01", "secret-close-token");
@@ -1099,6 +1100,7 @@ describe("PlayWorkspace", () => {
 
     expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /close room/i }));
+    await user.click(screen.getByRole("button", { name: /confirm close/i }));
 
     expect(
       await screen.findByTestId("workspace-error-banner")
@@ -2699,5 +2701,58 @@ describe("PlayWorkspace", () => {
     const quickSimBtn = screen.getByRole("button", { name: "Quick Simulate" });
     fireEvent.click(quickSimBtn);
     expect(screen.getByRole("tab", { name: "Code" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("auto-recovers on window online and visibilitychange for non-fatal sessions and skips fatal ones", async () => {
+    const base = makeRoom({ roomId: "RECV01", phase: "REVISION" });
+    const harness = createHarness(base);
+    saveSeatSession({
+      roomId: "RECV01",
+      seatToken: "tok-recv",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Commander 1",
+    });
+
+    const reconnectSpy = vi.spyOn(harness.store.getState(), "reconnectRoom");
+    const syncSpy = vi.spyOn(harness.store.getState(), "syncRoom");
+
+    const { unmount } = render(
+      <PlayWorkspace roomId="RECV01" store={harness.store} skipLocalMonacoBootstrap />
+    );
+    await screen.findByTestId("play-workspace");
+
+    // Connected + visible -> syncRoom
+    act(() => {
+      harness.store.setState({ connectionStatus: "connected", fatalSessionError: false });
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(syncSpy).toHaveBeenCalledTimes(1);
+
+    // Disconnected (non-fatal) + visibilitychange visible -> reconnectRoom
+    act(() => {
+      harness.store.setState({ connectionStatus: "disconnected", fatalSessionError: false });
+      Object.defineProperty(document, "visibilityState", {
+        value: "visible",
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(reconnectSpy).toHaveBeenCalledTimes(1);
+
+    // Fatal error -> must NOT reconnect
+    act(() => {
+      harness.store.setState({ connectionStatus: "error", fatalSessionError: true });
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(reconnectSpy).toHaveBeenCalledTimes(1);
+
+    // Cleaned up on unmount
+    unmount();
+    act(() => {
+      harness.store.setState({ connectionStatus: "disconnected", fatalSessionError: false });
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(reconnectSpy).toHaveBeenCalledTimes(1);
   });
 });

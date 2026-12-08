@@ -220,8 +220,10 @@ export function MatchHeader({
   const isSpectator = viewerSeat < 0;
   const [copied, setCopied] = useState(false);
   const [confirmingResignKey, setConfirmingResignKey] = useState<string | null>(null);
+  const [confirmingCloseKey, setConfirmingCloseKey] = useState<string | null>(null);
   const resignContextKey = `${roomId}:${realTurn}:${phase}`;
   const confirmingResign = confirmingResignKey === resignContextKey;
+  const confirmingClose = confirmingCloseKey === resignContextKey;
   const [emoteCooldownActive, setEmoteCooldownActive] = useState(false);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const emoteCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -555,31 +557,66 @@ export function MatchHeader({
               variant="outline"
               size="sm"
               className="h-8 border-rose-500/40 px-2.5 text-xs text-rose-300 hover:bg-rose-500/15"
-              onClick={() => setConfirmingResignKey(resignContextKey)}
+              onClick={() => {
+                setConfirmingCloseKey(null);
+                setConfirmingResignKey(resignContextKey);
+              }}
               disabled={resigning}
             >
               Resign
             </Button>
           ))}
 
-        {!isSpectator && onCloseRoom && (
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={onCloseRoom}
-            disabled={closingRoom}
-            aria-label="Close room"
-            title="Close room immediately"
-          >
-            {closingRoom ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Trash2 className="h-3.5 w-3.5" />
-            )}
-          </Button>
-        )}
+        {!isSpectator &&
+          onCloseRoom &&
+          (confirmingClose ? (
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                className="h-8 gap-1 px-2.5 text-xs"
+                onClick={() => {
+                  setConfirmingCloseKey(null);
+                  onCloseRoom();
+                }}
+                disabled={closingRoom}
+              >
+                {closingRoom && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Confirm Close
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 px-2 text-xs"
+                onClick={() => setConfirmingCloseKey(null)}
+                disabled={closingRoom}
+              >
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => {
+                setConfirmingResignKey(null);
+                setConfirmingCloseKey(resignContextKey);
+              }}
+              disabled={closingRoom}
+              aria-label="Close room"
+              title="Close room immediately"
+            >
+              {closingRoom ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+            </Button>
+          ))}
       </div>
       </div>
 

@@ -27,6 +27,7 @@ export interface HexScriptReplayV1 {
   initialTiles: TileView[];
   events: TurnEventView[];
   finalPlans: Record<string, string>;
+  truncated?: boolean;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -139,6 +140,9 @@ export function isValidReplay(value: unknown): value is HexScriptReplayV1 {
         return false;
       }
     }
+  }
+  if (r.truncated !== undefined && typeof r.truncated !== "boolean") {
+    return false;
   }
   return true;
 }
@@ -372,7 +376,29 @@ export interface ReplayFrameState {
   players: PlayerSummaryView[];
 }
 
-export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: number): ReplayFrameState {
+const REPLAY_KEYFRAME_INTERVAL = 50;
+
+interface ReplayCheckpoint {
+  tileMap: Map<string, TileView>;
+  exactDepositMap: Map<string, number>;
+  players: PlayerSummaryView[];
+}
+
+const replayKeyframeCache = new WeakMap<HexScriptReplayV1, Map<number, ReplayCheckpoint>>();
+
+function cloneCheckpoint(cp: ReplayCheckpoint): ReplayCheckpoint {
+  const tileMap = new Map<string, TileView>();
+  for (const [k, v] of cp.tileMap.entries()) {
+    tileMap.set(k, { ...v });
+  }
+  return {
+    tileMap,
+    exactDepositMap: new Map(cp.exactDepositMap),
+    players: cp.players.map((p) => ({ ...p })),
+  };
+}
+
+function buildInitialCheckpoint(replay: HexScriptReplayV1): ReplayCheckpoint {
   const tileMap = new Map<string, TileView>();
   const exactDepositMap = new Map<string, number>();
   for (let r = 0; r < replay.config.rows; r++) {
@@ -414,6 +440,29 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
     };
   });
 
+  return { tileMap, exactDepositMap, players };
+}
+
+export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: number): ReplayFrameState {
+  const limit = Math.max(0, Math.min(cursor, replay.events.length));
+
+  let checkpoints = replayKeyframeCache.get(replay);
+  if (!checkpoints) {
+    checkpoints = new Map<number, ReplayCheckpoint>();
+    checkpoints.set(0, buildInitialCheckpoint(replay));
+    replayKeyframeCache.set(replay, checkpoints);
+  }
+
+  let startCursor = 0;
+  for (const keyCursor of checkpoints.keys()) {
+    if (keyCursor <= limit && keyCursor > startCursor) {
+      startCursor = keyCursor;
+    }
+  }
+
+  const state = cloneCheckpoint(checkpoints.get(startCursor)!);
+  const { tileMap, exactDepositMap, players } = state;
+
   const interestPct =
     typeof replay.config.interestPct === "number" && Number.isFinite(replay.config.interestPct)
       ? replay.config.interestPct
@@ -423,8 +472,7 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
       ? replay.config.maxDeposit
       : Number.MAX_SAFE_INTEGER;
 
-  const limit = Math.max(0, Math.min(cursor, replay.events.length));
-  for (let i = 0; i < limit; i++) {
+  for (let i = startCursor; i < limit; i++) {
     const ev = replay.events[i];
     if (ev.type === "TURN_START" && ev.seatIndex >= 0 && ev.turn >= 1) {
       for (const [k, t] of tileMap.entries()) {
@@ -533,6 +581,11 @@ export function buildReplayFrameAtCursor(replay: HexScriptReplayV1, cursor: numb
       if (defeatedPlayer) {
         defeatedPlayer.defeated = true;
       }
+    }
+
+    const nextCursor = i + 1;
+    if (nextCursor % REPLAY_KEYFRAME_INTERVAL === 0 && !checkpoints.has(nextCursor)) {
+      checkpoints.set(nextCursor, cloneCheckpoint(state));
     }
   }
 

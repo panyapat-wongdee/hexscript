@@ -20,6 +20,7 @@ export interface StompConnectionOptions {
   roomId: string;
   seatToken: string;
   maxReconnectAttempts?: number;
+  syncDelayMs?: number;
   onConnect?: () => void;
   onState: (room: RoomViewResponse) => void;
   onDelta?: (delta: RoomDeltaMessage) => void;
@@ -27,6 +28,7 @@ export interface StompConnectionOptions {
   onErrorPayload: (payload: unknown) => void;
   onStatusChange: (status: StompConnectionStatus, message?: string) => void;
   onDisconnect?: () => void;
+  onReconnectExhausted?: () => void;
 }
 
 export interface StompTransport {
@@ -119,12 +121,19 @@ function isEmotePayload(value: unknown): value is EmoteEvent {
 }
 
 const RECONNECT_DELAYS_MS = [2000, 4000, 8000, 15000, 15000];
-const FATAL_STOMP_ERROR_CODES = new Set([
+const DEFAULT_SYNC_DELAY_MS = 50;
+
+export const FATAL_ROOM_ERROR_CODES = new Set([
   "ACCESS_DENIED",
+  "ROOM_ACCESS_DENIED",
+  "INVALID_SEAT_TOKEN",
+  "UNAUTHORIZED",
   "ROOM_NOT_FOUND",
   "ROOM_CLOSED",
   "ROOM_EXPIRED",
   "SERVER_RESTARTING",
+  "IDLE_TIMEOUT",
+  "DISCONNECT_FORFEITED",
 ]);
 
 /**
@@ -135,6 +144,7 @@ export function createStompTransport(
 ): StompTransport {
   const normalizedRoomId = normalizeRoomId(options.roomId);
   const maxReconnectAttempts = options.maxReconnectAttempts ?? 5;
+  const syncDelayMs = options.syncDelayMs ?? DEFAULT_SYNC_DELAY_MS;
   let disposed = false;
   let manualReconnectPending = false;
   let retryDeactivatePending = false;
@@ -142,12 +152,20 @@ export function createStompTransport(
   let pendingMinReconnectDelayMs = 0;
   let reconnectAttempts = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let subscriptions: StompSubscription[] = [];
 
   const clearReconnectTimer = () => {
     if (reconnectTimer !== null) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
+    }
+  };
+
+  const clearSyncTimer = () => {
+    if (syncTimer !== null) {
+      clearTimeout(syncTimer);
+      syncTimer = null;
     }
   };
 
@@ -243,10 +261,24 @@ export function createStompTransport(
     options.onStatusChange("connected");
     options.onConnect?.();
 
-    client.publish({
-      destination: `/app/rooms/${normalizedRoomId}/sync`,
-      body: "{}",
-    });
+    clearSyncTimer();
+    const publishSync = () => {
+      if (disposed || !client.connected) {
+        return;
+      }
+      client.publish({
+        destination: `/app/rooms/${normalizedRoomId}/sync`,
+        body: "{}",
+      });
+    };
+    if (syncDelayMs > 0) {
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        publishSync();
+      }, syncDelayMs);
+    } else {
+      publishSync();
+    }
   };
 
   client.onStompError = (frame: IFrame) => {
@@ -274,7 +306,7 @@ export function createStompTransport(
         ? (errorPayload as { error: string }).error
         : undefined;
 
-    const isFatal = errorCode !== undefined && FATAL_STOMP_ERROR_CODES.has(errorCode);
+    const isFatal = errorCode !== undefined && FATAL_ROOM_ERROR_CODES.has(errorCode);
     if (isFatal) {
       stompErrorActive = true;
       pendingMinReconnectDelayMs = 0;
@@ -304,9 +336,14 @@ export function createStompTransport(
       disposed = true;
       pendingMinReconnectDelayMs = 0;
       clearReconnectTimer();
+      clearSyncTimer();
       clearSubscriptions();
       void client.deactivate();
-      options.onStatusChange("error", "Connection lost. Click Reconnect to try again.");
+      if (options.onReconnectExhausted) {
+        options.onReconnectExhausted();
+      } else {
+        options.onStatusChange("error", "Connection lost. Click Reconnect to try again.");
+      }
       return;
     }
     const delayIdx = Math.min(reconnectAttempts - 1, RECONNECT_DELAYS_MS.length - 1);
@@ -359,6 +396,7 @@ export function createStompTransport(
       pendingMinReconnectDelayMs = 0;
       reconnectAttempts = 0;
       clearReconnectTimer();
+      clearSyncTimer();
       clearSubscriptions();
       options.onStatusChange("connecting");
       void client.deactivate().finally(() => {
@@ -378,6 +416,7 @@ export function createStompTransport(
       disposed = true;
       pendingMinReconnectDelayMs = 0;
       clearReconnectTimer();
+      clearSyncTimer();
       clearSubscriptions();
       return client.deactivate();
     },

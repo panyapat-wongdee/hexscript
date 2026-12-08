@@ -117,6 +117,198 @@ interface HexTileGridProps {
   onTileKeyDown: (event: KeyboardEvent<SVGGElement>, row: number, col: number) => void;
 }
 
+interface HexTileProps {
+  geom: HexGeometryItem;
+  tile: TileView;
+  viewerSeat: number;
+  isSelected: boolean;
+  isHighlighted: boolean;
+  isTabStop: boolean;
+  isDenseGrid: boolean;
+  onHoverCoord: (coord: HexCoord | null) => void;
+  onTileClick: (row: number, col: number) => void;
+  onTileKeyDown: (event: KeyboardEvent<SVGGElement>, row: number, col: number) => void;
+}
+
+const HexTile = memo(function HexTile({
+  geom,
+  tile,
+  viewerSeat,
+  isSelected,
+  isHighlighted,
+  isTabStop,
+  isDenseGrid,
+  onHoverCoord,
+  onTileClick,
+  onTileKeyDown,
+}: HexTileProps) {
+  const { row, col, cx, cy } = geom;
+  const palette = getTilePalette(tile, viewerSeat);
+  const {
+    isFog,
+    isOwned,
+    isEnemy,
+    isScouted,
+    isCityCenter,
+    terrain,
+    isObstacle,
+    isGoldVein,
+  } = classifyTile(tile, viewerSeat);
+  const showDeposit =
+    !isFog &&
+    tile.deposit !== null &&
+    (isOwned || isEnemy || tile.deposit > 0);
+
+  return (
+    <g
+      role="button"
+      tabIndex={isTabStop ? 0 : -1}
+      aria-label={buildTileAriaLabel(tile, viewerSeat)}
+      data-row={row}
+      data-col={col}
+      data-visibility={tile.visibility}
+      data-tile-type={tile.type}
+      data-terrain={terrain}
+      data-selected={isSelected ? "true" : undefined}
+      data-highlighted={isHighlighted ? "true" : undefined}
+      onMouseEnter={() => onHoverCoord({ row, col })}
+      onClick={() => onTileClick(row, col)}
+      onKeyDown={(event) => onTileKeyDown(event, row, col)}
+      className="cursor-pointer outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+    >
+      <polygon
+        points={geom.points}
+        fill={palette.fill}
+        stroke={palette.stroke}
+        strokeWidth={palette.strokeWidth}
+        strokeDasharray={palette.strokeDasharray}
+      />
+
+      {isCityCenter && (
+        <>
+          <polygon
+            points={geom.centerOutlinePoints}
+            fill="none"
+            stroke={isOwned ? "#5eead4" : "#fda4af"}
+            strokeWidth={1.1}
+            strokeOpacity={0.7}
+            pointerEvents="none"
+          />
+          <path
+            d={`M ${cx - 6} ${cy - 3} L ${cx - 7} ${cy - 10} L ${cx - 3} ${cy - 6} L ${cx} ${cy - 12} L ${cx + 3} ${cy - 6} L ${cx + 7} ${cy - 10} L ${cx + 6} ${cy - 3} Z`}
+            fill={isOwned ? "#2dd4bf" : "#fb7185"}
+            pointerEvents="none"
+            data-testid={`city-center-${row}-${col}`}
+          />
+        </>
+      )}
+
+      {isScouted && (
+        <circle
+          cx={cx + BASE_HEX_SIZE * 0.42}
+          cy={cy - BASE_HEX_SIZE * 0.42}
+          r={2.4}
+          fill={isEnemy ? "#fb7185" : "#94a3b8"}
+          pointerEvents="none"
+          data-testid={`scouted-dot-${row}-${col}`}
+        />
+      )}
+
+      {isGoldVein && (
+        <g pointerEvents="none" data-testid={`gold-vein-glyph-${row}-${col}`}>
+          <polygon
+            points={geom.goldVeinOutlinePoints}
+            fill="none"
+            stroke="#f59e0b"
+            strokeOpacity={0.75}
+            strokeWidth={1.15}
+          />
+          <polygon
+            points={geom.goldVeinDiamondPoints}
+            fill="#fbbf24"
+          />
+        </g>
+      )}
+      {terrain === "FORTRESS" && (
+        <text
+          x={geom.cx}
+          y={geom.cy - 10}
+          textAnchor="middle"
+          fontSize={isDenseGrid ? 8 : 10}
+          fill="#93c5fd"
+          pointerEvents="none"
+        >
+          ⛨
+        </text>
+      )}
+      {terrain === "WATCHTOWER" && (
+        <text
+          x={geom.cx}
+          y={geom.cy - 10}
+          textAnchor="middle"
+          fontSize={isDenseGrid ? 8 : 10}
+          fill="#67e8f9"
+          pointerEvents="none"
+        >
+          ◎
+        </text>
+      )}
+      {terrain === "RUIN" && (
+        <text
+          x={geom.cx}
+          y={geom.cy - 10}
+          textAnchor="middle"
+          fontSize={isDenseGrid ? 8 : 10}
+          fill="#d8b4fe"
+          pointerEvents="none"
+        >
+          ✦
+        </text>
+      )}
+
+      {isObstacle && (
+        <path
+          d={`M ${cx - 8} ${cy + 6} L ${cx - 3} ${cy - 4} L ${cx + 1} ${cy + 2} L ${cx + 4} ${cy - 6} L ${cx + 8} ${cy + 6} Z`}
+          fill="#475569"
+          stroke="#64748b"
+          strokeWidth={0.9}
+          pointerEvents="none"
+          data-testid={`obstacle-glyph-${row}-${col}`}
+        />
+      )}
+
+      {isFog && !isObstacle && (
+        <text
+          x={cx}
+          y={cy + 4}
+          textAnchor="middle"
+          fontSize={isDenseGrid ? 12 : 11}
+          fontWeight={600}
+          fill={palette.textColor}
+          pointerEvents="none"
+        >
+          ?
+        </text>
+      )}
+
+      {showDeposit && tile.deposit !== null && (
+        <text
+          x={cx}
+          y={isCityCenter ? cy + 11 : cy + 4}
+          textAnchor="middle"
+          fontSize={isDenseGrid ? 10 : 9.5}
+          fontWeight={600}
+          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill={palette.textColor}
+          pointerEvents="none"
+        >
+          {formatDepositLabel(tile.deposit)}
+        </text>
+      )}
+    </g>
+  );
+});
+
 const HexTileGrid = memo(function HexTileGrid({
   rows,
   cols,
@@ -131,10 +323,20 @@ const HexTileGrid = memo(function HexTileGrid({
   onTileClick,
   onTileKeyDown,
 }: HexTileGridProps) {
+  const rawTabTile = focusedTile ?? selectedTile;
+  const activeTabTile =
+    rawTabTile &&
+    rawTabTile.row >= 0 &&
+    rawTabTile.row < rows &&
+    rawTabTile.col >= 0 &&
+    rawTabTile.col < cols
+      ? rawTabTile
+      : null;
+
   return (
     <g data-testid="hex-tiles-layer">
       {geometries.map((geom) => {
-        const { row, col, cx, cy } = geom;
+        const { row, col } = geom;
         const tile: TileView = tileMap.get(`${row},${col}`) ?? {
           row,
           col,
@@ -143,17 +345,6 @@ const HexTileGrid = memo(function HexTileGrid({
           type: "HIDDEN",
           deposit: null,
         };
-        const palette = getTilePalette(tile, viewerSeat);
-        const {
-          isFog,
-          isOwned,
-          isEnemy,
-          isScouted,
-          isCityCenter,
-          terrain,
-          isObstacle,
-          isGoldVein,
-        } = classifyTile(tile, viewerSeat);
         const isSelected =
           selectedTile !== null &&
           selectedTile.row === row &&
@@ -162,175 +353,26 @@ const HexTileGrid = memo(function HexTileGrid({
           highlightedTile !== null &&
           highlightedTile.row === row &&
           highlightedTile.col === col;
-        const showDeposit =
-          !isFog &&
-          tile.deposit !== null &&
-          (isOwned || isEnemy || tile.deposit > 0);
+        const isTabStop =
+          (activeTabTile !== null &&
+            activeTabTile.row === row &&
+            activeTabTile.col === col) ||
+          (activeTabTile === null && row === 0 && col === 0);
 
-        const rawTabTile = focusedTile ?? selectedTile;
-        const activeTabTile =
-          rawTabTile &&
-          rawTabTile.row >= 0 &&
-          rawTabTile.row < rows &&
-          rawTabTile.col >= 0 &&
-          rawTabTile.col < cols
-            ? rawTabTile
-            : null;
         return (
-          <g
+          <HexTile
             key={`${row}-${col}`}
-            role="button"
-            tabIndex={
-              (activeTabTile &&
-                activeTabTile.row === row &&
-                activeTabTile.col === col) ||
-              (!activeTabTile && row === 0 && col === 0)
-                ? 0
-                : -1
-            }
-            aria-label={buildTileAriaLabel(tile, viewerSeat)}
-            data-row={row}
-            data-col={col}
-            data-visibility={tile.visibility}
-            data-tile-type={tile.type}
-            data-terrain={terrain}
-            data-selected={isSelected ? "true" : undefined}
-            data-highlighted={isHighlighted ? "true" : undefined}
-            onMouseEnter={() => onHoverCoord({ row, col })}
-            onClick={() => onTileClick(row, col)}
-            onKeyDown={(event) => onTileKeyDown(event, row, col)}
-            className="cursor-pointer outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-          >
-            <polygon
-              points={geom.points}
-              fill={palette.fill}
-              stroke={palette.stroke}
-              strokeWidth={palette.strokeWidth}
-              strokeDasharray={palette.strokeDasharray}
-            />
-
-            {isCityCenter && (
-              <>
-                <polygon
-                  points={geom.centerOutlinePoints}
-                  fill="none"
-                  stroke={isOwned ? "#5eead4" : "#fda4af"}
-                  strokeWidth={1.1}
-                  strokeOpacity={0.7}
-                  pointerEvents="none"
-                />
-                <path
-                  d={`M ${cx - 6} ${cy - 3} L ${cx - 7} ${cy - 10} L ${cx - 3} ${cy - 6} L ${cx} ${cy - 12} L ${cx + 3} ${cy - 6} L ${cx + 7} ${cy - 10} L ${cx + 6} ${cy - 3} Z`}
-                  fill={isOwned ? "#2dd4bf" : "#fb7185"}
-                  pointerEvents="none"
-                  data-testid={`city-center-${row}-${col}`}
-                />
-              </>
-            )}
-
-            {isScouted && (
-              <circle
-                cx={cx + BASE_HEX_SIZE * 0.42}
-                cy={cy - BASE_HEX_SIZE * 0.42}
-                r={2.4}
-                fill={isEnemy ? "#fb7185" : "#94a3b8"}
-                pointerEvents="none"
-                data-testid={`scouted-dot-${row}-${col}`}
-              />
-            )}
-
-            {isGoldVein && (
-              <g pointerEvents="none" data-testid={`gold-vein-glyph-${row}-${col}`}>
-                <polygon
-                  points={geom.goldVeinOutlinePoints}
-                  fill="none"
-                  stroke="#f59e0b"
-                  strokeOpacity={0.75}
-                  strokeWidth={1.15}
-                />
-                <polygon
-                  points={geom.goldVeinDiamondPoints}
-                  fill="#fbbf24"
-                />
-              </g>
-            )}
-            {terrain === "FORTRESS" && (
-              <text
-                x={geom.cx}
-                y={geom.cy - 10}
-                textAnchor="middle"
-                fontSize={isDenseGrid ? 8 : 10}
-                fill="#93c5fd"
-                pointerEvents="none"
-              >
-                ⛨
-              </text>
-            )}
-            {terrain === "WATCHTOWER" && (
-              <text
-                x={geom.cx}
-                y={geom.cy - 10}
-                textAnchor="middle"
-                fontSize={isDenseGrid ? 8 : 10}
-                fill="#67e8f9"
-                pointerEvents="none"
-              >
-                ◎
-              </text>
-            )}
-            {terrain === "RUIN" && (
-              <text
-                x={geom.cx}
-                y={geom.cy - 10}
-                textAnchor="middle"
-                fontSize={isDenseGrid ? 8 : 10}
-                fill="#d8b4fe"
-                pointerEvents="none"
-              >
-                ✦
-              </text>
-            )}
-
-            {isObstacle && (
-              <path
-                d={`M ${cx - 8} ${cy + 6} L ${cx - 3} ${cy - 4} L ${cx + 1} ${cy + 2} L ${cx + 4} ${cy - 6} L ${cx + 8} ${cy + 6} Z`}
-                fill="#475569"
-                stroke="#64748b"
-                strokeWidth={0.9}
-                pointerEvents="none"
-                data-testid={`obstacle-glyph-${row}-${col}`}
-              />
-            )}
-
-            {isFog && !isObstacle && (
-              <text
-                x={cx}
-                y={cy + 4}
-                textAnchor="middle"
-                fontSize={isDenseGrid ? 12 : 11}
-                fontWeight={600}
-                fill={palette.textColor}
-                pointerEvents="none"
-              >
-                ?
-              </text>
-            )}
-
-            {showDeposit && tile.deposit !== null && (
-              <text
-                x={cx}
-                y={isCityCenter ? cy + 11 : cy + 4}
-                textAnchor="middle"
-                fontSize={isDenseGrid ? 10 : 9.5}
-                fontWeight={600}
-                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                fill={palette.textColor}
-                pointerEvents="none"
-              >
-                {formatDepositLabel(tile.deposit)}
-              </text>
-            )}
-          </g>
+            geom={geom}
+            tile={tile}
+            viewerSeat={viewerSeat}
+            isSelected={isSelected}
+            isHighlighted={isHighlighted}
+            isTabStop={isTabStop}
+            isDenseGrid={isDenseGrid}
+            onHoverCoord={onHoverCoord}
+            onTileClick={onTileClick}
+            onTileKeyDown={onTileKeyDown}
+          />
         );
       })}
     </g>
@@ -688,6 +730,11 @@ export function HexBoard({
       return { player: crew, offsetX };
     });
   }, [players]);
+
+  const hasSpecialTerrain = useMemo(
+    () => tiles.some((t) => t.terrain && t.terrain !== "NORMAL"),
+    [tiles]
+  );
 
   const isDenseGrid = Math.max(rows, cols) >= 22;
   const prefersReducedMotion = useReducedMotion();
@@ -1136,7 +1183,7 @@ export function HexBoard({
           <span className="h-3 w-3 rounded-xs border border-dashed border-[#263248] bg-[#0a101b]" />
           Fog
         </span>
-        {tiles.some((t) => t.terrain && t.terrain !== "NORMAL") && (
+        {hasSpecialTerrain && (
           <>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-3 w-3 rounded-xs border border-[#f59e0b] bg-[#2a1f0a]" />
@@ -1173,7 +1220,7 @@ export function HexBoard({
         onPointerLeave={() => {
           setHoveredCoord(null);
         }}
-        style={{ touchAction: "none" }}
+        style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
         className="relative h-full max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
         data-testid="hex-board-scroll-container"
       >

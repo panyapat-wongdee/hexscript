@@ -6,12 +6,15 @@ import tsconfigPaths from "vite-tsconfig-paths";
 export default defineConfig({
   plugins: [tsconfigPaths(), react()],
   resolve: {
-    alias: {
-      "monaco-editor": path.resolve(
-        __dirname,
-        "node_modules/monaco-editor/esm/vs/editor/editor.api.js"
-      ),
-    },
+    alias: [
+      {
+        find: /^monaco-editor(\/esm\/vs\/editor\/editor\.api)?$/,
+        replacement: path.resolve(
+          __dirname,
+          "node_modules/monaco-editor/esm/vs/editor/editor.api.js"
+        ),
+      },
+    ],
   },
   test: {
     environment: "jsdom",

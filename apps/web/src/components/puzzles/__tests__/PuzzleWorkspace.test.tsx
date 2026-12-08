@@ -70,7 +70,7 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     vi.restoreAllMocks();
   });
 
-  it("runs all 5 missions 100% client-side with zero fetch calls and persists victories", () => {
+  it("runs all 10 missions 100% client-side with zero fetch calls and persists victories", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
 
@@ -82,6 +82,9 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Mission 5 — Tactical Duel/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Mission 10 — Grandmaster Gauntlet/i })
     ).toBeInTheDocument();
 
     // Toggle hint

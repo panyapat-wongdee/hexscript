@@ -930,7 +930,7 @@ describe("TileInspector", () => {
     );
 
     const scrollEl = screen.getByTestId("hex-board-scroll-container");
-    expect(scrollEl.style.touchAction).toBe("none");
+    expect(scrollEl.style.touchAction).toBe("pan-y");
 
     // Two-finger pinch from 100% zoom updates zoom level cleanly
     const prevPE = globalThis.PointerEvent;

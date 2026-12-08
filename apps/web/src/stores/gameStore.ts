@@ -14,6 +14,7 @@ import {
   saveRoomDraft,
 } from "@/lib/storage";
 import {
+  FATAL_ROOM_ERROR_CODES,
   type StompConnectionOptions,
   type StompConnectionStatus,
   type StompTransport,
@@ -32,16 +33,7 @@ import {
   isSyntaxCheckResponse,
 } from "@/types/hexscript";
 
-const FATAL_ROOM_ERROR_CODES = new Set([
-  "ROOM_NOT_FOUND",
-  "ROOM_CLOSED",
-  "ROOM_EXPIRED",
-  "ACCESS_DENIED",
-  "ROOM_ACCESS_DENIED",
-  "INVALID_SEAT_TOKEN",
-  "UNAUTHORIZED",
-  "SERVER_RESTARTING",
-]);
+export { FATAL_ROOM_ERROR_CODES };
 
 export function isFatalRoomErrorCode(code?: string): boolean {
   return Boolean(code && FATAL_ROOM_ERROR_CODES.has(code));
@@ -79,6 +71,7 @@ export interface GameStoreState {
   errorBanner: ErrorBanner | null;
   draftPlan: string;
   isDirty: boolean;
+  submittingPlan: boolean;
   validating: boolean;
   serverDiagnostics: SyntaxDiagnostic[];
   liveDiagnostics: SyntaxDiagnostic[];
@@ -127,6 +120,7 @@ const INITIAL_STATE: GameStoreState = {
   errorBanner: null,
   draftPlan: "",
   isDirty: false,
+  submittingPlan: false,
   validating: false,
   serverDiagnostics: [],
   liveDiagnostics: [],
@@ -153,11 +147,13 @@ export function createGameStore(deps: GameStoreDeps = {}) {
   let connectionEpoch = 0;
   let validationEpoch = 0;
   const DELTA_SYNC_COOLDOWN_MS = 1_000;
+  const SUBMIT_PLAN_TIMEOUT_MS = 10_000;
   let hasReceivedSnapshot = false;
   let hasReceivedStompSnapshot = false;
   let lastDeltaSyncEpochMs = 0;
   let pendingDeltaSyncTimer: ReturnType<typeof setTimeout> | null = null;
   let lintTimer: ReturnType<typeof setTimeout> | null = null;
+  let submitPlanTimer: ReturnType<typeof setTimeout> | null = null;
 
   function clearPendingDeltaSyncTimer() {
     if (pendingDeltaSyncTimer !== null) {
@@ -170,6 +166,13 @@ export function createGameStore(deps: GameStoreDeps = {}) {
     if (lintTimer !== null) {
       clearTimeout(lintTimer);
       lintTimer = null;
+    }
+  }
+
+  function clearSubmitPlanTimer() {
+    if (submitPlanTimer !== null) {
+      clearTimeout(submitPlanTimer);
+      submitPlanTimer = null;
     }
   }
 
@@ -218,6 +221,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       hasReceivedSnapshot = true;
       lastDeltaSyncEpochMs = 0;
       clearPendingDeltaSyncTimer();
+      clearSubmitPlanTimer();
 
       const newMatchResetPatch = isNewMatchReset
         ? {
@@ -228,6 +232,39 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             serverDiagnostics: [],
           }
         : {};
+
+      if (isNewMatchReset) {
+        clearLintTimer();
+        clearRoomDraft(snapshot.roomId);
+        if (
+          snapshot.viewerSeat >= 0 &&
+          snapshot.phase === "INIT_PLANNING" &&
+          incomingPlan === ""
+        ) {
+          set({
+            ...newMatchResetPatch,
+            ...clockOffsetPatch,
+            roomId: state.roomId ?? snapshot.roomId,
+            room: snapshot,
+            draftPlan: DEFAULT_STARTER_SCRIPT,
+            isDirty: true,
+            submittingPlan: false,
+            liveDiagnostics: [],
+          });
+          return;
+        }
+        set({
+          ...newMatchResetPatch,
+          ...clockOffsetPatch,
+          roomId: state.roomId ?? snapshot.roomId,
+          room: snapshot,
+          draftPlan: incomingPlan,
+          isDirty: false,
+          submittingPlan: false,
+          liveDiagnostics: [],
+        });
+        return;
+      }
 
       const shouldPrefillStarter =
         snapshot.viewerSeat >= 0 &&
@@ -248,6 +285,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             room: snapshot,
             draftPlan: savedDraft,
             isDirty: true,
+            submittingPlan: false,
             serverDiagnostics: [],
             liveDiagnostics: validateHexScript(savedDraft),
           });
@@ -261,6 +299,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             room: snapshot,
             draftPlan: DEFAULT_STARTER_SCRIPT,
             isDirty: true,
+            submittingPlan: false,
             serverDiagnostics: [],
             liveDiagnostics: [],
           });
@@ -279,6 +318,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           room: snapshot,
           draftPlan: incomingPlan,
           isDirty: false,
+          submittingPlan: false,
           serverDiagnostics: [],
           liveDiagnostics: [],
         });
@@ -286,6 +326,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         set({
           ...newMatchResetPatch,
           ...clockOffsetPatch,
+          submittingPlan: false,
           room: snapshot,
         });
       }
@@ -323,6 +364,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       }
 
       clearPendingDeltaSyncTimer();
+      clearSubmitPlanTimer();
 
       let mergedTiles = prev.tiles;
       if (delta.changedTiles.length > 0) {
@@ -347,6 +389,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
 
       set({
         ...clockOffsetPatch,
+        submittingPlan: false,
         room: {
           ...prev,
           kind: "SNAPSHOT",
@@ -408,8 +451,10 @@ export function createGameStore(deps: GameStoreDeps = {}) {
     }
 
     function applyErrorPayload(payload: unknown) {
+      clearSubmitPlanTimer();
       if (isSyntaxCheckResponse(payload)) {
         set({
+          submittingPlan: false,
           serverDiagnostics: payload.diagnostics,
           errorBanner: {
             code: "INVALID_PLAN",
@@ -427,6 +472,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           deactivateActiveTransport();
         }
         set((state) => ({
+          submittingPlan: false,
           connectionStatus: fatal ? "error" : state.connectionStatus,
           fatalSessionError: fatal ? true : state.fatalSessionError,
           errorBanner: {
@@ -442,6 +488,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       }
 
       set({
+        submittingPlan: false,
         errorBanner: {
           code: "SERVER_ERROR",
           message:
@@ -505,6 +552,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         hasReceivedStompSnapshot = false;
         lastDeltaSyncEpochMs = 0;
         clearPendingDeltaSyncTimer();
+        clearSubmitPlanTimer();
 
         activeWakeAbort?.abort();
         activeWakeAbort = null;
@@ -533,6 +581,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             connectionStatus: "connecting",
             wakingUp: false,
             wakeElapsedMs: 0,
+            submittingPlan: false,
             validating: false,
             errorBanner: null,
           });
@@ -678,6 +727,25 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             }
             set({ connectionStatus: "disconnected" });
           },
+          onReconnectExhausted: () => {
+            if (epoch !== connectionEpoch) {
+              return;
+            }
+            const cur = get();
+            if (cur.fatalSessionError || !cur.roomId || !cur.seatToken) {
+              set({
+                connectionStatus: "error",
+                errorBanner: {
+                  code: "CONNECTION_ERROR",
+                  message: "Connection lost. Click Reconnect to try again.",
+                },
+              });
+              return;
+            }
+            void get().connectRoom(cur.roomId, cur.seatToken, {
+              preserveState: true,
+            });
+          },
         });
 
         activeTransport = transport;
@@ -711,6 +779,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
         lastDeltaSyncEpochMs = 0;
         clearPendingDeltaSyncTimer();
         clearLintTimer();
+        clearSubmitPlanTimer();
         activeWakeAbort?.abort();
         activeWakeAbort = null;
         validateAbort?.abort();
@@ -811,8 +880,23 @@ export function createGameStore(deps: GameStoreDeps = {}) {
       },
 
       submitPlan() {
-        set({ serverDiagnostics: [], errorBanner: null });
-        publishToRoom("plan", { script: get().draftPlan });
+        if (get().submittingPlan) {
+          return;
+        }
+        clearSubmitPlanTimer();
+        set({ submittingPlan: true, serverDiagnostics: [], errorBanner: null });
+        const published = publishToRoom("plan", { script: get().draftPlan });
+        if (!published) {
+          set({ submittingPlan: false });
+          return;
+        }
+        const submitEpoch = connectionEpoch;
+        submitPlanTimer = setTimeout(() => {
+          submitPlanTimer = null;
+          if (submitEpoch === connectionEpoch && get().submittingPlan) {
+            set({ submittingPlan: false });
+          }
+        }, SUBMIT_PLAN_TIMEOUT_MS);
       },
 
       executeTurn() {
