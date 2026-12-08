@@ -30,7 +30,8 @@ public class CorsConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOriginPatterns(List.of(allowedOriginPatterns));
         config.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Content-Type", "X-Seat-Token", "Accept"));
+        config.setAllowedHeaders(List.of("Content-Type", "X-Seat-Token", "Accept", "X-Request-Id"));
+        config.setExposedHeaders(List.of("Retry-After", "X-Request-Id"));
         config.setAllowCredentials(false);
         config.setMaxAge(3600L);
 

@@ -44,19 +44,43 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
     private record SendRateWindow(long windowStartMs, int count) {
     }
 
+    private static final class TrackedSessionSubscriptions {
+        final java.util.Set<String> ids = ConcurrentHashMap.newKeySet();
+        volatile long lastAccessMs;
+
+        TrackedSessionSubscriptions(long lastAccessMs) {
+            this.lastAccessMs = lastAccessMs;
+        }
+    }
+
     private final RoomManager roomManager;
     private final Clock clock;
+    private final OperationalMetrics metrics;
+    private final Object sendRateEvictionLock = new Object();
+    private final Object subscriptionEvictionLock = new Object();
     private final ConcurrentHashMap<String, SendRateWindow> sendRateBuckets = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, java.util.Set<String>> sessionSubscriptions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, TrackedSessionSubscriptions> sessionSubscriptions = new ConcurrentHashMap<>();
 
     @Autowired
+    public SeatTokenChannelInterceptor(
+            RoomManager roomManager,
+            @Autowired(required = false) OperationalMetrics metrics
+    ) {
+        this(roomManager, Clock.systemUTC(), metrics);
+    }
+
     public SeatTokenChannelInterceptor(RoomManager roomManager) {
-        this(roomManager, Clock.systemUTC());
+        this(roomManager, Clock.systemUTC(), null);
     }
 
     public SeatTokenChannelInterceptor(RoomManager roomManager, Clock clock) {
+        this(roomManager, clock, null);
+    }
+
+    public SeatTokenChannelInterceptor(RoomManager roomManager, Clock clock, OperationalMetrics metrics) {
         this.roomManager = Objects.requireNonNull(roomManager, "roomManager must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.metrics = metrics;
     }
 
     @Override
@@ -91,7 +115,10 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
     private Message<?> authenticateConnect(Message<?> message, StompHeaderAccessor accessor) {
         String token = extractSeatToken(accessor);
         SeatPrincipal principal = roomManager.resolveSeat(token)
-                .orElseThrow(() -> new RoomAccessDeniedException("Missing or invalid X-Seat-Token"));
+                .orElseThrow(() -> roomManager.isForfeitedSeatToken(token)
+                        ? new RoomAccessDeniedException("DISCONNECT_FORFEITED",
+                                "DISCONNECT_FORFEITED: You forfeited this match due to disconnect timeout.")
+                        : new RoomAccessDeniedException("Missing or invalid X-Seat-Token"));
 
         if (accessor.isMutable()) {
             accessor.setUser(principal);
@@ -116,29 +143,48 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
             allowedDestination = !targetRoomId.isEmpty() && targetRoomId.equals(principal.roomId());
         }
         if (!allowedDestination) {
-            throw new RoomAccessDeniedException("Unauthorized STOMP subscription destination: " + destination);
+            throw new RoomAccessDeniedException("Unauthorized STOMP subscription destination: " + LogSanitizer.sanitize(destination));
         }
         enforcePreDeserializationSendRateLimit(principal.seatToken(), principal.roomId());
         String sessionId = accessor.getSessionId();
         if (sessionId != null && !sessionId.isBlank()) {
+            long nowMs = clock.millis();
             String subId = accessor.getSubscriptionId();
             String trackedId = (subId != null && !subId.isBlank()) ? subId : destination;
             if (sessionSubscriptions.size() >= MAX_TRACKED_SESSIONS && !sessionSubscriptions.containsKey(sessionId)) {
-                sessionSubscriptions.clear();
+                evictOldestTrackedSessions();
             }
             boolean[] capExceeded = new boolean[1];
             sessionSubscriptions.compute(sessionId, (id, existing) -> {
-                java.util.Set<String> ids = existing != null ? existing : ConcurrentHashMap.newKeySet();
-                if (!ids.contains(trackedId) && ids.size() >= MAX_SUBSCRIPTIONS_PER_SESSION) {
+                TrackedSessionSubscriptions tracked = existing != null ? existing : new TrackedSessionSubscriptions(nowMs);
+                tracked.lastAccessMs = nowMs;
+                if (!tracked.ids.contains(trackedId) && tracked.ids.size() >= MAX_SUBSCRIPTIONS_PER_SESSION) {
                     capExceeded[0] = true;
-                    return ids;
+                    return tracked;
                 }
-                ids.add(trackedId);
-                return ids;
+                tracked.ids.add(trackedId);
+                return tracked;
             });
             if (capExceeded[0]) {
                 throw new RoomAccessDeniedException("Maximum STOMP subscriptions per session exceeded");
             }
+        }
+    }
+
+    private void evictOldestTrackedSessions() {
+        synchronized (subscriptionEvictionLock) {
+            if (sessionSubscriptions.size() < MAX_TRACKED_SESSIONS) {
+                return;
+            }
+            int toEvict = Math.max(1, sessionSubscriptions.size() - MAX_TRACKED_SESSIONS + Math.max(1, MAX_TRACKED_SESSIONS / 10));
+            record SessionAge(String sessionId, long lastAccessMs) {}
+            sessionSubscriptions.entrySet().stream()
+                    .map(e -> new SessionAge(e.getKey(), e.getValue().lastAccessMs))
+                    .sorted(java.util.Comparator.comparingLong(SessionAge::lastAccessMs))
+                    .limit(toEvict)
+                    .map(SessionAge::sessionId)
+                    .toList()
+                    .forEach(sessionSubscriptions::remove);
         }
     }
 
@@ -148,9 +194,9 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
         if (sessionId == null || sessionId.isBlank() || subId == null || subId.isBlank()) {
             return;
         }
-        sessionSubscriptions.computeIfPresent(sessionId, (id, ids) -> {
-            ids.remove(subId);
-            return ids.isEmpty() ? null : ids;
+        sessionSubscriptions.computeIfPresent(sessionId, (id, tracked) -> {
+            tracked.ids.remove(subId);
+            return tracked.ids.isEmpty() ? null : tracked;
         });
     }
 
@@ -208,9 +254,21 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
     private void enforcePreDeserializationSendRateLimit(String seatToken, String roomId) {
         long nowMs = clock.millis();
         if (sendRateBuckets.size() >= MAX_SEND_RATE_BUCKETS) {
-            sendRateBuckets.entrySet().removeIf(e -> nowMs - e.getValue().windowStartMs() >= SEND_RATE_WINDOW_MS * 2);
-            if (sendRateBuckets.size() >= MAX_SEND_RATE_BUCKETS && !sendRateBuckets.containsKey(seatToken)) {
-                sendRateBuckets.clear();
+            synchronized (sendRateEvictionLock) {
+                if (sendRateBuckets.size() >= MAX_SEND_RATE_BUCKETS) {
+                    sendRateBuckets.entrySet().removeIf(e -> nowMs - e.getValue().windowStartMs() >= SEND_RATE_WINDOW_MS * 2);
+                    if (sendRateBuckets.size() >= MAX_SEND_RATE_BUCKETS && !sendRateBuckets.containsKey(seatToken)) {
+                        int toEvict = Math.max(1, sendRateBuckets.size() - MAX_SEND_RATE_BUCKETS + Math.max(1, MAX_SEND_RATE_BUCKETS / 10));
+                        record BucketAge(String key, long windowStartMs) {}
+                        sendRateBuckets.entrySet().stream()
+                                .map(e -> new BucketAge(e.getKey(), e.getValue().windowStartMs()))
+                                .sorted(java.util.Comparator.comparingLong(BucketAge::windowStartMs))
+                                .limit(toEvict)
+                                .map(BucketAge::key)
+                                .toList()
+                                .forEach(sendRateBuckets::remove);
+                    }
+                }
             }
         }
         boolean[] allowed = new boolean[1];
@@ -227,14 +285,21 @@ public class SeatTokenChannelInterceptor implements ChannelInterceptor {
             return new SendRateWindow(existing.windowStartMs(), existing.count() + 1);
         });
         if (!allowed[0]) {
+            if (metrics != null) {
+                metrics.recordStompRateLimitRejection();
+            }
             log.warn("STOMP send rate limit exceeded for room={}", roomId);
-            throw new RoomAccessDeniedException("STOMP send rate limit exceeded; please slow down.");
+            throw new RoomAccessDeniedException("RATE_LIMITED", "STOMP send rate limit exceeded; please slow down.");
         }
     }
 
     private SeatPrincipal requireActiveSeatPrincipal(StompHeaderAccessor accessor) {
         SeatPrincipal principal = requireSeatPrincipal(accessor);
         if (roomManager.resolveSeat(principal.seatToken()).isEmpty()) {
+            if (roomManager.isForfeitedSeatToken(principal.seatToken())) {
+                throw new RoomAccessDeniedException("DISCONNECT_FORFEITED",
+                        "DISCONNECT_FORFEITED: You forfeited this match due to disconnect timeout.");
+            }
             throw new RoomAccessDeniedException("STOMP seat token has been revoked or room closed");
         }
         return principal;

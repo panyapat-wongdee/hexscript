@@ -624,7 +624,7 @@ class StompMultiRoomIntegrationTest {
                 }
                 try {
                     RoomViewResponse resolved;
-                    if ("DELTA".equals(node.path("kind").asText())) {
+                    if ("DELTA".equals(node.path("kind").asString())) {
                         com.hexscript.api.dto.RoomDeltaMessage delta =
                                 objectMapper.treeToValue(node, com.hexscript.api.dto.RoomDeltaMessage.class);
                         RoomViewResponse base = lastSnapshotRef[0];

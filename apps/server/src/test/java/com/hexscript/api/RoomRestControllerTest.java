@@ -533,7 +533,7 @@ class RoomRestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.seatIndex", is(-1)))
                 .andReturn().getResponse().getContentAsString();
-        String specToken = objectMapper.readTree(spectateJson).get("spectatorToken").asText();
+        String specToken = objectMapper.readTree(spectateJson).get("spectatorToken").asString();
 
         mockMvc.perform(get("/api/rooms/" + openBot.roomId())
                         .header("X-Seat-Token", specToken))
@@ -627,8 +627,8 @@ class RoomRestControllerTest {
                 .andExpect(jsonPath("$.seatIndex", is(0)))
                 .andExpect(jsonPath("$.mode", is("TWO_PLAYER_ONLINE")))
                 .andReturn().getResponse().getContentAsString();
-        String roomId = objectMapper.readTree(createdJson).get("roomId").asText();
-        String seat0Token = objectMapper.readTree(createdJson).get("seatToken").asText();
+        String roomId = objectMapper.readTree(createdJson).get("roomId").asString();
+        String seat0Token = objectMapper.readTree(createdJson).get("seatToken").asString();
 
         // Replay before GAME_OVER -> 409 Conflict (with valid seat token)
         mockMvc.perform(get("/api/rooms/" + roomId + "/replay")
@@ -643,7 +643,7 @@ class RoomRestControllerTest {
                 .andExpect(jsonPath("$.roomId", is(roomId)))
                 .andExpect(jsonPath("$.seatIndex", is(1)))
                 .andReturn().getResponse().getContentAsString();
-        assertEquals(roomId, objectMapper.readTree(joinedJson).get("roomId").asText());
+        assertEquals(roomId, objectMapper.readTree(joinedJson).get("roomId").asString());
 
         // Resign Seat 0 -> GAME_OVER -> Replay returns 200 HexScriptReplayV1
         mockMvc.perform(post("/api/rooms/" + roomId + "/resign")
@@ -671,9 +671,24 @@ class RoomRestControllerTest {
                 .andExpect(jsonPath("$.status", is("UP")))
                 .andExpect(jsonPath("$.activeRooms").isNumber());
 
+        mockMvc.perform(get("/api/health/live"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status", is("UP")));
+
+        mockMvc.perform(get("/api/health/ready"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status", is("UP")))
+                .andExpect(jsonPath("$.metrics.activeRooms").isNumber());
+
         shutdownNotifier.stop();
         try {
             mockMvc.perform(get("/api/health"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.status", is("SHUTTING_DOWN")));
+            mockMvc.perform(get("/api/health/live"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status", is("UP")));
+            mockMvc.perform(get("/api/health/ready"))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.status", is("SHUTTING_DOWN")));
         } finally {
@@ -689,8 +704,8 @@ class RoomRestControllerTest {
                                 GameMode.ONE_PLAYER_BOT, "SpecOk", BotDifficulty.EASY, null, true))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        String roomId = objectMapper.readTree(createdJson).get("roomId").asText();
-        String token = objectMapper.readTree(createdJson).get("seatToken").asText();
+        String roomId = objectMapper.readTree(createdJson).get("roomId").asString();
+        String token = objectMapper.readTree(createdJson).get("seatToken").asString();
 
         mockMvc.perform(post("/api/rooms/" + roomId + "/resign")
                         .header("X-Seat-Token", token))
@@ -721,7 +736,7 @@ class RoomRestControllerTest {
                                 GameMode.ONE_PLAYER_BOT, "FogSolo", BotDifficulty.NORMAL, fogConfig, true, null, null))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        String fogRoomId = objectMapper.readTree(fogJson).get("roomId").asText();
+        String fogRoomId = objectMapper.readTree(fogJson).get("roomId").asString();
 
         mockMvc.perform(post("/api/rooms/" + fogRoomId + "/spectate")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -734,7 +749,7 @@ class RoomRestControllerTest {
                                 GameMode.ONE_PLAYER_BOT, "PrivateSolo", BotDifficulty.NORMAL, GameConfig.defaults(true), true, false, null))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        String privateRoomId = objectMapper.readTree(privateNonFogJson).get("roomId").asText();
+        String privateRoomId = objectMapper.readTree(privateNonFogJson).get("roomId").asString();
 
         mockMvc.perform(post("/api/rooms/" + privateRoomId + "/spectate")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -751,15 +766,15 @@ class RoomRestControllerTest {
                                 GameMode.TWO_PLAYER_ONLINE, "Alice", null, fogConfig, true, false, null))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        String roomId = objectMapper.readTree(createJson).get("roomId").asText();
-        String seat0Token = objectMapper.readTree(createJson).get("seatToken").asText();
+        String roomId = objectMapper.readTree(createJson).get("roomId").asString();
+        String seat0Token = objectMapper.readTree(createJson).get("seatToken").asString();
 
         String joinJson = mockMvc.perform(post("/api/rooms/" + roomId + "/join")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"playerName\":\"Bob\"}"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        String seat1Token = objectMapper.readTree(joinJson).get("seatToken").asText();
+        String seat1Token = objectMapper.readTree(joinJson).get("seatToken").asString();
 
         GameSession session = roomManager.findSession(roomId).orElseThrow();
         session.submitPlan(0, "done", 1_200L);
@@ -811,8 +826,8 @@ class RoomRestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.seatIndex", is(0)))
                 .andReturn().getResponse().getContentAsString();
-        String roomId = objectMapper.readTree(quickJson).get("roomId").asText();
-        String seat0Token = objectMapper.readTree(quickJson).get("seatToken").asText();
+        String roomId = objectMapper.readTree(quickJson).get("roomId").asString();
+        String seat0Token = objectMapper.readTree(quickJson).get("seatToken").asString();
 
         mockMvc.perform(get("/api/rooms/" + roomId)
                         .header("X-Seat-Token", seat0Token))

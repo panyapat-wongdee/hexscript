@@ -48,7 +48,7 @@ class SecurityAndRateLimitIntegrationTest {
                     req.addHeader("Transfer-Encoding", "chunked");
                     return req;
                 })
-                .andExpect(status().isPayloadTooLarge())
+                .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.error").value("PAYLOAD_TOO_LARGE"));
     }
 
@@ -63,7 +63,7 @@ class SecurityAndRateLimitIntegrationTest {
                         })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(oversizedJson))
-                .andExpect(status().isPayloadTooLarge())
+                .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.error").value("PAYLOAD_TOO_LARGE"));
     }
 

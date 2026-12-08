@@ -3,7 +3,7 @@ FROM eclipse-temurin:25-jdk-alpine@sha256:22edbb1021420ae6e248519d1af07577742314
 WORKDIR /workspace
 
 COPY gradle gradle
-COPY gradlew build.gradle settings.gradle ./
+COPY gradlew build.gradle settings.gradle gradle.lockfile ./
 COPY src/main src/main
 RUN --mount=type=cache,target=/root/.gradle \
     sed -i 's/\r$//' gradlew && chmod +x gradlew \

@@ -42,6 +42,12 @@ public class TurnScheduler {
     private final TaskScheduler taskScheduler;
     private final boolean ownsTaskScheduler;
     private final Object lifecycleLock = new Object();
+    private volatile com.hexscript.config.OperationalMetrics metrics;
+
+    @Autowired(required = false)
+    public void setOperationalMetrics(com.hexscript.config.OperationalMetrics metrics) {
+        this.metrics = metrics;
+    }
 
     private ScheduledFuture<?> scheduledFuture;
     private long lastEvictionEpochMs = Long.MIN_VALUE;
@@ -215,6 +221,10 @@ public class TurnScheduler {
     }
 
     public void tick(long nowMs) {
+        com.hexscript.config.OperationalMetrics m = this.metrics;
+        if (m != null) {
+            m.recordSchedulerTick();
+        }
         if (roomManager.isEmpty()) {
             if (lastEvictionEpochMs == Long.MIN_VALUE || nowMs - lastEvictionEpochMs >= evictionIntervalMs) {
                 lastEvictionEpochMs = nowMs;

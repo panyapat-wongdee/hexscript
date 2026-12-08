@@ -43,7 +43,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(RoomAccessDeniedException.class)
     public ResponseEntity<ApiErrorResponse> handleAccessDenied(RoomAccessDeniedException ex) {
-        return build(HttpStatus.FORBIDDEN, "ACCESS_DENIED", ex.getMessage());
+        return build(HttpStatus.FORBIDDEN, ex.errorCode(), ex.getMessage());
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)
