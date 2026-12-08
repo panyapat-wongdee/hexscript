@@ -1,6 +1,6 @@
 # HexScript Architecture
 
-This document describes the current **HexScript** full-stack architecture implemented across `apps/server` (**Java 25 LTS**, **Spring Boot 4.2.0**, **Gradle 9.9.3**) and `apps/web` (**Next.js 16**, **React 19**, **Tailwind CSS v4**, **shadcn/ui**, **Monaco Editor**, **Motion**, **Zustand**, **Vitest**), aligned with [the portfolio design spec](superpowers/specs/2026-11-25-upbeat-portfolio-design.md) and [the language specification](language-spec.md).
+This document describes the current **HexScript** full-stack architecture implemented across `apps/server` (**Java 25 LTS**, **Spring Boot 4.2.0**, **Gradle 9.9.3**) and `apps/web` (**Next.js 16**, **React 19**, **Tailwind CSS v4**, **shadcn/ui**, **Monaco Editor**, **Motion**, **Zustand**, **Vitest**), aligned with [the language specification](language-spec.md).
 
 ---
 
