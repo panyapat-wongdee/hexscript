@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import "./globals.css";
 
 export default function GlobalError({
@@ -9,6 +10,16 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    console.error("[HexScript GlobalError]", error);
+  }, [error]);
+
+  const isProd = process.env.NODE_ENV === "production";
+  const displayMessage =
+    !isProd && error.message
+      ? error.message
+      : "An unexpected application error occurred while loading HexScript.";
+
   return (
     <html lang="en" className="dark">
       <body
@@ -16,9 +27,12 @@ export default function GlobalError({
         className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#090d14] px-4 text-center text-slate-100"
       >
         <h1 className="text-2xl font-bold tracking-tight">Something went wrong</h1>
-        <p className="max-w-md text-sm text-slate-400">
-          {error.message || "An unexpected application error occurred while loading HexScript."}
-        </p>
+        <p className="max-w-md text-sm text-slate-400">{displayMessage}</p>
+        {error.digest && (
+          <p className="font-mono text-xs text-slate-500">
+            Error ID: {error.digest}
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <button
             type="button"

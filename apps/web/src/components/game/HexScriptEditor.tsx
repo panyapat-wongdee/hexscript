@@ -265,12 +265,14 @@ export function HexScriptEditor({
 
     async function bootstrapMonaco() {
       try {
-        const monacoModule = await import("monaco-editor");
+        const monacoModule = await import(
+          "monaco-editor/esm/vs/editor/editor.api"
+        );
         if (cancelled) {
           return;
         }
         loader.config({ monaco: monacoModule as unknown as Monaco });
-        registerHexScriptLanguage(monacoModule);
+        registerHexScriptLanguage(monacoModule as unknown as typeof MonacoTypes);
         setLocalMonacoReady(true);
       } catch (err) {
         if (cancelled) {
@@ -602,7 +604,13 @@ export function HexScriptEditor({
         </div>
 
         {showSaveBar && (
-          <div className="flex flex-wrap items-center gap-2 rounded-md border border-border/80 bg-background/70 p-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveCustomScript();
+            }}
+            className="flex flex-wrap items-center gap-2 rounded-md border border-border/80 bg-background/70 p-2"
+          >
             <Input
               aria-label="Saved script name"
               value={saveScriptName}
@@ -612,14 +620,13 @@ export function HexScriptEditor({
               className="h-8 flex-1 text-xs"
             />
             <Button
-              type="button"
+              type="submit"
               size="sm"
-              onClick={handleSaveCustomScript}
               disabled={!saveScriptName.trim()}
             >
               Save
             </Button>
-          </div>
+          </form>
         )}
 
         {showCheatSheet && (

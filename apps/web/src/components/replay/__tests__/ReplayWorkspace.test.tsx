@@ -266,4 +266,19 @@ describe("ReplayWorkspace", () => {
     const matches = await screen.findAllByText("HASH99");
     expect(matches.length).toBeGreaterThanOrEqual(1);
   });
+
+  it("displays truncated notice badge only when replay.truncated is true", async () => {
+    saveMatchReplay({ ...makeReplay(), roomId: "TRUNC1", truncated: true, recordedAtEpochMs: 5_000 });
+    render(<ReplayWorkspace />);
+
+    expect(await screen.findByTestId("replay-truncated-badge")).toHaveTextContent(
+      /truncated/i
+    );
+
+    // Switch back to older non-truncated replay (omits truncated field)
+    fireEvent.click(screen.getByRole("button", { name: /^RPLAY9\b/i }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("replay-truncated-badge")).not.toBeInTheDocument();
+    });
+  });
 });

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_FETCH_TIMEOUT_MS,
   HexScriptApiError,
   checkServerHealth,
   closeRoom,
@@ -543,6 +544,35 @@ describe("api client", () => {
       status: 409,
       code: "REPLAY_NOT_READY",
     });
+  });
+
+  it("aborts hung REST requests with TimeoutError after DEFAULT_FETCH_TIMEOUT_MS and respects caller AbortSignal", async () => {
+    vi.useFakeTimers();
+    try {
+      const hangingFetch = vi.fn((_url: string, init?: RequestInit) => {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
+          });
+        });
+      });
+      vi.stubGlobal("fetch", hangingFetch);
+
+      const timedPromise = fetchRooms();
+      const timedAssertion = expect(timedPromise).rejects.toMatchObject({
+        name: "TimeoutError",
+      });
+      await vi.advanceTimersByTimeAsync(DEFAULT_FETCH_TIMEOUT_MS + 10);
+      await timedAssertion;
+
+      const callerController = new AbortController();
+      const closePromise = closeRoom("RM01", "tok-0", callerController.signal);
+      const closeAssertion = expect(closePromise).rejects.toBeDefined();
+      callerController.abort(new Error("caller cancelled"));
+      await closeAssertion;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

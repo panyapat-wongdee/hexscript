@@ -500,4 +500,35 @@ describe("replay storage and URL hash sharing", () => {
     const frame0 = buildReplayFrameAtCursor(match1, 0);
     expect(frame0.players[0].budget).toBeNull();
   });
+
+  it("caches periodic keyframes and produces identical frames when stepping forward and scrubbing backward", () => {
+    const events = Array.from({ length: 120 }, (_, i) => ({
+      turn: Math.floor(i / 4) + 1,
+      seatIndex: 0,
+      type: i % 4 === 0 ? "TURN_START" : "INVEST",
+      message: i % 4 === 0 ? `Turn ${Math.floor(i / 4) + 1}` : "Invested 10",
+      row: i % 4 === 0 ? null : 0,
+      col: i % 4 === 0 ? null : 1,
+      redacted: false,
+      seq: i + 1,
+      tileOwnerAfter: i % 4 === 0 ? undefined : 0,
+      tileTypeAfter: i % 4 === 0 ? undefined : ("TERRITORY" as const),
+      tileDepositAfter: i % 4 === 0 ? undefined : 10 + i,
+    }));
+    const replay: HexScriptReplayV1 = {
+      ...makeSampleReplay("KEYF01", 30_000),
+      events,
+    };
+
+    // Forward across keyframe boundaries (50, 100, 120)
+    const frame120 = buildReplayFrameAtCursor(replay, 120);
+    const frame75 = buildReplayFrameAtCursor(replay, 75);
+    const frame120Again = buildReplayFrameAtCursor(replay, 120);
+
+    expect(frame120Again).toEqual(frame120);
+    const tile01At75 = frame75.tiles.find((t) => t.row === 0 && t.col === 1);
+    const tile01At120 = frame120.tiles.find((t) => t.row === 0 && t.col === 1);
+    expect(tile01At75?.ownerSeat).toBe(0);
+    expect(tile01At120?.deposit).toBeGreaterThan(tile01At75?.deposit ?? 0);
+  });
 });

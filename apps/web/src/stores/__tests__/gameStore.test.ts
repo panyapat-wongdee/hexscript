@@ -194,64 +194,70 @@ describe("createStompTransport", () => {
   });
 
   it("configures X-Seat-Token, subscribes to user queues, and sends initial /sync on connect", () => {
-    const onState = vi.fn();
-    const onErrorPayload = vi.fn();
-    const onStatusChange = vi.fn();
-    const onConnect = vi.fn();
+    vi.useFakeTimers();
+    try {
+      const onState = vi.fn();
+      const onErrorPayload = vi.fn();
+      const onStatusChange = vi.fn();
+      const onConnect = vi.fn();
 
-    const transport = createStompTransport({
-      wsUrl: "ws://localhost:8080/ws",
-      roomId: " ab12 ",
-      seatToken: "seat-secret",
-      onConnect,
-      onState,
-      onErrorPayload,
-      onStatusChange,
-    });
+      const transport = createStompTransport({
+        wsUrl: "ws://localhost:8080/ws",
+        roomId: " ab12 ",
+        seatToken: "seat-secret",
+        onConnect,
+        onState,
+        onErrorPayload,
+        onStatusChange,
+      });
 
-    const client = mockClients[0];
-    expect(client.brokerURL).toBe("ws://localhost:8080/ws");
-    expect(client.connectHeaders).toEqual({ "X-Seat-Token": "seat-secret" });
-    expect(client.reconnectDelay).toBe(0);
-    expect(client.heartbeatIncoming).toBe(10000);
-    expect(client.heartbeatOutgoing).toBe(10000);
+      const client = mockClients[0];
+      expect(client.brokerURL).toBe("ws://localhost:8080/ws");
+      expect(client.connectHeaders).toEqual({ "X-Seat-Token": "seat-secret" });
+      expect(client.reconnectDelay).toBe(0);
+      expect(client.heartbeatIncoming).toBe(10000);
+      expect(client.heartbeatOutgoing).toBe(10000);
 
-    transport.activate();
-    expect(onStatusChange).toHaveBeenCalledWith("connecting");
-    expect(client.activate).toHaveBeenCalledTimes(1);
+      transport.activate();
+      expect(onStatusChange).toHaveBeenCalledWith("connecting");
+      expect(client.activate).toHaveBeenCalledTimes(1);
 
-    client.onConnect({});
-    expect(onStatusChange).toHaveBeenCalledWith("connected");
-    expect(onConnect).toHaveBeenCalledTimes(1);
-    expect(client.subscribe).toHaveBeenCalledWith(
-      "/user/queue/state",
-      expect.any(Function)
-    );
-    expect(client.subscribe).toHaveBeenCalledWith(
-      "/user/queue/errors",
-      expect.any(Function)
-    );
-    expect(client.publish).toHaveBeenCalledWith({
-      destination: "/app/rooms/AB12/sync",
-      body: "{}",
-    });
+      client.onConnect({});
+      expect(onStatusChange).toHaveBeenCalledWith("connected");
+      expect(onConnect).toHaveBeenCalledTimes(1);
+      expect(client.subscribe).toHaveBeenCalledWith(
+        "/user/queue/state",
+        expect.any(Function)
+      );
+      expect(client.subscribe).toHaveBeenCalledWith(
+        "/user/queue/errors",
+        expect.any(Function)
+      );
+      vi.advanceTimersByTime(60);
+      expect(client.publish).toHaveBeenCalledWith({
+        destination: "/app/rooms/AB12/sync",
+        body: "{}",
+      });
 
-    const snapshot = makeRoomSnapshot({ roomId: "AB12" });
-    client.subscriptions
-      .get("/user/queue/state")
-      ?.callback({ body: JSON.stringify(snapshot) });
-    expect(onState).toHaveBeenCalledWith(snapshot);
+      const snapshot = makeRoomSnapshot({ roomId: "AB12" });
+      client.subscriptions
+        .get("/user/queue/state")
+        ?.callback({ body: JSON.stringify(snapshot) });
+      expect(onState).toHaveBeenCalledWith(snapshot);
 
-    const errPayload = {
-      status: 409,
-      error: "ILLEGAL_ROOM_STATE",
-      message: "Not your turn",
-      diagnostics: [],
-    };
-    client.subscriptions
-      .get("/user/queue/errors")
-      ?.callback({ body: JSON.stringify(errPayload) });
-    expect(onErrorPayload).toHaveBeenCalledWith(errPayload);
+      const errPayload = {
+        status: 409,
+        error: "ILLEGAL_ROOM_STATE",
+        message: "Not your turn",
+        diagnostics: [],
+      };
+      client.subscriptions
+        .get("/user/queue/errors")
+        ?.callback({ body: JSON.stringify(errPayload) });
+      expect(onErrorPayload).toHaveBeenCalledWith(errPayload);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ignores stale callbacks after deactivate and maps STOMP/WS error events", async () => {
@@ -1615,5 +1621,88 @@ describe("gameStore", () => {
     );
     expect(store.getState().serverDiagnostics).toEqual([]);
     localStorage.removeItem("hexscript.draft.REM1");
+  });
+
+  it("triggers wakeup + snapshot recovery (preserveState) when STOMP retries are exhausted", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const getRoom = vi
+      .fn()
+      .mockResolvedValueOnce(makeRoomSnapshot({ roomId: "COLD1", stateSeq: 1 }))
+      .mockResolvedValueOnce(makeRoomSnapshot({ roomId: "COLD1", stateSeq: 2 }));
+    const wakeup = vi.fn(async (op: (signal?: AbortSignal) => Promise<RoomViewResponse>) =>
+      op(new AbortController().signal)
+    );
+
+    const store = createGameStore({
+      transportFactory: factory,
+      api: { getRoom, validatePlan: vi.fn() },
+      wakeup: wakeup as unknown as typeof import("@/lib/wakeup").executeWithServerWakeup,
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("COLD1", "tok-0");
+    expect(created).toHaveLength(1);
+    expect(wakeup).toHaveBeenCalledTimes(1);
+
+    // Exhaust retries on transport 0 -> should trigger wake-up recovery & spawn transport 1
+    created[0].options.onReconnectExhausted?.();
+    await vi.waitFor(() => {
+      expect(wakeup).toHaveBeenCalledTimes(2);
+      expect(created).toHaveLength(2);
+    });
+    expect(store.getState().room?.stateSeq).toBe(2);
+    expect(store.getState().fatalSessionError).toBe(false);
+  });
+
+  it("tracks submittingPlan to block duplicate submits, clears on snapshot/error, and resets dirty draft on rematch", async () => {
+    const { factory, created } = createMockTransportFactory();
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(
+          makeRoomSnapshot({ roomId: "SUB1", phase: "INIT_PLANNING", realTurn: 1, myPlan: "", stateSeq: 1 })
+        ),
+        validatePlan: vi.fn(),
+      },
+      wakeup: async (op) => op(new AbortController().signal),
+      env: () => ({ apiUrl: "http://localhost:8080", wsUrl: "ws://localhost:8080/ws" }),
+    });
+
+    await store.getState().connectRoom("SUB1", "tok-0");
+    created[0].options.onStatusChange("connected");
+
+    store.getState().setDraftPlan("move up\ndone");
+    store.getState().submitPlan();
+    store.getState().submitPlan(); // Duplicate while in-flight must be ignored
+
+    expect(store.getState().submittingPlan).toBe(true);
+    expect(created[0].publish).toHaveBeenCalledTimes(1);
+    expect(created[0].publish).toHaveBeenCalledWith("/app/rooms/SUB1/plan", {
+      script: "move up\ndone",
+    });
+
+    // Snapshot clears submittingPlan
+    created[0].options.onState?.(
+      makeRoomSnapshot({ roomId: "SUB1", phase: "GAME_OVER", realTurn: 5, myPlan: "move up\ndone", stateSeq: 2 })
+    );
+    expect(store.getState().submittingPlan).toBe(false);
+
+    // Dirty edit during GAME_OVER must be reset cleanly on Rematch (GAME_OVER -> INIT_PLANNING)
+    store.getState().setDraftPlan("stale dirty edit");
+    expect(store.getState().isDirty).toBe(true);
+    created[0].options.onState?.(
+      makeRoomSnapshot({ roomId: "SUB1", phase: "INIT_PLANNING", realTurn: 1, myPlan: "", stateSeq: 3 })
+    );
+    expect(store.getState().draftPlan).not.toBe("stale dirty edit");
+
+    // Shared FATAL_ROOM_ERROR_CODES includes IDLE_TIMEOUT and DISCONNECT_FORFEITED
+    created[0].options.onErrorPayload({
+      status: 410,
+      error: "IDLE_TIMEOUT",
+      message: "Room expired due to inactivity",
+      diagnostics: [],
+    });
+    expect(store.getState().fatalSessionError).toBe(true);
+    expect(store.getState().connectionStatus).toBe("error");
   });
 });

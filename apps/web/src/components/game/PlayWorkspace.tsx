@@ -161,6 +161,7 @@ interface RoomContentProps {
   errorBanner: ErrorBanner | null;
   draftPlan: string;
   isDirty: boolean;
+  submittingPlan: boolean;
   validating: boolean;
   editorDiagnostics: SyntaxDiagnostic[];
   selectedTile: TileCoord | null;
@@ -214,6 +215,7 @@ function RoomContent({
   errorBanner,
   draftPlan,
   isDirty,
+  submittingPlan,
   validating,
   editorDiagnostics,
   selectedTile,
@@ -779,6 +781,7 @@ function RoomContent({
                   revCost={room.config.revCost}
                   isDirty={isDirty}
                   canSubmit={canSubmitPlan}
+                  submitting={submittingPlan}
                   validating={validating}
                   onValidate={onValidateDraft}
                   onSubmitPlan={onSubmitPlan}
@@ -834,13 +837,15 @@ function RoomContent({
                   ? onExecuteTurn
                   : onSubmitPlan
               }
-              disabled={!canSubmitPlan}
+              disabled={!canSubmitPlan || submittingPlan}
             >
-              {room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat && !isDirty
-                ? "Execute Turn"
-                : room.phase === "REVISION" && isDirty && room.config.revCost > 0
-                  ? `Revise (-${room.config.revCost})`
-                  : "Submit Plan"}
+              {submittingPlan
+                ? "Submitting..."
+                : room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat && !isDirty
+                  ? "Execute Turn"
+                  : room.phase === "REVISION" && isDirty && room.config.revCost > 0
+                    ? `Revise (-${room.config.revCost})`
+                    : "Submit Plan"}
             </Button>
           </div>
         )}
@@ -934,6 +939,7 @@ export function PlayWorkspace({
   const errorBanner = store((state) => state.errorBanner);
   const draftPlan = store((state) => state.draftPlan);
   const isDirty = store((state) => state.isDirty);
+  const submittingPlan = store((state) => state.submittingPlan);
   const validating = store((state) => state.validating);
   const serverDiagnostics = store((state) => state.serverDiagnostics);
   const liveDiagnostics = store((state) => state.liveDiagnostics);
@@ -969,6 +975,42 @@ export function PlayWorkspace({
       disconnectRoom();
     };
   }, [activeToken, connectRoom, disconnectRoom, normalizedRoomId]);
+
+  useEffect(() => {
+    if (!activeToken) {
+      return;
+    }
+    function handleAutoRecovery() {
+      const state = store.getState();
+      if (
+        state.fatalSessionError ||
+        state.wakingUp ||
+        !state.roomId ||
+        !state.seatToken
+      ) {
+        return;
+      }
+      if (
+        state.connectionStatus === "disconnected" ||
+        state.connectionStatus === "error"
+      ) {
+        state.reconnectRoom();
+      } else if (state.connectionStatus === "connected") {
+        state.syncRoom();
+      }
+    }
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") {
+        handleAutoRecovery();
+      }
+    }
+    window.addEventListener("online", handleAutoRecovery);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("online", handleAutoRecovery);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [activeToken, store]);
 
   useEffect(() => {
     const isDeadSpectatorError =
@@ -1600,6 +1642,7 @@ export function PlayWorkspace({
         errorBanner={visibleErrorBanner}
         draftPlan={draftPlan}
         isDirty={isDirty}
+        submittingPlan={submittingPlan}
         validating={validating}
         editorDiagnostics={editorDiagnostics}
         selectedTile={selectedTile}

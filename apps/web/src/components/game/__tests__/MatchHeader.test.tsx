@@ -97,4 +97,34 @@ describe("MatchHeader", () => {
     expect(toast).toHaveAttribute("role", "status");
     expect(toast).toHaveAttribute("aria-live", "polite");
   });
+
+  it("requires two-step inline confirmation before calling onCloseRoom", () => {
+    const onCloseRoom = vi.fn();
+    render(
+      <MatchHeader
+        roomId="CLS01"
+        mode="ONE_PLAYER_BOT"
+        phase="REVISION"
+        realTurn={2}
+        totalTurn={2}
+        unlimitedTimers={true}
+        phaseDeadlineEpochMs={null}
+        connectionStatus="connected"
+        onSyncRoom={vi.fn()}
+        onCloseRoom={onCloseRoom}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /close room/i }));
+    expect(onCloseRoom).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /confirm close/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    expect(onCloseRoom).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /close room/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /close room/i }));
+    fireEvent.click(screen.getByRole("button", { name: /confirm close/i }));
+    expect(onCloseRoom).toHaveBeenCalledTimes(1);
+  });
 });

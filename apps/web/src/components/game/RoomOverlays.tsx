@@ -693,6 +693,8 @@ export function GameOverOverlay({
 
   return (
     <Card
+      role="status"
+      aria-live="polite"
       className={cn(
         "border-2 shadow-lg",
         isSpectator
