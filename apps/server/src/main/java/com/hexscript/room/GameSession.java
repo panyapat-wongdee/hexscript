@@ -128,6 +128,7 @@ public final class GameSession {
     private final PlayerSeat[] seats;
     private List<com.hexscript.api.dto.TileView> initialTiles;
     private final List<com.hexscript.api.dto.TurnEventView> replayEvents = new ArrayList<>();
+    private boolean replayTruncated;
     private final java.util.Deque<SequencedEvent> eventLog = new java.util.ArrayDeque<>();
     private final MatchStatsAccumulator[] matchStats = { new MatchStatsAccumulator(), new MatchStatsAccumulator() };
     private final java.util.Map<String, SpectatorEntry> spectatorTokens = new java.util.LinkedHashMap<>();
@@ -153,6 +154,7 @@ public final class GameSession {
     private boolean forfeitedByDisconnect;
     private Integer forfeitWinnerSeat;
     private Integer forfeitedSeat;
+    private String forfeitedSeatToken;
     private TurnPhase preForfeitPhase;
     private Long abandonedDeadlineEpochMs;
     private boolean[] rematchReady = new boolean[2];
@@ -796,6 +798,7 @@ public final class GameSession {
                 }
                 rematchReady[callerSeat] = true;
                 if (!rematchReady[0] || !rematchReady[1]) {
+                    this.finishedEpochMs = nowMs;
                     this.lastActivityEpochMs = nowMs;
                     this.stateSeq++;
                     return;
@@ -804,12 +807,14 @@ public final class GameSession {
             this.engine = new GameEngine(config, seats.length, new Random());
             this.initialTiles = snapshotUnmaskedTiles(this.engine);
             this.replayEvents.clear();
+            this.replayTruncated = false;
             this.eventLog.clear();
             this.paused = false;
             this.speed = PlaybackSpeed.X1;
             this.finishedEpochMs = null;
             this.forfeitWinnerSeat = null;
             this.forfeitedSeat = null;
+            this.forfeitedSeatToken = null;
             this.preForfeitPhase = null;
             this.forfeitedByDisconnect = false;
             this.lastEmoteEpochMs[0] = Long.MIN_VALUE / 2;
@@ -1375,6 +1380,7 @@ public final class GameSession {
                     forfeitedSeat = loser;
                     String oldToken = expiredSeat.seatToken();
                     if (oldToken != null) {
+                        forfeitedSeatToken = oldToken;
                         revokedTokens.add(oldToken);
                         expiredSeat.clearSeatToken();
                     }
@@ -1422,6 +1428,7 @@ public final class GameSession {
             forfeitedByDisconnect = false;
             forfeitWinnerSeat = null;
             forfeitedSeat = null;
+            forfeitedSeatToken = null;
             preForfeitPhase = null;
             finishedEpochMs = null;
             abandonedDeadlineEpochMs = null;
@@ -1448,6 +1455,18 @@ public final class GameSession {
                 enterActiveSeatPhaseLocked(nowMs);
             }
             stateSeq++;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean isForfeitedSeatToken(String token) {
+        if (token == null || token.isBlank()) {
+            return false;
+        }
+        lock.lock();
+        try {
+            return forfeitedByDisconnect && token.equals(forfeitedSeatToken);
         } finally {
             lock.unlock();
         }
@@ -1801,56 +1820,60 @@ public final class GameSession {
             }
         }
         eventLog.addLast(new SequencedEvent(seq, event, visibleAtRecord));
-        if (event.type() != TurnEvent.EventType.LOG && replayEvents.size() < MAX_REPLAY_EVENTS) {
-            Integer tileDepositAfter = null;
-            Integer tileOwnerAfter = null;
-            String tileTypeAfter = null;
-            if (event.row() != null && event.col() != null
-                    && event.row() >= 0 && event.row() < engine.territory().rows()
-                    && event.col() >= 0 && event.col() < engine.territory().cols()) {
-                var region = engine.territory().regionAt(event.row(), event.col());
-                tileDepositAfter = region.depositInt();
-                tileOwnerAfter = region.isOwned() ? region.ownerSeat() : -1;
-                tileTypeAfter = region.isCityCenter()
-                        ? "CITY_CENTER"
-                        : (region.isOwned() ? "TERRITORY" : "NEUTRAL");
-            }
-            Integer crewRowAfter = null;
-            Integer crewColAfter = null;
-            Integer centerRowAfter = null;
-            Integer centerColAfter = null;
-            if (event.seatIndex() >= 0 && event.seatIndex() < engine.playerCount()) {
-                var ps = engine.player(event.seatIndex());
-                crewRowAfter = ps.crew().row();
-                crewColAfter = ps.crew().col();
-                if (event.type() == TurnEvent.EventType.RELOCATE) {
-                    centerRowAfter = ps.centerRow();
-                    centerColAfter = ps.centerCol();
+        if (event.type() != TurnEvent.EventType.LOG) {
+            if (replayEvents.size() >= MAX_REPLAY_EVENTS) {
+                replayTruncated = true;
+            } else {
+                Integer tileDepositAfter = null;
+                Integer tileOwnerAfter = null;
+                String tileTypeAfter = null;
+                if (event.row() != null && event.col() != null
+                        && event.row() >= 0 && event.row() < engine.territory().rows()
+                        && event.col() >= 0 && event.col() < engine.territory().cols()) {
+                    var region = engine.territory().regionAt(event.row(), event.col());
+                    tileDepositAfter = region.depositInt();
+                    tileOwnerAfter = region.isOwned() ? region.ownerSeat() : -1;
+                    tileTypeAfter = region.isCityCenter()
+                            ? "CITY_CENTER"
+                            : (region.isOwned() ? "TERRITORY" : "NEUTRAL");
                 }
+                Integer crewRowAfter = null;
+                Integer crewColAfter = null;
+                Integer centerRowAfter = null;
+                Integer centerColAfter = null;
+                if (event.seatIndex() >= 0 && event.seatIndex() < engine.playerCount()) {
+                    var ps = engine.player(event.seatIndex());
+                    crewRowAfter = ps.crew().row();
+                    crewColAfter = ps.crew().col();
+                    if (event.type() == TurnEvent.EventType.RELOCATE) {
+                        centerRowAfter = ps.centerRow();
+                        centerColAfter = ps.centerCol();
+                    }
+                }
+                Boolean ruinClaimed = (event.type() == TurnEvent.EventType.MOVE
+                        && event.message() != null
+                        && (event.message().contains("Ruin bounty") || event.message().contains("Ancient Ruin")))
+                        ? Boolean.TRUE
+                        : null;
+                replayEvents.add(new com.hexscript.api.dto.TurnEventView(
+                        event.turn(),
+                        event.seatIndex(),
+                        event.type().name(),
+                        event.message(),
+                        event.row(),
+                        event.col(),
+                        false,
+                        seq,
+                        tileDepositAfter,
+                        tileOwnerAfter,
+                        tileTypeAfter,
+                        crewRowAfter,
+                        crewColAfter,
+                        centerRowAfter,
+                        centerColAfter,
+                        ruinClaimed
+                ));
             }
-            Boolean ruinClaimed = (event.type() == TurnEvent.EventType.MOVE
-                    && event.message() != null
-                    && (event.message().contains("Ruin bounty") || event.message().contains("Ancient Ruin")))
-                    ? Boolean.TRUE
-                    : null;
-            replayEvents.add(new com.hexscript.api.dto.TurnEventView(
-                    event.turn(),
-                    event.seatIndex(),
-                    event.type().name(),
-                    event.message(),
-                    event.row(),
-                    event.col(),
-                    false,
-                    seq,
-                    tileDepositAfter,
-                    tileOwnerAfter,
-                    tileTypeAfter,
-                    crewRowAfter,
-                    crewColAfter,
-                    centerRowAfter,
-                    centerColAfter,
-                    ruinClaimed
-            ));
         }
     }
 
@@ -1876,18 +1899,20 @@ public final class GameSession {
             java.util.Map<Integer, String> plans = new java.util.TreeMap<>();
             plans.put(0, seats[0].planSource());
             plans.put(1, seats[1].planSource());
+            long recordedAt = (finishedEpochMs != null && finishedEpochMs > 0L) ? finishedEpochMs : nowMs;
             return new com.hexscript.api.dto.MatchReplayResponse(
                     "HexScriptReplayV1",
                     roomId,
                     mode,
                     config,
-                    nowMs,
+                    recordedAt,
                     finalView.winnerSeat(),
                     finalView.winReason(),
                     finalView.players(),
                     initialTiles,
                     List.copyOf(replayEvents),
-                    plans
+                    plans,
+                    replayTruncated
             );
         } finally {
             lock.unlock();

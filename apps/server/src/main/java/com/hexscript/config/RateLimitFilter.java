@@ -80,29 +80,36 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final boolean enabled;
     private final boolean trustForwardedHeaders;
     private final Clock clock;
+    private final OperationalMetrics metrics;
     private final Object bucketCapLock = new Object();
     private final ConcurrentHashMap<String, Bucket> buckets = new ConcurrentHashMap<>();
 
     @Autowired
     public RateLimitFilter(
             @Value("${hexscript.rate-limit.enabled:true}") boolean enabled,
-            @Value("${hexscript.rate-limit.trust-forwarded-headers:false}") boolean trustForwardedHeaders
+            @Value("${hexscript.rate-limit.trust-forwarded-headers:false}") boolean trustForwardedHeaders,
+            @Autowired(required = false) OperationalMetrics metrics
     ) {
-        this(enabled, trustForwardedHeaders, Clock.systemUTC());
+        this(enabled, trustForwardedHeaders, Clock.systemUTC(), metrics);
     }
 
     public RateLimitFilter(boolean enabled) {
-        this(enabled, true, Clock.systemUTC());
+        this(enabled, true, Clock.systemUTC(), null);
     }
 
     public RateLimitFilter(boolean enabled, Clock clock) {
-        this(enabled, true, clock);
+        this(enabled, true, clock, null);
     }
 
     public RateLimitFilter(boolean enabled, boolean trustForwardedHeaders, Clock clock) {
+        this(enabled, trustForwardedHeaders, clock, null);
+    }
+
+    public RateLimitFilter(boolean enabled, boolean trustForwardedHeaders, Clock clock, OperationalMetrics metrics) {
         this.enabled = enabled;
         this.trustForwardedHeaders = trustForwardedHeaders;
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.metrics = metrics;
     }
 
     int bucketCount() {
@@ -136,12 +143,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
             bucket = buckets.computeIfAbsent(bucketKey, ignored -> new Bucket(rule.capacity(), nowMs));
         }
         if (!bucket.tryConsume(rule.capacity(), nowMs)) {
+            if (metrics != null) {
+                metrics.recordHttpRateLimitRejection();
+            }
+            long retryAfterSeconds = Math.max(1L, (long) Math.ceil((WINDOW_MS / 1000.0) / Math.max(1, rule.capacity())));
             log.warn("HTTP rate limit exceeded rule={} method={} path={}",
                     rule.key(), request.getMethod(), LogSanitizer.sanitize(normalizedUri));
             response.setStatus(429);
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType("application/json");
-            response.setHeader("Retry-After", "60");
+            response.setHeader("Retry-After", Long.toString(retryAfterSeconds));
             response.getWriter().write(
                     "{\"status\":429,\"error\":\"TOO_MANY_REQUESTS\","
                             + "\"message\":\"Rate limit exceeded. Please wait before trying again.\","
@@ -234,39 +245,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private static String resolveClientIp(HttpServletRequest request, boolean trustForwardedHeaders) {
-        String remote = request.getRemoteAddr();
-        String normalizedRemote = (remote == null || remote.isBlank()) ? "unknown" : remote.trim();
-        if (trustForwardedHeaders && ForwardedHeaderSupport.isInternalProxyAddress(normalizedRemote)) {
-            var xffHeaders = request.getHeaders("X-Forwarded-For");
-            if (xffHeaders != null) {
-                java.util.List<String> headerValues = new java.util.ArrayList<>();
-                while (xffHeaders.hasMoreElements()) {
-                    String val = xffHeaders.nextElement();
-                    if (val != null && !val.isBlank()) {
-                        headerValues.add(val);
-                    }
-                }
-                String rightmostNonBlank = null;
-                for (int h = headerValues.size() - 1; h >= 0; h--) {
-                    String[] parts = headerValues.get(h).split(",");
-                    for (int i = parts.length - 1; i >= 0; i--) {
-                        String candidate = parts[i].trim();
-                        if (candidate.isEmpty()) {
-                            continue;
-                        }
-                        if (rightmostNonBlank == null) {
-                            rightmostNonBlank = candidate;
-                        }
-                        if (!ForwardedHeaderSupport.isInternalProxyAddress(candidate)) {
-                            return candidate;
-                        }
-                    }
-                }
-                if (rightmostNonBlank != null) {
-                    return rightmostNonBlank;
-                }
-            }
-        }
-        return normalizedRemote;
+        return ForwardedHeaderSupport.resolveClientIp(request, trustForwardedHeaders);
     }
 }

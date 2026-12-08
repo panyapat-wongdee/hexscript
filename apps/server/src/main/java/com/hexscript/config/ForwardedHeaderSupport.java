@@ -81,4 +81,44 @@ public final class ForwardedHeaderSupport {
         }
         return false;
     }
+
+    public static String resolveClientIp(HttpServletRequest request, boolean trustForwardedHeaders) {
+        if (request == null) {
+            return "unknown";
+        }
+        String remote = request.getRemoteAddr();
+        String normalizedRemote = (remote == null || remote.isBlank()) ? "unknown" : remote.trim();
+        if (trustForwardedHeaders && isInternalProxyAddress(normalizedRemote)) {
+            var xffHeaders = request.getHeaders("X-Forwarded-For");
+            if (xffHeaders != null) {
+                java.util.List<String> headerValues = new java.util.ArrayList<>();
+                while (xffHeaders.hasMoreElements()) {
+                    String val = xffHeaders.nextElement();
+                    if (val != null && !val.isBlank()) {
+                        headerValues.add(val);
+                    }
+                }
+                String rightmostNonBlank = null;
+                for (int h = headerValues.size() - 1; h >= 0; h--) {
+                    String[] parts = headerValues.get(h).split(",");
+                    for (int i = parts.length - 1; i >= 0; i--) {
+                        String candidate = parts[i].trim();
+                        if (candidate.isEmpty()) {
+                            continue;
+                        }
+                        if (rightmostNonBlank == null) {
+                            rightmostNonBlank = candidate;
+                        }
+                        if (!isInternalProxyAddress(candidate)) {
+                            return candidate;
+                        }
+                    }
+                }
+                if (rightmostNonBlank != null) {
+                    return rightmostNonBlank;
+                }
+            }
+        }
+        return normalizedRemote;
+    }
 }

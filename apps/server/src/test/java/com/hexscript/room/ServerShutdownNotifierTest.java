@@ -104,4 +104,33 @@ class ServerShutdownNotifierTest {
         assertEquals(503, specErr.getValue().status());
         assertEquals("SERVER_RESTARTING", specErr.getValue().error());
     }
+
+    @Test
+    void phasePrecedesWebServerGracefulShutdownAndBlocksJoinSpectateRematchDuringShutdown() {
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(10_000L), ZoneOffset.UTC);
+        RoomManager roomManager = new RoomManager(clock);
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        RoomBroadcaster broadcaster = new RoomBroadcaster(messagingTemplate);
+        TurnScheduler turnScheduler = new TurnScheduler(roomManager, broadcaster, clock);
+
+        CreateRoomResponse twoPlayerRoom = roomManager.createRoom(new CreateRoomRequest(
+                GameMode.TWO_PLAYER_ONLINE, "Alice", null, GameConfig.defaults(true), true, true));
+
+        ServerShutdownNotifier notifier = new ServerShutdownNotifier(roomManager, broadcaster, turnScheduler, 15L);
+        assertEquals(Integer.MAX_VALUE, notifier.getPhase());
+        assertFalse(notifier.isPauseable());
+
+        notifier.start();
+        long startNanos = System.nanoTime();
+        notifier.stop();
+        long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+        assertTrue(elapsedMs >= 10L, "Expected bounded flush delay when active rooms exist, got " + elapsedMs + "ms");
+
+        org.junit.jupiter.api.Assertions.assertThrows(ServerShuttingDownException.class,
+                () -> roomManager.joinRoom(twoPlayerRoom.roomId(), "Bob"));
+        org.junit.jupiter.api.Assertions.assertThrows(ServerShuttingDownException.class,
+                () -> roomManager.spectateRoom(twoPlayerRoom.roomId(), "Watcher"));
+        org.junit.jupiter.api.Assertions.assertThrows(ServerShuttingDownException.class,
+                () -> roomManager.rematchRoom(twoPlayerRoom.roomId(), twoPlayerRoom.seatToken()));
+    }
 }

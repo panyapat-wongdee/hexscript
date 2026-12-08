@@ -13,18 +13,18 @@ class PlanParserParityTest {
 
     private static String buildScript(JsonNode node) {
         if (node.has("script")) {
-            return node.get("script").asText();
+            return node.get("script").asString();
         }
         if (node.has("repeatOpen")) {
             int count = node.get("repeatCount").asInt();
-            return node.get("repeatOpen").asText().repeat(count)
-                    + node.get("body").asText()
-                    + node.get("repeatClose").asText().repeat(count);
+            return node.get("repeatOpen").asString().repeat(count)
+                    + node.get("body").asString()
+                    + node.get("repeatClose").asString().repeat(count);
         }
         int count = node.get("repeatCount").asInt();
-        return node.get("prefix").asText()
-                + node.get("repeatTerm").asText().repeat(count)
-                + node.get("suffix").asText();
+        return node.get("prefix").asString()
+                + node.get("repeatTerm").asString().repeat(count)
+                + node.get("suffix").asString();
     }
 
     @Test
@@ -33,7 +33,7 @@ class PlanParserParityTest {
         ObjectMapper mapper = new ObjectMapper();
         JsonNode root = mapper.readTree(Files.readString(corpusPath));
         for (JsonNode entry : root.get("cases")) {
-            String name = entry.get("name").asText();
+            String name = entry.get("name").asString();
             boolean expectedValid = entry.get("expectedValid").asBoolean();
             String script = buildScript(entry);
             boolean actualValid = PlanParser.validate(script).isEmpty();

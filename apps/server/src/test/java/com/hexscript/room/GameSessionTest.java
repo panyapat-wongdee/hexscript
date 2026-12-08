@@ -1797,4 +1797,61 @@ class GameSessionTest {
         assertEquals(11_500L, session.evictionDeadlineEpochMs(100_000L, 10_000L, 2_500L));
         assertEquals("GAME_OVER", session.evictionReason(100_000L, 10_000L, 2_500L));
     }
+
+    @Test
+    void replayUsesStableFinishedTimestampAndReportsTruncation() {
+        GameSession session = GameSession.withSpawns(
+                "RPLY01",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(6, 6, 10_000, 100, true),
+                BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+        session.submitPlan(0, "shoot up 100\ndone", 1_100L);
+        session.executeTurn(0, 1_200L);
+        session.stepExecution(1_500L);
+        assertEquals(TurnPhase.GAME_OVER, session.phase());
+        assertEquals(1_500L, session.finishedEpochMs());
+
+        var replay1 = session.replayAtGameOver(2_000L);
+        var replay2 = session.replayAtGameOver(9_999L);
+        assertEquals(1_500L, replay1.recordedAtEpochMs());
+        assertEquals(replay1.recordedAtEpochMs(), replay2.recordedAtEpochMs());
+        assertFalse(replay1.truncated());
+
+        // Long match exceeding MAX_REPLAY_EVENTS (2,000) sets truncated=true and resets on rematch.
+        GameSession longSession = GameSession.withSpawns(
+                "RPLY02",
+                GameMode.ONE_PLAYER_BOT,
+                configWith(6, 6, 100_000, 100, true),
+                BotDifficulty.EASY,
+                "Alice",
+                "tok-0",
+                1_000L,
+                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(1, 2))
+        );
+        // 2,050 actions in one turn (invest 1 repeats 2,050 times, then destroys enemy center)
+        longSession.submitPlan(0, "i = 0\nwhile (i < 2050) {\n  invest 1\n  i = i + 1\n}\nshoot up 100\ndone", 1_100L);
+        longSession.setPlayback(0, false, PlaybackSpeed.INSTANT, 1_150L);
+        longSession.executeTurn(0, 1_200L);
+        int guard = 0;
+        while (longSession.phase() != TurnPhase.GAME_OVER && guard++ < 50) {
+            longSession.stepExecution(1_500L + guard * 10L);
+        }
+        assertEquals(TurnPhase.GAME_OVER, longSession.phase());
+        var truncatedReplay = longSession.replayAtGameOver(50_000L);
+        assertTrue(truncatedReplay.truncated());
+        assertEquals(2_000, truncatedReplay.events().size());
+        assertEquals(longSession.finishedEpochMs(), truncatedReplay.recordedAtEpochMs());
+
+        longSession.rematch(0, 60_000L);
+        longSession.submitPlan(0, "shoot up 100\ndone", 61_000L);
+        longSession.resign(0, 62_000L);
+        var afterRematch = longSession.replayAtGameOver(65_000L);
+        assertFalse(afterRematch.truncated());
+        assertEquals(62_000L, afterRematch.recordedAtEpochMs());
+    }
 }

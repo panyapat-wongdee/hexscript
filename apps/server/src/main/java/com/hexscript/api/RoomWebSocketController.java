@@ -60,17 +60,37 @@ public class RoomWebSocketController {
     private final RoomManager roomManager;
     private final RoomBroadcaster broadcaster;
     private final Clock clock;
+    private final com.hexscript.config.OperationalMetrics metrics;
+    private final Object rateBucketEvictionLock = new Object();
     private final ConcurrentHashMap<String, StompWindowCounter> rateBuckets = new ConcurrentHashMap<>();
 
     @Autowired
+    public RoomWebSocketController(
+            RoomManager roomManager,
+            RoomBroadcaster broadcaster,
+            @Autowired(required = false) com.hexscript.config.OperationalMetrics metrics
+    ) {
+        this(roomManager, broadcaster, Clock.systemUTC(), metrics);
+    }
+
     public RoomWebSocketController(RoomManager roomManager, RoomBroadcaster broadcaster) {
-        this(roomManager, broadcaster, Clock.systemUTC());
+        this(roomManager, broadcaster, Clock.systemUTC(), null);
     }
 
     public RoomWebSocketController(RoomManager roomManager, RoomBroadcaster broadcaster, Clock clock) {
+        this(roomManager, broadcaster, clock, null);
+    }
+
+    public RoomWebSocketController(
+            RoomManager roomManager,
+            RoomBroadcaster broadcaster,
+            Clock clock,
+            com.hexscript.config.OperationalMetrics metrics
+    ) {
         this.roomManager = Objects.requireNonNull(roomManager, "roomManager must not be null");
         this.broadcaster = Objects.requireNonNull(broadcaster, "broadcaster must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.metrics = metrics;
     }
 
     @MessageMapping("/rooms/{roomId}/plan")
@@ -171,14 +191,15 @@ public class RoomWebSocketController {
     @MessageExceptionHandler(RuntimeException.class)
     @SendToUser("/queue/errors")
     public ApiErrorResponse handleRuntimeException(RuntimeException ex) {
-        if (ex instanceof RoomAccessDeniedException) {
-            return ApiErrorResponse.of(403, "ACCESS_DENIED", ex.getMessage());
+        if (ex instanceof RoomAccessDeniedException denied) {
+            return ApiErrorResponse.of(403, denied.errorCode(), ex.getMessage());
         }
         if (ex instanceof RoomNotFoundException) {
             return ApiErrorResponse.of(404, "ROOM_NOT_FOUND", ex.getMessage());
         }
         if (ex instanceof IllegalRoomStateException illegalState) {
-            return ApiErrorResponse.of(409, illegalState.errorCode(), ex.getMessage());
+            int status = "RATE_LIMITED".equals(illegalState.errorCode()) ? 429 : 409;
+            return ApiErrorResponse.of(status, illegalState.errorCode(), ex.getMessage());
         }
         if (ex instanceof RoomJoinException) {
             return ApiErrorResponse.of(409, "ROOM_JOIN_CONFLICT", ex.getMessage());
@@ -208,9 +229,21 @@ public class RoomWebSocketController {
     private void enforceStompRateLimit(SeatPrincipal principal, String bucket, int maxPerWindow) {
         long nowMs = clock.millis();
         if (rateBuckets.size() >= MAX_RATE_BUCKETS) {
-            rateBuckets.entrySet().removeIf(entry -> nowMs - entry.getValue().windowStartMs >= STOMP_RATE_WINDOW_MS);
-            if (rateBuckets.size() >= MAX_RATE_BUCKETS) {
-                rateBuckets.clear();
+            synchronized (rateBucketEvictionLock) {
+                if (rateBuckets.size() >= MAX_RATE_BUCKETS) {
+                    rateBuckets.entrySet().removeIf(entry -> nowMs - entry.getValue().windowStartMs >= STOMP_RATE_WINDOW_MS);
+                    if (rateBuckets.size() >= MAX_RATE_BUCKETS) {
+                        int toEvict = Math.max(1, rateBuckets.size() - MAX_RATE_BUCKETS + Math.max(1, MAX_RATE_BUCKETS / 10));
+                        record BucketAge(String key, long windowStartMs) {}
+                        rateBuckets.entrySet().stream()
+                                .map(e -> new BucketAge(e.getKey(), e.getValue().windowStartMs))
+                                .sorted(java.util.Comparator.comparingLong(BucketAge::windowStartMs))
+                                .limit(toEvict)
+                                .map(BucketAge::key)
+                                .toList()
+                                .forEach(rateBuckets::remove);
+                    }
+                }
             }
         }
         String key = principal.seatToken() + ":" + bucket;
@@ -228,6 +261,9 @@ public class RoomWebSocketController {
             return counter;
         });
         if (limited[0]) {
+            if (metrics != null) {
+                metrics.recordStompRateLimitRejection();
+            }
             throw new IllegalRoomStateException("RATE_LIMITED", "Too many STOMP " + bucket + " requests; slow down");
         }
     }

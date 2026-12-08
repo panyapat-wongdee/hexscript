@@ -1,11 +1,11 @@
 package com.hexscript.api;
 
-import com.hexscript.api.dto.ApiErrorResponse;
 import com.hexscript.api.dto.BotFillRequest;
 import com.hexscript.api.dto.CreateRoomRequest;
 import com.hexscript.api.dto.CreateRoomResponse;
 import com.hexscript.api.dto.JoinRoomRequest;
 import com.hexscript.api.dto.JoinRoomResponse;
+import com.hexscript.api.dto.MatchReplayResponse;
 import com.hexscript.api.dto.RoomBrowserResponse;
 import com.hexscript.api.dto.RoomViewResponse;
 import com.hexscript.api.dto.SpectateRoomRequest;
@@ -13,8 +13,9 @@ import com.hexscript.api.dto.SpectateRoomResponse;
 import com.hexscript.api.dto.SyntaxCheckRequest;
 import com.hexscript.api.dto.SyntaxCheckResponse;
 import com.hexscript.bot.BotDifficulty;
+import com.hexscript.config.OperationalMetrics;
+import com.hexscript.config.WebSocketConnectionLimitInterceptor;
 import com.hexscript.lang.PlanParser;
-import com.hexscript.room.GameSession;
 import com.hexscript.room.RoomBroadcaster;
 import com.hexscript.room.RoomManager;
 import com.hexscript.room.ServerShutdownNotifier;
@@ -43,20 +44,34 @@ public class RoomRestController {
     private final RoomManager roomManager;
     private final RoomBroadcaster broadcaster;
     private final ServerShutdownNotifier shutdownNotifier;
+    private final OperationalMetrics metrics;
+    private final WebSocketConnectionLimitInterceptor wsConnectionLimiter;
 
     public RoomRestController(RoomManager roomManager, RoomBroadcaster broadcaster) {
-        this(roomManager, broadcaster, null);
+        this(roomManager, broadcaster, null, null, null);
+    }
+
+    public RoomRestController(
+            RoomManager roomManager,
+            RoomBroadcaster broadcaster,
+            ServerShutdownNotifier shutdownNotifier
+    ) {
+        this(roomManager, broadcaster, shutdownNotifier, null, null);
     }
 
     @Autowired
     public RoomRestController(
             RoomManager roomManager,
             RoomBroadcaster broadcaster,
-            @Autowired(required = false) ServerShutdownNotifier shutdownNotifier
+            @Autowired(required = false) ServerShutdownNotifier shutdownNotifier,
+            @Autowired(required = false) OperationalMetrics metrics,
+            @Autowired(required = false) WebSocketConnectionLimitInterceptor wsConnectionLimiter
     ) {
         this.roomManager = Objects.requireNonNull(roomManager, "roomManager must not be null");
         this.broadcaster = Objects.requireNonNull(broadcaster, "broadcaster must not be null");
         this.shutdownNotifier = shutdownNotifier;
+        this.metrics = metrics;
+        this.wsConnectionLimiter = wsConnectionLimiter;
     }
 
     @PostMapping("/rooms")
@@ -91,16 +106,11 @@ public class RoomRestController {
     }
 
     @GetMapping("/rooms/{roomId}/replay")
-    public ResponseEntity<?> getReplay(
+    public ResponseEntity<MatchReplayResponse> getReplay(
             @PathVariable String roomId,
             @RequestHeader(value = "X-Seat-Token", required = false) String seatToken
     ) {
-        try {
-            return ResponseEntity.ok(roomManager.getReplay(roomId, seatToken));
-        } catch (IllegalStateException ex) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(ApiErrorResponse.of(HttpStatus.CONFLICT.value(), "REPLAY_NOT_READY", ex.getMessage()));
-        }
+        return ResponseEntity.ok(roomManager.getReplay(roomId, seatToken));
     }
 
     @PostMapping("/rooms/{roomId}/bot-fill")
@@ -109,10 +119,9 @@ public class RoomRestController {
             @RequestHeader("X-Seat-Token") String seatToken,
             @RequestBody(required = false) BotFillRequest request
     ) {
-        RoomManager.AuthorizedSession auth = roomManager.getAuthorizedSession(roomId, seatToken);
         BotDifficulty difficulty = request != null ? request.resolvedBotDifficulty() : BotDifficulty.NORMAL;
-        GameSession session = roomManager.convertLobbyToBot(roomId, seatToken, difficulty);
-        broadcaster.broadcastRoomState(session);
+        RoomManager.AuthorizedSession auth = roomManager.convertLobbyToBotAuthorized(roomId, seatToken, difficulty);
+        broadcaster.broadcastRoomState(auth.session());
         return ResponseEntity.ok(roomManager.projectSession(auth));
     }
 
@@ -122,11 +131,10 @@ public class RoomRestController {
             @RequestHeader("X-Seat-Token") String seatToken,
             @RequestBody(required = false) BotFillRequest request
     ) {
-        RoomManager.AuthorizedSession auth = roomManager.getAuthorizedSession(roomId, seatToken);
         BotDifficulty difficulty = request != null ? request.resolvedBotDifficulty() : BotDifficulty.NORMAL;
-        GameSession session = roomManager.continueVsBot(roomId, seatToken, difficulty);
-        broadcaster.clearRoomBaselines(session.roomId());
-        broadcaster.broadcastRoomState(session);
+        RoomManager.AuthorizedSession auth = roomManager.continueVsBotAuthorized(roomId, seatToken, difficulty);
+        broadcaster.clearRoomBaselines(auth.session().roomId());
+        broadcaster.broadcastRoomState(auth.session());
         return ResponseEntity.ok(roomManager.projectSession(auth));
     }
 
@@ -212,5 +220,31 @@ public class RoomRestController {
                 "service", "hexscript-server",
                 "activeRooms", roomManager.activeSessions().size()
         ));
+    }
+
+    @GetMapping("/health/live")
+    public ResponseEntity<Map<String, Object>> liveness() {
+        return ResponseEntity.ok(Map.of(
+                "status", "UP",
+                "service", "hexscript-server"
+        ));
+    }
+
+    @GetMapping("/health/ready")
+    public ResponseEntity<Map<String, Object>> readiness() {
+        if (shutdownNotifier != null && shutdownNotifier.isShuttingDown()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("status", "SHUTTING_DOWN", "service", "hexscript-server"));
+        }
+        int activeRooms = roomManager.activeSessions().size();
+        int activeWs = wsConnectionLimiter != null ? wsConnectionLimiter.totalActiveConnections() : 0;
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("status", "UP");
+        body.put("service", "hexscript-server");
+        body.put("activeRooms", activeRooms);
+        if (metrics != null) {
+            body.put("metrics", metrics.snapshot(activeRooms, activeWs));
+        }
+        return ResponseEntity.ok(body);
     }
 }

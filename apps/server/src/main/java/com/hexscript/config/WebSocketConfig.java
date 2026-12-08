@@ -27,17 +27,30 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private static final int MAX_STOMP_MESSAGE_BYTES = 256 * 1024;
     private static final int SEND_BUFFER_SIZE_LIMIT_BYTES = 1024 * 1024;
     private static final int SEND_TIME_LIMIT_MS = 20_000;
+    private static final int DEFAULT_TIME_TO_FIRST_MESSAGE_MS = 5_000;
+    private static final long DEFAULT_MAX_SESSION_IDLE_TIMEOUT_MS = 60_000L;
 
     private final SeatTokenChannelInterceptor seatTokenChannelInterceptor;
+    private final WebSocketConnectionLimitInterceptor connectionLimitInterceptor;
     private final String[] allowedOriginPatterns;
+    private final int timeToFirstMessageMs;
+    private final long maxSessionIdleTimeoutMs;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public WebSocketConfig(
             SeatTokenChannelInterceptor seatTokenChannelInterceptor,
-            @Value("${hexscript.cors.allowed-origins:http://localhost:3000}") String[] allowedOrigins
+            WebSocketConnectionLimitInterceptor connectionLimitInterceptor,
+            @Value("${hexscript.cors.allowed-origins:http://localhost:3000}") String[] allowedOrigins,
+            @Value("${hexscript.ws.time-to-first-message-ms:" + DEFAULT_TIME_TO_FIRST_MESSAGE_MS + "}") int timeToFirstMessageMs,
+            @Value("${hexscript.ws.max-session-idle-timeout-ms:" + DEFAULT_MAX_SESSION_IDLE_TIMEOUT_MS + "}") long maxSessionIdleTimeoutMs
     ) {
         this.seatTokenChannelInterceptor = Objects.requireNonNull(
                 seatTokenChannelInterceptor, "seatTokenChannelInterceptor must not be null");
+        this.connectionLimitInterceptor = Objects.requireNonNull(
+                connectionLimitInterceptor, "connectionLimitInterceptor must not be null");
         this.allowedOriginPatterns = CorsConfig.normalizeOriginPatterns(allowedOrigins);
+        this.timeToFirstMessageMs = Math.max(1_000, timeToFirstMessageMs);
+        this.maxSessionIdleTimeoutMs = Math.max(1_000L, maxSessionIdleTimeoutMs);
     }
 
     @Override
@@ -63,7 +76,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns(allowedOriginPatterns);
+                .setAllowedOriginPatterns(allowedOriginPatterns)
+                .addInterceptors(connectionLimitInterceptor);
     }
 
     @Override
@@ -76,6 +90,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.setMessageSizeLimit(MAX_STOMP_MESSAGE_BYTES);
         registry.setSendBufferSizeLimit(SEND_BUFFER_SIZE_LIMIT_BYTES);
         registry.setSendTimeLimit(SEND_TIME_LIMIT_MS);
+        registry.setTimeToFirstMessage(timeToFirstMessageMs);
+        registry.addDecoratorFactory(connectionLimitInterceptor::decorate);
     }
 
     @Bean
@@ -84,6 +100,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             if (servletContext.getAttribute(ServerContainer.class.getName()) instanceof ServerContainer container) {
                 container.setDefaultMaxTextMessageBufferSize(MAX_STOMP_MESSAGE_BYTES);
                 container.setDefaultMaxBinaryMessageBufferSize(MAX_STOMP_MESSAGE_BYTES);
+                container.setDefaultMaxSessionIdleTimeout(maxSessionIdleTimeoutMs);
             }
         });
     }
