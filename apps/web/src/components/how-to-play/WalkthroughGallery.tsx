@@ -245,15 +245,15 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
           </div>
           <pre className="overflow-x-auto rounded border border-border/60 bg-black/50 p-2.5 font-mono text-[11px] leading-relaxed">
             <code>
-              <span className="text-slate-500">1 </span>
+              <span className="text-slate-400">1 </span>
               <span className="text-sky-300">opp</span> = <span className="text-amber-300">opponent</span>
               {"\n"}
-              <span className="text-slate-500">2 </span>
+              <span className="text-slate-400">2 </span>
               <span className="text-purple-300">if</span> (opp &gt; 0 &amp;&amp; opp &lt; 20){" "}
               <span className="text-purple-300">then</span>{" "}
               <span className="text-rose-300">shoot</span>(opp % 10, 120)
               {"\n"}
-              <span className="text-slate-500">3 </span>
+              <span className="text-slate-400">3 </span>
               <span className="text-purple-300">else</span> {"{"}{" "}
               <span className="text-emerald-300">move</span> upright{" "}
               <span className="text-emerald-300">invest</span> 50 {"}"}
@@ -448,7 +448,7 @@ export function WalkthroughGallery() {
   return (
     <div className="space-y-4" data-testid="walkthrough-gallery">
       <div
-        className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
         role="group"
         aria-label="Match walkthrough steps"
       >
@@ -485,7 +485,7 @@ export function WalkthroughGallery() {
               <Badge variant="outline" className="font-mono text-[10px] text-primary">
                 {current.stepNumber} / 0{WALKTHROUGH_STEPS.length}
               </Badge>
-              <CardTitle className="text-base">{current.title}</CardTitle>
+              <CardTitle as="h3" className="text-base">{current.title}</CardTitle>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">{current.subtitle}</p>
           </div>

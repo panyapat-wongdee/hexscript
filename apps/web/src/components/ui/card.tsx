@@ -13,18 +13,38 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export function CardHeader({ className, ...props }: ComponentProps<"div">) {
+export interface CardHeaderProps extends ComponentProps<"div"> {
+  compact?: boolean;
+}
+
+export function CardHeader({
+  className,
+  compact = false,
+  ...props
+}: CardHeaderProps) {
   return (
     <div
-      className={cn("flex flex-col space-y-1.5 p-6", className)}
+      className={cn(
+        "flex flex-col space-y-1.5",
+        compact ? "p-4" : "p-6",
+        className
+      )}
       {...props}
     />
   );
 }
 
-export function CardTitle({ className, ...props }: ComponentProps<"h2">) {
+export interface CardTitleProps extends ComponentProps<"h2"> {
+  as?: "h2" | "h3" | "h4" | "div";
+}
+
+export function CardTitle({
+  as: Comp = "h2",
+  className,
+  ...props
+}: CardTitleProps) {
   return (
-    <h2
+    <Comp
       className={cn("text-lg font-semibold leading-none tracking-tight", className)}
       {...props}
     />
@@ -40,8 +60,21 @@ export function CardDescription({ className, ...props }: ComponentProps<"p">) {
   );
 }
 
-export function CardContent({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("p-6 pt-0", className)} {...props} />;
+export interface CardContentProps extends ComponentProps<"div"> {
+  compact?: boolean;
+}
+
+export function CardContent({
+  className,
+  compact = false,
+  ...props
+}: CardContentProps) {
+  return (
+    <div
+      className={cn(compact ? "p-4 pt-0" : "p-6 pt-0", className)}
+      {...props}
+    />
+  );
 }
 
 export function CardFooter({ className, ...props }: ComponentProps<"div">) {

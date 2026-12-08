@@ -84,15 +84,15 @@ export function GuideSidebar({ sections }: GuideSidebarProps) {
       : 0;
 
   return (
-    <aside className="lg:sticky lg:top-8 lg:self-start">
+    <aside className="sticky top-0 z-20 min-w-0 lg:top-8 lg:self-start">
       <nav
         aria-label="Guide sections"
-        className="rounded-xl border border-border/80 bg-card/85 p-4 shadow-sm backdrop-blur-sm"
+        className="rounded-xl border border-border/80 bg-card/95 p-3 shadow-sm lg:p-4"
       >
-        <div className="mb-3 space-y-2">
+        <div className="mb-2 space-y-1.5 lg:mb-3 lg:space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-foreground">Guide Progress</span>
-            <span className="font-mono text-muted-foreground">
+            <span className="font-mono tabular-nums text-muted-foreground">
               {activeIndex + 1} / {sections.length}
             </span>
           </div>
@@ -123,7 +123,7 @@ export function GuideSidebar({ sections }: GuideSidebarProps) {
                   onClick={() => setActiveId(section.id)}
                   aria-current={isActive ? "step" : undefined}
                   className={cn(
-                    "flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors",
+                    "flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isActive
                       ? "border-primary/60 bg-primary/15 text-foreground"
                       : isCompleted

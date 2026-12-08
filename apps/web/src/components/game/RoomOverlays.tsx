@@ -26,7 +26,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -281,7 +280,9 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
               Back to Lobby
             </Link>
           </div>
-          <CardTitle>Join Match {normalizedRoomId}</CardTitle>
+          <h1 className="text-lg font-semibold leading-none tracking-tight">
+            Join Match {normalizedRoomId}
+          </h1>
           <CardDescription>
             Enter your callsign to claim Seat 2 and enter the match.
           </CardDescription>
@@ -626,20 +627,48 @@ export function GameOverOverlay({
     }
   }
 
+  const evictionRemainingMs =
+    evictionDeadlineEpochMs != null ? evictionDeadlineEpochMs - nowMs : null;
+  const isEvictionUrgent =
+    evictionRemainingMs !== null && evictionRemainingMs < 20_000;
+
   if (dismissed) {
     return (
       <div
         className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card/90 px-4 py-2 text-xs"
         data-testid="game-over-collapsed"
       >
-        <span className="font-medium text-foreground">
-          {headline}
-          {winnerName ? ` — Winner: ${winnerName}` : ""}
-        </span>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-foreground">
+            {headline}
+            {winnerName ? ` — Winner: ${winnerName}` : ""}
+          </span>
+          <Badge
+            variant="outline"
+            className={cn(
+              "font-mono text-xs tabular-nums",
+              isEvictionUrgent
+                ? "border-amber-500/60 bg-amber-500/15 text-amber-200"
+                : "text-muted-foreground"
+            )}
+          >
+            {evictionRemainingMs !== null
+              ? `Closes in ${formatRemainingMs(evictionRemainingMs)}`
+              : "Auto-closes in 1m"}
+          </Badge>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" onClick={onRestore}>
             Show Summary
           </Button>
+          {roomId && !forfeitedByDisconnect && (
+            <Link
+              href={`/replay?roomId=${encodeURIComponent(roomId)}`}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              Watch Replay
+            </Link>
+          )}
           {!isSpectator && !forfeitedByDisconnect && onRematch && (
             <Button
               type="button"
@@ -723,9 +752,17 @@ export function GameOverOverlay({
                   Winner: {winnerName}
                 </Badge>
               )}
-              <Badge variant="outline" className="text-[11px] text-muted-foreground">
-                {evictionDeadlineEpochMs != null
-                  ? `Closes in ${formatRemainingMs(evictionDeadlineEpochMs - nowMs)}`
+              <Badge
+                variant="outline"
+                className={cn(
+                  "font-mono text-xs tabular-nums",
+                  isEvictionUrgent
+                    ? "border-amber-500/60 bg-amber-500/15 text-amber-200"
+                    : "text-muted-foreground"
+                )}
+              >
+                {evictionRemainingMs !== null
+                  ? `Closes in ${formatRemainingMs(evictionRemainingMs)}`
                   : "Auto-closes in 1m"}
               </Badge>
             </div>
@@ -795,7 +832,7 @@ export function GameOverOverlay({
                     setBotDifficulty(e.target.value as BotDifficulty)
                   }
                   disabled={continuingVsBot || closingRoom}
-                  className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                  className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="EASY">Easy</option>
                   <option value="NORMAL">Normal</option>
@@ -876,7 +913,7 @@ export function GameOverOverlay({
                       Seat {stat.seatIndex + 1}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-[11px]">
+                  <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
                     <div>
                       <span className="text-muted-foreground">Shots: </span>
                       <span className="font-mono text-foreground">
@@ -956,7 +993,7 @@ export function GameOverOverlay({
                       {copiedSeat === player.seatIndex ? "Copied" : "Copy"}
                     </Button>
                   </div>
-                  <pre className="max-h-48 overflow-auto rounded-md border border-border/60 bg-slate-950/80 p-2.5 font-mono text-[11px] leading-relaxed text-slate-200">
+                  <pre className="max-h-48 overflow-auto rounded-md border border-border/60 bg-background/80 p-2.5 font-mono text-xs leading-relaxed text-slate-200">
                     <code>{source || "(empty script)"}</code>
                   </pre>
                 </div>

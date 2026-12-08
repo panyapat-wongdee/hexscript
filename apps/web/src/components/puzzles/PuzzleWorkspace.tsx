@@ -111,6 +111,7 @@ export function PuzzleWorkspace({
   const [followAction, setFollowAction] = useState(true);
   const [vfxEffects, setVfxEffects] = useState<BoardVfxEffect[]>([]);
   const [progressVersion, setProgressVersion] = useState(0);
+  const [mobileTab, setMobileTab] = useState<"board" | "code" | "intel">("board");
 
   const sfxMutedRef = useRef(sfxMuted);
   const followActionRef = useRef(followAction);
@@ -484,8 +485,8 @@ export function PuzzleWorkspace({
       : undefined;
 
   return (
-    <div className="hex-tactical-bg min-h-screen">
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6">
+    <div className="hex-tactical-bg min-h-dvh">
+      <main id="main-content" className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -496,7 +497,7 @@ export function PuzzleWorkspace({
                 <Cpu className="h-3.5 w-3.5 text-primary" />
                 Client-Side Sandbox (0 Server Slots)
               </Badge>
-              <Badge variant="outline" className="font-mono">
+              <Badge variant="outline" className="font-mono tabular-nums">
                 {solvedCount}/{PUZZLE_MISSIONS.length} Solved
               </Badge>
             </div>
@@ -513,6 +514,7 @@ export function PuzzleWorkspace({
               className="h-8 w-8"
               onClick={handleToggleSfx}
               aria-label={sfxMuted ? "Unmute sound effects" : "Mute sound effects"}
+              aria-pressed={sfxMuted}
               title={sfxMuted ? "Unmute sound effects" : "Mute sound effects"}
             >
               {sfxMuted ? (
@@ -534,7 +536,7 @@ export function PuzzleWorkspace({
                 setSfxVolume(next);
                 setSfxVolumeOverride(getSfxVolume());
               }}
-              className="h-1.5 w-16 cursor-pointer accent-primary"
+              className="h-1.5 w-16 cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <Link
               href="/how-to-play"
@@ -559,7 +561,7 @@ export function PuzzleWorkspace({
             aria-label="Select puzzle mission"
             value={String(missionIndex)}
             onChange={(e) => selectMission(Number(e.target.value))}
-            className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground"
+            className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {PUZZLE_MISSIONS.map((item, idx) => (
               <option key={item.id} value={String(idx)}>
@@ -570,7 +572,7 @@ export function PuzzleWorkspace({
         </div>
 
         <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
-          <aside className="hidden space-y-2 lg:block">
+          <aside aria-label="Puzzle missions" className="hidden space-y-2 lg:block">
             {PUZZLE_MISSIONS.map((item, idx) => {
               const entry = progress[item.id];
               const active = idx === missionIndex;
@@ -581,7 +583,7 @@ export function PuzzleWorkspace({
                   aria-pressed={active}
                   onClick={() => selectMission(idx)}
                   className={cn(
-                    "flex w-full flex-col gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors",
+                    "flex w-full flex-col gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     active
                       ? "border-primary bg-primary/15 text-foreground"
                       : "border-border bg-card/85 text-muted-foreground hover:text-foreground"
@@ -706,27 +708,61 @@ export function PuzzleWorkspace({
               </div>
             )}
 
-            <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
-              <div className="space-y-4">
-                <HexBoard
-                  key={mission.id}
-                  rows={roomView.rows}
-                  cols={roomView.cols}
-                  tiles={roomView.tiles}
-                  players={roomView.players}
-                  viewerSeat={0}
-                  activeSeatIndex={roomView.activeSeatIndex}
-                  selectedTile={selectedTile}
-                  highlightedTile={highlightedTile}
-                  onSelectTile={setSelectedTile}
-                  vfxEffects={vfxEffects}
-                  playbackSpeed={speed}
-                  simulationPreview={simulationPreview}
-                  followAction={followAction}
-                  onToggleFollowAction={setFollowAction}
-                />
+            <div
+              data-testid="mobile-puzzle-tabs"
+              className="grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-card/95 p-1 lg:hidden"
+              role="tablist"
+              aria-label="Puzzle workspace sections"
+            >
+              {(
+                [
+                  { id: "board", label: "Board" },
+                  { id: "code", label: "Code" },
+                  { id: "intel", label: "Intel" },
+                ] as const
+              ).map((tab) => (
+                <Button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileTab === tab.id}
+                  size="sm"
+                  variant={mobileTab === tab.id ? "default" : "ghost"}
+                  onClick={() => setMobileTab(tab.id)}
+                >
+                  {tab.label}
+                </Button>
+              ))}
+            </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
+              <div className="min-w-0 space-y-4">
+                <div className={cn(mobileTab === "board" ? "block" : "hidden lg:block")}>
+                  <HexBoard
+                    key={mission.id}
+                    rows={roomView.rows}
+                    cols={roomView.cols}
+                    tiles={roomView.tiles}
+                    players={roomView.players}
+                    viewerSeat={0}
+                    activeSeatIndex={roomView.activeSeatIndex}
+                    selectedTile={selectedTile}
+                    highlightedTile={highlightedTile}
+                    onSelectTile={setSelectedTile}
+                    vfxEffects={vfxEffects}
+                    playbackSpeed={speed}
+                    simulationPreview={simulationPreview}
+                    followAction={followAction}
+                    onToggleFollowAction={setFollowAction}
+                  />
+                </div>
+
+                <div
+                  className={cn(
+                    "grid-cols-1 gap-4 xl:grid-cols-2",
+                    mobileTab === "intel" ? "grid" : "hidden lg:grid"
+                  )}
+                >
                   <TileInspector
                     selectedTile={selectedTile}
                     tiles={roomView.tiles}
@@ -742,7 +778,12 @@ export function PuzzleWorkspace({
                 </div>
               </div>
 
-              <div className="space-y-4">
+              <div
+                className={cn(
+                  "min-w-0 space-y-4",
+                  mobileTab === "code" ? "block" : "hidden lg:block"
+                )}
+              >
                 <Card className="border-border bg-card/90">
                   <CardContent className="flex flex-wrap items-center gap-2 p-3">
                     <Button
@@ -804,7 +845,7 @@ export function PuzzleWorkspace({
                           variant={speed === opt ? "default" : "outline"}
                           size="sm"
                           aria-pressed={speed === opt}
-                          className="h-7 px-2 text-xs"
+                          className="h-8 px-2.5 text-xs"
                           onClick={() => setSpeed(opt)}
                         >
                           {opt}
@@ -851,6 +892,7 @@ export function PuzzleWorkspace({
                   validating={false}
                   onValidate={handleCheckSyntax}
                   onSubmitPlan={handleRunInstant}
+                  hideSubmitButton={true}
                   skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
                   myVariables={roomView.myVariables}
                   currentExecutingLine={roomView.currentExecutingLine}

@@ -64,8 +64,8 @@ export function HexScriptCheatSheet({
             Terrain: <span className="text-amber-300">GOLD_VEIN</span> (2× int) ·{" "}
             <span className="text-slate-300">OBSTACLE</span> (blocked) ·{" "}
             <span className="text-sky-300">FORTRESS</span> (½ dmg) ·{" "}
-            <span className="text-purple-300">WATCHTOWER</span> (+vision) ·{" "}
-            <span className="text-yellow-300">RUIN</span> (+500)
+            <span className="text-cyan-300">WATCHTOWER</span> (+vision) ·{" "}
+            <span className="text-purple-300">RUIN</span> (+500)
           </p>
         </div>
         <div className="space-y-1 rounded border border-border/60 bg-card/60 p-2">
@@ -92,7 +92,7 @@ export function HexScriptCheatSheet({
             size="sm"
             disabled={readOnly}
             onClick={() => onInsertSnippet(snippet.code)}
-            className="h-6 px-2 text-[11px]"
+            className="h-8 px-2.5 text-xs"
           >
             {snippet.label}
           </Button>

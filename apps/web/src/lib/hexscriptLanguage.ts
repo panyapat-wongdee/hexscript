@@ -120,7 +120,7 @@ export const HEXSCRIPT_THEME_DATA: Monaco.editor.IStandaloneThemeData = {
   base: "vs-dark",
   inherit: true,
   rules: [
-    { token: "comment", foreground: "64748b", fontStyle: "italic" },
+    { token: "comment", foreground: "8b9bb4", fontStyle: "italic" },
     { token: "keyword", foreground: "2dd4bf", fontStyle: "bold" },
     { token: "keyword.action", foreground: "34d399", fontStyle: "bold" },
     { token: "keyword.radar", foreground: "38bdf8", fontStyle: "bold" },
@@ -134,7 +134,7 @@ export const HEXSCRIPT_THEME_DATA: Monaco.editor.IStandaloneThemeData = {
     "editor.background": "#090d14",
     "editor.foreground": "#f4f6fb",
     "editor.lineHighlightBackground": "#111827",
-    "editorLineNumber.foreground": "#475569",
+    "editorLineNumber.foreground": "#7c8fa8",
     "editorLineNumber.activeForeground": "#2dd4bf",
     "editorCursor.foreground": "#2dd4bf",
     "editor.selectionBackground": "#134e4a99",

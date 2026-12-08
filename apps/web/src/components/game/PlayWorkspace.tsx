@@ -268,6 +268,10 @@ function RoomContent({
     }
   }
   const [mobileTab, setMobileTab] = useState<"board" | "code" | "intel">("board");
+  const [spaceDirtyGuardOpen, setSpaceDirtyGuardOpen] = useState(false);
+  const [urgentTimerAnnouncement, setUrgentTimerAnnouncement] = useState("");
+  const lastAnnouncedThresholdRef = useRef<number | null>(null);
+  const hasMounted = useIsClient();
   const isDesktopViewport = useSyncExternalStore(
     (onStoreChange) => {
       if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -428,6 +432,69 @@ function RoomContent({
     canControlPlayback &&
     !(room.mode === "TWO_PLAYER_ONLINE" && !room.config.unlimitedTimers);
 
+  const effectiveMobileTab = isSpectator && mobileTab === "code" ? "board" : mobileTab;
+  const mobileTabItems = isSpectator
+    ? ([
+        { id: "board", label: "Board" },
+        { id: "intel", label: "Intel" },
+      ] as const)
+    : ([
+        { id: "board", label: "Board" },
+        { id: "code", label: "Code" },
+        { id: "intel", label: "Intel" },
+      ] as const);
+
+  const recentScriptError = (() => {
+    for (let i = room.recentEvents.length - 1; i >= 0; i -= 1) {
+      const ev = room.recentEvents[i]!;
+      if (
+        ev.type === "SCRIPT_ERROR" &&
+        ev.seatIndex === room.viewerSeat &&
+        ev.turn === room.realTurn
+      ) {
+        return `Turn ${ev.turn}: ${ev.message}`;
+      }
+    }
+    return null;
+  })();
+
+  const selectedTileView = selectedTile
+    ? room.tiles.find(
+        (t) => t.row === selectedTile.row && t.col === selectedTile.col
+      )
+    : undefined;
+
+  const politeAnnouncement = `Room ${room.roomId}. Phase ${room.phase.replaceAll("_", " ")}. Real turn ${room.realTurn}. Connection ${connectionStatus}.`;
+
+  useEffect(() => {
+    if (
+      room.unlimitedTimers ||
+      room.phaseDeadlineEpochMs === null ||
+      room.phase === "GAME_OVER"
+    ) {
+      lastAnnouncedThresholdRef.current = null;
+      return;
+    }
+    const deadlineMs = room.phaseDeadlineEpochMs;
+    const interval = setInterval(() => {
+      const remainingSec = Math.ceil((deadlineMs - (Date.now() + clockOffsetMs)) / 1000);
+      if (remainingSec <= 5 && remainingSec > 0 && lastAnnouncedThresholdRef.current !== 5) {
+        lastAnnouncedThresholdRef.current = 5;
+        setUrgentTimerAnnouncement("5 seconds remaining in turn.");
+      } else if (
+        remainingSec <= 15 &&
+        remainingSec > 5 &&
+        lastAnnouncedThresholdRef.current !== 15
+      ) {
+        lastAnnouncedThresholdRef.current = 15;
+        setUrgentTimerAnnouncement("15 seconds remaining in turn.");
+      } else if (remainingSec > 15) {
+        lastAnnouncedThresholdRef.current = null;
+      }
+    }, 500);
+    return () => clearInterval(interval);
+  }, [clockOffsetMs, room.phase, room.phaseDeadlineEpochMs, room.unlimitedTimers]);
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (isSpectator) {
@@ -462,7 +529,11 @@ function RoomContent({
       }
       if (room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat) {
         event.preventDefault();
-        onExecuteTurn();
+        if (isDirty) {
+          setSpaceDirtyGuardOpen(true);
+        } else {
+          onExecuteTurn();
+        }
       } else if (canPause) {
         event.preventDefault();
         onSetPlayback(!room.paused, null);
@@ -472,6 +543,7 @@ function RoomContent({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     canPause,
+    isDirty,
     isSpectator,
     onExecuteTurn,
     onSetPlayback,
@@ -482,11 +554,24 @@ function RoomContent({
     room.viewerSeat,
   ]);
 
+  const showSpaceDirtyGuard =
+    spaceDirtyGuardOpen &&
+    isDirty &&
+    room.phase === "REVISION" &&
+    room.activeSeatIndex === room.viewerSeat;
+
   return (
     <main
-      className="hex-tactical-bg min-h-screen px-4 py-4 lg:px-6 lg:py-5"
+      id="main-content"
+      className="hex-tactical-bg min-h-dvh px-4 py-4 lg:px-6 lg:py-5"
       data-testid="play-workspace"
     >
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {politeAnnouncement}
+      </div>
+      <div className="sr-only" aria-live="assertive" aria-atomic="true">
+        {urgentTimerAnnouncement}
+      </div>
       <div className="mx-auto max-w-[1600px] space-y-4">
         <MatchHeader
           roomId={room.roomId}
@@ -598,29 +683,101 @@ function RoomContent({
           />
         )}
 
+        {showSpaceDirtyGuard && (
+          <div
+            role="alert"
+            data-testid="space-dirty-guard-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 px-4 py-2.5 text-xs text-amber-100"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+              You have unsaved script edits — revise your plan or run the previous plan anyway?
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setSpaceDirtyGuardOpen(false);
+                  onSubmitPlan();
+                }}
+              >
+                Revise Plan{room.config.revCost > 0 ? ` (-${room.config.revCost})` : ""}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="border-amber-500/50 text-amber-100 hover:bg-amber-500/20"
+                onClick={() => {
+                  setSpaceDirtyGuardOpen(false);
+                  onExecuteTurn();
+                }}
+              >
+                Run Anyway
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setSpaceDirtyGuardOpen(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {!isSpectator && viewerPlayer && (
+          <div
+            data-testid="mobile-compact-hud"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-card/90 px-3 py-1.5 font-mono text-xs tabular-nums lg:hidden"
+          >
+            <span>
+              <span className="text-muted-foreground">Budget: </span>
+              <strong className="text-foreground">
+                {viewerPlayer.budget !== null
+                  ? viewerPlayer.budget.toLocaleString("en-US")
+                  : "Fog"}
+              </strong>
+            </span>
+            <span>
+              <span className="text-muted-foreground">Regions: </span>
+              <strong className="text-foreground">
+                {viewerPlayer.ownedRegionCount ?? "?"}
+              </strong>
+            </span>
+            <span>
+              <span className="text-muted-foreground">Center HP: </span>
+              <strong className="text-foreground">
+                {centerTile && centerTile.visibility !== "FOG" && centerTile.deposit !== null
+                  ? centerTile.deposit.toLocaleString("en-US")
+                  : "—"}
+              </strong>
+            </span>
+          </div>
+        )}
+
         <div
           data-testid="mobile-workspace-tabs"
-          className="grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-card/85 p-1 lg:hidden"
+          className={cn(
+            "grid gap-1.5 rounded-lg border border-border bg-card/85 p-1 lg:hidden",
+            isSpectator ? "grid-cols-2" : "grid-cols-3"
+          )}
           role="tablist"
           aria-label="Mobile workspace sections"
         >
-          {(
-            [
-              { id: "board", label: "Board" },
-              { id: "code", label: "Code" },
-              { id: "intel", label: "Intel" },
-            ] as const
-          ).map((tab, index, allTabs) => (
+          {mobileTabItems.map((tab, index, allTabs) => (
             <Button
               key={tab.id}
               id={`mobile-tab-${tab.id}`}
               type="button"
               role="tab"
-              aria-selected={mobileTab === tab.id}
+              aria-selected={effectiveMobileTab === tab.id}
               aria-controls={`mobile-panel-${tab.id}`}
-              tabIndex={mobileTab === tab.id ? 0 : -1}
+              tabIndex={effectiveMobileTab === tab.id ? 0 : -1}
               size="sm"
-              variant={mobileTab === tab.id ? "default" : "ghost"}
+              variant={effectiveMobileTab === tab.id ? "default" : "ghost"}
               onClick={() => setMobileTab(tab.id)}
               onKeyDown={(event) => {
                 let nextIndex: number | null = null;
@@ -650,9 +807,9 @@ function RoomContent({
           <div className="space-y-4 lg:col-span-7">
             <div
               id="mobile-panel-board"
-              role={isDesktopViewport ? undefined : "tabpanel"}
-              aria-labelledby={isDesktopViewport ? undefined : "mobile-tab-board"}
-              className={cn(mobileTab === "board" ? "block" : "hidden lg:block")}
+              role={hasMounted && !isDesktopViewport ? "tabpanel" : undefined}
+              aria-labelledby={hasMounted && !isDesktopViewport ? "mobile-tab-board" : undefined}
+              className={cn(effectiveMobileTab === "board" ? "block space-y-2.5" : "hidden lg:block")}
             >
               <HexBoard
                 rows={room.rows}
@@ -670,34 +827,91 @@ function RoomContent({
                 followAction={followAction}
                 onToggleFollowAction={onToggleFollowAction}
               />
+
+              {activeSimulationPreview && (
+                <div
+                  data-testid="mobile-board-sim-strip"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500/40 bg-cyan-950/25 px-3 py-2 font-mono text-xs tabular-nums lg:hidden"
+                >
+                  <span className="text-cyan-200">
+                    Sim: {activeSimulationPreview.steps.length} steps · Budget{" "}
+                    {activeSimulationPreview.endBudget.toLocaleString("en-US")}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-2 text-xs"
+                      onClick={() => setMobileTab("code")}
+                    >
+                      Details
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 px-2 text-xs"
+                      onClick={() => setSimulationState(null)}
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {selectedTile && (
+                <div
+                  data-testid="mobile-selected-tile-pill"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card/95 px-3 py-2 text-xs lg:hidden"
+                >
+                  <span className="truncate font-mono tabular-nums text-foreground">
+                    Tile ({selectedTile.row}, {selectedTile.col})
+                    {selectedTileView && selectedTileView.visibility !== "FOG"
+                      ? ` · ${selectedTileView.visibility} · Deposit ${selectedTileView.deposit ?? 0}`
+                      : " · Hidden in Fog"}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 shrink-0 px-2.5 text-xs"
+                    onClick={() => setMobileTab("intel")}
+                  >
+                    Inspect
+                  </Button>
+                </div>
+              )}
             </div>
 
-            <div
-              id="mobile-panel-intel"
-              role={isDesktopViewport ? undefined : "tabpanel"}
-              aria-labelledby={isDesktopViewport ? undefined : "mobile-tab-intel"}
-              className={cn(
-                "grid-cols-1 gap-4 md:grid-cols-2",
-                mobileTab === "intel" ? "grid" : "hidden lg:grid"
-              )}
-            >
-              <TileInspector
-                selectedTile={selectedTile}
-                tiles={room.tiles}
-                players={room.players}
-                viewerSeat={room.viewerSeat}
-              />
-              <ActionFeed
-                events={room.recentEvents}
-                players={room.players}
-                viewerSeat={room.viewerSeat}
-                onFocusTile={onFocusTile}
-              />
-            </div>
+            {!isSpectator && (
+              <div
+                id="mobile-panel-intel"
+                role={hasMounted && !isDesktopViewport ? "tabpanel" : undefined}
+                aria-labelledby={hasMounted && !isDesktopViewport ? "mobile-tab-intel" : undefined}
+                className={cn(
+                  "grid-cols-1 gap-4 md:grid-cols-2",
+                  effectiveMobileTab === "intel" ? "grid" : "hidden lg:grid"
+                )}
+              >
+                <TileInspector
+                  selectedTile={selectedTile}
+                  tiles={room.tiles}
+                  players={room.players}
+                  viewerSeat={room.viewerSeat}
+                />
+                <ActionFeed
+                  events={room.recentEvents}
+                  players={room.players}
+                  viewerSeat={room.viewerSeat}
+                  onFocusTile={onFocusTile}
+                />
+              </div>
+            )}
           </div>
 
           <div className="space-y-4 lg:col-span-5">
-            <div className={cn(mobileTab === "intel" ? "block" : "hidden lg:block")}>
+            <div className={cn(effectiveMobileTab === "intel" ? "block" : "hidden lg:block")}>
               <PlayerHudCards
                 players={room.players}
                 viewerSeat={room.viewerSeat}
@@ -712,10 +926,56 @@ function RoomContent({
               />
             </div>
 
+            {isSpectator && (
+              <div
+                id="mobile-panel-intel"
+                role={hasMounted && !isDesktopViewport ? "tabpanel" : undefined}
+                aria-labelledby={hasMounted && !isDesktopViewport ? "mobile-tab-intel" : undefined}
+                className={cn(
+                  "space-y-4",
+                  effectiveMobileTab === "intel" ? "block" : "hidden lg:block"
+                )}
+              >
+                <Card
+                  className="border-sky-500/30 bg-card/90"
+                  data-testid="spectator-readonly-panel"
+                >
+                  <CardContent className="space-y-2 p-4 text-sm">
+                    <div className="flex items-center gap-2 font-semibold text-sky-300">
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                      Read-Only Spectator View
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {room.mode === "TWO_PLAYER_ONLINE" &&
+                      room.config.fogOfWar &&
+                      room.phase !== "GAME_OVER" &&
+                      !room.allowSpectators
+                        ? "Fog of War Active — Full board reveals at Game Over."
+                        : room.allowSpectators && room.config.fogOfWar && room.phase !== "GAME_OVER"
+                          ? "Open Observer — Viewing full un-fogged board. Construction plans and private script internals stay hidden until Game Over."
+                          : "Watching live territory, crew positions, and combat telemetry. Construction plans and private script internals stay hidden until Game Over."}
+                    </p>
+                  </CardContent>
+                </Card>
+                <TileInspector
+                  selectedTile={selectedTile}
+                  tiles={room.tiles}
+                  players={room.players}
+                  viewerSeat={room.viewerSeat}
+                />
+                <ActionFeed
+                  events={room.recentEvents}
+                  players={room.players}
+                  viewerSeat={room.viewerSeat}
+                  onFocusTile={onFocusTile}
+                />
+              </div>
+            )}
+
             <div
               className={cn(
-                mobileTab === "code" ||
-                  (mobileTab === "board" &&
+                effectiveMobileTab === "code" ||
+                  (effectiveMobileTab === "board" &&
                     (room.phase === "EXECUTING" || room.paused))
                   ? "block"
                   : "hidden lg:block"
@@ -731,6 +991,9 @@ function RoomContent({
                   speed={room.speed}
                   autoPlay={viewerPlayer?.autoPlay ?? false}
                   unlimitedTimers={room.config.unlimitedTimers}
+                  isDirty={isDirty}
+                  revCost={room.config.revCost}
+                  onRevisePlan={onSubmitPlan}
                   onExecuteTurn={onExecuteTurn}
                   onSetAutoPlay={onSetAutoPlay}
                   onSetPlayback={onSetPlayback}
@@ -739,40 +1002,16 @@ function RoomContent({
               )}
             </div>
 
-            <div
-              id="mobile-panel-code"
-              role={isDesktopViewport ? undefined : "tabpanel"}
-              aria-labelledby={isDesktopViewport ? undefined : "mobile-tab-code"}
-              className={cn(
-                "space-y-4",
-                mobileTab === "code" ? "block" : "hidden lg:block"
-              )}
-            >
-
-            {isSpectator ? (
-              <Card
-                className="border-sky-500/30 bg-card/90"
-                data-testid="spectator-readonly-panel"
+            {!isSpectator && (
+              <div
+                id="mobile-panel-code"
+                role={hasMounted && !isDesktopViewport ? "tabpanel" : undefined}
+                aria-labelledby={hasMounted && !isDesktopViewport ? "mobile-tab-code" : undefined}
+                className={cn(
+                  "space-y-4",
+                  effectiveMobileTab === "code" ? "block" : "hidden lg:block"
+                )}
               >
-                <CardContent className="space-y-2 p-4 text-sm">
-                  <div className="flex items-center gap-2 font-semibold text-sky-300">
-                    <Eye className="h-4 w-4" />
-                    Read-Only Spectator View
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {room.mode === "TWO_PLAYER_ONLINE" &&
-                    room.config.fogOfWar &&
-                    room.phase !== "GAME_OVER" &&
-                    !room.allowSpectators
-                      ? "Fog of War Active — Full board reveals at Game Over."
-                      : room.allowSpectators && room.config.fogOfWar && room.phase !== "GAME_OVER"
-                        ? "Open Observer — Viewing full un-fogged board. Construction plans and private script internals stay hidden until Game Over."
-                        : "Watching live territory, crew positions, and combat telemetry. Construction plans and private script internals stay hidden until Game Over."}
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              <>
                 <HexScriptEditor
                   value={draftPlan}
                   onChange={onChangeDraft}
@@ -794,8 +1033,10 @@ function RoomContent({
                   simulationPreview={activeSimulationPreview}
                   onClearSimulation={() => setSimulationState(null)}
                   onSelectSimStep={(step) => onFocusTile(step.to)}
+                  onViewSimOnBoard={() => setMobileTab("board")}
                   randomSeedValue={simRandomSeed}
                   onChangeRandomSeed={handleChangeSimRandomSeed}
+                  recentScriptError={recentScriptError}
                   viewerTelemetry={
                     viewerPlayer
                       ? {
@@ -808,16 +1049,15 @@ function RoomContent({
                       : undefined
                   }
                 />
-              </>
+              </div>
             )}
-            </div>
           </div>
         </div>
 
         {!isSpectator && room.phase !== "GAME_OVER" && (
           <div
             data-testid="mobile-sticky-action-bar"
-            className="sticky bottom-2 z-20 flex items-center justify-between gap-2 rounded-lg border border-border bg-card/95 p-2 shadow-lg backdrop-blur-sm lg:hidden"
+            className="sticky bottom-2 z-20 flex items-center justify-between gap-2 rounded-lg border border-border bg-card/95 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-lg backdrop-blur-sm lg:hidden"
           >
             <Button
               type="button"
@@ -1490,9 +1730,13 @@ export function PlayWorkspace({
 
   if (!isClient) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-[1440px] items-center justify-center px-4 py-12">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+      <main
+        id="main-content"
+        className="hex-tactical-bg mx-auto flex min-h-dvh max-w-[1440px] items-center justify-center px-4 py-12"
+      >
+        <h1 className="sr-only">Match {normalizedRoomId}</h1>
+        <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
           Preparing tactical command center...
         </div>
       </main>
@@ -1501,7 +1745,7 @@ export function PlayWorkspace({
 
   if (!activeSession) {
     return (
-      <main className="hex-tactical-bg min-h-screen px-4 py-6">
+      <main id="main-content" className="hex-tactical-bg min-h-dvh px-4 py-6">
         <JoinRoomGate
           roomId={normalizedRoomId}
           onJoined={(session) => setJoinedSession(session)}
@@ -1517,7 +1761,7 @@ export function PlayWorkspace({
       connectionStatus === "disconnected";
 
     return (
-      <main className="hex-tactical-bg min-h-screen px-4 py-8">
+      <main id="main-content" className="hex-tactical-bg min-h-dvh px-4 py-8">
         <div className="mx-auto max-w-xl space-y-4">
           <div className="flex items-center justify-between">
             <Link
@@ -1565,20 +1809,23 @@ export function PlayWorkspace({
           )}
 
           <Card className="border-border bg-card/90">
-            <CardContent className="flex flex-col items-center gap-4 p-8 text-center">
+            <CardContent
+              role="status"
+              className="flex flex-col items-center gap-4 p-8 text-center"
+            >
               {connectionStatus === "disconnected" || connectionStatus === "error" ? (
-                <WifiOff className="h-6 w-6 text-amber-400" />
+                <WifiOff className="h-6 w-6 text-amber-400" aria-hidden="true" />
               ) : (
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                <Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden="true" />
               )}
               <div className="space-y-1">
-                <p className="text-sm font-semibold text-foreground">
+                <h1 className="text-sm font-semibold text-foreground">
                   {connectionStatus === "disconnected"
                     ? `Disconnected from Room ${normalizedRoomId}`
                     : connectionStatus === "error"
                       ? `Connection Error for Room ${normalizedRoomId}`
                       : `Connecting to Room ${normalizedRoomId}`}
-                </p>
+                </h1>
                 <p className="text-xs text-muted-foreground">
                   Status: {connectionStatus}
                 </p>

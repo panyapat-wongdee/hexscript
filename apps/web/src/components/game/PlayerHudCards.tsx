@@ -149,7 +149,7 @@ export function PlayerHudCards({
                   {player.joined && !player.bot && player.connected === false && (
                     <Badge
                       variant="outline"
-                      className="border-amber-500/60 bg-amber-500/15 text-amber-200"
+                      className="border-amber-500/60 bg-amber-500/15 tabular-nums text-amber-200"
                     >
                       {phase !== "GAME_OVER" &&
                       player.disconnectDeadlineEpochMs != null
@@ -169,27 +169,27 @@ export function PlayerHudCards({
                 <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                   <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
                     <span className="inline-flex items-center gap-1 text-muted-foreground">
-                      <Coins className="h-3.5 w-3.5" />
+                      <Coins className="h-3.5 w-3.5" aria-hidden="true" />
                       Budget
                     </span>
-                    <span className="font-mono font-semibold text-foreground">
+                    <span className="font-mono font-semibold tabular-nums text-foreground">
                       {budgetLabel}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
                     <span className="inline-flex items-center gap-1 text-muted-foreground">
-                      <Crown className="h-3.5 w-3.5" />
+                      <Crown className="h-3.5 w-3.5" aria-hidden="true" />
                       Regions
                     </span>
-                    <span className="font-mono font-semibold text-foreground">
+                    <span className="font-mono font-semibold tabular-nums text-foreground">
                       {player.ownedRegionCount !== null ? player.ownedRegionCount : "?"}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
                     <span className="inline-flex items-center gap-1 text-muted-foreground">
-                      <MapPin className="h-3.5 w-3.5" />
+                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                       Center
                     </span>
                     {onFocusTile &&
@@ -203,15 +203,27 @@ export function PlayerHudCards({
                             col: player.cityCenterCol!,
                           })
                         }
-                        className="font-mono font-medium text-primary underline-offset-2 hover:underline"
+                        className="rounded px-1 font-mono font-medium tabular-nums text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         title="Focus City Center on board"
                       >
                         {centerLabel}
                       </button>
                     ) : (
-                      <span className="font-mono font-medium text-foreground">
+                      <span className="font-mono font-medium tabular-nums text-foreground">
                         {centerLabel}
                       </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
+                    <span className="text-muted-foreground">Plan</span>
+                    {player.submittedInitialPlan ? (
+                      <span className="inline-flex items-center gap-1 font-medium text-emerald-400">
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Ready
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Pending</span>
                     )}
                   </div>
 
@@ -236,7 +248,7 @@ export function PlayerHudCards({
                       <div className="col-span-2 space-y-1 rounded bg-background/60 px-2.5 py-1.5">
                         <div className="flex items-center justify-between">
                           <span className="text-muted-foreground">Center HP</span>
-                          <span className="font-mono font-semibold text-foreground">
+                          <span className="font-mono font-semibold tabular-nums text-foreground">
                             {centerHp !== null ? centerHp.toLocaleString("en-US") : "Hidden"}
                           </span>
                         </div>
@@ -254,18 +266,6 @@ export function PlayerHudCards({
                       </div>
                     );
                   })()}
-
-                  <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
-                    <span className="text-muted-foreground">Plan</span>
-                    {player.submittedInitialPlan ? (
-                      <span className="inline-flex items-center gap-1 font-medium text-emerald-400">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Ready
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">Pending</span>
-                    )}
-                  </div>
                 </div>
               )}
             </CardContent>

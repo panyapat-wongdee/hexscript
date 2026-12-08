@@ -349,6 +349,7 @@ export function CreateRoomForm({
     DEFAULT_GAME_CONFIG.unlimitedTimers
   );
   const [archetype, setArchetype] = useState<MatchArchetypeId>("standard");
+  const [showCustomize, setShowCustomize] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [numericConfig, setNumericConfig] = useState<FormNumericConfig>(
     toInitialNumericConfig
@@ -592,39 +593,92 @@ export function CreateRoomForm({
               );
             })}
           </div>
-          <div className="space-y-1.5 pt-2">
-            <span id="bot-personality-label" className="block text-sm font-medium leading-none">
-              Bot Personality
-            </span>
-            <div
-              id="bot-personality"
-              role="group"
-              aria-labelledby="bot-personality-label"
-              className="flex flex-wrap gap-1.5"
-            >
-              {BOT_PERSONALITIES.map((option) => {
-                const selected = botPersonality === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setBotPersonality(option.value)}
-                    className={cn(
-                      "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      selected
-                        ? "border-primary bg-primary/15 text-foreground"
-                        : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </div>
       )}
+
+      <div className="rounded-lg border border-border bg-background/40">
+        <button
+          type="button"
+          aria-expanded={showCustomize}
+          onClick={() => setShowCustomize((prev) => !prev)}
+          className="flex w-full items-center justify-between px-3.5 py-2.5 text-sm font-medium text-foreground hover:bg-secondary/40 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-primary" />
+            Customize Match
+          </span>
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {enableTerrain ? "Terrain On" : "Standard"}
+            {mode === "ONE_PLAYER_BOT" ? ` · ${botPersonality}` : ""}
+            {showCustomize ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </span>
+        </button>
+
+        <div
+          className={cn(
+            "space-y-3 border-t border-border/70 p-3.5",
+            !showCustomize && "hidden"
+          )}
+        >
+          {mode === "ONE_PLAYER_BOT" && (
+            <div className="space-y-1.5">
+              <span id="bot-personality-label" className="block text-sm font-medium leading-none">
+                Bot Personality
+              </span>
+              <div
+                id="bot-personality"
+                role="group"
+                aria-labelledby="bot-personality-label"
+                className="flex flex-wrap gap-1.5"
+              >
+                {BOT_PERSONALITIES.map((option) => {
+                  const selected = botPersonality === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setBotPersonality(option.value)}
+                      className={cn(
+                        "rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        selected
+                          ? "border-primary bg-primary/15 text-foreground"
+                          : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-background/40 p-3">
+            <div className="space-y-0.5">
+              <Label htmlFor="enable-terrain-switch">
+                Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower &amp; Ruins)
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Adds symmetric Gold Veins, impassable Obstacles, Fortresses, Watchtowers, and Ruins.
+              </p>
+            </div>
+            <Switch
+              id="enable-terrain-switch"
+              aria-label="Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower & Ruins)"
+              checked={enableTerrain}
+              onCheckedChange={(checked) => {
+                setArchetype("custom");
+                setEnableTerrain(checked);
+              }}
+            />
+          </div>
+        </div>
+      </div>
 
       {mode === "ONE_PLAYER_BOT" && (
         <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 p-3.5">
@@ -662,26 +716,6 @@ export function CreateRoomForm({
           />
         </div>
       )}
-
-      <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 p-3.5">
-        <div className="space-y-0.5">
-          <Label htmlFor="enable-terrain-switch">
-            Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower &amp; Ruins)
-          </Label>
-          <p className="text-xs text-muted-foreground">
-            Adds symmetric Gold Veins, impassable Obstacles, Fortresses, Watchtowers, and Ruins.
-          </p>
-        </div>
-        <Switch
-          id="enable-terrain-switch"
-          aria-label="Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower & Ruins)"
-          checked={enableTerrain}
-          onCheckedChange={(checked) => {
-            setArchetype("custom");
-            setEnableTerrain(checked);
-          }}
-        />
-      </div>
 
       <div className="rounded-lg border border-border bg-background/40 p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-4">
@@ -760,7 +794,7 @@ export function CreateRoomForm({
         </button>
 
         {showAdvanced && (
-          <div className="grid grid-cols-2 gap-3 border-t border-border/70 p-3.5">
+          <div className="grid grid-cols-1 gap-3 border-t border-border/70 p-3.5 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="config-rows">Rows (4-30)</Label>
               <Input

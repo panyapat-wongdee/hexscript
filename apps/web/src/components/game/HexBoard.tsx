@@ -23,6 +23,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TERRAIN_PALETTE } from "@/lib/boardPalette";
 import {
   HEX_DIRECTIONS,
   computeBoardMetrics,
@@ -113,6 +114,7 @@ interface HexTileGridProps {
   highlightedTile: HexCoord | null;
   isDenseGrid: boolean;
   onHoverCoord: (coord: HexCoord | null) => void;
+  onFocusTile: (coord: HexCoord | null) => void;
   onTileClick: (row: number, col: number) => void;
   onTileKeyDown: (event: KeyboardEvent<SVGGElement>, row: number, col: number) => void;
 }
@@ -126,6 +128,7 @@ interface HexTileProps {
   isTabStop: boolean;
   isDenseGrid: boolean;
   onHoverCoord: (coord: HexCoord | null) => void;
+  onFocusTile: (coord: HexCoord | null) => void;
   onTileClick: (row: number, col: number) => void;
   onTileKeyDown: (event: KeyboardEvent<SVGGElement>, row: number, col: number) => void;
 }
@@ -139,6 +142,7 @@ const HexTile = memo(function HexTile({
   isTabStop,
   isDenseGrid,
   onHoverCoord,
+  onFocusTile,
   onTileClick,
   onTileKeyDown,
 }: HexTileProps) {
@@ -164,6 +168,7 @@ const HexTile = memo(function HexTile({
       role="button"
       tabIndex={isTabStop ? 0 : -1}
       aria-label={buildTileAriaLabel(tile, viewerSeat)}
+      aria-pressed={isSelected}
       data-row={row}
       data-col={col}
       data-visibility={tile.visibility}
@@ -172,9 +177,11 @@ const HexTile = memo(function HexTile({
       data-selected={isSelected ? "true" : undefined}
       data-highlighted={isHighlighted ? "true" : undefined}
       onMouseEnter={() => onHoverCoord({ row, col })}
+      onFocus={() => onFocusTile({ row, col })}
+      onBlur={() => onFocusTile(null)}
       onClick={() => onTileClick(row, col)}
       onKeyDown={(event) => onTileKeyDown(event, row, col)}
-      className="cursor-pointer outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+      className="cursor-pointer outline-none"
     >
       <polygon
         points={geom.points}
@@ -230,40 +237,61 @@ const HexTile = memo(function HexTile({
         </g>
       )}
       {terrain === "FORTRESS" && (
-        <text
-          x={geom.cx}
-          y={geom.cy - 10}
-          textAnchor="middle"
-          fontSize={isDenseGrid ? 8 : 10}
-          fill="#93c5fd"
-          pointerEvents="none"
-        >
-          ⛨
-        </text>
+        <g pointerEvents="none" data-testid={`fortress-glyph-${row}-${col}`}>
+          <polygon
+            points={geom.goldVeinOutlinePoints}
+            fill="none"
+            stroke={TERRAIN_PALETTE.FORTRESS.stroke}
+            strokeOpacity={0.6}
+            strokeWidth={1.1}
+          />
+          <path
+            d={`M ${cx} ${cy - 15} L ${cx + 4.5} ${cy - 13} L ${cx + 4} ${cy - 8.5} Q ${cx} ${cy - 5.5} ${cx} ${cy - 5.5} Q ${cx} ${cy - 5.5} ${cx - 4} ${cy - 8.5} L ${cx - 4.5} ${cy - 13} Z`}
+            fill={TERRAIN_PALETTE.FORTRESS.fill}
+            stroke={TERRAIN_PALETTE.FORTRESS.stroke}
+            strokeWidth={1}
+          />
+        </g>
       )}
       {terrain === "WATCHTOWER" && (
-        <text
-          x={geom.cx}
-          y={geom.cy - 10}
-          textAnchor="middle"
-          fontSize={isDenseGrid ? 8 : 10}
-          fill="#67e8f9"
-          pointerEvents="none"
-        >
-          ◎
-        </text>
+        <g pointerEvents="none" data-testid={`watchtower-glyph-${row}-${col}`}>
+          <polygon
+            points={geom.goldVeinOutlinePoints}
+            fill="none"
+            stroke={TERRAIN_PALETTE.WATCHTOWER.stroke}
+            strokeOpacity={0.6}
+            strokeWidth={1.1}
+          />
+          <circle
+            cx={cx}
+            cy={cy - 10.5}
+            r={4.2}
+            fill={TERRAIN_PALETTE.WATCHTOWER.fill}
+            stroke={TERRAIN_PALETTE.WATCHTOWER.stroke}
+            strokeWidth={1}
+          />
+          <circle
+            cx={cx}
+            cy={cy - 10.5}
+            r={1.6}
+            fill={TERRAIN_PALETTE.WATCHTOWER.accent}
+          />
+        </g>
       )}
       {terrain === "RUIN" && (
-        <text
-          x={geom.cx}
-          y={geom.cy - 10}
-          textAnchor="middle"
-          fontSize={isDenseGrid ? 8 : 10}
-          fill="#d8b4fe"
-          pointerEvents="none"
-        >
-          ✦
-        </text>
+        <g pointerEvents="none" data-testid={`ruin-glyph-${row}-${col}`}>
+          <polygon
+            points={geom.goldVeinOutlinePoints}
+            fill="none"
+            stroke={TERRAIN_PALETTE.RUIN.stroke}
+            strokeOpacity={0.6}
+            strokeWidth={1.1}
+          />
+          <path
+            d={`M ${cx} ${cy - 15} L ${cx + 1.6} ${cy - 12.1} L ${cx + 4.5} ${cy - 10.5} L ${cx + 1.6} ${cy - 8.9} L ${cx} ${cy - 6} L ${cx - 1.6} ${cy - 8.9} L ${cx - 4.5} ${cy - 10.5} L ${cx - 1.6} ${cy - 12.1} Z`}
+            fill={TERRAIN_PALETTE.RUIN.accent}
+          />
+        </g>
       )}
 
       {isObstacle && (
@@ -320,6 +348,7 @@ const HexTileGrid = memo(function HexTileGrid({
   highlightedTile,
   isDenseGrid,
   onHoverCoord,
+  onFocusTile,
   onTileClick,
   onTileKeyDown,
 }: HexTileGridProps) {
@@ -370,6 +399,7 @@ const HexTileGrid = memo(function HexTileGrid({
             isTabStop={isTabStop}
             isDenseGrid={isDenseGrid}
             onHoverCoord={onHoverCoord}
+            onFocusTile={onFocusTile}
             onTileClick={onTileClick}
             onTileKeyDown={onTileKeyDown}
           />
@@ -435,9 +465,9 @@ function getTilePalette(tile: TileView, viewerSeat: number): TilePalette {
   if (isObstacle) {
     return {
       fill: "#111318",
-      stroke: "#334155",
+      stroke: "#64748b",
       strokeWidth: 1.5,
-      textColor: "#64748b",
+      textColor: "#94a3b8",
     };
   }
 
@@ -447,7 +477,7 @@ function getTilePalette(tile: TileView, viewerSeat: number): TilePalette {
       stroke: "#263248",
       strokeWidth: 1.25,
       strokeDasharray: "4 3",
-      textColor: "#64748b",
+      textColor: "#7e90a8",
     };
   }
 
@@ -573,6 +603,159 @@ function measureInnerWidth(container: HTMLElement): number {
   return Math.max(1, container.clientWidth - horizontalPadding);
 }
 
+const HexCoordsOverlay = memo(function HexCoordsOverlay({
+  tileGeometries,
+}: {
+  tileGeometries: HexGeometryItem[];
+}) {
+  return (
+    <g data-testid="hex-coords-overlay" pointerEvents="none">
+      {tileGeometries.map((geom) => (
+        <text
+          key={`coord-${geom.row}-${geom.col}`}
+          x={geom.cx}
+          y={geom.cy - BASE_HEX_SIZE * 0.45}
+          textAnchor="middle"
+          fontSize={7}
+          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill="#cbd5e1"
+          fillOpacity={0.95}
+        >
+          {geom.row},{geom.col}
+        </text>
+      ))}
+    </g>
+  );
+});
+
+const HexCompassOverlay = memo(function HexCompassOverlay({
+  rows,
+  cols,
+  crewRow,
+  crewCol,
+}: {
+  rows: number;
+  cols: number;
+  crewRow: number;
+  crewCol: number;
+}) {
+  return (
+    <g data-testid="hex-compass-overlay" pointerEvents="none">
+      {HEX_DIRECTIONS.map((dir, idx) => {
+        const adj = stepHexCoord(rows, cols, crewRow, crewCol, dir);
+        if (!adj) return null;
+        const pt = hexCenter(adj.row, adj.col, BASE_HEX_SIZE, BOARD_PADDING);
+        return (
+          <g key={`compass-${dir}`}>
+            <circle
+              cx={pt.cx}
+              cy={pt.cy - BASE_HEX_SIZE * 0.46}
+              r={7}
+              fill="#0f172a"
+              stroke="#38bdf8"
+              strokeWidth={1}
+            />
+            <text
+              x={pt.cx}
+              y={pt.cy - BASE_HEX_SIZE * 0.46 + 2.5}
+              textAnchor="middle"
+              fontSize={8}
+              fontWeight={700}
+              fill="#38bdf8"
+            >
+              {idx + 1}
+            </text>
+          </g>
+        );
+      })}
+    </g>
+  );
+});
+
+interface HexHoverTooltipProps {
+  subscribeHover: (listener: (coord: HexCoord | null) => void) => () => void;
+  tileMap: Map<string, TileView>;
+  players: PlayerSummaryView[];
+  viewerSeat: number;
+}
+
+const HexHoverTooltip = memo(function HexHoverTooltip({
+  subscribeHover,
+  tileMap,
+  players,
+  viewerSeat,
+}: HexHoverTooltipProps) {
+  const [hoveredCoord, setHoveredCoord] = useState<HexCoord | null>(null);
+
+  useEffect(() => {
+    return subscribeHover(setHoveredCoord);
+  }, [subscribeHover]);
+
+  if (!hoveredCoord) {
+    return null;
+  }
+
+  const hoveredTile: TileView = tileMap.get(
+    `${hoveredCoord.row},${hoveredCoord.col}`
+  ) ?? {
+    row: hoveredCoord.row,
+    col: hoveredCoord.col,
+    visibility: "FOG",
+    ownerSeat: null,
+    type: "HIDDEN",
+    deposit: null,
+  };
+
+  const info = classifyTile(hoveredTile, viewerSeat);
+  const terrainTag = info.isObstacle
+    ? " · Obstacle"
+    : info.isGoldVein
+      ? " · Gold Vein (2×)"
+      : info.terrain === "FORTRESS"
+        ? " · Fortress (½ Dmg)"
+        : info.terrain === "WATCHTOWER"
+          ? " · Watchtower (Radius 3 Vision)"
+          : info.terrain === "RUIN"
+            ? " · Ruin (+500)"
+            : "";
+
+  return (
+    <div
+      data-testid="hex-hover-tooltip"
+      className="pointer-events-none absolute bottom-2 left-2 z-10 inline-flex items-center gap-2 rounded-md border border-border/80 bg-card/95 px-2.5 py-1 text-xs text-foreground shadow-md backdrop-blur-xs transition-opacity duration-150"
+    >
+      {info.isFog ? (
+        <span className="font-mono tabular-nums text-muted-foreground">
+          ({hoveredTile.row}, {hoveredTile.col}) · Hidden in Fog
+          {terrainTag}
+        </span>
+      ) : (
+        <span className="font-mono tabular-nums">
+          ({hoveredTile.row}, {hoveredTile.col}) ·{" "}
+          {viewerSeat < 0
+            ? hoveredTile.ownerSeat !== null
+              ? players.find((p) => p.seatIndex === hoveredTile.ownerSeat)
+                  ?.displayName || `Seat ${hoveredTile.ownerSeat + 1}`
+              : "Unclaimed"
+            : info.isOwned
+              ? "You"
+              : info.isEnemy
+                ? "Enemy"
+                : "Unclaimed"}{" "}
+          ·{" "}
+          {info.isCityCenter
+            ? "City Center"
+            : hoveredTile.type === "NEUTRAL"
+              ? "Neutral"
+              : "Territory"}{" "}
+          · Deposit {hoveredTile.deposit ?? 0}
+          {terrainTag}
+        </span>
+      )}
+    </div>
+  );
+});
+
 export function HexBoard({
   rows,
   cols,
@@ -592,8 +775,24 @@ export function HexBoard({
 }: HexBoardProps) {
   const [zoom, setZoom] = useState(1);
   const [containerWidth, setContainerWidth] = useState(0);
-  const [hoveredCoord, setHoveredCoord] = useState<HexCoord | null>(null);
   const [rovingFocusTile, setRovingFocusTile] = useState<HexCoord | null>(null);
+  const [keyboardFocusedTile, setKeyboardFocusedTile] = useState<HexCoord | null>(null);
+  const hoverListenerRef = useRef<((coord: HexCoord | null) => void) | null>(null);
+  const hasAutoZoomedRef = useRef(false);
+  const subscribeHover = useCallback(
+    (listener: (coord: HexCoord | null) => void) => {
+      hoverListenerRef.current = listener;
+      return () => {
+        if (hoverListenerRef.current === listener) {
+          hoverListenerRef.current = null;
+        }
+      };
+    },
+    []
+  );
+  const handleHoverCoord = useCallback((coord: HexCoord | null) => {
+    hoverListenerRef.current?.(coord);
+  }, []);
   const isClient = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -785,15 +984,40 @@ export function HexBoard({
         container.scrollTo({
           left: targetLeft,
           top: targetTop,
-          behavior: "smooth",
+          behavior: prefersReducedMotion ? "auto" : "smooth",
         });
       } else {
         container.scrollLeft = targetLeft;
         container.scrollTop = targetTop;
       }
     },
-    [metrics.height, metrics.width]
+    [metrics.height, metrics.width, prefersReducedMotion]
   );
+
+  useEffect(() => {
+    if (
+      hasAutoZoomedRef.current ||
+      containerWidth <= 0 ||
+      containerWidth >= metrics.width * 0.65
+    ) {
+      return;
+    }
+    hasAutoZoomedRef.current = true;
+    const readableZoom = Math.min(
+      MAX_ZOOM,
+      Math.max(1.25, Number(((metrics.width * 0.65) / containerWidth).toFixed(2)))
+    );
+    const frameId = requestAnimationFrame(() => {
+      setZoom(readableZoom);
+      const viewer = players.find((p) => p.seatIndex === viewerSeat);
+      if (viewer && viewer.crewRow !== null && viewer.crewCol !== null) {
+        requestAnimationFrame(() => {
+          centerOnCoord(viewer.crewRow!, viewer.crewCol!);
+        });
+      }
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [centerOnCoord, containerWidth, metrics.width, players, viewerSeat]);
 
   useEffect(() => {
     if (!followAction || !highlightedTile || dragStateRef.current.active) {
@@ -954,22 +1178,6 @@ export function HexBoard({
     [onSelectTile]
   );
 
-  const hoveredTile = useMemo(() => {
-    if (!hoveredCoord) {
-      return null;
-    }
-    return (
-      tileMap.get(`${hoveredCoord.row},${hoveredCoord.col}`) ?? {
-        row: hoveredCoord.row,
-        col: hoveredCoord.col,
-        visibility: "FOG" as const,
-        ownerSeat: null,
-        type: "HIDDEN" as const,
-        deposit: null,
-      }
-    );
-  }, [hoveredCoord, tileMap]);
-
   const viewerPlayer = players.find((p) => p.seatIndex === viewerSeat);
   const canCenterCrew = Boolean(
     viewerPlayer &&
@@ -1068,8 +1276,8 @@ export function HexBoard({
             disabled={!canCenterCrew}
             aria-label="Center Crew"
           >
-            <Crosshair className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Center Crew</span>
+            <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden xl:inline">Center Crew</span>
           </Button>
           {onToggleFollowAction && (
             <Button
@@ -1080,8 +1288,8 @@ export function HexBoard({
               onClick={() => onToggleFollowAction(!followAction)}
               aria-label="Follow Action"
             >
-              <Navigation className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Follow Action</span>
+              <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden xl:inline">Follow Action</span>
             </Button>
           )}
           <Button
@@ -1092,11 +1300,11 @@ export function HexBoard({
             disabled={zoom <= MIN_ZOOM}
             aria-label="Zoom Out"
           >
-            <ZoomOut className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Zoom Out</span>
+            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden xl:inline">Zoom Out</span>
           </Button>
           <span
-            className="min-w-[3.25rem] text-center font-mono text-xs text-muted-foreground"
+            className="min-w-[3.25rem] text-center font-mono text-xs tabular-nums text-muted-foreground"
             data-testid="board-zoom-level"
           >
             {Math.round(zoom * 100)}%
@@ -1109,8 +1317,8 @@ export function HexBoard({
             disabled={zoom >= MAX_ZOOM}
             aria-label="Zoom In"
           >
-            <ZoomIn className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Zoom In</span>
+            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden xl:inline">Zoom In</span>
           </Button>
           <Button
             type="button"
@@ -1124,8 +1332,8 @@ export function HexBoard({
             }}
             aria-label="Coords"
           >
-            <Grid3x3 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Coords</span>
+            <Grid3x3 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden xl:inline">Coords</span>
           </Button>
           <Button
             type="button"
@@ -1139,8 +1347,8 @@ export function HexBoard({
             }}
             aria-label="Compass"
           >
-            <Compass className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Compass</span>
+            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden xl:inline">Compass</span>
           </Button>
           <Button
             type="button"
@@ -1149,13 +1357,14 @@ export function HexBoard({
             onClick={handleFit}
             aria-label="Fit"
           >
-            <Maximize2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Fit</span>
+            <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden xl:inline">Fit</span>
           </Button>
         </div>
       </div>
 
       <div
+        role="region"
         className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
         aria-label="Board Legend"
       >
@@ -1190,11 +1399,11 @@ export function HexBoard({
               Gold Vein (2× Interest)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-xs border border-[#334155] bg-[#111318]" />
+              <span className="h-3 w-3 rounded-xs border border-[#64748b] bg-[#111318]" />
               Obstacle
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-xs border border-[#3b82f6] bg-[#172554]" />
+              <span className="h-3 w-3 rounded-xs border border-[#38bdf8] bg-[#172554]" />
               Fortress (½ Dmg)
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -1218,10 +1427,10 @@ export function HexBoard({
         onPointerCancel={handlePointerUpOrCancel}
         onClickCapture={handleClickCapture}
         onPointerLeave={() => {
-          setHoveredCoord(null);
+          handleHoverCoord(null);
         }}
         style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
-        className="relative h-full max-h-[68vh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
+        className="relative h-full max-h-[68dvh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
         data-testid="hex-board-scroll-container"
       >
         <svg
@@ -1242,12 +1451,36 @@ export function HexBoard({
             focusedTile={rovingFocusTile}
             highlightedTile={highlightedTile}
             isDenseGrid={isDenseGrid}
-            onHoverCoord={setHoveredCoord}
+            onHoverCoord={handleHoverCoord}
+            onFocusTile={setKeyboardFocusedTile}
             onTileClick={handleTileClick}
             onTileKeyDown={handleTileKeyDown}
           />
 
           <g data-testid="hex-overlays-layer" pointerEvents="none">
+            {keyboardFocusedTile && (
+              <polygon
+                points={hexPolygonPoints(
+                  hexCenter(
+                    keyboardFocusedTile.row,
+                    keyboardFocusedTile.col,
+                    BASE_HEX_SIZE,
+                    BOARD_PADDING
+                  ).cx,
+                  hexCenter(
+                    keyboardFocusedTile.row,
+                    keyboardFocusedTile.col,
+                    BASE_HEX_SIZE,
+                    BOARD_PADDING
+                  ).cy,
+                  BASE_HEX_SIZE + 0.5
+                )}
+                fill="none"
+                stroke="#2dd4bf"
+                strokeWidth={2.5}
+                data-testid="focused-tile-ring"
+              />
+            )}
             {highlightedTile && (
               <polygon
                 points={hexPolygonPoints(
@@ -1612,124 +1845,29 @@ export function HexBoard({
             </g>
           )}
           {showCoords && (
-            <g data-testid="hex-coords-overlay" pointerEvents="none">
-              {tileGeometries.map((geom) => (
-                <text
-                  key={`coord-${geom.row}-${geom.col}`}
-                  x={geom.cx}
-                  y={geom.cy - BASE_HEX_SIZE * 0.45}
-                  textAnchor="middle"
-                  fontSize={7}
-                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                  fill="#94a3b8"
-                  fillOpacity={0.85}
-                >
-                  {geom.row},{geom.col}
-                </text>
-              ))}
-            </g>
+            <HexCoordsOverlay tileGeometries={tileGeometries} />
           )}
 
           {showCompass &&
             viewerPlayer &&
             viewerPlayer.crewRow !== null &&
             viewerPlayer.crewCol !== null && (
-              <g data-testid="hex-compass-overlay" pointerEvents="none">
-                {HEX_DIRECTIONS.map((dir, idx) => {
-                  const adj = stepHexCoord(
-                    rows,
-                    cols,
-                    viewerPlayer.crewRow!,
-                    viewerPlayer.crewCol!,
-                    dir
-                  );
-                  if (!adj) return null;
-                  const pt = hexCenter(
-                    adj.row,
-                    adj.col,
-                    BASE_HEX_SIZE,
-                    BOARD_PADDING
-                  );
-                  return (
-                    <g key={`compass-${dir}`}>
-                      <circle
-                        cx={pt.cx}
-                        cy={pt.cy - BASE_HEX_SIZE * 0.46}
-                        r={7}
-                        fill="#0f172a"
-                        stroke="#38bdf8"
-                        strokeWidth={1}
-                      />
-                      <text
-                        x={pt.cx}
-                        y={pt.cy - BASE_HEX_SIZE * 0.46 + 2.5}
-                        textAnchor="middle"
-                        fontSize={8}
-                        fontWeight={700}
-                        fill="#38bdf8"
-                      >
-                        {idx + 1}
-                      </text>
-                    </g>
-                  );
-                })}
-              </g>
+              <HexCompassOverlay
+                rows={rows}
+                cols={cols}
+                crewRow={viewerPlayer.crewRow}
+                crewCol={viewerPlayer.crewCol}
+              />
             )}
         </svg>
       </div>
 
-      {hoveredTile && (
-        <div
-          data-testid="hex-hover-tooltip"
-          className="pointer-events-none absolute bottom-2 left-2 z-10 inline-flex items-center gap-2 rounded-md border border-border/80 bg-card/95 px-2.5 py-1 text-[11px] text-foreground shadow-md backdrop-blur-xs"
-        >
-          {(() => {
-            const info = classifyTile(hoveredTile, viewerSeat);
-            const terrainTag = info.isObstacle
-              ? " · Obstacle"
-              : info.isGoldVein
-                ? " · Gold Vein (2×)"
-                : info.terrain === "FORTRESS"
-                  ? " · Fortress (½ Dmg)"
-                  : info.terrain === "WATCHTOWER"
-                    ? " · Watchtower (Radius 3 Vision)"
-                    : info.terrain === "RUIN"
-                      ? " · Ruin (+500)"
-                      : "";
-            if (info.isFog) {
-              return (
-                <span className="font-mono text-muted-foreground">
-                  ({hoveredTile.row}, {hoveredTile.col}) · Hidden in Fog
-                  {terrainTag}
-                </span>
-              );
-            }
-            const ownerText =
-              viewerSeat < 0
-                ? hoveredTile.ownerSeat !== null
-                  ? (players.find((p) => p.seatIndex === hoveredTile.ownerSeat)?.displayName ||
-                      `Seat ${hoveredTile.ownerSeat + 1}`)
-                  : "Unclaimed"
-                : info.isOwned
-                  ? "You"
-                  : info.isEnemy
-                    ? "Enemy"
-                    : "Unclaimed";
-            const typeText = info.isCityCenter
-              ? "City Center"
-              : hoveredTile.type === "NEUTRAL"
-                ? "Neutral"
-                : "Territory";
-            return (
-              <span className="font-mono">
-                ({hoveredTile.row}, {hoveredTile.col}) · {ownerText} ·{" "}
-                {typeText} · Deposit {hoveredTile.deposit ?? 0}
-                {terrainTag}
-              </span>
-            );
-          })()}
-        </div>
-      )}
+      <HexHoverTooltip
+        subscribeHover={subscribeHover}
+        tileMap={tileMap}
+        players={players}
+        viewerSeat={viewerSeat}
+      />
       </div>
     </div>
   );

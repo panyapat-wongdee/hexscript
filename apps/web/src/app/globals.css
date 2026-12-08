@@ -24,6 +24,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #090d14;
   --foreground: #f4f6fb;
   --card: #111827;
@@ -38,10 +39,10 @@
   --muted-foreground: #94a3b8;
   --accent: #134e4a;
   --accent-foreground: #ccfbf1;
-  --destructive: #ef4444;
+  --destructive: #dc2626;
   --destructive-foreground: #fef2f2;
   --border: #273449;
-  --input: #273449;
+  --input: #526582;
   --ring: #2dd4bf;
 }
 
@@ -69,15 +70,15 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --font-sans: var(--font-sans-loaded, ui-sans-serif), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-mono-loaded, ui-monospace), SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
 @layer base {
   * {
     @apply border-border;
     scrollbar-width: thin;
-    scrollbar-color: #273449 #090d14;
+    scrollbar-color: var(--border) var(--background);
   }
 
   body {
@@ -186,5 +187,11 @@
   .hex-vfx-float {
     animation: none !important;
     opacity: 0 !important;
+  }
+
+  .animate-pulse,
+  .animate-spin {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

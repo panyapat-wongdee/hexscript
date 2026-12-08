@@ -186,22 +186,22 @@ export function TileInspector({
           Tile Inspector
         </CardTitle>
         <div className="flex items-center gap-1.5">
-          <Badge variant="outline" className="font-mono text-xs">
+          <Badge variant="outline" className="font-mono text-xs tabular-nums">
             ({selectedTile.row}, {selectedTile.col})
           </Badge>
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="h-6 w-6"
+            className="h-8 w-8"
             onClick={handleCopyCoord}
             aria-label="Copy coordinates"
             title="Copy (row, col)"
           >
             {copied ? (
-              <Check className="h-3 w-3 text-emerald-400" />
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
             ) : (
-              <Copy className="h-3 w-3" />
+              <Copy className="h-3.5 w-3.5" />
             )}
           </Button>
         </div>
@@ -212,7 +212,7 @@ export function TileInspector({
             <MapPin className="h-3.5 w-3.5" />
             Coordinates
           </span>
-          <span className="font-mono font-medium text-foreground">
+          <span className="font-mono font-medium tabular-nums text-foreground">
             currow {selectedTile.row}, curcol {selectedTile.col}
           </span>
         </div>
@@ -260,7 +260,7 @@ export function TileInspector({
             <Coins className="h-3.5 w-3.5" />
             Deposit
           </span>
-          <span className="font-mono font-medium text-foreground">
+          <span className="font-mono font-medium tabular-nums text-foreground">
             {tile.deposit === null
               ? "Hidden"
               : tile.deposit.toLocaleString("en-US")}
@@ -274,7 +274,7 @@ export function TileInspector({
               Relocate Est.
             </span>
             <span
-              className="font-mono font-medium text-foreground"
+              className="font-mono font-medium tabular-nums text-foreground"
               data-testid="tile-relocate-estimate"
             >
               {centerDist} {centerDist === 1 ? "hex" : "hexes"} · {relocateCost} budget

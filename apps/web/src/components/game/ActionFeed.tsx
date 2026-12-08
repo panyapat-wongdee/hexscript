@@ -31,6 +31,14 @@ const EVENT_TYPE_STYLES: Record<string, string> = {
   VICTORY: "border-emerald-400/60 bg-emerald-400/15 text-emerald-200",
 };
 
+const EVENT_BORDER_ACCENTS: Record<string, string> = {
+  SHOOT: "border-l-2 border-l-rose-400",
+  SCRIPT_ERROR: "border-l-2 border-l-red-500",
+  DEFEAT: "border-l-2 border-l-rose-500",
+  VICTORY: "border-l-2 border-l-emerald-400",
+  LOG: "border-l-2 border-l-cyan-400",
+};
+
 function getSeatLabel(
   seatIndex: number,
   players: PlayerSummaryView[],
@@ -86,7 +94,7 @@ export function ActionFeed({
               type="button"
               variant="ghost"
               size="icon"
-              className="h-6 w-6"
+              className="h-8 w-8"
               aria-label={copiedLog ? "Log copied" : "Copy log"}
               title={copiedLog ? "Copied" : "Copy action log"}
               onClick={() => {
@@ -106,24 +114,24 @@ export function ActionFeed({
               }}
             >
               {copiedLog ? (
-                <Check className="h-3 w-3 text-emerald-400" />
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
               ) : (
-                <Copy className="h-3 w-3" />
+                <Copy className="h-3.5 w-3.5" />
               )}
             </Button>
-            <Badge variant="outline" className="font-mono text-[11px]">
+            <Badge variant="outline" className="font-mono text-xs tabular-nums">
               {events.length} {events.length === 1 ? "event" : "events"}
             </Badge>
           </div>
         </div>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Action feed filter">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Action feed filter">
           {(["ALL", "COMBAT", "ERRORS", "LOGS"] as const).map((tab) => (
             <Button
               key={tab}
               type="button"
               size="sm"
               variant={filter === tab ? "default" : "outline"}
-              className="h-6 px-2 text-[10px]"
+              className="h-8 px-2.5 text-xs"
               aria-pressed={filter === tab}
               onClick={() => setFilter(tab)}
             >
@@ -145,12 +153,18 @@ export function ActionFeed({
             No combat or construction actions recorded yet.
           </p>
         ) : (
-          <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
+          <ul
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions text"
+            className="max-h-72 space-y-2 overflow-y-auto pr-1"
+          >
             {newestFirst.map((event, idx) => {
               const chronologicalIndex = filteredEvents.length - 1 - idx;
               const typeStyle =
                 EVENT_TYPE_STYLES[event.type] ??
                 "border-border bg-background text-muted-foreground";
+              const accentClass = EVENT_BORDER_ACCENTS[event.type] ?? "";
               const seatLabel = getSeatLabel(
                 event.seatIndex,
                 players,
@@ -164,7 +178,10 @@ export function ActionFeed({
                     event.seq ??
                     `${event.turn}-${event.seatIndex}-${event.type}-${chronologicalIndex}`
                   }
-                  className="rounded-lg border border-border/80 bg-background/70 p-2.5 text-xs"
+                  className={cn(
+                    "rounded-lg border border-border/80 bg-background/70 p-2.5 text-xs",
+                    accentClass
+                  )}
                 >
                   <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">

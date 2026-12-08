@@ -236,7 +236,7 @@ export function LobbyClient() {
       if (event.key === "Tab" && nameModalDialogRef.current) {
         const focusable = Array.from(
           nameModalDialogRef.current.querySelectorAll<HTMLElement>(
-            'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
           )
         );
         if (focusable.length === 0) {
@@ -420,6 +420,12 @@ export function LobbyClient() {
     setStorageVersion((prev) => prev + 1);
   }
 
+  function handleGuestSoloEntry() {
+    savePlayerName("Guest");
+    setWelcomeError(null);
+    setStorageVersion((prev) => prev + 1);
+  }
+
   function handleOpenNameModal() {
     setModalNameInput(playerName ?? "");
     setModalNameError(null);
@@ -574,7 +580,7 @@ export function LobbyClient() {
             </Link>
           </nav>
         </div>
-        <div className="h-44 w-full max-w-lg animate-pulse rounded-xl border border-border/70 bg-card/60" />
+        <div className="h-44 w-full max-w-lg animate-pulse motion-reduce:animate-none rounded-xl border border-border/70 bg-card/60" />
         <section
           aria-label="Key Capabilities"
           className="grid w-full gap-4 text-left md:grid-cols-3"
@@ -582,7 +588,7 @@ export function LobbyClient() {
           {FEATURE_HIGHLIGHTS.map((feature) => {
             const Icon = feature.icon;
             return (
-              <Card key={feature.title} className="bg-card/75 backdrop-blur-xs">
+              <Card key={feature.title} className="bg-card/95">
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center gap-2 text-sm">
                     <Icon className="h-4 w-4 text-primary" />
@@ -625,7 +631,7 @@ export function LobbyClient() {
           </div>
         </div>
 
-        <Card className="w-full max-w-lg border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">
+        <Card className="w-full max-w-lg border-border/90 bg-card/95 shadow-lg">
           <CardHeader className="pb-4">
             <CardTitle className="flex items-center gap-2">
               <User className="h-4 w-4 text-primary" />
@@ -665,28 +671,52 @@ export function LobbyClient() {
               )}
 
               <div className="flex flex-col gap-2 sm:flex-row">
-                <Button type="submit" className="flex-1" size="lg">
+                <Button type="submit" className="w-full sm:w-auto sm:flex-1" size="lg">
                   Enter Lobby
                   <ArrowRight className="h-4 w-4" />
                 </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="lg"
+                  className="w-full sm:w-auto"
+                  onClick={handleGuestSoloEntry}
+                >
+                  Play Solo vs Bot (Guest)
+                </Button>
+              </div>
+
+              <nav
+                aria-label="Explore links"
+                className="flex flex-wrap items-center justify-center gap-2 border-t border-border/60 pt-3"
+              >
                 <Link
                   href="/puzzles"
                   className={cn(
-                    buttonVariants({ variant: "outline", size: "lg" })
+                    buttonVariants({ variant: "outline", size: "sm" })
                   )}
                 >
                   Puzzles
                 </Link>
                 <Link
+                  href="/replay"
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "sm" })
+                  )}
+                >
+                  <History className="h-4 w-4 text-primary" />
+                  Replays
+                </Link>
+                <Link
                   href="/how-to-play"
                   className={cn(
-                    buttonVariants({ variant: "outline", size: "lg" })
+                    buttonVariants({ variant: "outline", size: "sm" })
                   )}
                 >
                   <BookOpen className="h-4 w-4 text-primary" />
                   How to Play
                 </Link>
-              </div>
+              </nav>
             </form>
           </CardContent>
         </Card>
@@ -698,7 +728,7 @@ export function LobbyClient() {
           {FEATURE_HIGHLIGHTS.map((feature) => {
             const Icon = feature.icon;
             return (
-              <Card key={feature.title} className="bg-card/75 backdrop-blur-xs">
+              <Card key={feature.title} className="bg-card/95">
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center gap-2 text-sm">
                     <Icon className="h-4 w-4 text-primary" />
@@ -824,7 +854,7 @@ export function LobbyClient() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card/90 py-1 pl-3 pr-1.5 text-sm shadow-xs">
+          <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card/95 py-0.5 pl-3 pr-1 text-sm shadow-xs">
             <User className="h-3.5 w-3.5 text-primary" />
             <span
               className="font-medium text-foreground"
@@ -837,7 +867,7 @@ export function LobbyClient() {
               type="button"
               variant="ghost"
               size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
               onClick={handleOpenNameModal}
               aria-label="Change Name"
               title="Change Name"
@@ -845,46 +875,51 @@ export function LobbyClient() {
               <Pencil className="h-3.5 w-3.5" />
             </Button>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => void handleQuickPlay()}
-            disabled={joiningQuickPlay}
+          <nav
+            aria-label="Main navigation"
+            className="flex flex-wrap items-center gap-2"
           >
-            {joiningQuickPlay ? "Matching..." : "Quick Play (2P)"}
-          </Button>
-          <Link
-            href="/replay"
-            className={cn(buttonVariants({ variant: "outline" }))}
-          >
-            Replays
-          </Link>
-          <Link
-            href="/puzzles"
-            className={cn(buttonVariants({ variant: "outline" }))}
-          >
-            Puzzles
-          </Link>
-          <Link
-            href="/how-to-play"
-            className={cn(buttonVariants({ variant: "outline" }))}
-          >
-            <BookOpen className="h-4 w-4 text-primary" />
-            How to Play
-          </Link>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void handleQuickPlay()}
+              disabled={joiningQuickPlay}
+            >
+              {joiningQuickPlay ? "Matching..." : "Quick Play (2P)"}
+            </Button>
+            <Link
+              href="/replay"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              Replays
+            </Link>
+            <Link
+              href="/puzzles"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              Puzzles
+            </Link>
+            <Link
+              href="/how-to-play"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              <BookOpen className="h-4 w-4 text-primary" />
+              How to Play
+            </Link>
+          </nav>
         </div>
       </header>
 
       {quickPlayError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
+          className="flex items-center justify-between gap-2 rounded-lg border border-destructive/50 bg-destructive/15 px-4 py-2.5 text-sm text-destructive-foreground"
         >
           <span>{quickPlayError}</span>
           <button
             type="button"
             onClick={() => setQuickPlayError(null)}
-            className="text-xs font-medium underline hover:no-underline"
+            className="rounded px-1.5 py-0.5 text-xs font-medium underline hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Dismiss
           </button>
@@ -892,7 +927,7 @@ export function LobbyClient() {
       )}
 
       {recentSession && (
-        <Card className="border-primary/40 bg-card/90 backdrop-blur-sm">
+        <Card className="border-primary/40 bg-card/95">
           <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
               <div className="mt-0.5 rounded-lg border border-primary/30 bg-primary/10 p-2 text-primary">
@@ -952,7 +987,7 @@ export function LobbyClient() {
 
       <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
         <div className="lg:col-span-6">
-          <Card className="border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">
+          <Card className="border-border/90 bg-card/95 shadow-lg">
             <CardHeader className="pb-4">
               <CardTitle>Play Match</CardTitle>
               <CardDescription>
@@ -999,6 +1034,7 @@ export function LobbyClient() {
             savedSessions={savedSessions}
             busyRoomId={busyRoomId}
             defaultPlayerName={playerName}
+            hideCallsignOverride={Boolean(playerName)}
             clockOffsetMs={clockOffsetMs}
             onRefresh={() => void refreshRooms(true)}
             onJoinRoom={(roomId, name) =>

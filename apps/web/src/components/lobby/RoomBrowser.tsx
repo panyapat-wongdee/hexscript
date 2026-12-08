@@ -37,6 +37,7 @@ export interface RoomBrowserProps {
   savedSessions: Record<string, SeatSession>;
   busyRoomId: string | null;
   defaultPlayerName: string;
+  hideCallsignOverride?: boolean;
   clockOffsetMs?: number;
   onRefresh: () => void;
   onJoinRoom: (roomId: string, playerName: string) => void;
@@ -178,6 +179,7 @@ export function RoomBrowser({
   savedSessions,
   busyRoomId,
   defaultPlayerName,
+  hideCallsignOverride = false,
   clockOffsetMs = 0,
   onRefresh,
   onJoinRoom,
@@ -196,7 +198,7 @@ export function RoomBrowser({
   const nowMs = useTickNow(hasEvictionCountdown, clockOffsetMs);
 
   return (
-    <Card className="border-border/90 bg-card/90 shadow-lg backdrop-blur-sm">
+    <Card className="border-border/90 bg-card/95 shadow-lg">
       <CardHeader className="pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
@@ -213,7 +215,7 @@ export function RoomBrowser({
             <Badge
               variant={isFull ? "destructive" : "outline"}
               data-testid="room-capacity-badge"
-              className="font-mono text-xs"
+              className="font-mono tabular-nums text-xs"
             >
               Active Rooms: {activeCount} / {maxRooms}
             </Badge>
@@ -236,22 +238,24 @@ export function RoomBrowser({
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <Label
-            htmlFor="room-browser-callsign"
-            className="text-xs font-medium text-muted-foreground"
-          >
-            Player / Spectator Name
-          </Label>
-          <Input
-            id="room-browser-callsign"
-            value={joinCallsign}
-            onChange={(e) => setCustomCallsign(e.target.value)}
-            placeholder="Commander 2"
-            maxLength={MAX_PLAYER_NAME_LENGTH}
-            className="h-8 text-xs sm:max-w-[220px]"
-          />
-        </div>
+        {!hideCallsignOverride && (
+          <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <Label
+              htmlFor="room-browser-callsign"
+              className="text-xs font-medium text-muted-foreground"
+            >
+              Player / Spectator Name
+            </Label>
+            <Input
+              id="room-browser-callsign"
+              value={joinCallsign}
+              onChange={(e) => setCustomCallsign(e.target.value)}
+              placeholder="Commander 2"
+              maxLength={MAX_PLAYER_NAME_LENGTH}
+              className="h-8 text-xs sm:max-w-[220px]"
+            />
+          </div>
+        )}
 
         <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-background/50 px-3 py-2 text-xs text-muted-foreground">
           <Clock className="h-3.5 w-3.5 shrink-0 text-primary" />
@@ -339,7 +343,7 @@ export function RoomBrowser({
                       {room.evictionDeadlineEpochMs != null && (
                         <Badge
                           variant="outline"
-                          className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono text-[11px] text-amber-200"
+                          className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono tabular-nums text-[11px] text-amber-200"
                         >
                           <Clock className="h-3 w-3" />
                           {room.evictionDeadlineEpochMs - nowMs <= 0
@@ -351,7 +355,7 @@ export function RoomBrowser({
                       )}
                     </div>
 
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="truncate tabular-nums text-xs text-muted-foreground">
                       <span className="font-medium text-foreground">
                         {room.hostName ?? "Player 1"}
                       </span>

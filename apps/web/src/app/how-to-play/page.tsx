@@ -190,8 +190,8 @@ while (deposit) { # while standing on our tile
 
 export default function HowToPlayPage() {
   return (
-    <div className="hex-tactical-bg min-h-screen">
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
+    <div className="hex-tactical-bg min-h-dvh">
+      <main id="main-content" className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
         <header className="flex flex-col gap-4 border-b border-border/80 pb-6 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="text-3xl font-bold tracking-tight text-foreground">
             How to Play HexScript
@@ -229,7 +229,7 @@ export default function HowToPlayPage() {
               <div className="grid gap-4 md:grid-cols-3">
                 <Card className="bg-card/85">
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base">
+                    <CardTitle as="h3" className="text-base">
                       Program Your Strategy
                     </CardTitle>
                   </CardHeader>
@@ -247,7 +247,7 @@ export default function HowToPlayPage() {
 
                 <Card className="bg-card/85">
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base">
+                    <CardTitle as="h3" className="text-base">
                       Base &amp; Crew
                     </CardTitle>
                   </CardHeader>
@@ -265,7 +265,7 @@ export default function HowToPlayPage() {
 
                 <Card className="bg-card/85">
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base">Win Condition</CardTitle>
+                    <CardTitle as="h3" className="text-base">Win Condition</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <p className="text-xs leading-relaxed text-muted-foreground">
@@ -321,7 +321,7 @@ export default function HowToPlayPage() {
 
               <Card className="bg-card/85">
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
+                  <CardTitle as="h3" className="flex items-center gap-2 text-base">
                     <EyeOff className="h-4 w-4 text-primary" />
                     Fog-of-War &amp; Privacy Rules
                   </CardTitle>
@@ -380,7 +380,7 @@ export default function HowToPlayPage() {
 
               <Card className="bg-card/85">
                 <CardHeader>
-                  <CardTitle className="text-base">6 Hex Directions</CardTitle>
+                  <CardTitle as="h3" className="text-base">6 Hex Directions</CardTitle>
                   <CardDescription>
                     Used by <code>move</code>, <code>shoot</code>, and{" "}
                     <code>nearby</code>, and returned as codes <code>1–6</code>{" "}
@@ -408,7 +408,7 @@ export default function HowToPlayPage() {
 
               <Card className="bg-card/85">
                 <CardHeader>
-                  <CardTitle className="text-base">
+                  <CardTitle as="h3" className="text-base">
                     Actions &amp; Costs
                   </CardTitle>
                   <CardDescription>
@@ -419,9 +419,9 @@ export default function HowToPlayPage() {
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-border text-muted-foreground">
-                        <th className="py-2 pr-4 font-medium">Command</th>
-                        <th className="py-2 pr-4 font-medium">Cost</th>
-                        <th className="py-2 font-medium">What it does</th>
+                        <th scope="col" className="py-2 pr-4 font-medium">Command</th>
+                        <th scope="col" className="py-2 pr-4 font-medium">Cost</th>
+                        <th scope="col" className="py-2 font-medium">What it does</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
@@ -456,9 +456,9 @@ export default function HowToPlayPage() {
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
-                <Card className="bg-card/85">
+                <Card className="min-w-0 bg-card/85">
                   <CardHeader>
-                    <CardTitle className="text-base">
+                    <CardTitle as="h3" className="text-base">
                       Grammar &amp; Control Flow
                     </CardTitle>
                     <CardDescription>
@@ -466,8 +466,8 @@ export default function HowToPlayPage() {
                       <code>maxStatementsPerTurn</code>.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-3">
-                    <pre className="overflow-x-auto rounded-lg border border-border bg-background/80 p-3 font-mono text-xs leading-relaxed text-foreground">
+                  <CardContent className="min-w-0 space-y-3">
+                    <pre className="max-w-full overflow-x-auto rounded-lg border border-border bg-background/80 p-3 font-mono text-xs leading-relaxed text-foreground">
 {`Plan           := Statement+
 Statement      := Block | IfStatement | WhileStatement | Command
 Block          := "{" Statement* "}"
@@ -506,23 +506,23 @@ Assignment     := Identifier "=" Expr`}
                   </CardContent>
                 </Card>
 
-                <Card className="bg-card/85">
+                <Card className="min-w-0 bg-card/85">
                   <CardHeader>
-                    <CardTitle className="text-base">
+                    <CardTitle as="h3" className="text-base">
                       Operators &amp; Precedence (High → Low)
                     </CardTitle>
                     <CardDescription>
                       Whole-number math (integer division drops decimals).
                     </CardDescription>
                   </CardHeader>
-                  <CardContent>
-                    <div className="overflow-x-auto">
+                  <CardContent className="min-w-0">
+                    <div className="min-w-0 overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead>
                           <tr className="border-b border-border text-muted-foreground">
-                            <th className="py-2 pr-3 font-medium">Priority</th>
-                            <th className="py-2 pr-3 font-medium">Operators</th>
-                            <th className="py-2 font-medium">Notes</th>
+                            <th scope="col" className="py-2 pr-3 font-medium">Priority</th>
+                            <th scope="col" className="py-2 pr-3 font-medium">Operators</th>
+                            <th scope="col" className="py-2 font-medium">Notes</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border/60">
@@ -559,9 +559,9 @@ Assignment     := Identifier "=" Expr`}
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
-                <Card className="bg-card/85">
+                <Card className="min-w-0 bg-card/85">
                   <CardHeader>
-                    <CardTitle className="flex items-center gap-2 text-base">
+                    <CardTitle as="h3" className="flex items-center gap-2 text-base">
                       <BookOpen className="h-4 w-4 text-primary" />
                       Built-in Read-Only Variables
                     </CardTitle>
@@ -586,9 +586,9 @@ Assignment     := Identifier "=" Expr`}
                   </CardContent>
                 </Card>
 
-                <Card className="bg-card/85">
+                <Card className="min-w-0 bg-card/85">
                   <CardHeader>
-                    <CardTitle className="flex items-center gap-2 text-base">
+                    <CardTitle as="h3" className="flex items-center gap-2 text-base">
                       <Radar className="h-4 w-4 text-primary" />
                       Radar &amp; Starter Script
                     </CardTitle>
@@ -597,7 +597,7 @@ Assignment     := Identifier "=" Expr`}
                       <code>opponent</code> and <code>nearby &lt;dir&gt;</code>.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-4 text-xs">
+                  <CardContent className="min-w-0 space-y-4 text-xs">
                     <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
                       <code className="font-mono font-semibold text-primary">
                         canmove &lt;dir&gt; · canmove(&lt;expr&gt;)
@@ -682,7 +682,7 @@ Assignment     := Identifier "=" Expr`}
                       </p>
                     </div>
 
-                    <pre className="overflow-x-auto rounded-lg border border-border bg-background/80 p-3 font-mono text-[11px] leading-relaxed text-foreground">
+                    <pre className="max-w-full overflow-x-auto rounded-lg border border-border bg-background/80 p-3 font-mono text-[11px] leading-relaxed text-foreground">
                       {EXAMPLE_PLAN}
                     </pre>
                   </CardContent>

@@ -83,8 +83,12 @@ export interface HexScriptEditorProps {
   simulationPreview?: TurnSimulationResult | null;
   onClearSimulation?: () => void;
   onSelectSimStep?: (step: SimStep) => void;
+  onViewSimOnBoard?: () => void;
   randomSeedValue?: number;
   onChangeRandomSeed?: (seed: number) => void;
+  submitLabelOverride?: string;
+  hideSubmitButton?: boolean;
+  recentScriptError?: string | null;
 }
 
 function getSubmitButtonLabel(
@@ -198,8 +202,12 @@ export function HexScriptEditor({
   simulationPreview = null,
   onClearSimulation,
   onSelectSimStep,
+  onViewSimOnBoard,
   randomSeedValue = 0,
   onChangeRandomSeed,
+  submitLabelOverride,
+  hideSubmitButton = false,
+  recentScriptError = null,
 }: HexScriptEditorProps) {
   const [localMonacoReady, setLocalMonacoReady] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
@@ -220,6 +228,7 @@ export function HexScriptEditor({
   const monacoRef = useRef<Monaco | null>(null);
   const decorationsRef =
     useRef<MonacoTypes.editor.IEditorDecorationsCollection | null>(null);
+  const actionFooterRef = useRef<HTMLDivElement | null>(null);
 
   const isMonacoReady = skipLocalMonacoBootstrap || localMonacoReady;
   const isPhaseLocked = phase === "GAME_OVER";
@@ -253,7 +262,8 @@ export function HexScriptEditor({
       ? `saved:${savedMatch.id}`
       : "";
 
-  const submitLabel = getSubmitButtonLabel(phase, revCost, isDirty, submitting);
+  const submitLabel =
+    submitLabelOverride ?? getSubmitButtonLabel(phase, revCost, isDirty, submitting);
   const lockNote = getSubmissionLockNote(phase, canSubmit);
 
   useEffect(() => {
@@ -364,6 +374,32 @@ export function HexScriptEditor({
           actionRef.current.onValidate();
         }
       });
+
+      const exitEditorFocus = () => {
+        const footer = actionFooterRef.current;
+        const firstFocusable = footer?.querySelector<HTMLElement>(
+          "button:not([disabled]), [tabindex]:not([tabindex='-1'])"
+        );
+        if (firstFocusable) {
+          firstFocusable.focus();
+        } else if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      };
+
+      if (monaco.KeyMod.Shift !== undefined && monaco.KeyCode.Escape !== undefined) {
+        editor.addCommand(
+          monaco.KeyMod.Shift | monaco.KeyCode.Escape,
+          exitEditorFocus
+        );
+      }
+      if (monaco.KeyCode.Escape !== undefined) {
+        editor.addCommand(
+          monaco.KeyCode.Escape,
+          exitEditorFocus,
+          "!suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible"
+        );
+      }
     }
 
     applyExecutingLineDecorations(
@@ -527,78 +563,40 @@ export function HexScriptEditor({
 
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
               aria-expanded={showSaveBar}
               onClick={() => setShowSaveBar((prev) => !prev)}
             >
-              <BookmarkPlus className="h-3.5 w-3.5" />
+              <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
               Save Script
             </Button>
 
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
               aria-expanded={showCheatSheet}
               onClick={() => setShowCheatSheet((prev) => !prev)}
             >
-              <BookOpen className="h-3.5 w-3.5" />
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
               Reference
             </Button>
 
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
               aria-pressed={expanded}
               aria-label={expanded ? "Collapse editor" : "Expand editor"}
               onClick={() => setExpanded((prev) => !prev)}
             >
               {expanded ? (
-                <Minimize2 className="h-3.5 w-3.5" />
+                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
-                <Maximize2 className="h-3.5 w-3.5" />
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               {expanded ? "Collapse" : "Expand"}
-            </Button>
-
-            {onSimulate && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onSimulate}
-                disabled={effectiveReadOnly || phase === "LOBBY" || phase === "EXECUTING"}
-              >
-                <FlaskConical className="h-3.5 w-3.5" />
-                Simulate
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onValidate}
-              disabled={validating}
-            >
-              {validating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <ShieldCheck className="h-3.5 w-3.5" />
-              )}
-              {validating ? "Checking..." : "Check Syntax"}
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              onClick={onSubmitPlan}
-              disabled={submitDisabled}
-            >
-              <Play className="h-3.5 w-3.5" />
-              {submitLabel}
             </Button>
           </div>
         </div>
@@ -667,26 +665,27 @@ export function HexScriptEditor({
       </CardHeader>
 
       <CardContent className="space-y-3 pt-0">
-        <div className="overflow-hidden rounded-lg border border-border bg-[#090d14]">
+        <div className="overflow-hidden rounded-lg border border-border bg-background">
           {bootstrapError ? (
             <div
               className="flex h-[340px] flex-col items-center justify-center gap-2 px-4 text-center text-xs text-destructive"
               role="alert"
             >
-              <AlertTriangle className="h-5 w-5" />
+              <AlertTriangle className="h-5 w-5" aria-hidden="true" />
               <p>Unable to load local code editor: {bootstrapError}</p>
             </div>
           ) : !isMonacoReady ? (
             <div
               className="flex h-[340px] items-center justify-center gap-2 text-xs text-muted-foreground"
+              role="status"
               data-testid="editor-loading"
             >
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
               Initializing HexScript IDE...
             </div>
           ) : (
             <Editor
-              height={expanded ? "65vh" : "340px"}
+              height={expanded ? "65dvh" : "340px"}
               language={HEXSCRIPT_LANGUAGE_ID}
               theme={HEXSCRIPT_THEME_ID}
               value={value}
@@ -694,13 +693,18 @@ export function HexScriptEditor({
               beforeMount={handleBeforeMount}
               onMount={handleMount}
               loading={
-                <div className="flex h-[340px] items-center justify-center gap-2 text-xs text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                <div
+                  role="status"
+                  className="flex h-[340px] items-center justify-center gap-2 text-xs text-muted-foreground"
+                >
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
                   Loading HexScript editor...
                 </div>
               }
               options={{
                 readOnly: effectiveReadOnly,
+                accessibilitySupport: "auto",
+                fontFamily: "var(--font-mono)",
                 glyphMargin: true,
                 minimap: { enabled: false },
                 fontSize: 13,
@@ -715,6 +719,76 @@ export function HexScriptEditor({
             />
           )}
         </div>
+
+        <div
+          ref={actionFooterRef}
+          data-testid="editor-action-footer"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-background/60 px-3 py-2"
+        >
+          <span className="text-[11px] text-muted-foreground">
+            <kbd className="rounded border border-border bg-card px-1 py-0.5 font-mono text-[10px]">
+              Ctrl+M
+            </kbd>{" "}
+            Tab focus ·{" "}
+            <kbd className="rounded border border-border bg-card px-1 py-0.5 font-mono text-[10px]">
+              Shift+Esc
+            </kbd>{" "}
+            Exit editor
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {onSimulate && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onSimulate}
+                disabled={effectiveReadOnly || phase === "LOBBY" || phase === "EXECUTING"}
+              >
+                <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                Simulate
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onValidate}
+              disabled={validating}
+            >
+              {validating ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {validating ? "Checking..." : "Check Syntax"}
+            </Button>
+
+            {!hideSubmitButton && (
+              <Button
+                type="button"
+                variant={phase === "REVISION" && !isDirty ? "outline" : "default"}
+                size="sm"
+                onClick={onSubmitPlan}
+                disabled={submitDisabled}
+              >
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                {submitLabel}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {recentScriptError && (
+          <div
+            role="alert"
+            data-testid="editor-recent-script-error"
+            className="flex items-start gap-2 rounded-lg border border-destructive/50 bg-destructive/15 px-3 py-2 text-xs text-destructive-foreground"
+          >
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+            <span className="font-mono">{recentScriptError}</span>
+          </div>
+        )}
 
         {(myVariables !== undefined ||
           viewerTelemetry !== undefined ||
@@ -820,9 +894,20 @@ export function HexScriptEditor({
                           : 0;
                         onChangeRandomSeed(clamped);
                       }}
-                      className="h-6 w-16 rounded border border-input bg-background px-1.5 font-mono text-[11px] text-foreground"
+                      className="h-8 w-16 rounded border border-input bg-background px-1.5 font-mono text-xs tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                   </label>
+                )}
+                {onViewSimOnBoard && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onViewSimOnBoard}
+                    className="h-8 px-2.5 text-xs lg:hidden"
+                  >
+                    View Path on Board
+                  </Button>
                 )}
                 {onClearSimulation && (
                   <Button
@@ -830,9 +915,9 @@ export function HexScriptEditor({
                     variant="ghost"
                     size="sm"
                     onClick={onClearSimulation}
-                    className="h-6 px-2 text-[11px]"
+                    className="h-8 px-2.5 text-xs"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                     Clear Preview
                   </Button>
                 )}

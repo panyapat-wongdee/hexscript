@@ -1,6 +1,7 @@
 "use client";
 
-import { FastForward, Pause, Play, Sparkles, StepForward } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, FastForward, Pause, Play, Sparkles, StepForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -17,6 +18,9 @@ export interface PlaybackControlsProps {
   speed: PlaybackSpeed;
   autoPlay: boolean;
   unlimitedTimers?: boolean;
+  isDirty?: boolean;
+  revCost?: number;
+  onRevisePlan?: () => void;
   onExecuteTurn: () => void;
   onSetAutoPlay: (enabled: boolean) => void;
   onSetPlayback: (paused: boolean | null, speed: PlaybackSpeed | null) => void;
@@ -76,12 +80,26 @@ export function PlaybackControls({
   speed,
   autoPlay,
   unlimitedTimers = true,
+  isDirty = false,
+  revCost = 0,
+  onRevisePlan,
   onExecuteTurn,
   onSetAutoPlay,
   onSetPlayback,
   onStepPlayback,
 }: PlaybackControlsProps) {
+  const [confirmingDirtyRun, setConfirmingDirtyRun] = useState(false);
   const canExecute = phase === "REVISION" && activeSeatIndex === viewerSeat;
+  const showDirtyConfirm = confirmingDirtyRun && isDirty && canExecute;
+
+  function handleRunTurnClick() {
+    if (isDirty) {
+      setConfirmingDirtyRun(true);
+      return;
+    }
+    setConfirmingDirtyRun(false);
+    onExecuteTurn();
+  }
   const autoPlayDisabled = phase === "GAME_OVER";
   const playbackAllowed = canControlPlayback(
     mode,
@@ -119,11 +137,11 @@ export function PlaybackControls({
           <Button
             type="button"
             size="sm"
-            onClick={onExecuteTurn}
+            onClick={handleRunTurnClick}
             disabled={!canExecute}
             className="min-w-[120px]"
           >
-            <Play className="h-3.5 w-3.5" />
+            <Play className="h-3.5 w-3.5" aria-hidden="true" />
             Run Turn
           </Button>
 
@@ -144,6 +162,55 @@ export function PlaybackControls({
             />
           </div>
         </div>
+
+        {showDirtyConfirm && (
+          <div
+            role="alert"
+            data-testid="dirty-run-confirm-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs text-amber-100"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+              Unsaved edits in your script — revise first or run old plan?
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onRevisePlan && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 px-2.5 text-xs tabular-nums"
+                  onClick={() => {
+                    setConfirmingDirtyRun(false);
+                    onRevisePlan();
+                  }}
+                >
+                  Revise Plan{revCost > 0 ? ` (-${revCost})` : ""}
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 border-amber-500/50 px-2.5 text-xs text-amber-100 hover:bg-amber-500/20"
+                onClick={() => {
+                  setConfirmingDirtyRun(false);
+                  onExecuteTurn();
+                }}
+              >
+                Run Anyway
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-8 px-2 text-xs text-amber-200"
+                onClick={() => setConfirmingDirtyRun(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
           <Button
@@ -212,7 +279,7 @@ export function PlaybackControls({
                   aria-pressed={isSelected}
                   onClick={() => onSetPlayback(null, option.value)}
                   className={cn(
-                    "h-7 px-2 font-mono text-[11px]",
+                    "h-8 px-2.5 font-mono text-xs tabular-nums",
                     !isSelected && "text-muted-foreground"
                   )}
                 >

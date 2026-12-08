@@ -10,12 +10,14 @@ import {
   Eye,
   Loader2,
   LogOut,
+  MoreHorizontal,
   RefreshCw,
   Trash2,
   Volume2,
   VolumeX,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -176,9 +178,9 @@ function PhaseCountdown({
       data-testid="header-countdown-timer"
       data-urgent={isUrgent ? "true" : "false"}
       className={cn(
-        "gap-1.5 px-3 py-1 font-mono text-xs",
+        "gap-1.5 px-3 py-1 font-mono text-xs tabular-nums",
         isUrgent
-          ? "border-rose-500/60 bg-rose-500/15 text-rose-300 animate-pulse"
+          ? "border-rose-500/60 bg-rose-500/15 text-rose-300 animate-pulse motion-reduce:animate-none"
           : "border-amber-500/40 bg-amber-500/10 text-amber-200"
       )}
     >
@@ -219,6 +221,7 @@ export function MatchHeader({
 }: MatchHeaderProps) {
   const isSpectator = viewerSeat < 0;
   const [copied, setCopied] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [confirmingResignKey, setConfirmingResignKey] = useState<string | null>(null);
   const [confirmingCloseKey, setConfirmingCloseKey] = useState<string | null>(null);
   const resignContextKey = `${roomId}:${realTurn}:${phase}`;
@@ -299,10 +302,11 @@ export function MatchHeader({
 
   return (
     <header
-      className="flex flex-col gap-3 rounded-xl border border-border bg-card/90 p-4 shadow-sm backdrop-blur-sm"
+      className="sticky top-0 z-30 flex flex-col gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-sm sm:p-4"
       data-testid="match-header"
     >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <h1 className="sr-only">Match {roomId}</h1>
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href="/"
@@ -374,7 +378,7 @@ export function MatchHeader({
 
       <div className="flex flex-wrap items-center gap-2.5">
         <div
-          className="flex items-center gap-3 rounded-lg border border-border/80 bg-background/70 px-3 py-1.5 text-xs"
+          className="flex items-center gap-3 rounded-lg border border-border/80 bg-background/70 px-3 py-1.5 text-xs tabular-nums"
           data-testid="header-turn-counters"
         >
           <span>
@@ -383,7 +387,7 @@ export function MatchHeader({
               {realTurn}
             </span>
           </span>
-          <span className="text-border">•</span>
+          <span className="text-border" aria-hidden="true">•</span>
           <span>
             <span className="text-muted-foreground">Total Turn </span>
             <span className="font-mono font-semibold text-foreground">
@@ -434,9 +438,9 @@ export function MatchHeader({
         {showClosingBadge && evictionRemainingMs !== null && (
           <Badge
             variant="outline"
-            className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono text-[11px] text-amber-200"
+            className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono text-xs tabular-nums text-amber-200"
           >
-            <Clock className="h-3 w-3" />
+            <Clock className="h-3 w-3" aria-hidden="true" />
             Closes in {formatRemainingMs(evictionRemainingMs)}
           </Badge>
         )}
@@ -449,11 +453,30 @@ export function MatchHeader({
             className="h-8 gap-1.5 text-xs"
             onClick={onReconnect}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Reconnect
           </Button>
         )}
 
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="h-8 w-8 lg:hidden"
+          aria-expanded={mobileMenuOpen}
+          aria-label="Match actions menu"
+          title="More match actions"
+          data-testid="mobile-header-menu-toggle"
+          onClick={() => setMobileMenuOpen((prev) => !prev)}
+        >
+          {mobileMenuOpen ? (
+            <X className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+          )}
+        </Button>
+
+        <div className="hidden flex-wrap items-center gap-2 lg:flex">
         {onToggleSfx && (
           <div className="flex items-center gap-1.5">
             <Button
@@ -482,7 +505,7 @@ export function MatchHeader({
                 aria-label="Sound effects volume"
                 title={`Sound effects volume: ${Math.round(sfxVolume * 100)}%`}
                 onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
-                className="hidden h-1.5 w-14 cursor-pointer accent-primary sm:block"
+                className="hidden h-1.5 w-14 cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
               />
             )}
           </div>
@@ -617,18 +640,211 @@ export function MatchHeader({
               )}
             </Button>
           ))}
+        </div>
       </div>
       </div>
 
+      {mobileMenuOpen && (
+        <div
+          data-testid="mobile-header-menu-popover"
+          className="flex flex-col gap-2.5 rounded-lg border border-border bg-background/95 p-3 lg:hidden"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {onToggleSfx && (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={onToggleSfx}
+                  aria-pressed={sfxMuted}
+                >
+                  {sfxMuted ? (
+                    <VolumeX className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  )}
+                  {sfxMuted ? "Unmute SFX" : "Mute SFX"}
+                </Button>
+                {onChangeSfxVolume && (
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(sfxVolume * 100)}
+                    aria-label="Mobile sound effects volume"
+                    onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
+                    className="h-1.5 w-20 cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                )}
+              </div>
+            )}
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 text-xs"
+              onClick={() => {
+                onSyncRoom();
+                setMobileMenuOpen(false);
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Re-sync
+            </Button>
+
+            {isSpectator && onLeaveSpectate && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={onLeaveSpectate}
+                disabled={leavingSpectate}
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                Leave Spectate
+              </Button>
+            )}
+
+            {!isSpectator &&
+              onResign &&
+              (phase === "INIT_PLANNING" ||
+                phase === "EXECUTING" ||
+                phase === "REVISION") &&
+              (confirmingResign ? (
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="h-8 gap-1 px-2.5 text-xs"
+                    onClick={() => {
+                      setConfirmingResignKey(null);
+                      setMobileMenuOpen(false);
+                      onResign();
+                    }}
+                    disabled={resigning}
+                  >
+                    Confirm Resign
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 px-2 text-xs"
+                    onClick={() => setConfirmingResignKey(null)}
+                    disabled={resigning}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-rose-500/40 px-2.5 text-xs text-rose-300 hover:bg-rose-500/15"
+                  onClick={() => {
+                    setConfirmingCloseKey(null);
+                    setConfirmingResignKey(resignContextKey);
+                  }}
+                  disabled={resigning}
+                >
+                  Resign
+                </Button>
+              ))}
+
+            {!isSpectator &&
+              onCloseRoom &&
+              (confirmingClose ? (
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="h-8 gap-1 px-2.5 text-xs"
+                    onClick={() => {
+                      setConfirmingCloseKey(null);
+                      setMobileMenuOpen(false);
+                      onCloseRoom();
+                    }}
+                    disabled={closingRoom}
+                  >
+                    Confirm Close
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 px-2 text-xs"
+                    onClick={() => setConfirmingCloseKey(null)}
+                    disabled={closingRoom}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={() => {
+                    setConfirmingResignKey(null);
+                    setConfirmingCloseKey(resignContextKey);
+                  }}
+                  disabled={closingRoom}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Close Room
+                </Button>
+              ))}
+          </div>
+
+          {showEmoteStrip && (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2">
+              <span className="mr-1 text-xs font-medium text-muted-foreground">
+                Emotes:
+              </span>
+              {EMOTE_PRESETS.map((preset) => (
+                <Button
+                  key={preset.emote}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 px-2.5 text-xs"
+                  disabled={emoteCooldownActive}
+                  onClick={() => {
+                    handleEmoteClick(preset.emote);
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  {preset.label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {(showEmoteStrip || activeEmote) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+        <div
+          className={cn(
+            "flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5",
+            activeEmote ? "flex" : "hidden lg:flex"
+          )}
+        >
           {showEmoteStrip ? (
             <div
-              className="flex flex-wrap items-center gap-1.5"
+              className="hidden flex-wrap items-center gap-1.5 lg:flex"
               role="group"
               aria-label="Quick emotes"
             >
-              <span className="mr-1 text-[11px] font-medium text-muted-foreground">
+              <span className="mr-1 text-xs font-medium text-muted-foreground">
                 Quick Emotes:
               </span>
               {EMOTE_PRESETS.map((preset) => (
@@ -637,7 +853,7 @@ export function MatchHeader({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-7 px-2 text-[11px]"
+                  className="h-8 px-2.5 text-xs"
                   disabled={emoteCooldownActive}
                   aria-label={`Emote ${preset.emote}`}
                   onClick={() => handleEmoteClick(preset.emote)}

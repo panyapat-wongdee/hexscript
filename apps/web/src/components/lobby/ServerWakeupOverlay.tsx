@@ -90,7 +90,7 @@ export function ServerWakeupOverlay({
             <span
               role="status"
               aria-live="polite"
-              className="font-mono font-semibold text-primary"
+              className="font-mono font-semibold tabular-nums text-primary"
             >
               {seconds}s elapsed
             </span>

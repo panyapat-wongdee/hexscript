@@ -19,10 +19,26 @@ export default async function ReplayPage({
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-screen items-center justify-center bg-background px-4">
+        <main
+          id="main-content"
+          role="status"
+          aria-live="polite"
+          className="hex-tactical-bg flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-8"
+        >
           <div className="flex flex-col items-center gap-3 text-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
+            <div
+              aria-hidden="true"
+              className="h-8 w-8 animate-spin rounded-full border-2 border-primary/30 border-t-primary motion-reduce:animate-none"
+            />
             <p className="text-sm text-muted-foreground">Loading Replay Theater…</p>
+          </div>
+          <div
+            aria-hidden="true"
+            className="grid w-full max-w-6xl grid-cols-1 gap-4 lg:grid-cols-[260px_1fr_320px]"
+          >
+            <div className="h-64 animate-pulse rounded-xl border border-border/60 bg-card/50 motion-reduce:animate-none" />
+            <div className="h-64 animate-pulse rounded-xl border border-border/60 bg-card/50 motion-reduce:animate-none" />
+            <div className="h-64 animate-pulse rounded-xl border border-border/60 bg-card/50 motion-reduce:animate-none" />
           </div>
         </main>
       }
