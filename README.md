@@ -1,5 +1,8 @@
 # HexScript
 
+[![HexScript CI](https://github.com/panyapat-wongdee/hexscript/actions/workflows/ci.yml/badge.svg)](https://github.com/panyapat-wongdee/hexscript/actions/workflows/ci.yml)
+[![CodeQL SAST](https://github.com/panyapat-wongdee/hexscript/actions/workflows/codeql.yml/badge.svg)](https://github.com/panyapat-wongdee/hexscript/actions/workflows/codeql.yml)
+
 > **Programmable Hex-Grid Strategy Game** — Write tactical control scripts in a custom domain-specific language to command your City Crew, expand hexagonal territory, manage resources, and outmaneuver opponents in real time.
 
 ---
@@ -52,13 +55,14 @@ flowchart LR
 
 ```text
 hexscript/
-├── .github/workflows/       # GitHub Actions CI (server-ci, web-ci, docker-ci, repo-hygiene)
+├── .github/workflows/       # GitHub Actions CI (`ci.yml`), CodeQL SAST (`codeql.yml`), & GHCR/Cloud Run CD (`release.yml`)
 ├── apps/
 │   ├── server/              # Java 25 LTS + Spring Boot 4.2.0 + Gradle 9.9.3 backend + Dockerfile
 │   └── web/                 # Next.js 16 standalone + React 19 + Tailwind v4 frontend + Dockerfile
 ├── docs/
-│   ├── architecture.md      # Backend & frontend architecture reference
-│   ├── deployment.md        # Cloud deployment (Render / Railway / Fly.io + Vercel) & Docker guide
+│   ├── architecture.md      # Backend, frontend & scaling roadmap architecture reference
+│   ├── deployment.md        # Cloud deployment (Render / Railway / Fly.io / Cloud Run + Vercel) & Docker guide
+│   ├── runbook.md           # Operational runbook (probes, OOM, rate limits, shutdown, rollbacks)
 │   ├── language-spec.md     # HexScript Construction Plan grammar & semantics
 │   ├── openapi.yaml         # OpenAPI 3.1 REST & x-stomp-endpoints contract
 │   ├── parity/              # Shared Java <-> TypeScript syntax & execution parity corpora
@@ -66,7 +70,8 @@ hexscript/
 ├── deploy/
 │   └── cloudrun-service.yaml # Google Cloud Run single-instance service template
 ├── docker-compose.yml       # Full-stack multi-container orchestration with healthchecks
-└── render.yaml              # Render Blueprint for containerized backend deployment
+├── render.yaml              # Render Blueprint for containerized backend deployment
+└── SECURITY.md              # Vulnerability disclosure policy & supported versions
 ```
 
 ---
@@ -77,9 +82,9 @@ hexscript/
 | --- | --- |
 | **Backend Core** | Java 25 LTS (Temurin), Spring Boot 4.2.0, Gradle 9.9.3, Virtual Threads (`spring.threads.virtual.enabled=true`), Java `record` DTOs |
 | **Language Engine** | Hand-written `PlanTokenizer`, Recursive-Descent `PlanParser` (depth-bounded), `PlanExecutor` with injected `GameContext` & structured diagnostics |
-| **Real-Time & Multi-Room** | REST (`/api/rooms`, `/api/plans/validate`, `/api/health`), 3-room cap with `1m` `GAME_OVER` / `10m` idle auto-eviction, manual `DELETE /api/rooms/{roomId}`, STOMP WebSocket (`/ws`), `X-Seat-Token` auth, `/user/queue/state` Fog-of-War views, `TurnScheduler`, optional timers |
+| **Real-Time & Multi-Room** | REST (`/api/rooms`, `/api/plans/validate`, `/api/health`, `/api/health/live`, `/api/health/ready`), 3-room cap with `1m` `GAME_OVER` / `10m` idle auto-eviction, manual `DELETE /api/rooms/{roomId}`, STOMP WebSocket (`/ws`), `X-Seat-Token` auth, `/user/queue/state` Fog-of-War views, `TurnScheduler`, optional timers |
 | **Frontend** | Next.js 16 (App Router, `standalone`), React 19, TypeScript (strict), Tailwind CSS v4, shadcn/ui, Monaco Editor, Motion, Zustand, `@stomp/stompjs`, Public Room Browser & on-demand cold-start wake-up UX |
-| **Testing, Containers & DevOps** | JUnit 5 + JaCoCo + Spring Boot 4 / STOMP integration tests, Vitest + V8 coverage + React Testing Library, ESLint 10, Playwright E2E (desktop + mobile), Trivy CVE scans, Multi-stage Dockerfiles + Docker Compose, GitHub Actions CI |
+| **Testing, Containers & DevOps** | JUnit 5 + JaCoCo + Spring Boot 4 / STOMP integration tests, Vitest + V8 coverage + React Testing Library, ESLint 10, Playwright E2E (desktop + mobile), CodeQL SAST & Trivy CVE/SARIF scans, Multi-stage Dockerfiles + Docker Compose, GitHub Actions CI & GHCR/Cloud Run SLSA release workflow (`.github/workflows/release.yml`) |
 
 ---
 
@@ -158,8 +163,10 @@ HexScript is ready for split Cloud deployment (**Vercel** for `apps/web` + **Ren
 
 ## Documentation
 
-- [Architecture Overview](docs/architecture.md)
+- [Architecture Overview](docs/architecture.md) ([Scaling Roadmap & Architecture Tradeoffs](docs/architecture.md#5-scaling-roadmap--architecture-tradeoffs))
 - [Cloud & Docker Deployment Guide](docs/deployment.md)
+- [Operational Runbook](docs/runbook.md)
+- [Security Policy](SECURITY.md)
 - [Construction Plan Language Specification](docs/language-spec.md)
 - [OpenAPI 3.1 API Specification](docs/openapi.yaml)
 - [Shared Java ↔ TypeScript DSL Syntax Parity Corpus](docs/parity/hexscript-corpus.json)

@@ -25,6 +25,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
+  /api/health/live:
+    get:
+      summary: Process liveness probe
+      responses:
+        "200":
+          description: Server process is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/health/ready:
+    get:
+      summary: Service readiness probe and operational metrics snapshot
+      responses:
+        "200":
+          description: Server is ready to accept traffic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: Server is shutting down (SHUTTING_DOWN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
   /api/rooms:
     get:
       summary: List active rooms for lobby browser
@@ -441,7 +467,7 @@ components:
       enum: [BALANCED, RUSHER, ECONOMIST, FORTRESS, HUNTER]
     EmoteType:
       type: string
-      enum: [GREET, GOOD_LUCK, NICE_MOVE, GG, THINKING]
+      enum: [GLHF, NICE_MOVE, GOOD_SHOT, THINKING, GG, CLOSE_CALL]
     HealthResponse:
       type: object
       required: [status, service]
@@ -635,10 +661,10 @@ components:
         serverNowEpochMs: { type: integer }
     PlayerSummaryView:
       type: object
-      required: [seatIndex, displayName, bot, joined, submittedInitialPlan, autoPlay, defeated, connected]
+      required: [seatIndex, bot, joined, submittedInitialPlan, autoPlay, defeated, connected]
       properties:
         seatIndex: { type: integer }
-        displayName: { type: string }
+        displayName: { type: [string, "null"] }
         bot: { type: boolean }
         botDifficulty:
           oneOf:
@@ -662,9 +688,9 @@ components:
       properties:
         row: { type: integer }
         col: { type: integer }
-        visibility: { type: string, enum: [OWNED, SCOUTED, ENEMY, FOG] }
+        visibility: { type: string, enum: [OWNED, SCOUTED, ENEMY, NEUTRAL, FOG] }
         ownerSeat: { type: [integer, "null"] }
-        type: { type: string, enum: [CITY_CENTER, CLAIMED, NEUTRAL, HIDDEN] }
+        type: { type: string, enum: [CITY_CENTER, TERRITORY, NEUTRAL, HIDDEN] }
         deposit: { type: [integer, "null"] }
         terrain: { type: string, enum: [NORMAL, GOLD_VEIN, OBSTACLE, FORTRESS, RUIN, WATCHTOWER] }
     TurnEventView:
@@ -865,7 +891,7 @@ components:
           items: { type: integer }
     MatchReplayResponse:
       type: object
-      required: [version, roomId, mode, config, recordedAtEpochMs, players, initialTiles, events, finalPlans]
+      required: [version, roomId, mode, config, recordedAtEpochMs, players, initialTiles, events, finalPlans, truncated]
       properties:
         version: { type: string, const: HexScriptReplayV1 }
         roomId: { type: string }
@@ -886,3 +912,4 @@ components:
         finalPlans:
           type: object
           additionalProperties: { type: string }
+        truncated: { type: boolean }
