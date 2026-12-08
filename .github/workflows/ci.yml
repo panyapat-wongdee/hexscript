@@ -107,6 +107,9 @@ jobs:
     name: Docker Compose Build & Container Smoke Test
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -124,11 +127,46 @@ jobs:
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
 
-      - name: Build Docker Compose images
-        env:
-          DOCKER_BUILDKIT: "1"
-          COMPOSE_PROJECT_NAME: hexscript
-        run: docker compose build
+      - name: Build server image with Buildx GHA cache
+        uses: docker/build-push-action@48aba3b46d1b11ec4f1cb759605d663ac2f54242 # v6.15.0
+        with:
+          context: ./apps/server
+          file: ./apps/server/Dockerfile
+          load: true
+          tags: hexscript-server:latest
+          cache-from: type=gha,scope=ci-server
+          cache-to: type=gha,mode=max,scope=ci-server
+
+      - name: Build web image with Buildx GHA cache
+        uses: docker/build-push-action@48aba3b46d1b11ec4f1cb759605d663ac2f54242 # v6.15.0
+        with:
+          context: ./apps/web
+          file: ./apps/web/Dockerfile
+          load: true
+          tags: hexscript-web:latest
+          build-args: |
+            NEXT_PUBLIC_API_URL=http://localhost:8080
+            NEXT_PUBLIC_WS_URL=ws://localhost:8080/ws
+            NEXT_PUBLIC_SITE_URL=http://localhost:3000
+          cache-from: type=gha,scope=ci-web
+          cache-to: type=gha,mode=max,scope=ci-web
+
+      - name: Generate Trivy SARIF report for server image
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          image-ref: hexscript-server:latest
+          format: sarif
+          output: trivy-server.sarif
+          severity: MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: true
+
+      - name: Upload server Trivy SARIF to GitHub Security
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-server.sarif
+          category: trivy-server-image
 
       - name: Scan built server image for High/Critical CVEs
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
@@ -138,6 +176,23 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+
+      - name: Generate Trivy SARIF report for web image
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          image-ref: hexscript-web:latest
+          format: sarif
+          output: trivy-web.sarif
+          severity: MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: true
+
+      - name: Upload web Trivy SARIF to GitHub Security
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-web.sarif
+          category: trivy-web-image
 
       - name: Scan built web image for High/Critical CVEs
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
@@ -151,7 +206,7 @@ jobs:
       - name: Start stack and wait for healthy containers
         env:
           COMPOSE_PROJECT_NAME: hexscript
-        run: docker compose up -d --wait --wait-timeout 120
+        run: docker compose up -d --no-build --wait --wait-timeout 120
 
       - name: Run live container smoke tests
         run: |

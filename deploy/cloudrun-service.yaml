@@ -1,3 +1,10 @@
+# TEMPLATE MANIFEST — DO NOT APPLY VERBATIM.
+# Before running `gcloud run services replace deploy/cloudrun-service.yaml`, substitute:
+#   - PROJECT_ID (serviceAccountName and Artifact Registry image path)
+#   - REGION (Artifact Registry region)
+#   - DIGEST (immutable @sha256 digest of the built apps/server image)
+#   - CORS_ALLOWED_ORIGINS (your production frontend origin, e.g. https://hexscript.example.com)
+# Note: `maxScale: "1"` is mandatory while room state and STOMP broker remain in-memory.
 apiVersion: serving.knative.dev/v1
 kind: Service
 metadata:
