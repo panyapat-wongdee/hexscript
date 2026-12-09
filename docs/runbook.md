@@ -4,6 +4,20 @@ This runbook covers day-2 operations, incident triage, and rollback procedures f
 
 ---
 
+## Operational Limits Quick-Reference
+
+| Limit / Policy | Default | Env Var / Property |
+| --- | --- | --- |
+| Concurrent active rooms | `3` | `HEXSCRIPT_MAX_ROOMS` |
+| Max REST request body | `256 KiB` (`262144` bytes) | `HEXSCRIPT_MAX_REQUEST_BODY_BYTES` |
+| Max WebSocket connections per IP | `8` | `HEXSCRIPT_WS_MAX_CONNECTIONS_PER_IP` |
+| WebSocket idle / first-message timeout | `60s` / `5s` | `HEXSCRIPT_WS_MAX_SESSION_IDLE_TIMEOUT_MS` / `HEXSCRIPT_WS_TIME_TO_FIRST_MESSAGE_MS` |
+| Finished / Idle room eviction TTL | `1 min` / `10 min` | `HEXSCRIPT_FINISHED_TTL_MS` / `HEXSCRIPT_IDLE_TTL_MS` |
+| Player disconnect / Abandoned room grace | `60s` / `60s` | `HEXSCRIPT_PLAYER_DISCONNECT_GRACE_MS` / `HEXSCRIPT_ABANDONED_ROOM_GRACE_MS` |
+| STOMP per-seat rate limits (10s window) | `/plan` `15`, `/sync` `10`, `/playback*` `30`, `/turn/execute` `20`, `/emote` `10`, `/resign` `5` | Built into `RoomWebSocketController` |
+
+---
+
 ## 1. Health & Readiness Endpoints
 
 | Endpoint | Purpose | Healthy | Draining / Unhealthy |

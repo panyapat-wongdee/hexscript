@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="HexScript emblem">
+  <defs>
+    <linearGradient id="hs-bg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#090d14"/>
+    </linearGradient>
+    <linearGradient id="hs-grad" x1="48" y1="24" x2="208" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="52%" stop-color="#14b8a6"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="hs-chevron" x1="76" y1="88" x2="180" y2="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Deep navy rounded backdrop -->
+  <rect width="256" height="256" rx="48" fill="url(#hs-bg)"/>
+
+  <!-- Subtle internal hex-circuit geometry -->
+  <g stroke="#14b8a6" stroke-opacity="0.24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="128,108 145,118 145,138 128,148 111,138 111,118"/>
+    <line x1="128" y1="42" x2="128" y2="108"/>
+    <line x1="128" y1="148" x2="128" y2="214"/>
+    <line x1="56" y1="128" x2="72" y2="128"/>
+    <line x1="184" y1="128" x2="200" y2="128"/>
+    <polyline points="104,56 128,70 152,56"/>
+    <polyline points="104,200 128,186 152,200"/>
+    <circle cx="128" cy="70" r="4" fill="#22d3ee" fill-opacity="0.45"/>
+    <circle cx="128" cy="186" r="4" fill="#10b981" fill-opacity="0.45"/>
+  </g>
+
+  <!-- Double-stroke outer hexagon -->
+  <polygon
+    points="128,22 220,75 220,181 128,234 36,181 36,75"
+    stroke="url(#hs-grad)"
+    stroke-width="10"
+    stroke-linejoin="round"
+  />
+  <polygon
+    points="128,38 206,83 206,173 128,218 50,173 50,83"
+    stroke="url(#hs-grad)"
+    stroke-opacity="0.38"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Bold <> code brackets -->
+  <path
+    d="M116 86 L72 128 L116 170"
+    stroke="url(#hs-chevron)"
+    stroke-width="16"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M140 86 L184 128 L140 170"
+    stroke="url(#hs-chevron)"
+    stroke-width="16"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

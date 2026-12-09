@@ -13,7 +13,7 @@ Security updates are applied to the latest commit on `main` and the most recent 
 
 Please **do not** open a public GitHub issue for suspected security vulnerabilities (including WebSocket/STOMP authorization bypasses, Fog-of-War data leaks, DoS/resource-exhaustion bugs, or container/dependency CVEs).
 
-Instead, report vulnerabilities privately via **GitHub Security Advisories** (**Security → Advisories → Report a vulnerability** in this repository).
+Instead, report vulnerabilities privately via **[GitHub Security Advisories](https://github.com/panyapat-wongdee/hexscript/security/advisories/new)** (**Security → Advisories → Report a vulnerability** in this repository).
 
 Please include:
 1. A clear description of the issue and affected component (`apps/server`, `apps/web`, or deployment config).

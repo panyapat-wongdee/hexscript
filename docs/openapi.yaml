@@ -478,6 +478,8 @@ components:
         service:
           type: string
           const: hexscript-server
+        version:
+          type: string
         activeRooms:
           type: integer
           minimum: 0

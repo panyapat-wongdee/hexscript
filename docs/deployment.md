@@ -7,6 +7,27 @@ HexScript is split into two deployable services inside this monorepo:
 
 > **Note:** Room and game state is held in memory (`RoomManager`), so deploy `apps/server` as a **single instance** (1 replica).
 
+```mermaid
+flowchart TB
+    Browser["Player Browser (Desktop / Mobile)"]
+    subgraph Edge ["Vercel (apps/web — Next.js 16)"]
+        Web["App Router SSR + Static Assets + CSP"]
+    end
+    subgraph Backend ["Render / Cloud Run / Fly.io (apps/server — 1 Instance)"]
+        Proxy["HTTPS / WSS Edge Proxy (X-Forwarded-For)"]
+        JVM["Java 25 + Spring Boot 4.2 (AppCDS, Virtual Threads)"]
+        Probes["Probes: /api/health/live & /api/health/ready"]
+        Rooms["In-Memory RoomManager (max 3 rooms) + TurnScheduler"]
+        Proxy --> JVM
+        JVM --- Probes
+        JVM --- Rooms
+    end
+
+    Browser -- "HTTPS (Page Load & Assets)" --> Web
+    Browser -- "HTTPS REST (/api/rooms, /api/plans/validate, /api/health)" --> Proxy
+    Browser <-- "WSS STOMP (/ws — X-Seat-Token, SNAPSHOT / DELTA)" --> Proxy
+```
+
 ---
 
 ## 1. Deploy the Backend (`apps/server`)
@@ -67,7 +88,7 @@ Steps:
    - `NEXT_PUBLIC_SITE_URL` = `https://<your-frontend-domain>` (canonical URL used for `metadataBase`, `robots.txt`, and `sitemap.xml`)
 5. Deploy and copy your assigned Vercel URL (e.g. `https://hexscript.vercel.app`).
 
-> **Important:** `NEXT_PUBLIC_*` variables are inlined into the Next.js client bundle and its `Content-Security-Policy` `connect-src` allowlist at build time. Always supply both `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` in cloud production builds, and trigger a fresh Vercel deployment whenever either changes.
+> **Important:** `NEXT_PUBLIC_*` variables are inlined into the Next.js client bundle and its `Content-Security-Policy` `connect-src` allowlist (`apps/web/next.config.ts`) at build time. If omitted in a production build, `connect-src` falls back to `http://localhost:8080` / `ws://localhost:8080`, which will block browser API/WebSocket requests on a public domain. Always supply both `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` in cloud production builds, and trigger a fresh Vercel deployment whenever either changes.
 
 ---
 
@@ -160,6 +181,10 @@ docker compose up --build -d
 | `HEXSCRIPT_RATE_LIMIT_ENABLED` | `true` | Enables per-IP HTTP rate limiting (`RateLimitFilter`) |
 | `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS` | `false` | Set `true` behind trusted reverse proxies (Render, Cloud Run, Railway, Fly.io, Nginx) |
 | `HEXSCRIPT_MAX_REQUEST_BODY_BYTES` | `262144` | Maximum REST JSON request body size (`256 KiB`; returns `413 PAYLOAD_TOO_LARGE`) |
+| `HEXSCRIPT_SHUTDOWN_FLUSH_DELAY_MS` | `250` | Delay (ms) after broadcasting `503 SERVER_RESTARTING` before broker/Tomcat teardown |
+| `HEXSCRIPT_WS_TIME_TO_FIRST_MESSAGE_MS` | `5000` | Maximum time (ms) a newly opened WebSocket may stay open before sending STOMP `CONNECT` |
+| `HEXSCRIPT_WS_MAX_SESSION_IDLE_TIMEOUT_MS` | `60000` | Maximum idle WebSocket timeout (ms) before server closes an inactive connection |
+| `HEXSCRIPT_WS_MAX_CONNECTIONS_PER_IP` | `8` | Maximum concurrent WebSocket connections allowed per client IP |
 | `HEXSCRIPT_LOG_FORMAT` | *(empty)* | Structured log format (empty for plain console text, or `ecs` / `gelf` / `logstash` for Cloud Run JSON logs) |
 | `JAVA_OPTS` | See Dockerfile | JVM heap/GC/stack tuning (`-XX:+ExitOnOutOfMemoryError -Xss256k`) |
 

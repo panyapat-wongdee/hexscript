@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" fill="none" role="img" aria-label="HexScript — Deterministic Turn-Based Hex Strategy Powered by a Custom DSL">
+  <defs>
+    <linearGradient id="bg-light" x1="0" y1="0" x2="1200" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="60%" stop-color="#f1f5f9"/>
+      <stop offset="100%" stop-color="#ecfeff"/>
+    </linearGradient>
+    <radialGradient id="glow-light-left" cx="170" cy="150" r="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#f8fafc" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="brand-grad-light" x1="90" y1="60" x2="250" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0891b2"/>
+      <stop offset="50%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="icon-grad" x1="48" y1="24" x2="208" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="52%" stop-color="#14b8a6"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <pattern id="hex-mesh-light" width="56" height="96" patternUnits="userSpaceOnUse">
+      <path d="M28 0 L56 16 L56 48 L28 64 L0 48 L0 16 Z M28 64 L28 96 M56 48 L56 80 M0 48 L0 80" stroke="#cbd5e1" stroke-width="1" fill="none" opacity="0.6"/>
+    </pattern>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="300" rx="20" fill="url(#bg-light)"/>
+  <rect width="1200" height="300" rx="20" fill="url(#hex-mesh-light)"/>
+  <rect width="1200" height="300" rx="20" fill="url(#glow-light-left)"/>
+  <rect x="1" y="1" width="1198" height="298" rx="19" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Decorative right-side tactical hex cluster -->
+  <g transform="translate(960, 48)" opacity="0.35">
+    <polygon points="60,10 104,35 104,85 60,110 16,85 16,35" stroke="#0891b2" stroke-width="1.5" fill="#ccfbf1" fill-opacity="0.55"/>
+    <polygon points="148,10 192,35 192,85 148,110 104,85 104,35" stroke="#0f766e" stroke-width="1.2" fill="none"/>
+    <polygon points="104,85 148,110 148,160 104,185 60,160 60,110" stroke="#059669" stroke-width="1.5" fill="#d1fae5" fill-opacity="0.5"/>
+    <polygon points="16,85 60,110 60,160 16,185 -28,160 -28,110" stroke="#94a3b8" stroke-width="1.2" fill="none"/>
+    <circle cx="60" cy="60" r="6" fill="#0f766e"/>
+    <circle cx="104" cy="135" r="4" fill="#d97706"/>
+  </g>
+
+  <!-- Left brand emblem (dark tile badge for crisp contrast on light background) -->
+  <g transform="translate(76, 66) scale(0.65625)">
+    <rect width="256" height="256" rx="48" fill="#0b1120" stroke="#cbd5e1" stroke-width="4"/>
+    <g stroke="#14b8a6" stroke-opacity="0.28" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="128,108 145,118 145,138 128,148 111,138 111,118"/>
+      <line x1="128" y1="42" x2="128" y2="108"/>
+      <line x1="128" y1="148" x2="128" y2="214"/>
+      <line x1="56" y1="128" x2="72" y2="128"/>
+      <line x1="184" y1="128" x2="200" y2="128"/>
+      <polyline points="104,56 128,70 152,56"/>
+      <polyline points="104,200 128,186 152,200"/>
+      <circle cx="128" cy="70" r="4" fill="#22d3ee" fill-opacity="0.55"/>
+      <circle cx="128" cy="186" r="4" fill="#10b981" fill-opacity="0.55"/>
+    </g>
+    <polygon points="128,22 220,75 220,181 128,234 36,181 36,75" stroke="url(#icon-grad)" stroke-width="10" stroke-linejoin="round"/>
+    <polygon points="128,38 206,83 206,173 128,218 50,173 50,83" stroke="url(#icon-grad)" stroke-opacity="0.4" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M116 86 L72 128 L116 170" stroke="url(#icon-grad)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M140 86 L184 128 L140 170" stroke="url(#icon-grad)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Wordmark & Subtitle -->
+  <text x="284" y="132" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="62" font-weight="800" letter-spacing="-1.5" fill="#0f172a">Hex<tspan fill="url(#brand-grad-light)">Script</tspan></text>
+  <text x="286" y="172" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="20" font-weight="500" fill="#475569">Deterministic Turn-Based Hex Strategy Powered by a Custom DSL</text>
+
+  <!-- Tech Stack Pills -->
+  <g transform="translate(286, 198)" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="600">
+    <rect x="0" y="0" width="214" height="34" rx="17" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <circle cx="18" cy="17" r="4" fill="#0891b2"/>
+    <text x="31" y="22" fill="#0f172a">Java 25 · Spring Boot</text>
+
+    <rect x="228" y="0" width="224" height="34" rx="17" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <circle cx="246" cy="17" r="4" fill="#0f766e"/>
+    <text x="259" y="22" fill="#0f172a">Next.js 16 · TypeScript</text>
+
+    <rect x="466" y="0" width="216" height="34" rx="17" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <circle cx="484" cy="17" r="4" fill="#059669"/>
+    <text x="497" y="22" fill="#0f172a">Monaco IDE · WebSocket</text>
+  </g>
+</svg>

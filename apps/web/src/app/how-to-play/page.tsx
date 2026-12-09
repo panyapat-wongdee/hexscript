@@ -193,9 +193,20 @@ export default function HowToPlayPage() {
     <div className="hex-tactical-bg min-h-dvh">
       <main id="main-content" className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
         <header className="flex flex-col gap-4 border-b border-border/80 pb-6 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
-            How to Play HexScript
-          </h1>
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icon.svg"
+              alt=""
+              aria-hidden="true"
+              width={24}
+              height={24}
+              className="h-6 w-6 shrink-0 rounded-md"
+            />
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">
+              How to Play HexScript
+            </h1>
+          </div>
 
           <div className="flex items-center gap-2">
             <Link

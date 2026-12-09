@@ -1,6 +1,6 @@
 # HexScript Monorepo Root .gitignore
 
-# === Agentic SDD Scratch ===
+# === Local Scratch ===
 .superpowers/
 
 # === Java / Gradle (apps/server) ===

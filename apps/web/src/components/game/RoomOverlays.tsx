@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import {
   HexScriptApiError,
   fetchRooms,
@@ -446,20 +447,20 @@ export function WaitingOpponentBanner({
         <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
           {canConvertToBot && onConvertToBot && (
             <div className="flex items-center gap-1.5">
-              <select
+              <Select
+                size="sm"
                 aria-label="Bot difficulty for instant match"
                 value={selectedBotDifficulty}
                 disabled={convertingToBot}
                 onChange={(e) =>
                   setSelectedBotDifficulty(e.target.value as BotDifficulty)
                 }
-                className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="EASY">Easy</option>
                 <option value="NORMAL">Normal</option>
                 <option value="HARD">Hard</option>
                 <option value="EXPERT">Expert</option>
-              </select>
+              </Select>
               <Button
                 type="button"
                 size="sm"
@@ -825,20 +826,20 @@ export function GameOverOverlay({
             )}
             {!isSpectator && canContinueVsBot && onContinueVsBot && (
               <div className="flex items-center gap-1.5">
-                <select
+                <Select
+                  size="sm"
                   aria-label="Bot difficulty for continuation"
                   value={botDifficulty}
                   onChange={(e) =>
                     setBotDifficulty(e.target.value as BotDifficulty)
                   }
                   disabled={continuingVsBot || closingRoom}
-                  className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="EASY">Easy</option>
                   <option value="NORMAL">Normal</option>
                   <option value="HARD">Hard</option>
                   <option value="EXPERT">Expert</option>
-                </select>
+                </Select>
                 <Button
                   type="button"
                   size="sm"

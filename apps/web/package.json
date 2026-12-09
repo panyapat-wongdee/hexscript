@@ -1,6 +1,15 @@
 {
   "name": "hexscript-web",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "Web client for HexScript — a deterministic turn-based hexagonal strategy game driven by a custom construction-plan DSL.",
+  "license": "MIT",
+  "author": "Panyapat Wongdee",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/panyapat-wongdee/hexscript.git",
+    "directory": "apps/web"
+  },
+  "homepage": "https://github.com/panyapat-wongdee/hexscript#readme",
   "private": true,
   "engines": {
     "node": ">=24"

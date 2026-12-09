@@ -1,0 +1,36 @@
+name: Feature Request
+description: Suggest a new gameplay mechanic, DSL capability, UI improvement, or tooling enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Gameplay / Engine (`apps/server`)
+        - HexScript DSL
+        - Web UI / UX / Accessibility (`apps/web`)
+        - Puzzles / Replay Theater
+        - DevOps / Deployment / Docs
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What problem does this solve or what experience does it improve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the behavior, API/UI design, or DSL syntax you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any alternative approaches or tradeoffs considered.

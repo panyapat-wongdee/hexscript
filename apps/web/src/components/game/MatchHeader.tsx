@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { RangeSlider } from "@/components/ui/range-slider";
 import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import type { StompConnectionStatus } from "@/lib/stompClient";
 import { cn } from "@/lib/utils";
@@ -316,7 +317,16 @@ export function MatchHeader({
             "gap-1.5 px-2.5"
           )}
         >
-          <ArrowLeft className="h-4 w-4" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icon.svg"
+            alt=""
+            aria-hidden="true"
+            width={24}
+            height={24}
+            className="h-6 w-6 shrink-0 rounded-md"
+          />
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Lobby
         </Link>
 
@@ -496,8 +506,7 @@ export function MatchHeader({
               )}
             </Button>
             {onChangeSfxVolume && (
-              <input
-                type="range"
+              <RangeSlider
                 min={0}
                 max={100}
                 step={5}
@@ -505,7 +514,7 @@ export function MatchHeader({
                 aria-label="Sound effects volume"
                 title={`Sound effects volume: ${Math.round(sfxVolume * 100)}%`}
                 onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
-                className="hidden h-1.5 w-14 cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
+                className="hidden w-14 sm:block"
               />
             )}
           </div>
@@ -668,15 +677,14 @@ export function MatchHeader({
                   {sfxMuted ? "Unmute SFX" : "Mute SFX"}
                 </Button>
                 {onChangeSfxVolume && (
-                  <input
-                    type="range"
+                  <RangeSlider
                     min={0}
                     max={100}
                     step={5}
                     value={Math.round(sfxVolume * 100)}
                     aria-label="Mobile sound effects volume"
                     onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
-                    className="h-1.5 w-20 cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="w-20"
                   />
                 )}
               </div>

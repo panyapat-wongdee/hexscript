@@ -571,7 +571,7 @@ describe("HexScriptEditor", () => {
     expect(onClearSimulation).toHaveBeenCalledTimes(1);
   });
 
-  it("includes Phase 2 Safe Expand snippet and validates all Cheat Sheet snippets cleanly", async () => {
+  it("includes Safe Expand snippet and validates all Cheat Sheet snippets cleanly", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(

@@ -16,6 +16,18 @@ export default function NotFound() {
     >
       <Card className="w-full max-w-md border-border bg-card/90 shadow-xl backdrop-blur-sm">
         <CardContent className="flex flex-col items-center gap-4 p-6 text-center">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icon.svg"
+              alt=""
+              aria-hidden="true"
+              width={24}
+              height={24}
+              className="h-6 w-6 shrink-0 rounded-md"
+            />
+            <span>HexScript</span>
+          </div>
           <div
             className="flex h-12 w-12 items-center justify-center rounded-xl border border-primary/40 bg-primary/15 text-primary"
             aria-hidden="true"

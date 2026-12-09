@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Report
+    url: https://github.com/panyapat-wongdee/hexscript/security/advisories/new
+    about: Privately report security vulnerabilities via GitHub Security Advisories.
+  - name: Documentation & How to Play
+    url: https://github.com/panyapat-wongdee/hexscript/tree/main/docs
+    about: Browse architecture, language specification, OpenAPI contract, and deployment guides.

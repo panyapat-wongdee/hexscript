@@ -34,6 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import {
   HEXSCRIPT_LANGUAGE_ID,
@@ -526,13 +527,13 @@ export function HexScriptEditor({
             <label htmlFor="hexscript-preset-select" className="sr-only">
               Load HexScript Preset
             </label>
-            <select
+            <Select
               id="hexscript-preset-select"
+              size="sm"
               aria-label="Load HexScript Preset"
               value={selectedPresetId}
               disabled={effectiveReadOnly}
               onChange={(event) => handlePresetChange(event.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             >
               <option value="">Load preset...</option>
               {HEXSCRIPT_PRESETS.map((preset) => (
@@ -545,7 +546,7 @@ export function HexScriptEditor({
                   ★ {saved.name}
                 </option>
               ))}
-            </select>
+            </Select>
 
             {savedMatch && !effectiveReadOnly && (
               <Button

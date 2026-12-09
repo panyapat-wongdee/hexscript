@@ -24,7 +24,7 @@ vi.mock("@/lib/storage", () => ({
   saveSeatSession: vi.fn(),
 }));
 
-describe("CreateRoomForm Phase 3 toggles", () => {
+describe("CreateRoomForm terrain and fog toggles", () => {
   beforeEach(() => {
     pushMock.mockReset();
     createRoomMock.mockReset();
@@ -87,7 +87,7 @@ describe("CreateRoomForm Phase 3 toggles", () => {
     );
   });
 
-  it("caps maxStatementsPerTurn at 50000 and marks Custom archetype when Phase 3 toggles change", () => {
+  it("caps maxStatementsPerTurn at 50000 and marks Custom archetype when terrain or fog toggles change", () => {
     render(<CreateRoomForm playerName="Commander" />);
     expect(screen.queryByText("Custom")).toBeNull();
 

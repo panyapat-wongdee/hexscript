@@ -715,7 +715,7 @@ class GameEngineTest {
     }
 
     @Test
-    void phase3ConfigFieldsDefaultFalseAndSurviveOverloadsAndRequestCopy() throws Exception {
+    void terrainAndFogConfigFieldsDefaultFalseAndSurviveOverloadsAndRequestCopy() throws Exception {
         GameConfig defaults = GameConfig.defaults();
         assertFalse(defaults.enableTerrain());
         assertFalse(defaults.fogOfWar());
@@ -728,15 +728,15 @@ class GameEngineTest {
         assertFalse(legacy13.enableTerrain());
         assertFalse(legacy13.fogOfWar());
 
-        GameConfig phase3 = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100000, 5, false, 10000, 4, 80, true, true);
-        assertTrue(phase3.enableTerrain());
-        assertTrue(phase3.fogOfWar());
+        GameConfig withTerrainAndFog = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100000, 5, false, 10000, 4, 80, true, true);
+        assertTrue(withTerrainAndFog.enableTerrain());
+        assertTrue(withTerrainAndFog.fogOfWar());
 
         com.hexscript.api.dto.CreateRoomRequest req = new com.hexscript.api.dto.CreateRoomRequest(
                 com.hexscript.room.GameMode.ONE_PLAYER_BOT,
                 "Tester",
                 com.hexscript.bot.BotDifficulty.NORMAL,
-                phase3,
+                withTerrainAndFog,
                 true
         );
         GameConfig resolved = req.resolvedConfig();
@@ -744,7 +744,7 @@ class GameEngineTest {
         assertTrue(resolved.enableTerrain());
         assertTrue(resolved.fogOfWar());
 
-        // Jackson JSON deserialization omitting Phase 3 fields defaults both to false
+        // Jackson JSON deserialization omitting terrain/fog fields defaults both to false
         tools.jackson.databind.ObjectMapper mapper = new tools.jackson.databind.ObjectMapper();
         GameConfig fromJson = mapper.readValue("""
                 {

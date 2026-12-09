@@ -32,6 +32,8 @@ import { TileInspector } from "@/components/game/TileInspector";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { RangeSlider } from "@/components/ui/range-slider";
+import { Select } from "@/components/ui/select";
 import type { HexCoord } from "@/lib/hexGeometry";
 import { validateHexScript } from "@/lib/hexscriptValidator";
 import { getSfxVolume, playSfxCue, resumeSfxContext, setSfxVolume } from "@/lib/sound";
@@ -490,6 +492,15 @@ export function PuzzleWorkspace({
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon.svg"
+                alt=""
+                aria-hidden="true"
+                width={24}
+                height={24}
+                className="h-6 w-6 shrink-0 rounded-md"
+              />
               <h1 className="text-2xl font-bold tracking-tight text-foreground">
                 HexScript Puzzle Missions
               </h1>
@@ -523,8 +534,7 @@ export function PuzzleWorkspace({
                 <Volume2 className="h-4 w-4 text-primary" />
               )}
             </Button>
-            <input
-              type="range"
+            <RangeSlider
               min={0}
               max={100}
               step={5}
@@ -536,7 +546,7 @@ export function PuzzleWorkspace({
                 setSfxVolume(next);
                 setSfxVolumeOverride(getSfxVolume());
               }}
-              className="h-1.5 w-16 cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="w-16"
             />
             <Link
               href="/how-to-play"
@@ -556,19 +566,19 @@ export function PuzzleWorkspace({
         </header>
 
         <div className="lg:hidden">
-          <select
+          <Select
             data-testid="mobile-puzzle-mission-select"
             aria-label="Select puzzle mission"
             value={String(missionIndex)}
             onChange={(e) => selectMission(Number(e.target.value))}
-            className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full bg-card text-xs font-medium"
           >
             {PUZZLE_MISSIONS.map((item, idx) => (
               <option key={item.id} value={String(idx)}>
                 {item.title} {progress[item.id]?.solved ? "✓" : ""}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-[260px_1fr]">

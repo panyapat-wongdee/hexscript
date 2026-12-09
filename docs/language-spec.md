@@ -1,6 +1,18 @@
 # HexScript Construction Plan Language Specification
 
-HexScript players control their **City Crew** indirectly by writing a **Construction Plan**—a procedural script executed step-by-step on each turn.
+HexScript players control their **City Crew** indirectly by writing a **Construction Plan**—a procedural script compiled into an AST and executed step-by-step inside a metered sandbox on each turn.
+
+```mermaid
+flowchart LR
+    Src["HexScript Source (<= 32 KiB)"] --> Tok["PlanTokenizer (<= 8,192 tokens)"]
+    Tok --> Parse["PlanParser (Recursive Descent, depth <= 32)"]
+    Parse -- "Syntax Error" --> Diag["SyntaxDiagnostic[] (line, col, message)"]
+    Parse -- "Valid" --> AST["Immutable PlanProgram AST"]
+    AST --> Exec["PlanExecutor + Metered GameContext"]
+    Exec -- "Statement / Sensor / Expr / Budget Meters" --> Engine["GameEngine (HexGrid + Terrain + Interest)"]
+    Engine --> Proj["RoomViewProjection (Fog-of-War Isolation)"]
+    Proj --> Out["STOMP /user/queue/state (SNAPSHOT / DELTA)"]
+```
 
 ---
 
@@ -106,36 +118,31 @@ Hexagonal movement and targeting support 6 directions (`1`–`6`):
 ## 6. Example Construction Plan
 
 ```text
-t = t + 1  # keeping track of the turn number
-m = 0      # number of random moves
-while (deposit) { # still our region
-  if (deposit - 100)
-  then collect (deposit / 4)
-  else if (budget - 25) then invest 25
-  else {}
-  if (budget - 100) then {} else done
+# Idiomatic HexScript v2 starter: compound economy + dynamic radar hunter
+t = t + 1
+if (deposit > 120) then collect (deposit / 4)
+else if (budget >= 40 && deposit < maxdeposit) then invest min(budget - 1, 40)
 
-  opponentLoc = opponent
-  if (opponentLoc / 10 - 1) then
-    if (opponentLoc % 10 - 5) then move upleft
-    else if (opponentLoc % 10 - 4) then move downleft
-    else if (opponentLoc % 10 - 3) then move down
-    else if (opponentLoc % 10 - 2) then move downright
-    else if (opponentLoc % 10 - 1) then move upright
-    else move up
-  else if (opponentLoc) then {
-    cost = 10 ^ (nearby up % 100 + 1)
-    if (budget - cost) then shoot up cost else {}
-  } else {
-    dir = random % 6
-    if (dir - 4) then move upleft
-    else if (dir - 3) then move downleft
-    else if (dir - 2) then move down
-    else if (dir - 1) then move downright
-    else if (dir) then move upright
-    else move up
-    m = m + 1
+opp = opponent
+if (opp > 0) then {
+  dist = opp / 10
+  dir = opp % 10
+  if (dist == 1) then {
+    scan = nearby(dir)
+    dmg = 10 ^ (scan % 100 + 1)
+    if (budget > dmg) then {
+      log dmg
+      shoot(dir, dmg)
+    }
+  } else if (canmove(dir) && budget >= 20) then {
+    move(dir)
+    if (deposit == 0 && budget >= 30) then invest 25
   }
+} else {
+  dir = (random % 6) + 1
+  if (canmove(dir) && budget >= 30) then {
+    move(dir)
+    invest min(budget - 1, 25)
+  } else done
 }
-if (budget - 1) then invest 1 else {}
 ```

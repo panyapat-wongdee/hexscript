@@ -22,22 +22,35 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: resolveSiteUrl(),
+  applicationName: "HexScript",
   title: {
     default: "HexScript",
     template: "%s | HexScript",
   },
   description:
     "Turn-based hexagonal strategy game driven by live construction-plan scripting.",
+  keywords: [
+    "HexScript",
+    "hexagonal strategy game",
+    "programming game",
+    "coding game",
+    "custom DSL",
+    "Fog of War",
+    "Monaco Editor",
+    "WebSocket",
+  ],
+  category: "game",
   icons: {
     icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
       { url: "/favicon.ico", sizes: "any" },
       { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
-      { url: "/logo.png", type: "image/png" },
     ],
-    apple: "/logo.png",
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
     siteName: "HexScript",
+    locale: "en_US",
     url: "/",
     title: "HexScript — Programmable Hexagonal Strategy",
     description:

@@ -25,6 +25,7 @@ import { TileInspector } from "@/components/game/TileInspector";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { RangeSlider } from "@/components/ui/range-slider";
 import { fetchRoomReplay, HexScriptApiError } from "@/lib/api";
 import { loadSeatSession } from "@/lib/storage";
 import {
@@ -299,9 +300,18 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-3">
           <div className="flex items-center gap-3">
             <Link href="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
-              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
               Lobby
             </Link>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icon.svg"
+              alt=""
+              aria-hidden="true"
+              width={24}
+              height={24}
+              className="h-6 w-6 shrink-0 rounded-md"
+            />
             <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
               Match Replay Theater
             </h1>
@@ -527,8 +537,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 </div>
                 <div className="space-y-2 rounded-lg border border-border/70 bg-card/90 px-3 py-2.5">
                   <div className="flex items-center gap-3">
-                    <input
-                      type="range"
+                    <RangeSlider
                       min={0}
                       max={activeReplay.events.length}
                       value={cursor}
@@ -538,7 +547,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                         setPlaying(false);
                         setCursor(Number(e.target.value));
                       }}
-                      className="h-2 w-full cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="h-2 w-full"
                     />
                     <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                       {cursor}/{activeReplay.events.length}

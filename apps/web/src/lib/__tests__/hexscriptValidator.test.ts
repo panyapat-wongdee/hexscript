@@ -84,14 +84,14 @@ describe("hexscriptValidator", () => {
     expect(validateHexScript("invest 10x = 5")).toEqual([]);
   });
 
-  it("validates Phase 2 operators, functions, and sensors and builds accurate AST precedence", () => {
-    const validPhase2 = `
+  it("validates v2 operators, functions, and sensors and builds accurate AST precedence", () => {
+    const validScript = `
       if (turn >= 2 && canmove upright && !opponent) then {
         x = min(budget, max(100, abs(centerrow - currow)))
         invest x
       } else done
     `;
-    expect(validateHexScript(validPhase2)).toEqual([]);
+    expect(validateHexScript(validScript)).toEqual([]);
 
     // !2 ^ 2 parses as !(2 ^ 2)
     const prog1 = parseHexScript("x = !2 ^ 2");

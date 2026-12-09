@@ -20,6 +20,7 @@ import com.hexscript.room.RoomBroadcaster;
 import com.hexscript.room.RoomManager;
 import com.hexscript.room.ServerShutdownNotifier;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -46,9 +47,10 @@ public class RoomRestController {
     private final ServerShutdownNotifier shutdownNotifier;
     private final OperationalMetrics metrics;
     private final WebSocketConnectionLimitInterceptor wsConnectionLimiter;
+    private final String appVersion;
 
     public RoomRestController(RoomManager roomManager, RoomBroadcaster broadcaster) {
-        this(roomManager, broadcaster, null, null, null);
+        this(roomManager, broadcaster, null, null, null, "1.0.0");
     }
 
     public RoomRestController(
@@ -56,7 +58,7 @@ public class RoomRestController {
             RoomBroadcaster broadcaster,
             ServerShutdownNotifier shutdownNotifier
     ) {
-        this(roomManager, broadcaster, shutdownNotifier, null, null);
+        this(roomManager, broadcaster, shutdownNotifier, null, null, "1.0.0");
     }
 
     @Autowired
@@ -65,13 +67,15 @@ public class RoomRestController {
             RoomBroadcaster broadcaster,
             @Autowired(required = false) ServerShutdownNotifier shutdownNotifier,
             @Autowired(required = false) OperationalMetrics metrics,
-            @Autowired(required = false) WebSocketConnectionLimitInterceptor wsConnectionLimiter
+            @Autowired(required = false) WebSocketConnectionLimitInterceptor wsConnectionLimiter,
+            @Value("${hexscript.app.version:1.0.0}") String appVersion
     ) {
         this.roomManager = Objects.requireNonNull(roomManager, "roomManager must not be null");
         this.broadcaster = Objects.requireNonNull(broadcaster, "broadcaster must not be null");
         this.shutdownNotifier = shutdownNotifier;
         this.metrics = metrics;
         this.wsConnectionLimiter = wsConnectionLimiter;
+        this.appVersion = (appVersion != null && !appVersion.isBlank()) ? appVersion : "1.0.0";
     }
 
     @PostMapping("/rooms")
@@ -213,11 +217,12 @@ public class RoomRestController {
     public ResponseEntity<Map<String, Object>> health() {
         if (shutdownNotifier != null && shutdownNotifier.isShuttingDown()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(Map.of("status", "SHUTTING_DOWN", "service", "hexscript-server"));
+                    .body(Map.of("status", "SHUTTING_DOWN", "service", "hexscript-server", "version", appVersion));
         }
         return ResponseEntity.ok(Map.of(
                 "status", "UP",
                 "service", "hexscript-server",
+                "version", appVersion,
                 "activeRooms", roomManager.activeSessions().size()
         ));
     }
