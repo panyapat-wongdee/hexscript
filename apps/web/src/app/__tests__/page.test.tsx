@@ -80,7 +80,7 @@ describe("HomePage", () => {
     ).toBeInTheDocument();
     expect(screen.getByAltText(/hexscript logo/i)).toHaveAttribute(
       "src",
-      "/logo.png"
+      "/icon.svg"
     );
     expect(
       screen.getByRole("link", { name: /how to play/i })

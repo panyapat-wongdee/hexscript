@@ -13,6 +13,7 @@
 <p>
   <a href="https://github.com/panyapat-wongdee/hexscript/actions/workflows/ci.yml"><img src="https://github.com/panyapat-wongdee/hexscript/actions/workflows/ci.yml/badge.svg" alt="HexScript CI"></a>
   <a href="https://github.com/panyapat-wongdee/hexscript/actions/workflows/codeql.yml"><img src="https://github.com/panyapat-wongdee/hexscript/actions/workflows/codeql.yml/badge.svg" alt="CodeQL SAST"></a>
+  <a href="https://github.com/panyapat-wongdee/hexscript/releases"><img src="https://img.shields.io/github/v/release/panyapat-wongdee/hexscript?color=14b8a6&label=Release" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981.svg" alt="License: MIT"></a>
   <a href="apps/server/build.gradle"><img src="https://img.shields.io/badge/Java-25-f97316.svg" alt="Java 25"></a>
   <a href="apps/web/package.json"><img src="https://img.shields.io/badge/Next.js-16-0ea5e9.svg" alt="Next.js 16"></a>

@@ -541,7 +541,7 @@ export function LobbyClient() {
       <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-8 text-center">
         <div className="flex flex-col items-center gap-4">
           <Image
-            src="/logo.png"
+            src="/icon.svg"
             alt="HexScript logo"
             width={144}
             height={144}
@@ -613,7 +613,7 @@ export function LobbyClient() {
       <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-8">
         <div className="flex flex-col items-center gap-4 text-center">
           <Image
-            src="/logo.png"
+            src="/icon.svg"
             alt="HexScript logo"
             width={144}
             height={144}
@@ -839,7 +839,7 @@ export function LobbyClient() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <Image
-            src="/logo.png"
+            src="/icon.svg"
             alt="HexScript logo"
             width={52}
             height={52}

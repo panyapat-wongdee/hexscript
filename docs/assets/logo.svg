@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="HexScript logo">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="HexScript emblem">
   <defs>
     <linearGradient id="hs-bg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#0f172a"/>
@@ -16,8 +16,10 @@
     </linearGradient>
   </defs>
 
+  <!-- Deep navy rounded backdrop -->
   <rect width="256" height="256" rx="48" fill="url(#hs-bg)"/>
 
+  <!-- Subtle internal hex-circuit geometry -->
   <g stroke="#14b8a6" stroke-opacity="0.24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
     <polygon points="128,108 145,118 145,138 128,148 111,138 111,118"/>
     <line x1="128" y1="42" x2="128" y2="108"/>
@@ -30,6 +32,7 @@
     <circle cx="128" cy="186" r="4" fill="#10b981" fill-opacity="0.45"/>
   </g>
 
+  <!-- Double-stroke outer hexagon -->
   <polygon
     points="128,22 220,75 220,181 128,234 36,181 36,75"
     stroke="url(#hs-grad)"
@@ -44,6 +47,7 @@
     stroke-linejoin="round"
   />
 
+  <!-- Bold <> code brackets -->
   <path
     d="M116 86 L72 128 L116 170"
     stroke="url(#hs-chevron)"
