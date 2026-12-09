@@ -68,13 +68,33 @@ public final class ForwardedHeaderSupport {
         if (!isInternalProxyAddress(request.getRemoteAddr())) {
             return false;
         }
+        var protoHeaders = request.getHeaders("X-Forwarded-Proto");
+        if (protoHeaders != null && protoHeaders.hasMoreElements()) {
+            java.util.List<String> headerValues = new java.util.ArrayList<>();
+            while (protoHeaders.hasMoreElements()) {
+                String val = protoHeaders.nextElement();
+                if (val != null && !val.isBlank()) {
+                    headerValues.add(val);
+                }
+            }
+            for (int h = headerValues.size() - 1; h >= 0; h--) {
+                String[] hops = headerValues.get(h).split(",");
+                for (int i = hops.length - 1; i >= 0; i--) {
+                    String trimmed = hops[i].trim();
+                    if (!trimmed.isEmpty()) {
+                        return "https".equalsIgnoreCase(trimmed);
+                    }
+                }
+            }
+            return false;
+        }
         String proto = request.getHeader("X-Forwarded-Proto");
         if (proto == null || proto.isBlank()) {
             return false;
         }
         String[] hops = proto.split(",");
-        for (String hop : hops) {
-            String trimmed = hop.trim();
+        for (int i = hops.length - 1; i >= 0; i--) {
+            String trimmed = hops[i].trim();
             if (!trimmed.isEmpty()) {
                 return "https".equalsIgnoreCase(trimmed);
             }

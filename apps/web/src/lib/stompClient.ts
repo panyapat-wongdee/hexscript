@@ -180,8 +180,9 @@ export function createStompTransport(
     subscriptions = [];
   };
 
+  const normalizedWsUrl = options.wsUrl.trim().replace(/\/+$/, "");
   const client = new Client({
-    brokerURL: options.wsUrl,
+    brokerURL: normalizedWsUrl,
     connectHeaders: {
       "X-Seat-Token": options.seatToken,
     },

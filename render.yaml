@@ -30,4 +30,4 @@ services:
       - key: HEXSCRIPT_LOG_FORMAT
         value: "ecs"
       - key: JAVA_OPTS
-        value: -XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k
+        value: -XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k

@@ -33,10 +33,18 @@ class SecurityHeadersFilterTest {
         SecurityHeadersFilter trustedProxyFilter = new SecurityHeadersFilter(true);
         MockHttpServletRequest httpsReq = new MockHttpServletRequest("GET", "/api/health");
         httpsReq.setRemoteAddr("10.0.0.2");
-        httpsReq.addHeader("X-Forwarded-Proto", "https, http");
+        httpsReq.addHeader("X-Forwarded-Proto", "http, https");
         MockHttpServletResponse httpsRes = new MockHttpServletResponse();
         trustedProxyFilter.doFilter(httpsReq, httpsRes, (req, res) -> {});
         assertEquals("max-age=31536000; includeSubDomains", httpsRes.getHeader("Strict-Transport-Security"));
+
+        // Spoofed leftmost https with rightmost http from trusted proxy must NOT trigger HSTS
+        MockHttpServletRequest spoofedProtoReq = new MockHttpServletRequest("GET", "/api/health");
+        spoofedProtoReq.setRemoteAddr("10.0.0.2");
+        spoofedProtoReq.addHeader("X-Forwarded-Proto", "https, http");
+        MockHttpServletResponse spoofedProtoRes = new MockHttpServletResponse();
+        trustedProxyFilter.doFilter(spoofedProtoReq, spoofedProtoRes, (req, res) -> {});
+        assertNull(spoofedProtoRes.getHeader("Strict-Transport-Security"));
 
         // Untrusted public IP must NOT trigger HSTS even when trustForwardedHeaders=true
         MockHttpServletRequest spoofedReq = new MockHttpServletRequest("GET", "/api/health");

@@ -30,6 +30,23 @@ flowchart TB
 
 ---
 
+## Quick Pre-Flight Checklist: Vercel + Render (Recommended)
+
+Follow this exact order for a clean first production deploy:
+
+1. **Deploy Backend on Render:** In Render, create a **New + → Blueprint** from this repo (`render.yaml` deploys `apps/server` with `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true`, `HEXSCRIPT_LOG_FORMAT=ecs`, and 512 MB-safe `JAVA_OPTS`). Leave `CORS_ALLOWED_ORIGINS` as a temporary placeholder or your planned Vercel URL, then wait for `/api/health` to return `200 OK` and copy `https://<your-service>.onrender.com`.
+2. **Deploy Frontend on Vercel:** Import this repo in Vercel, set **Root Directory = `apps/web`**, and configure:
+   - `NEXT_PUBLIC_API_URL=https://<your-service>.onrender.com`
+   - `NEXT_PUBLIC_WS_URL=wss://<your-service>.onrender.com/ws` *(optional: auto-derived from `NEXT_PUBLIC_API_URL` if omitted, but recommended explicitly)*
+   - `NEXT_PUBLIC_SITE_URL=https://<your-vercel-domain>` *(optional on Vercel: falls back to `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`)*
+3. **Pair Backend CORS:** In Render → **Environment**, set `CORS_ALLOWED_ORIGINS=https://<your-vercel-domain>` (exact origin, **no trailing slash**) and save to redeploy `hexscript-server`.
+4. **Post-Deploy Smoke Test:**
+   - `GET https://<your-service>.onrender.com/api/health` returns `{"status":"UP","service":"hexscript-server","version":"1.0.0","activeRooms":0}`.
+   - Open `https://<your-vercel-domain>`, click **Play Solo vs Bot**, verify Monaco loads with zero browser console/CSP errors, submit a turn, and confirm STOMP live playback completes.
+   - Open a second browser/incognito tab, create & join a **2P Online** room, and confirm real-time WebSocket turn sync.
+
+---
+
 ## 1. Deploy the Backend (`apps/server`)
 
 ### Option A: Render (Blueprint via `render.yaml`)
@@ -47,7 +64,7 @@ Steps:
 2. Render detects `render.yaml` and creates the `hexscript-server` service.
 3. When prompted for `CORS_ALLOWED_ORIGINS` (`sync: false`), enter your Vercel frontend origin (for example `https://hexscript.vercel.app`, or a comma-separated list with **no trailing slashes**).
 4. Leave `PORT` unset so Render injects its dynamic `PORT` environment variable, which Spring Boot binds via `server.port=${PORT:8080}`. Set `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true` when running behind a reverse proxy (Render, Cloud Run, Nginx) so per-IP rate limiting reads `X-Forwarded-For` right-to-left; leave it `false` for direct exposure.
-5. Wait for `/api/health` to return `{"status":"UP","service":"hexscript-server","activeRooms":0}` and copy your service URL (for example `https://hexscript-server.onrender.com`).
+5. Wait for `/api/health` to return `{"status":"UP","service":"hexscript-server","version":"1.0.0","activeRooms":0}` and copy your service URL (for example `https://hexscript-server.onrender.com`).
 
 > **Free plan tuning & cold-start UX:** `render.yaml` and `apps/server/Dockerfile` configure `JAVA_OPTS` (`-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k`), Spring Boot AppCDS (`app.jsa`), Tomcat compression and `server.tomcat.max-connections=128` (for Virtual Threads), and a **3-room limit** (`1m` `GAME_OVER` / `10m` idle eviction) to stay safely inside Render Free (`512 MB RAM / 0.1 CPU`). Because Render Free spins down after 15 minutes of inactivity without consuming hours via background pings, the Vercel UI detects cold starts on demand and displays a `"Waking up HexScript Server..."` loader polling `/api/health` until ready (~30–60s).
 
@@ -84,8 +101,8 @@ Steps:
 3. Keep the default Next.js framework preset (`npm run build`).
 4. Configure **Environment Variables** (Production & Preview as needed):
    - `NEXT_PUBLIC_API_URL` = `https://<your-backend-domain>` (no trailing slash, e.g. `https://hexscript-server.onrender.com`)
-   - `NEXT_PUBLIC_WS_URL` = `wss://<your-backend-domain>/ws` (must use `wss://` over HTTPS, e.g. `wss://hexscript-server.onrender.com/ws`)
-   - `NEXT_PUBLIC_SITE_URL` = `https://<your-frontend-domain>` (canonical URL used for `metadataBase`, `robots.txt`, and `sitemap.xml`)
+   - `NEXT_PUBLIC_WS_URL` = `wss://<your-backend-domain>/ws` (must use `wss://` over HTTPS, e.g. `wss://hexscript-server.onrender.com/ws`; if omitted while `NEXT_PUBLIC_API_URL` is set, the client automatically derives `wss://.../ws` from `https://...` and `ws://.../ws` from `http://...`)
+   - `NEXT_PUBLIC_SITE_URL` = `https://<your-frontend-domain>` (canonical URL used for `metadataBase`, `robots.txt`, and `sitemap.xml`; on Vercel, falls back automatically to `VERCEL_PROJECT_PRODUCTION_URL` → `VERCEL_URL`, and `Strict-Transport-Security` is enabled automatically on Vercel and HTTPS builds)
 5. Deploy and copy your assigned Vercel URL (e.g. `https://hexscript.vercel.app`).
 
 > **Important:** `NEXT_PUBLIC_*` variables are inlined into the Next.js client bundle and its `Content-Security-Policy` `connect-src` allowlist (`apps/web/next.config.ts`) at build time. If omitted in a production build, `connect-src` falls back to `http://localhost:8080` / `ws://localhost:8080`, which will block browser API/WebSocket requests on a public domain. Always supply both `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` in cloud production builds, and trigger a fresh Vercel deployment whenever either changes.
@@ -103,7 +120,7 @@ The Spring Boot backend reads `CORS_ALLOWED_ORIGINS` (mapped to `hexscript.cors.
      ```text
      CORS_ALLOWED_ORIGINS=https://hexscript.vercel.app,https://preview.example.com
      ```
-   - Wildcard patterns supported by Spring's `allowedOriginPatterns` (e.g. `https://*.vercel.app`) also work if you need Vercel preview deployments.
+   - Scoped wildcard patterns supported by Spring's `allowedOriginPatterns` (for example `https://hexscript-*.vercel.app`) also work if you need Vercel preview deployments. **Never** use a broad `https://*.vercel.app` pattern in production, as that would allow any third-party Vercel tenant to send cross-origin requests to your backend.
 3. **Mixed-Content / Secure WebSocket (`wss://`):**
    - Browsers block insecure `ws://` connections from an `https://` Vercel page. Always pair `https://` in `NEXT_PUBLIC_API_URL` with `wss://.../ws` in `NEXT_PUBLIC_WS_URL`.
 4. **Update Backend After First Vercel Deploy:**
@@ -155,6 +172,8 @@ For a custom host or domain behind a reverse proxy, supply the build-time fronte
 
 > **Security Warning:** `docker-compose.yml` binds host ports to `127.0.0.1` by default (`${HEXSCRIPT_BIND_HOST:-127.0.0.1}`). When setting `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true`, **never** expose `:8080` on `0.0.0.0` (the Docker bridge gateway `172.x.x.1` is classified as an internal proxy, so direct external access to `:8080` would let callers spoof `X-Forwarded-For`). Keep `:8080` bound to `127.0.0.1` or an internal Docker network behind Nginx/Caddy.
 
+> **GHCR Prebuilt `hexscript-web` Image Note:** Prebuilt images published to `ghcr.io/panyapat-wongdee/hexscript-web:<version>` are compiled with default `localhost:8080` / `localhost:3000` build args because Next.js inlines `NEXT_PUBLIC_*` and CSP `connect-src` at build time. For any public domain on Docker/VPS, **build `apps/web` from source** with `--build-arg NEXT_PUBLIC_*` (via `docker compose up --build -d` below) or host `apps/web` on Vercel. (`ghcr.io/panyapat-wongdee/hexscript-server:<version>` is 100% runtime-configurable via environment variables.)
+
 ```bash
 NEXT_PUBLIC_API_URL=https://api.example.com \
 NEXT_PUBLIC_WS_URL=wss://api.example.com/ws \
@@ -162,6 +181,50 @@ NEXT_PUBLIC_SITE_URL=https://play.example.com \
 CORS_ALLOWED_ORIGINS=https://play.example.com \
 HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true \
 docker compose up --build -d
+```
+
+### VPS Reverse Proxy (Nginx & Caddy WebSocket Config)
+
+Always terminate TLS at Nginx or Caddy in front of `127.0.0.1:3000` and `127.0.0.1:8080`, set `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true`, and configure WebSocket upgrade + long read timeouts for `/ws` (Nginx's default `60s` `proxy_read_timeout` will otherwise drop idle STOMP sessions):
+
+**Nginx (`api.example.com`):**
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name api.example.com;
+
+    location /ws {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+**Caddy (`Caddyfile` — automatic HTTPS + native WebSocket support):**
+
+```caddyfile
+play.example.com {
+    reverse_proxy 127.0.0.1:3000
+}
+
+api.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
 ```
 
 ---

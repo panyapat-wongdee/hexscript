@@ -88,7 +88,21 @@ const nextConfig: NextConfig = {
       },
     ];
     const siteOrigin = extractOrigin(process.env.NEXT_PUBLIC_SITE_URL);
-    if (process.env.NODE_ENV === "production" && siteOrigin?.startsWith("https://")) {
+    const rawVercelProdUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+    const vercelProdOrigin = extractOrigin(
+      rawVercelProdUrl
+        ? /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawVercelProdUrl)
+          ? rawVercelProdUrl
+          : `https://${rawVercelProdUrl}`
+        : undefined
+    );
+    const enableHsts =
+      process.env.NODE_ENV === "production" &&
+      (siteOrigin
+        ? siteOrigin.startsWith("https://")
+        : process.env.VERCEL === "1" ||
+          Boolean(vercelProdOrigin?.startsWith("https://")));
+    if (enableHsts) {
       securityHeaders.push({
         key: "Strict-Transport-Security",
         value: "max-age=63072000; includeSubDomains",

@@ -41,11 +41,33 @@ describe("getRuntimeEnv", () => {
 
   it("trims whitespace and falls back when env vars are blank", () => {
     vi.stubEnv("NEXT_PUBLIC_API_URL", "   ");
-    vi.stubEnv("NEXT_PUBLIC_WS_URL", "  ws://127.0.0.1:9090/ws  ");
+    vi.stubEnv("NEXT_PUBLIC_WS_URL", "  ws://127.0.0.1:9090/ws/  ");
 
     expect(getRuntimeEnv()).toEqual({
       apiUrl: "http://localhost:8080",
       wsUrl: "ws://127.0.0.1:9090/ws",
+    });
+  });
+
+  it("auto-derives wss:// and ws:// WebSocket URLs from NEXT_PUBLIC_API_URL when NEXT_PUBLIC_WS_URL is unset", () => {
+    delete process.env.NEXT_PUBLIC_WS_URL;
+
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://hexscript-api.onrender.com///");
+    expect(getRuntimeEnv()).toEqual({
+      apiUrl: "https://hexscript-api.onrender.com",
+      wsUrl: "wss://hexscript-api.onrender.com/ws",
+    });
+
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "http://127.0.0.1:8080/api/");
+    expect(getRuntimeEnv()).toEqual({
+      apiUrl: "http://127.0.0.1:8080/api",
+      wsUrl: "ws://127.0.0.1:8080/api/ws",
+    });
+
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.com/ws/");
+    expect(getRuntimeEnv()).toEqual({
+      apiUrl: "https://api.example.com/ws",
+      wsUrl: "wss://api.example.com/ws",
     });
   });
 });
