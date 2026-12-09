@@ -67,8 +67,12 @@ public record CreateRoomRequest(
     }
 
     public GameConfig resolvedConfig() {
+        boolean forceFog = resolvedMode() == GameMode.TWO_PLAYER_ONLINE;
         if (config != null) {
-            if (unlimitedTimers != null && config.unlimitedTimers() != unlimitedTimers) {
+            boolean targetUnlimitedTimers = unlimitedTimers != null ? unlimitedTimers : config.unlimitedTimers();
+            boolean targetFogOfWar = forceFog || Boolean.TRUE.equals(config.fogOfWar());
+            if (config.unlimitedTimers() != targetUnlimitedTimers
+                    || !Boolean.valueOf(targetFogOfWar).equals(config.fogOfWar())) {
                 return new GameConfig(
                         config.rows(),
                         config.cols(),
@@ -79,18 +83,43 @@ public record CreateRoomRequest(
                         config.revCost(),
                         config.maxDeposit(),
                         config.interestPct(),
-                        unlimitedTimers,
+                        targetUnlimitedTimers,
                         config.maxStatementsPerTurn(),
                         config.minSpawnDistance(),
                         config.maxTurns(),
                         config.enableTerrain(),
-                        config.fogOfWar(),
-                        config.territoryWinPercent()
+                        targetFogOfWar,
+                        config.territoryWinPercent(),
+                        config.maxActionsPerTurn(),
+                        config.secondPlayerBudgetBonusPct()
                 );
             }
             return config;
         }
         boolean timersUnlimited = unlimitedTimers != null ? unlimitedTimers : true;
-        return GameConfig.defaults(timersUnlimited);
+        GameConfig base = GameConfig.defaults(timersUnlimited);
+        if (forceFog && !Boolean.TRUE.equals(base.fogOfWar())) {
+            return new GameConfig(
+                    base.rows(),
+                    base.cols(),
+                    base.initPlanSeconds(),
+                    base.planRevSeconds(),
+                    base.initBudget(),
+                    base.initCenterDeposit(),
+                    base.revCost(),
+                    base.maxDeposit(),
+                    base.interestPct(),
+                    base.unlimitedTimers(),
+                    base.maxStatementsPerTurn(),
+                    base.minSpawnDistance(),
+                    base.maxTurns(),
+                    base.enableTerrain(),
+                    true,
+                    base.territoryWinPercent(),
+                    base.maxActionsPerTurn(),
+                    base.secondPlayerBudgetBonusPct()
+            );
+        }
+        return base;
     }
 }

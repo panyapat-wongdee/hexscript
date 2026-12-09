@@ -119,19 +119,19 @@ class TurnSchedulerTest {
                 invest 10
                 done
                 """, 10_100L);
-        session.executeTurn(0, 10_200L); // speed = X1 (600ms), lastTick = 10_200
+        session.executeTurn(0, 10_200L); // speed = X1 (400ms), lastTick = 10_200
 
-        // Not due yet at +400ms
-        scheduler.tick(10_600L);
+        // Not due yet at +300ms
+        scheduler.tick(10_500L);
         verify(messagingTemplate, never()).convertAndSendToUser(any(), any(), any());
 
-        // Due at +600ms -> executes 1 action and broadcasts only to human Seat 0
-        scheduler.tick(10_800L);
+        // Due at +400ms -> executes 1 action and broadcasts only to human Seat 0
+        scheduler.tick(10_600L);
         ArgumentCaptor<RoomViewResponse> viewCaptor = ArgumentCaptor.forClass(RoomViewResponse.class);
         verify(messagingTemplate, times(1))
                 .convertAndSendToUser(eq(created.seatToken()), eq("/queue/state"), viewCaptor.capture());
         assertEquals(TurnPhase.EXECUTING, viewCaptor.getValue().phase());
-        assertEquals(9989, viewCaptor.getValue().players().get(0).budget());
+        assertEquals(1_989, viewCaptor.getValue().players().get(0).budget());
 
         reset(messagingTemplate);
 

@@ -10,36 +10,31 @@ export const HEXSCRIPT_PRESETS: readonly HexScriptPreset[] = [
     id: "starter-balanced",
     name: "Starter Balanced",
     description:
-      "Grows moderate deposits, collects surplus, and advances toward spotted enemies.",
-    script: `# Starter Balanced: steady economy and adaptive expansion
+      "Fortifies deposits, defends adjacent borders, collects surplus, and navigates terrain safely.",
+    script: `# Starter Balanced: balanced economy, adjacent defense, and terrain-safe expansion
 steps = 0
-while (4 - steps) {
+while (steps < 4 && budget >= 40) {
   steps = steps + 1
-  if (budget - 40) then {
-    if (deposit - 300) then collect (deposit / 4) else {
-      if (200 - deposit) then {
-        if (budget - 80) then invest 40 else {}
-      } else {}
-    }
-    opp = opponent
-    if (opp / 10 - 1) then {
+  opp = opponent
+  if (opp > 0 && opp / 10 == 1) then {
+    d = opp % 10
+    shot = min(budget - 20, (10 ^ min(nearby(d) % 100, 5)) * 2)
+    if (shot >= 20) then shoot(d, shot)
+  } else {
+    if (deposit > 600) then collect (deposit / 4)
+    else if (deposit < 500 && budget >= 120) then invest min(budget - 40, 80)
+    if (opp > 0) then {
       d = opp % 10
-      if (d - 5) then move upleft
-      else if (d - 4) then move downleft
-      else if (d - 3) then move down
-      else if (d - 2) then move downright
-      else if (d - 1) then move upright
-      else move up
+      alt = (d % 6) + 1
+      if (canmove(d)) then move(d)
+      else if (canmove(alt)) then move(alt)
     } else {
-      dir = random % 6
-      if (dir - 4) then move upleft
-      else if (dir - 3) then move downleft
-      else if (dir - 2) then move down
-      else if (dir - 1) then move downright
-      else if (dir) then move upright
-      else move up
+      d = (random % 6) + 1
+      alt = (d % 6) + 1
+      if (canmove(d)) then move(d)
+      else if (canmove(alt)) then move(alt)
     }
-  } else done
+  }
 }
 done`,
   },
@@ -47,53 +42,30 @@ done`,
     id: "aggressive-raider",
     name: "Aggressive Raider",
     description:
-      "Harvests surplus deposits early, hunts opponent territory, and fires at adjacent targets.",
-    script: `# Aggressive Raider: fast sweeps and targeted strikes
+      "Harvests surplus deposits, tracks opponent territory around obstacles, and fires capped strikes.",
+    script: `# Aggressive Raider: terrain-safe sweeps and budgeted strikes
 steps = 0
-while (6 - steps) {
+while (steps < 5 && budget >= 30) {
   steps = steps + 1
-  if (budget - 20) then {
-    if (deposit - 140) then collect (deposit / 3) else {}
-    opp = opponent
-    if (opp / 10 - 1) then {
-      d = opp % 10
-      if (d - 5) then move upleft
-      else if (d - 4) then move downleft
-      else if (d - 3) then move down
-      else if (d - 2) then move downright
-      else if (d - 1) then move upright
-      else move up
-    } else if (opp) then {
-      d = opp % 10
-      if (d - 5) then {
-        dmg = 10 ^ (nearby upleft % 100 + 1)
-        if (budget - dmg) then shoot upleft dmg else if (budget - 20) then shoot upleft (budget / 2) else done
-      } else if (d - 4) then {
-        dmg = 10 ^ (nearby downleft % 100 + 1)
-        if (budget - dmg) then shoot downleft dmg else if (budget - 20) then shoot downleft (budget / 2) else done
-      } else if (d - 3) then {
-        dmg = 10 ^ (nearby down % 100 + 1)
-        if (budget - dmg) then shoot down dmg else if (budget - 20) then shoot down (budget / 2) else done
-      } else if (d - 2) then {
-        dmg = 10 ^ (nearby downright % 100 + 1)
-        if (budget - dmg) then shoot downright dmg else if (budget - 20) then shoot downright (budget / 2) else done
-      } else if (d - 1) then {
-        dmg = 10 ^ (nearby upright % 100 + 1)
-        if (budget - dmg) then shoot upright dmg else if (budget - 20) then shoot upright (budget / 2) else done
-      } else {
-        dmg = 10 ^ (nearby up % 100 + 1)
-        if (budget - dmg) then shoot up dmg else if (budget - 20) then shoot up (budget / 2) else done
-      }
-    } else {
-      dir = random % 6
-      if (dir - 4) then move upleft
-      else if (dir - 3) then move downleft
-      else if (dir - 2) then move down
-      else if (dir - 1) then move downright
-      else if (dir) then move upright
-      else move up
-    }
-  } else done
+  if (deposit > 350) then collect (deposit / 3)
+  opp = opponent
+  if (opp > 0 && opp / 10 == 1) then {
+    d = opp % 10
+    est = 10 ^ min((nearby(d) % 100) + 1, 5)
+    shot = min(budget - 20, min(est, 450))
+    if (shot >= 20) then shoot(d, shot) else done
+  } else if (opp > 0) then {
+    d = opp % 10
+    alt = (d % 6) + 1
+    if (canmove(d)) then move(d)
+    else if (canmove(alt)) then move(alt)
+  } else {
+    if (deposit < 100 && budget >= 150) then invest 40
+    d = (random % 6) + 1
+    alt = (d % 6) + 1
+    if (canmove(d)) then move(d)
+    else if (canmove(alt)) then move(alt)
+  }
 }
 done`,
   },
@@ -101,30 +73,24 @@ done`,
     id: "turtle-economy",
     name: "Turtle Economy",
     description:
-      "Fortifies deposits for higher compound interest while defending adjacent borders.",
+      "Fortifies deposits for steady compound interest while guarding adjacent borders.",
     script: `# Turtle Economy: reinforce territory and defend perimeter
 steps = 0
-while (2 - steps) {
+while (steps < 3 && budget >= 40) {
   steps = steps + 1
-  if (budget - 30) then {
-    if (500 - deposit) then {
-      if (budget - 100) then invest 80 else {}
-    } else if (deposit - 700) then collect (deposit / 5) else {}
-    opp = opponent
-    if (opp) then {
-      if (opp / 10 - 1) then {
-        if (budget - 400) then {
-          d = opp % 10
-          move(d)
-        } else done
-      } else {
-        d = opp % 10
-        shoot(d, budget / 3)
-      }
-    } else {
-      if (budget - 200) then invest 40 else done
-    }
-  } else done
+  if (deposit < 650 && budget >= 160) then invest min(budget - 60, 120)
+  else if (deposit > 900) then collect (deposit / 5)
+  opp = opponent
+  if (opp > 0 && opp / 10 == 1) then {
+    d = opp % 10
+    shot = min(budget - 30, 300)
+    if (shot >= 20) then shoot(d, shot) else done
+  } else if (opp > 0 && budget >= 500) then {
+    d = opp % 10
+    if (canmove(d)) then move(d) else done
+  } else {
+    if (budget >= 250 && deposit < 800) then invest 60 else done
+  }
 }
 done`,
   },

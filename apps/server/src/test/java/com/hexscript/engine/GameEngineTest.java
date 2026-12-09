@@ -23,19 +23,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class GameEngineTest {
 
     @Test
-    void gameConfigDefaultsMatchLegacyConfigurationAndValidateBounds() {
+    void gameConfigDefaultsMatchBalancedConfigurationAndValidateBounds() {
         GameConfig defaults = GameConfig.defaults();
-        assertEquals(20, defaults.rows());
-        assertEquals(15, defaults.cols());
-        assertEquals(300, defaults.initPlanSeconds());
-        assertEquals(1800, defaults.planRevSeconds());
-        assertEquals(10_000, defaults.initBudget());
-        assertEquals(100, defaults.initCenterDeposit());
-        assertEquals(100, defaults.revCost());
-        assertEquals(1_000_000, defaults.maxDeposit());
-        assertEquals(5, defaults.interestPct());
+        assertEquals(14, defaults.rows());
+        assertEquals(14, defaults.cols());
+        assertEquals(180, defaults.initPlanSeconds());
+        assertEquals(60, defaults.planRevSeconds());
+        assertEquals(2_000, defaults.initBudget());
+        assertEquals(400, defaults.initCenterDeposit());
+        assertEquals(80, defaults.revCost());
+        assertEquals(25_000, defaults.maxDeposit());
+        assertEquals(3, defaults.interestPct());
         assertTrue(defaults.unlimitedTimers());
         assertEquals(10_000, defaults.maxStatementsPerTurn());
+        assertEquals(9, defaults.minSpawnDistance());
+        assertEquals(GameConfig.DEFAULT_MAX_TURNS, defaults.maxTurns());
+        assertEquals(45, defaults.maxTurns());
+        assertTrue(defaults.enableTerrain());
+        assertFalse(defaults.fogOfWar());
+        assertEquals(55, defaults.territoryWinPercent());
+        assertEquals(GameConfig.DEFAULT_MAX_ACTIONS_PER_TURN, defaults.maxActionsPerTurn());
+        assertEquals(10, defaults.maxActionsPerTurn());
+        assertEquals(GameConfig.DEFAULT_SECOND_PLAYER_BUDGET_BONUS_PCT, defaults.secondPlayerBudgetBonusPct());
+        assertEquals(10, defaults.secondPlayerBudgetBonusPct());
 
         GameConfig timed = GameConfig.defaults(false);
         assertFalse(timed.unlimitedTimers());
@@ -248,7 +258,7 @@ class GameEngineTest {
         GameEngine.ActionOutcome moved = normal.executeAction(PlanAction.move(Direction.DOWN));
         assertFalse(moved.turnEnded());
         assertEquals(new HexGrid.Coord(3, 2), normal.player(0).crew().coord());
-        assertEquals(9_999, normal.player(0).budget());
+        assertEquals(1_999, normal.player(0).budget());
     }
 
     @Test
@@ -715,36 +725,74 @@ class GameEngineTest {
     }
 
     @Test
-    void terrainAndFogConfigFieldsDefaultFalseAndSurviveOverloadsAndRequestCopy() throws Exception {
+    void terrainAndFogConfigFieldsDefaultCorrectlyAndSurviveOverloadsAndRequestCopy() throws Exception {
         GameConfig defaults = GameConfig.defaults();
-        assertFalse(defaults.enableTerrain());
+        assertTrue(defaults.enableTerrain());
         assertFalse(defaults.fogOfWar());
 
         GameConfig legacy11 = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100000, 5, true, 10000);
         assertFalse(legacy11.enableTerrain());
         assertFalse(legacy11.fogOfWar());
+        assertEquals(0, legacy11.maxActionsPerTurn());
+        assertEquals(0, legacy11.secondPlayerBudgetBonusPct());
 
         GameConfig legacy13 = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100000, 5, true, 10000, 4, 80);
         assertFalse(legacy13.enableTerrain());
         assertFalse(legacy13.fogOfWar());
+        assertEquals(0, legacy13.maxActionsPerTurn());
+        assertEquals(0, legacy13.secondPlayerBudgetBonusPct());
 
         GameConfig withTerrainAndFog = new GameConfig(8, 8, 30, 60, 5000, 100, 50, 100000, 5, false, 10000, 4, 80, true, true);
         assertTrue(withTerrainAndFog.enableTerrain());
         assertTrue(withTerrainAndFog.fogOfWar());
+        assertEquals(0, withTerrainAndFog.maxActionsPerTurn());
+        assertEquals(0, withTerrainAndFog.secondPlayerBudgetBonusPct());
 
+        GameConfig withFullBalance = new GameConfig(
+                12, 12, 180, 60, 2_000, 400, 80, 25_000, 3, false, 10_000, 7, 45, true, false, 45, 12, 15);
         com.hexscript.api.dto.CreateRoomRequest req = new com.hexscript.api.dto.CreateRoomRequest(
                 com.hexscript.room.GameMode.ONE_PLAYER_BOT,
                 "Tester",
                 com.hexscript.bot.BotDifficulty.NORMAL,
-                withTerrainAndFog,
+                withFullBalance,
                 true
         );
         GameConfig resolved = req.resolvedConfig();
         assertTrue(resolved.unlimitedTimers());
         assertTrue(resolved.enableTerrain());
-        assertTrue(resolved.fogOfWar());
+        assertFalse(resolved.fogOfWar());
+        assertEquals(45, resolved.territoryWinPercent());
+        assertEquals(12, resolved.maxActionsPerTurn());
+        assertEquals(15, resolved.secondPlayerBudgetBonusPct());
 
-        // Jackson JSON deserialization omitting terrain/fog fields defaults both to false
+        // TWO_PLAYER_ONLINE enforces fogOfWar=true server-side both with explicit fogOfWar=false and null config
+        com.hexscript.api.dto.CreateRoomRequest onlineExplicitFalse = new com.hexscript.api.dto.CreateRoomRequest(
+                com.hexscript.room.GameMode.TWO_PLAYER_ONLINE,
+                "Host",
+                null,
+                withFullBalance,
+                false
+        );
+        GameConfig resolvedOnline = onlineExplicitFalse.resolvedConfig();
+        assertTrue(resolvedOnline.fogOfWar());
+        assertFalse(resolvedOnline.unlimitedTimers());
+        assertEquals(12, resolvedOnline.maxActionsPerTurn());
+        assertEquals(15, resolvedOnline.secondPlayerBudgetBonusPct());
+
+        com.hexscript.api.dto.CreateRoomRequest onlineDefault = new com.hexscript.api.dto.CreateRoomRequest(
+                com.hexscript.room.GameMode.TWO_PLAYER_ONLINE,
+                "Host",
+                null,
+                null,
+                false
+        );
+        GameConfig resolvedOnlineDefault = onlineDefault.resolvedConfig();
+        assertTrue(resolvedOnlineDefault.fogOfWar());
+        assertFalse(resolvedOnlineDefault.unlimitedTimers());
+        assertEquals(10, resolvedOnlineDefault.maxActionsPerTurn());
+        assertEquals(10, resolvedOnlineDefault.secondPlayerBudgetBonusPct());
+
+        // Jackson JSON deserialization omitting terrain/fog/new fields resolves defaults cleanly
         tools.jackson.databind.ObjectMapper mapper = new tools.jackson.databind.ObjectMapper();
         GameConfig fromJson = mapper.readValue("""
                 {
@@ -763,6 +811,8 @@ class GameEngineTest {
                 """, GameConfig.class);
         assertFalse(fromJson.enableTerrain());
         assertFalse(fromJson.fogOfWar());
+        assertEquals(GameConfig.DEFAULT_MAX_ACTIONS_PER_TURN, fromJson.maxActionsPerTurn());
+        assertEquals(GameConfig.DEFAULT_SECOND_PLAYER_BUDGET_BONUS_PCT, fromJson.secondPlayerBudgetBonusPct());
     }
 
     @Test
@@ -899,5 +949,147 @@ class GameEngineTest {
         // MOVE onto unowned tile invalidates cached vision
         engine.executeAction(PlanAction.move(Direction.UP));
         org.junit.jupiter.api.Assertions.assertNotSame(initialVision, engine.cachedVisionSet(0));
+    }
+
+    @Test
+    void symmetricTwoPlayerSpawnsAre180DegreeMirrorsRespectingMinSpawnDistance() {
+        for (int[] dims : new int[][]{{10, 10}, {14, 14}, {14, 12}, {20, 18}}) {
+            int rows = dims[0];
+            int cols = dims[1];
+            GameConfig config = new GameConfig(
+                    rows, cols, 180, 60, 2_000, 400, 80, 25_000, 3, true,
+                    10_000, null, 45, true, false, 55, 10, 10);
+            for (int seed = 1; seed <= 25; seed++) {
+                GameEngine engine = new GameEngine(config, 2, new Random(seed * 31L));
+                HexGrid.Coord s0 = engine.player(0).centerCoord();
+                HexGrid.Coord s1 = engine.player(1).centerCoord();
+                assertEquals(rows - 1 - s0.row(), s1.row(), "Row mirror mismatch on " + rows + "x" + cols);
+                assertEquals(cols - 1 - s0.col(), s1.col(), "Col mirror mismatch on " + rows + "x" + cols);
+                assertNotEquals(s0, s1);
+                int dist = HexGrid.shortestDistance(rows, cols, s0.row(), s0.col(), s1.row(), s1.col());
+                assertTrue(dist >= config.minSpawnDistance(),
+                        "Expected distance >= " + config.minSpawnDistance() + ", got " + dist);
+            }
+        }
+    }
+
+    @Test
+    void secondPlayerBudgetBonusAppliesOnlyToSeat1InTwoPlayerMatches() {
+        GameConfig withBonus = new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true,
+                10_000, 6, 45, false, false, 0, 10, 10);
+        GameEngine twoPlayer = GameEngine.withSpawns(withBonus, List.of(
+                new HexGrid.Coord(1, 1),
+                new HexGrid.Coord(8, 8)
+        ));
+        assertEquals(2_000, twoPlayer.player(0).budget());
+        assertEquals(2_200, twoPlayer.player(1).budget());
+
+        // 0% bonus leaves both seats identical
+        GameConfig zeroBonus = new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true,
+                10_000, 6, 45, false, false, 0, 10, 0);
+        GameEngine equalEngine = GameEngine.withSpawns(zeroBonus, List.of(
+                new HexGrid.Coord(1, 1),
+                new HexGrid.Coord(8, 8)
+        ));
+        assertEquals(2_000, equalEngine.player(0).budget());
+        assertEquals(2_000, equalEngine.player(1).budget());
+
+        // 3-player game does not apply the 2P Seat 1 bonus
+        GameEngine threePlayer = GameEngine.withSpawns(withBonus, List.of(
+                new HexGrid.Coord(1, 1),
+                new HexGrid.Coord(5, 5),
+                new HexGrid.Coord(8, 8)
+        ));
+        assertEquals(2_000, threePlayer.player(0).budget());
+        assertEquals(2_000, threePlayer.player(1).budget());
+        assertEquals(2_000, threePlayer.player(2).budget());
+    }
+
+    @Test
+    void maxActionsPerTurnCapsActionsCleanlyResetsEachTurnAndZeroIsUnlimited() {
+        GameConfig cappedConfig = new GameConfig(
+                8, 8, 180, 60, 2_000, 400, 80, 25_000, 3, true,
+                10_000, 4, 45, false, false, 0, 3, 0);
+        GameEngine engine = GameEngine.withSpawns(cappedConfig, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(6, 6)
+        ));
+        engine.startTurn(); // Seat 0 Turn 1
+
+        // 3 actions succeed
+        assertFalse(engine.executeAction(PlanAction.invest(10)).turnEnded());
+        assertFalse(engine.executeAction(PlanAction.move(Direction.UP)).turnEnded());
+        assertFalse(engine.executeAction(PlanAction.invest(10)).turnEnded());
+
+        int budgetAtCap = engine.player(0).budget();
+        HexGrid.Coord crewAtCap = engine.player(0).crew().coord();
+
+        // 4th non-DONE action hits the cap cleanly without charging fee or mutating state
+        GameEngine.ActionOutcome capped = engine.executeAction(PlanAction.move(Direction.UP));
+        assertTrue(capped.turnEnded());
+        assertEquals(TurnEvent.EventType.DONE, capped.event().type());
+        assertTrue(capped.event().ownerOnly());
+        assertTrue(capped.event().message().contains("reached turn action limit (3)"));
+        assertEquals(budgetAtCap, engine.player(0).budget());
+        assertEquals(crewAtCap, engine.player(0).crew().coord());
+
+        // Seat 1's turn resets the action counter; DONE does not consume an action
+        engine.startTurn();
+        assertFalse(engine.executeAction(PlanAction.invest(10)).turnEnded());
+        assertFalse(engine.executeAction(PlanAction.invest(10)).turnEnded());
+        assertFalse(engine.executeAction(PlanAction.invest(10)).turnEnded());
+        GameEngine.ActionOutcome cleanDone = engine.executeAction(PlanAction.done());
+        assertTrue(cleanDone.turnEnded());
+        assertEquals("Seat 1 ended turn", cleanDone.event().message());
+
+        // maxActionsPerTurn == 0 means unlimited actions per turn
+        GameConfig unlimitedConfig = new GameConfig(
+                8, 8, 180, 60, 2_000, 400, 80, 25_000, 3, true,
+                10_000, 4, 45, false, false, 0, 0, 0);
+        GameEngine unlimited = GameEngine.withSpawns(unlimitedConfig, List.of(
+                new HexGrid.Coord(2, 2),
+                new HexGrid.Coord(6, 6)
+        ));
+        unlimited.startTurn();
+        for (int i = 0; i < 15; i++) {
+            assertFalse(unlimited.executeAction(PlanAction.invest(1)).turnEnded());
+        }
+    }
+
+    @Test
+    void validatesTerritoryWinPercentActionsCapAndSecondPlayerBonusBounds() {
+        // territoryWinPercent: 0 or 40..90
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 0, 10, 10));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 40, 10, 10));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 90, 10, 10));
+        assertThrows(IllegalArgumentException.class, () -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 39, 10, 10));
+        assertThrows(IllegalArgumentException.class, () -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 91, 10, 10));
+
+        // maxActionsPerTurn: 0..100
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 55, 0, 10));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 55, 100, 10));
+        assertThrows(IllegalArgumentException.class, () -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 55, -1, 10));
+        assertThrows(IllegalArgumentException.class, () -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 55, 101, 10));
+
+        // secondPlayerBudgetBonusPct: 0..50
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 55, 10, 0));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 55, 10, 50));
+        assertThrows(IllegalArgumentException.class, () -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 55, 10, -1));
+        assertThrows(IllegalArgumentException.class, () -> new GameConfig(
+                10, 10, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 6, 45, true, false, 55, 10, 51));
     }
 }

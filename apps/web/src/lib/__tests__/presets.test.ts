@@ -32,12 +32,17 @@ describe("HEXSCRIPT_PRESETS", () => {
 
   it("exports DEFAULT_STARTER_SCRIPT and upgraded Raider / Turtle combat & pursuit logic", () => {
     expect(validateHexScript(DEFAULT_STARTER_SCRIPT)).toEqual([]);
+    expect(DEFAULT_STARTER_SCRIPT).toContain("shoot(d, shot)");
+    expect(DEFAULT_STARTER_SCRIPT).toContain("canmove(d)");
 
     const raider = HEXSCRIPT_PRESETS.find((p) => p.id === "aggressive-raider")!;
-    expect(raider.script).toContain("shoot upright (budget / 2)");
+    expect(raider.script).toContain("shoot(d, shot)");
+    expect(raider.script).toContain("min(est, 450)");
+    expect(raider.script).toContain("canmove(d)");
 
     const turtle = HEXSCRIPT_PRESETS.find((p) => p.id === "turtle-economy")!;
     expect(turtle.script).toContain("d = opp % 10");
     expect(turtle.script).toContain("move(d)");
+    expect(turtle.script).toContain("shoot(d, shot)");
   });
 });

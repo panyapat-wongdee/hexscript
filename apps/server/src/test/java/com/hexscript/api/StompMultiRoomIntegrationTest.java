@@ -292,7 +292,7 @@ class StompMultiRoomIntegrationTest {
                 v -> v.phase() == TurnPhase.REVISION && v.realTurn() == 1,
                 Duration.ofSeconds(5));
         assertEquals(validPlan, revView.myPlan());
-        assertEquals(10_000, revView.players().get(0).budget());
+        assertEquals(2_000, revView.players().get(0).budget());
 
         seat0.send("/app/rooms/" + created.roomId() + "/plan", new PlanSubmitRequest(malformedScript));
         JsonNode errPayload = seat0.awaitErrorPayload(Duration.ofSeconds(5));
@@ -308,7 +308,7 @@ class StompMultiRoomIntegrationTest {
         RoomViewResponse afterErrorSync = seat0.awaitState(v -> v.phase() == TurnPhase.REVISION, Duration.ofSeconds(5));
         assertEquals(1, afterErrorSync.realTurn());
         assertEquals(validPlan, afterErrorSync.myPlan());
-        assertEquals(10_000, afterErrorSync.players().get(0).budget());
+        assertEquals(2_000, afterErrorSync.players().get(0).budget());
     }
 
     @Test

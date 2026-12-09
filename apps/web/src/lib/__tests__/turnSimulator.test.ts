@@ -416,7 +416,13 @@ describe("turnSimulator", () => {
     expect(infRes.steps.at(-1)?.action).toBe("DONE");
 
     const heavyRoom = makeRoom({
-      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxStatementsPerTurn: 20 },
+      config: {
+        ...DEFAULT_GAME_CONFIG,
+        rows: 6,
+        cols: 6,
+        maxStatementsPerTurn: 20,
+        maxActionsPerTurn: 0,
+      },
     });
     const heavyRes = simulateTurnPreview({
       room: heavyRoom,
@@ -425,6 +431,38 @@ describe("turnSimulator", () => {
     });
     expect(heavyRes.stepLimitReached).toBe(true);
     expect(heavyRes.steps.at(-1)?.action).toBe("DONE");
+  });
+
+  it("enforces maxActionsPerTurn and supports unlimited (0)", () => {
+    const cappedRoom = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxActionsPerTurn: 3 },
+    });
+    const cappedRes = simulateTurnPreview({
+      room: cappedRoom,
+      script: "i = 0\nwhile (i < 10) {\n  invest 1\n  i = i + 1\n}\ndone",
+      isDirtyDraft: true,
+    });
+    expect(cappedRes.runtimeError).toBeNull();
+    expect(cappedRes.stepLimitReached).toBe(false);
+    expect(cappedRes.steps.map((s) => s.action)).toEqual([
+      "INVEST",
+      "INVEST",
+      "INVEST",
+      "DONE",
+    ]);
+    expect(cappedRes.steps.at(-1)?.note).toContain("Turn action limit reached (3)");
+
+    const unlimitedRoom = makeRoom({
+      config: { ...DEFAULT_GAME_CONFIG, rows: 6, cols: 6, maxActionsPerTurn: 0 },
+    });
+    const unlimitedRes = simulateTurnPreview({
+      room: unlimitedRoom,
+      script: "i = 0\nwhile (i < 5) {\n  invest 1\n  i = i + 1\n}\ndone",
+      isDirtyDraft: true,
+    });
+    expect(unlimitedRes.runtimeError).toBeNull();
+    expect(unlimitedRes.steps.filter((s) => s.action === "INVEST")).toHaveLength(5);
+    expect(unlimitedRes.steps.at(-1)?.action).toBe("DONE");
   });
 
   it("simulates HexScript v2 optional else, unary minus, dynamic directions, info vars, and max 10 logs/turn", () => {

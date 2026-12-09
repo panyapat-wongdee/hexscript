@@ -621,8 +621,14 @@ class RoomManagerTest {
         assertNotEquals(stale.roomId(), joinedFresh.roomId());
         var quickSession = manager.findSession(joinedFresh.roomId()).orElseThrow();
         var quickView = quickSession.viewForSeat(0);
+        assertFalse(quickView.config().unlimitedTimers());
+        assertEquals(180, quickView.config().initPlanSeconds());
+        assertEquals(60, quickView.config().planRevSeconds());
         assertTrue(Boolean.TRUE.equals(quickView.config().fogOfWar()));
         assertTrue(Boolean.TRUE.equals(quickView.config().enableTerrain()));
+        assertEquals(55, quickView.config().territoryWinPercent());
+        assertEquals(10, quickView.config().maxActionsPerTurn());
+        assertEquals(10, quickView.config().secondPlayerBudgetBonusPct());
         assertFalse(quickView.allowSpectators());
         assertThrows(RoomAccessDeniedException.class, () -> manager.spectateRoom(joinedFresh.roomId(), "Ghost"));
 

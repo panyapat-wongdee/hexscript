@@ -19,14 +19,22 @@ public record GameConfig(
         Integer maxTurns,
         Boolean enableTerrain,
         Boolean fogOfWar,
-        Integer territoryWinPercent
+        Integer territoryWinPercent,
+        Integer maxActionsPerTurn,
+        Integer secondPlayerBudgetBonusPct
 ) {
     public static final int MIN_GRID_SIZE = 4;
     public static final int MAX_GRID_SIZE = 30;
     public static final int MIN_STATEMENTS_PER_TURN = 100;
     public static final int MAX_STATEMENTS_PER_TURN = 50_000;
     public static final int DEFAULT_MAX_STATEMENTS_PER_TURN = 10_000;
-    public static final int DEFAULT_MAX_TURNS = 100;
+    public static final int DEFAULT_MAX_TURNS = 45;
+    public static final int MIN_TERRITORY_WIN_PERCENT = 40;
+    public static final int MAX_TERRITORY_WIN_PERCENT = 90;
+    public static final int DEFAULT_MAX_ACTIONS_PER_TURN = 10;
+    public static final int MAX_ACTIONS_PER_TURN_LIMIT = 100;
+    public static final int DEFAULT_SECOND_PLAYER_BUDGET_BONUS_PCT = 10;
+    public static final int MAX_SECOND_PLAYER_BUDGET_BONUS_PCT = 50;
 
     public GameConfig(
             int rows,
@@ -57,6 +65,8 @@ public record GameConfig(
                 null,
                 false,
                 false,
+                0,
+                0,
                 0
         );
     }
@@ -94,6 +104,48 @@ public record GameConfig(
                 maxTurns,
                 enableTerrain,
                 fogOfWar,
+                0,
+                0,
+                0
+        );
+    }
+
+    public GameConfig(
+            int rows,
+            int cols,
+            int initPlanSeconds,
+            int planRevSeconds,
+            int initBudget,
+            int initCenterDeposit,
+            int revCost,
+            int maxDeposit,
+            int interestPct,
+            boolean unlimitedTimers,
+            int maxStatementsPerTurn,
+            Integer minSpawnDistance,
+            Integer maxTurns,
+            Boolean enableTerrain,
+            Boolean fogOfWar,
+            Integer territoryWinPercent
+    ) {
+        this(
+                rows,
+                cols,
+                initPlanSeconds,
+                planRevSeconds,
+                initBudget,
+                initCenterDeposit,
+                revCost,
+                maxDeposit,
+                interestPct,
+                unlimitedTimers,
+                maxStatementsPerTurn,
+                minSpawnDistance,
+                maxTurns,
+                enableTerrain,
+                fogOfWar,
+                territoryWinPercent,
+                0,
                 0
         );
     }
@@ -129,6 +181,8 @@ public record GameConfig(
                 maxTurns,
                 false,
                 false,
+                0,
+                0,
                 0
         );
     }
@@ -180,8 +234,23 @@ public record GameConfig(
         enableTerrain = Boolean.TRUE.equals(enableTerrain);
         fogOfWar = Boolean.TRUE.equals(fogOfWar);
         territoryWinPercent = territoryWinPercent != null ? territoryWinPercent : 0;
-        if (territoryWinPercent != 0 && (territoryWinPercent < 50 || territoryWinPercent > 90)) {
-            throw new IllegalArgumentException("territoryWinPercent must be 0 or between 50 and 90");
+        if (territoryWinPercent != 0
+                && (territoryWinPercent < MIN_TERRITORY_WIN_PERCENT || territoryWinPercent > MAX_TERRITORY_WIN_PERCENT)) {
+            throw new IllegalArgumentException(
+                    "territoryWinPercent must be 0 or between "
+                            + MIN_TERRITORY_WIN_PERCENT + " and " + MAX_TERRITORY_WIN_PERCENT);
+        }
+        maxActionsPerTurn = maxActionsPerTurn != null ? maxActionsPerTurn : DEFAULT_MAX_ACTIONS_PER_TURN;
+        if (maxActionsPerTurn < 0 || maxActionsPerTurn > MAX_ACTIONS_PER_TURN_LIMIT) {
+            throw new IllegalArgumentException(
+                    "maxActionsPerTurn must be 0 or between 1 and " + MAX_ACTIONS_PER_TURN_LIMIT);
+        }
+        secondPlayerBudgetBonusPct = secondPlayerBudgetBonusPct != null
+                ? secondPlayerBudgetBonusPct
+                : DEFAULT_SECOND_PLAYER_BUDGET_BONUS_PCT;
+        if (secondPlayerBudgetBonusPct < 0 || secondPlayerBudgetBonusPct > MAX_SECOND_PLAYER_BUDGET_BONUS_PCT) {
+            throw new IllegalArgumentException(
+                    "secondPlayerBudgetBonusPct must be between 0 and " + MAX_SECOND_PLAYER_BUDGET_BONUS_PCT);
         }
     }
 
@@ -240,22 +309,24 @@ public record GameConfig(
 
     public static GameConfig defaults(boolean unlimitedTimers) {
         return new GameConfig(
-                20,
-                15,
-                300,
-                1800,
-                10_000,
-                100,
-                100,
-                1_000_000,
-                5,
+                14,
+                14,
+                180,
+                60,
+                2_000,
+                400,
+                80,
+                25_000,
+                3,
                 unlimitedTimers,
                 DEFAULT_MAX_STATEMENTS_PER_TURN,
                 null,
-                null,
+                DEFAULT_MAX_TURNS,
+                true,
                 false,
-                false,
-                0
+                55,
+                DEFAULT_MAX_ACTIONS_PER_TURN,
+                DEFAULT_SECOND_PLAYER_BUDGET_BONUS_PCT
         );
     }
 }

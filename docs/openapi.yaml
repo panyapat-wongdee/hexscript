@@ -65,6 +65,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
     post:
       summary: Create a new 1P Bot or 2P Online room
+      description: Creates a new match room. For TWO_PLAYER_ONLINE rooms, fogOfWar is enforced as true server-side regardless of the requested config flag.
       requestBody:
         required: false
         content:
@@ -91,6 +92,7 @@ paths:
   /api/rooms/quick-play:
     post:
       summary: Join an open 2P lobby or create a new 2P room
+      description: Joins an open Quick-Play 2P lobby or creates a timed 2P Online match (180s initial plan, 60s revision, 14x14 grid, Terrain and Fog of War enabled, territoryWinPercent 55, maxActionsPerTurn 10, secondPlayerBudgetBonusPct 10).
       requestBody:
         required: false
         content:
@@ -604,29 +606,42 @@ components:
       type: object
       required: [rows, cols, initPlanSeconds, planRevSeconds, initBudget, initCenterDeposit, revCost, maxDeposit, interestPct, unlimitedTimers, maxStatementsPerTurn]
       properties:
-        rows: { type: integer, minimum: 4, maximum: 30 }
-        cols: { type: integer, minimum: 4, maximum: 30 }
-        initPlanSeconds: { type: integer, minimum: 0, maximum: 3600 }
-        planRevSeconds: { type: integer, minimum: 0, maximum: 3600 }
-        initBudget: { type: integer, minimum: 0, maximum: 1000000 }
-        initCenterDeposit: { type: integer, minimum: 1, maximum: 100000 }
-        revCost: { type: integer, minimum: 0, maximum: 100000 }
-        maxDeposit: { type: integer, minimum: 1, maximum: 10000000 }
-        interestPct: { type: integer, minimum: 0, maximum: 100 }
-        unlimitedTimers: { type: boolean }
-        maxStatementsPerTurn: { type: integer, minimum: 100, maximum: 50000 }
-        minSpawnDistance: { type: [integer, "null"], minimum: 1 }
-        maxTurns: { type: [integer, "null"], minimum: 0, maximum: 500 }
-        enableTerrain: { type: [boolean, "null"] }
-        fogOfWar: { type: [boolean, "null"] }
+        rows: { type: integer, minimum: 4, maximum: 30, default: 14 }
+        cols: { type: integer, minimum: 4, maximum: 30, default: 14 }
+        initPlanSeconds: { type: integer, minimum: 0, maximum: 3600, default: 180 }
+        planRevSeconds: { type: integer, minimum: 0, maximum: 3600, default: 60 }
+        initBudget: { type: integer, minimum: 0, maximum: 1000000, default: 2000 }
+        initCenterDeposit: { type: integer, minimum: 1, maximum: 100000, default: 400 }
+        revCost: { type: integer, minimum: 0, maximum: 100000, default: 80 }
+        maxDeposit: { type: integer, minimum: 1, maximum: 10000000, default: 25000 }
+        interestPct: { type: integer, minimum: 0, maximum: 100, default: 3 }
+        unlimitedTimers: { type: boolean, default: true }
+        maxStatementsPerTurn: { type: integer, minimum: 100, maximum: 50000, default: 10000 }
+        minSpawnDistance: { type: [integer, "null"], minimum: 1, default: 9 }
+        maxTurns: { type: [integer, "null"], minimum: 0, maximum: 500, default: 45 }
+        enableTerrain: { type: [boolean, "null"], default: true }
+        fogOfWar: { type: [boolean, "null"], default: false }
         territoryWinPercent:
+          default: 55
           oneOf:
             - type: integer
               const: 0
             - type: integer
-              minimum: 50
+              minimum: 40
               maximum: 90
             - type: "null"
+        maxActionsPerTurn:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 100
+          default: 10
+          description: Max crew actions (MOVE, INVEST, COLLECT, SHOOT, RELOCATE) per turn; 0 = unlimited.
+        secondPlayerBudgetBonusPct:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 50
+          default: 10
+          description: Starting budget bonus percentage granted to Seat 1 in 2-player matches to offset first-player advantage.
     RoomSummaryItem:
       type: object
       required: [roomId, mode, phase, hostName, joinedPlayers, maxPlayers, rows, cols, realTurn, lastActivityEpochMs, allowSpectators, spectatorCount]

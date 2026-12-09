@@ -1714,6 +1714,27 @@ class GameSessionTest {
     }
 
     @Test
+    void hardBotAdaptsToHunterAtUpdatedThreshold() {
+        // With initBudget = 2_000, threshold is Math.max(initBudget * 2, 3_000) = 4_000.
+        GameConfig cfg = new GameConfig(8, 8, 180, 60, 2_000, 400, 80, 25_000, 3, true, 10_000, 2, 45, false, false, 0, 10, 0);
+        GameSession session = GameSession.withSpawns(
+                "HUNTR1", GameMode.ONE_PLAYER_BOT, cfg, BotDifficulty.HARD, com.hexscript.bot.BotPersonality.ECONOMIST,
+                "Alice", "tok-0", 1_000L, List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(6, 6)), true
+        );
+        // Grant bot +2_000 so budget reaches 4_000 (meets threshold of 4_000, well below legacy 3x = 6_000)
+        session.engine().player(1).receive(2_000);
+        session.submitPlan(0, "done", 1_100L);
+        session.executeTurn(0, 1_200L);
+        int safety = 0;
+        while (session.phase() == TurnPhase.EXECUTING && safety++ < 200) {
+            session.stepExecution(1_300L + safety * 400L);
+        }
+        assertTrue(session.viewForSeat(0).recentEvents().stream()
+                .anyMatch(e -> e.seatIndex() == 1 && "PLAN_REVISED".equals(e.type())
+                        && e.message().contains("Bot adapted to HUNTER")));
+    }
+
+    @Test
     void timedTwoPlayerOnlineRejectsPauseAndStepButAllowsSpeedChange() {
         GameSession timedOnline = GameSession.withSpawns(
                 "TIMEDP",

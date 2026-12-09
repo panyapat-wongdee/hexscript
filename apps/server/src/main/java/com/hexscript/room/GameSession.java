@@ -1718,7 +1718,7 @@ public final class GameSession {
         BotPersonality target = null;
         if (centerDeposit < config.initCenterDeposit() / 2) {
             target = BotPersonality.FORTRESS;
-        } else if (config.initBudget() > 0 && botState.budget() >= config.initBudget() * 3) {
+        } else if (config.initBudget() > 0 && botState.budget() >= Math.max(config.initBudget() * 2, 3_000)) {
             target = BotPersonality.HUNTER;
         }
         if (target == null) {

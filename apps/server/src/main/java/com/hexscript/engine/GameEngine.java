@@ -55,6 +55,7 @@ public final class GameEngine {
     private final Set<HexGrid.Coord>[] cachedVision;
     private final List<TurnEvent> pendingLogEvents = new ArrayList<>();
     private int logsThisTurn = 0;
+    private int actionsThisTurn = 0;
 
     public GameEngine(GameConfig config, int playerCount) {
         this(config, playerCount, new Random());
@@ -101,7 +102,11 @@ public final class GameEngine {
         List<PlayerState> createdPlayers = new ArrayList<>(spawns.size());
         for (int seat = 0; seat < spawns.size(); seat++) {
             HexGrid.Coord spawn = spawns.get(seat);
-            PlayerState player = new PlayerState(seat, spawn.row(), spawn.col(), config.initBudget());
+            double startingBudget = config.initBudget();
+            if (seat == 1 && spawns.size() == 2 && config.secondPlayerBudgetBonusPct() > 0) {
+                startingBudget += Math.round(config.initBudget() * config.secondPlayerBudgetBonusPct() / 100.0);
+            }
+            PlayerState player = new PlayerState(seat, spawn.row(), spawn.col(), startingBudget);
             territory.regionAt(spawn.row(), spawn.col()).initCityCenter(seat, config.initCenterDeposit());
             createdPlayers.add(player);
         }
@@ -119,6 +124,26 @@ public final class GameEngine {
             throw new IllegalArgumentException("Invalid playerCount: " + playerCount);
         }
         int minPreferredDist = config.minSpawnDistance();
+        if (playerCount == 2) {
+            List<HexGrid.Coord> symmetricCandidates = new ArrayList<>();
+            for (int r = 0; r < rows; r++) {
+                int mr = rows - 1 - r;
+                for (int c = 0; c < cols; c++) {
+                    int mc = cols - 1 - c;
+                    if (r == mr && c == mc) {
+                        continue;
+                    }
+                    if (HexGrid.shortestDistance(rows, cols, r, c, mr, mc) >= minPreferredDist) {
+                        symmetricCandidates.add(new HexGrid.Coord(r, c));
+                    }
+                }
+            }
+            if (!symmetricCandidates.isEmpty()) {
+                HexGrid.Coord first = symmetricCandidates.get(random.nextInt(symmetricCandidates.size()));
+                HexGrid.Coord second = new HexGrid.Coord(rows - 1 - first.row(), cols - 1 - first.col());
+                return List.of(first, second);
+            }
+        }
         List<HexGrid.Coord> spawns = new ArrayList<>(playerCount);
 
         for (int seat = 0; seat < playerCount; seat++) {
@@ -293,6 +318,7 @@ public final class GameEngine {
         invalidateVisionCache();
         pendingLogEvents.clear();
         logsThisTurn = 0;
+        actionsThisTurn = 0;
         totalTurn++;
         if (totalTurn == 1) {
             realTurn = 1;
@@ -428,9 +454,21 @@ public final class GameEngine {
         }
 
         PlayerState active = players.get(activeSeatIndex);
-        return switch (action.type()) {
-            case DONE -> new ActionOutcome(true, winnerSeat(), TurnEvent.publicEvent(
+        if (action.type() == PlanAction.Type.DONE) {
+            return new ActionOutcome(true, winnerSeat(), TurnEvent.publicEvent(
                     realTurn, activeSeatIndex, TurnEvent.EventType.DONE, "Seat " + activeSeatIndex + " ended turn"));
+        }
+        int actionLimit = config.maxActionsPerTurn();
+        if (actionLimit > 0 && actionsThisTurn >= actionLimit) {
+            return new ActionOutcome(true, winnerSeat(), TurnEvent.privateEvent(
+                    realTurn,
+                    activeSeatIndex,
+                    TurnEvent.EventType.DONE,
+                    "Seat " + activeSeatIndex + " reached turn action limit (" + actionLimit + ")"));
+        }
+        actionsThisTurn++;
+        return switch (action.type()) {
+            case DONE -> throw new IllegalStateException("Unreachable DONE branch");
             case MOVE -> executeMove(active, action.direction());
             case INVEST -> executeInvest(active, action.value());
             case COLLECT -> executeCollect(active, action.value());

@@ -159,7 +159,7 @@ describe("LobbyClient", () => {
     expect(mockPush).toHaveBeenCalledWith("/play/BOT777");
   });
 
-  it("supports Match Archetype Presets (Quick Duel, Mega Map, Custom) and Expert bot selection", async () => {
+  it("supports Match Archetype Presets (Quick Duel, Grand Arena, Custom) and Expert bot selection", async () => {
     const user = userEvent.setup();
     savePlayerName("Alice");
     const createRoomSpy = vi.spyOn(api, "createRoom").mockResolvedValue({
@@ -182,13 +182,17 @@ describe("LobbyClient", () => {
           botDifficulty: "EXPERT",
           unlimitedTimers: true,
           config: expect.objectContaining({
-            rows: 8,
-            cols: 8,
-            initBudget: 5000,
-            initCenterDeposit: 80,
+            rows: 10,
+            cols: 10,
+            initBudget: 1500,
+            initCenterDeposit: 300,
             revCost: 50,
-            interestPct: 6,
+            interestPct: 4,
             unlimitedTimers: true,
+            enableTerrain: true,
+            territoryWinPercent: 0,
+            maxActionsPerTurn: 8,
+            secondPlayerBudgetBonusPct: 10,
           }),
         }),
         expect.any(AbortSignal)

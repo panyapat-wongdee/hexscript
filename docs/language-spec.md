@@ -67,8 +67,10 @@ Hexagonal movement and targeting support 6 directions (`1`–`6`):
 - **`WATCHTOWER` (`4`):** Expands Fog-of-War vision to hex distance `<= 3` around the owned watchtower.
 - **`RUIN` (`5`):** Grants a one-time `+500` budget bounty to the first player whose City Crew steps onto it, then reverts to `NORMAL`.
 
-### Territory Control & Script Safety Limits
-- **Territory Control Win:** When `territoryWinPercent` (`50..90`) is configured, owning at least that percentage of non-obstacle tiles at the end of `2` consecutive full rounds starting from `turn >= 6` wins the match (`TERRITORY_CONTROL`).
+### Territory Control, Turn Pacing & Script Safety Limits
+- **Territory Control Win:** When `territoryWinPercent` (`40..90`, default `55` in Standard) is configured, owning at least that percentage of non-obstacle tiles at the end of `2` consecutive full rounds starting from `turn >= 6` wins the match (`TERRITORY_CONTROL`).
+- **Turn Action Cap (`maxActionsPerTurn`):** Limits crew actions (`move`, `invest`, `collect`, `shoot`, `relocate`) per turn (default `10`, range `1..100`, or `0` for unlimited). `done` and `log` do not consume an action. Reaching the per-turn quota cleanly ends the turn with a `DONE` event.
+- **2-Player Fairness:** 2-player matches generate 180° point-symmetric spawns (`(r, c)` vs `(rows - 1 - r, cols - 1 - c)`) and grant Seat 2 (`seatIndex = 1`) a configurable starting budget bonus (`secondPlayerBudgetBonusPct`, default `10%`, range `0..50%`) to offset first-player advantage.
 - **Safety Limits:** Scripts are capped at `32,768` characters, `8,192` tokens, `128` chained binary operators, `32` AST nesting depth, `128` distinct user variables per seat, `5,000` sensor evaluations (`opponent`, `nearby`, `canmove`, `random`, `ownedcount`) per action (`25,000` per turn), and `50,000` AST expression evaluations per action (`250,000` per turn).
 
 ---

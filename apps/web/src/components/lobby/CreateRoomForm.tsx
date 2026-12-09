@@ -62,57 +62,76 @@ const MATCH_ARCHETYPES: readonly {
   {
     id: "quick_duel",
     label: "Quick Duel",
-    subtitle: "8×8 · Fast start",
+    subtitle: "10×10 · Fast tactical",
     patch: {
-      rows: 8,
-      cols: 8,
-      initBudget: 5000,
-      initCenterDeposit: 80,
+      rows: 10,
+      cols: 10,
+      initPlanSeconds: 120,
+      planRevSeconds: 45,
+      initBudget: 1500,
+      initCenterDeposit: 300,
       revCost: 50,
-      interestPct: 6,
+      maxDeposit: 15000,
+      interestPct: 4,
       unlimitedTimers: true,
-      minSpawnDistance: 5,
-      maxTurns: 60,
+      minSpawnDistance: 6,
+      maxTurns: 30,
+      enableTerrain: true,
+      territoryWinPercent: 0,
+      maxActionsPerTurn: 8,
+      secondPlayerBudgetBonusPct: 10,
     },
   },
   {
     id: "standard",
     label: "Standard",
-    subtitle: "20×15 · Classic rules",
+    subtitle: "14×14 · Balanced terrain",
     patch: { ...DEFAULT_GAME_CONFIG },
   },
   {
     id: "gold_rush_frontier",
     label: "Gold Rush Frontier",
-    subtitle: "14×14 · Terrain + Territory 65%",
+    subtitle: "14×12 · Terrain + Territory 50%",
     patch: {
       rows: 14,
-      cols: 14,
-      initBudget: 12000,
-      initCenterDeposit: 120,
+      cols: 12,
+      initPlanSeconds: 180,
+      planRevSeconds: 60,
+      initBudget: 2500,
+      initCenterDeposit: 450,
       revCost: 100,
-      interestPct: 6,
+      maxDeposit: 30000,
+      interestPct: 3,
       unlimitedTimers: true,
       minSpawnDistance: 8,
-      maxTurns: 80,
+      maxTurns: 45,
       enableTerrain: true,
-      territoryWinPercent: 65,
+      territoryWinPercent: 50,
+      maxActionsPerTurn: 10,
+      secondPlayerBudgetBonusPct: 10,
     },
   },
   {
     id: "mega_map",
-    label: "Mega Map",
-    subtitle: "28×22 · High economy",
+    label: "Grand Arena",
+    subtitle: "20×18 · Extended economy",
     patch: {
-      rows: 28,
-      cols: 22,
-      initBudget: 25000,
-      initCenterDeposit: 200,
-      revCost: 150,
-      interestPct: 8,
+      rows: 20,
+      cols: 18,
+      initPlanSeconds: 240,
+      planRevSeconds: 90,
+      initBudget: 4000,
+      initCenterDeposit: 600,
+      revCost: 120,
+      maxDeposit: 60000,
+      interestPct: 3,
       unlimitedTimers: true,
-      minSpawnDistance: 14,
-      maxTurns: 150,
+      minSpawnDistance: 12,
+      maxTurns: 70,
+      enableTerrain: true,
+      territoryWinPercent: 55,
+      maxActionsPerTurn: 14,
+      secondPlayerBudgetBonusPct: 10,
     },
   },
 ];
@@ -131,6 +150,8 @@ interface FormNumericConfig {
   minSpawnDistance: string;
   maxTurns: string;
   territoryWinPercent: string;
+  maxActionsPerTurn: string;
+  secondPlayerBudgetBonusPct: string;
 }
 
 function toInitialNumericConfig(): FormNumericConfig {
@@ -148,6 +169,14 @@ function toInitialNumericConfig(): FormNumericConfig {
     minSpawnDistance: String(DEFAULT_GAME_CONFIG.minSpawnDistance ?? 9),
     maxTurns: String(DEFAULT_GAME_CONFIG.maxTurns ?? GAME_CONFIG_LIMITS.defaultMaxTurns),
     territoryWinPercent: String(DEFAULT_GAME_CONFIG.territoryWinPercent ?? 0),
+    maxActionsPerTurn: String(
+      DEFAULT_GAME_CONFIG.maxActionsPerTurn ??
+        GAME_CONFIG_LIMITS.defaultMaxActionsPerTurn
+    ),
+    secondPlayerBudgetBonusPct: String(
+      DEFAULT_GAME_CONFIG.secondPlayerBudgetBonusPct ??
+        GAME_CONFIG_LIMITS.defaultSecondPlayerBonusPct
+    ),
   };
 }
 
@@ -177,6 +206,10 @@ function validateAndBuildConfig(
   const minSpawnDistance = parseIntField(numeric.minSpawnDistance);
   const maxTurns = parseIntField(numeric.maxTurns);
   const territoryWinPercent = parseIntField(numeric.territoryWinPercent);
+  const maxActionsPerTurn = parseIntField(numeric.maxActionsPerTurn);
+  const secondPlayerBudgetBonusPct = parseIntField(
+    numeric.secondPlayerBudgetBonusPct
+  );
 
   if (
     rows === null ||
@@ -291,10 +324,30 @@ function validateAndBuildConfig(
   }
   if (
     territoryWinPercent === null ||
-    (territoryWinPercent !== 0 && (territoryWinPercent < 50 || territoryWinPercent > 90))
+    (territoryWinPercent !== 0 &&
+      (territoryWinPercent < GAME_CONFIG_LIMITS.minTerritoryWinPercent ||
+        territoryWinPercent > GAME_CONFIG_LIMITS.maxTerritoryWinPercent))
   ) {
     return {
-      error: "Territory win threshold must be 0 (off) or between 50% and 90%.",
+      error: `Territory win threshold must be 0 (off) or between ${GAME_CONFIG_LIMITS.minTerritoryWinPercent}% and ${GAME_CONFIG_LIMITS.maxTerritoryWinPercent}%.`,
+    };
+  }
+  if (
+    maxActionsPerTurn === null ||
+    maxActionsPerTurn < GAME_CONFIG_LIMITS.minActionsPerTurn ||
+    maxActionsPerTurn > GAME_CONFIG_LIMITS.maxActionsPerTurn
+  ) {
+    return {
+      error: `Max actions per turn must be between ${GAME_CONFIG_LIMITS.minActionsPerTurn} and ${GAME_CONFIG_LIMITS.maxActionsPerTurn} (0 = unlimited).`,
+    };
+  }
+  if (
+    secondPlayerBudgetBonusPct === null ||
+    secondPlayerBudgetBonusPct < GAME_CONFIG_LIMITS.minSecondPlayerBonusPct ||
+    secondPlayerBudgetBonusPct > GAME_CONFIG_LIMITS.maxSecondPlayerBonusPct
+  ) {
+    return {
+      error: `Second-player budget bonus must be between ${GAME_CONFIG_LIMITS.minSecondPlayerBonusPct}% and ${GAME_CONFIG_LIMITS.maxSecondPlayerBonusPct}%.`,
     };
   }
 
@@ -314,6 +367,8 @@ function validateAndBuildConfig(
       minSpawnDistance,
       maxTurns,
       territoryWinPercent,
+      maxActionsPerTurn,
+      secondPlayerBudgetBonusPct,
     },
   };
 }
@@ -343,7 +398,9 @@ export function CreateRoomForm({
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("NORMAL");
   const [botPersonality, setBotPersonality] = useState<BotPersonality>("BALANCED");
   const [allowSpectators, setAllowSpectators] = useState(false);
-  const [enableTerrain, setEnableTerrain] = useState(false);
+  const [enableTerrain, setEnableTerrain] = useState(
+    Boolean(DEFAULT_GAME_CONFIG.enableTerrain)
+  );
   const [fogOfWar, setFogOfWar] = useState(false);
   const [unlimitedTimers, setUnlimitedTimers] = useState(
     DEFAULT_GAME_CONFIG.unlimitedTimers
@@ -401,6 +458,13 @@ export function CreateRoomForm({
       minSpawnDistance: String(merged.minSpawnDistance ?? 9),
       maxTurns: String(merged.maxTurns ?? GAME_CONFIG_LIMITS.defaultMaxTurns),
       territoryWinPercent: String(merged.territoryWinPercent ?? 0),
+      maxActionsPerTurn: String(
+        merged.maxActionsPerTurn ?? GAME_CONFIG_LIMITS.defaultMaxActionsPerTurn
+      ),
+      secondPlayerBudgetBonusPct: String(
+        merged.secondPlayerBudgetBonusPct ??
+          GAME_CONFIG_LIMITS.defaultSecondPlayerBonusPct
+      ),
     });
   }
 
@@ -917,15 +981,43 @@ export function CreateRoomForm({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="config-territory-win">
-                Territory Win % (0 = Off, 50–90)
+                Territory Win % (0 = Off, {GAME_CONFIG_LIMITS.minTerritoryWinPercent}–{GAME_CONFIG_LIMITS.maxTerritoryWinPercent})
               </Label>
               <Input
                 id="config-territory-win"
                 type="number"
                 min={0}
-                max={90}
+                max={GAME_CONFIG_LIMITS.maxTerritoryWinPercent}
                 value={numericConfig.territoryWinPercent}
                 onChange={(e) => updateField("territoryWinPercent", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-max-actions">
+                Max Actions / Turn (0 = Unlimited)
+              </Label>
+              <Input
+                id="config-max-actions"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minActionsPerTurn}
+                max={GAME_CONFIG_LIMITS.maxActionsPerTurn}
+                value={numericConfig.maxActionsPerTurn}
+                onChange={(e) => updateField("maxActionsPerTurn", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="config-p2-bonus">
+                2nd-Player Budget Bonus (%)
+              </Label>
+              <Input
+                id="config-p2-bonus"
+                type="number"
+                min={GAME_CONFIG_LIMITS.minSecondPlayerBonusPct}
+                max={GAME_CONFIG_LIMITS.maxSecondPlayerBonusPct}
+                value={numericConfig.secondPlayerBudgetBonusPct}
+                onChange={(e) =>
+                  updateField("secondPlayerBudgetBonusPct", e.target.value)
+                }
               />
             </div>
           </div>

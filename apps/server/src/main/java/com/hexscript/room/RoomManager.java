@@ -275,7 +275,7 @@ public class RoomManager {
                         }
                     }
                 }
-                GameConfig defaults = GameConfig.defaults(true);
+                GameConfig defaults = GameConfig.defaults(false);
                 GameConfig quickPlayConfig = new GameConfig(
                         defaults.rows(),
                         defaults.cols(),
@@ -286,20 +286,22 @@ public class RoomManager {
                         defaults.revCost(),
                         defaults.maxDeposit(),
                         defaults.interestPct(),
-                        defaults.unlimitedTimers(),
+                        false,
                         defaults.maxStatementsPerTurn(),
                         defaults.minSpawnDistance(),
                         defaults.maxTurns(),
                         true,
                         true,
-                        defaults.territoryWinPercent()
+                        55,
+                        10,
+                        10
                 );
                 CreateRoomResponse created = createRoomInternal(new CreateRoomRequest(
                         GameMode.TWO_PLAYER_ONLINE,
                         resolvedName,
                         null,
                         quickPlayConfig,
-                        true,
+                        false,
                         false,
                         null
                 ), true);

@@ -51,12 +51,15 @@ describe("CreateRoomForm terrain and fog toggles", () => {
     });
 
     expect(fogSwitch).toHaveAttribute("aria-checked", "false");
-    expect(terrainSwitch).toHaveAttribute("aria-checked", "false");
+    expect(terrainSwitch).toHaveAttribute("aria-checked", "true");
 
     fireEvent.click(fogSwitch);
     fireEvent.click(terrainSwitch);
 
     expect(fogSwitch).toHaveAttribute("aria-checked", "true");
+    expect(terrainSwitch).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(terrainSwitch);
     expect(terrainSwitch).toHaveAttribute("aria-checked", "true");
 
     // Switching to 2P Online hides 1P Fog practice toggle, then back to 1P restores it
@@ -103,7 +106,7 @@ describe("CreateRoomForm terrain and fog toggles", () => {
     expect(maxStmtInput).toHaveAttribute("max", "50000");
   });
 
-  it("applies Gold Rush Frontier preset with terrain enabled and territoryWinPercent 65", async () => {
+  it("applies Gold Rush Frontier preset with terrain enabled and territoryWinPercent 50", async () => {
     createRoomMock.mockResolvedValue({
       roomId: "FRONT1",
       seatIndex: 0,
@@ -121,15 +124,17 @@ describe("CreateRoomForm terrain and fog toggles", () => {
       expect.objectContaining({
         config: expect.objectContaining({
           rows: 14,
-          cols: 14,
+          cols: 12,
           enableTerrain: true,
-          territoryWinPercent: 65,
+          territoryWinPercent: 50,
+          maxActionsPerTurn: 10,
+          secondPlayerBudgetBonusPct: 10,
         }),
       })
     );
   });
 
-  it("enables fogOfWar for TWO_PLAYER_ONLINE and resets enableTerrain when switching away from Gold Rush Frontier", async () => {
+  it("enables fogOfWar for TWO_PLAYER_ONLINE and resets territoryWinPercent when switching to Quick Duel", async () => {
     createRoomMock.mockResolvedValue({
       roomId: "2PFOG1",
       seatIndex: 0,
@@ -149,28 +154,44 @@ describe("CreateRoomForm terrain and fog toggles", () => {
       expect.objectContaining({
         mode: "TWO_PLAYER_ONLINE",
         config: expect.objectContaining({
-          enableTerrain: false,
+          enableTerrain: true,
           fogOfWar: true,
+          territoryWinPercent: 0,
+          maxActionsPerTurn: 8,
         }),
       })
     );
   });
 
-  it("exposes territoryWinPercent input in Advanced Settings and validates bounds", async () => {
+  it("exposes territoryWinPercent, maxActionsPerTurn, and secondPlayerBudgetBonusPct in Advanced Settings and validates bounds", async () => {
     render(<CreateRoomForm playerName="Commander" />);
     fireEvent.click(screen.getByRole("button", { name: /match rules/i }));
     const territoryInput = screen.getByLabelText(/territory win %/i) as HTMLInputElement;
-    expect(territoryInput.value).toBe("0");
+    const maxActionsInput = screen.getByLabelText(/max actions \/ turn/i) as HTMLInputElement;
+    const p2BonusInput = screen.getByLabelText(/2nd-player budget bonus/i) as HTMLInputElement;
 
-    fireEvent.change(territoryInput, { target: { value: "40" } });
+    expect(territoryInput.value).toBe("55");
+    expect(maxActionsInput.value).toBe("10");
+    expect(p2BonusInput.value).toBe("10");
+
+    fireEvent.change(territoryInput, { target: { value: "39" } });
     fireEvent.click(screen.getByRole("button", { name: /launch match/i }));
     expect(await screen.findByText(/territory win threshold must be 0/i)).toBeInTheDocument();
 
     // Clearing field must stay "" instead of snapping to "0"
     fireEvent.change(territoryInput, { target: { value: "" } });
     expect(territoryInput.value).toBe("");
-    fireEvent.change(territoryInput, { target: { value: "65" } });
-    expect(territoryInput.value).toBe("65");
+    fireEvent.change(territoryInput, { target: { value: "40" } });
+    expect(territoryInput.value).toBe("40");
+
+    fireEvent.change(maxActionsInput, { target: { value: "101" } });
+    fireEvent.click(screen.getByRole("button", { name: /launch match/i }));
+    expect(await screen.findByText(/max actions per turn must be between/i)).toBeInTheDocument();
+    fireEvent.change(maxActionsInput, { target: { value: "12" } });
+
+    fireEvent.change(p2BonusInput, { target: { value: "51" } });
+    fireEvent.click(screen.getByRole("button", { name: /launch match/i }));
+    expect(await screen.findByText(/second-player budget bonus must be between/i)).toBeInTheDocument();
   });
 
   it("associates role=group containers via aria-labelledby and gives Bot Personality focus-visible ring", () => {

@@ -86,6 +86,7 @@ export interface TurnExecutionContext {
   maxDeposit: number;
   interestPct: number;
   maxStatementsPerTurn: number;
+  maxActionsPerTurn?: number;
   tileMap: Map<string, SimTile>;
   crewCoord: HexCoord;
   centerCoord: HexCoord;
@@ -442,6 +443,7 @@ export function simulateTurnPreview(
     maxDeposit: room.config.maxDeposit,
     interestPct: room.config.interestPct,
     maxStatementsPerTurn: Math.max(1, room.config.maxStatementsPerTurn || 10_000),
+    maxActionsPerTurn: Math.max(0, room.config.maxActionsPerTurn ?? 0),
     tileMap,
     crewCoord: { ...startCoord },
     centerCoord: { ...centerCoord },
@@ -751,6 +753,7 @@ export function* stepHexScriptStatements(
   };
 
   let segmentStatements = 0;
+  let actionsThisTurn = 0;
   let sensorEvalsThisAction = 0;
   let totalSensorEvalsThisTurn = 0;
   let exprEvalsThisAction = 0;
@@ -949,6 +952,19 @@ export function* stepHexScriptStatements(
           });
           return;
         }
+
+        const actionLimit = ctx.maxActionsPerTurn ?? 0;
+        if (actionLimit > 0 && actionsThisTurn >= actionLimit) {
+          ctx.turnEnded = true;
+          yield makeStep({
+            action: "DONE",
+            to: from,
+            outcome: "EXECUTED",
+            note: `Turn action limit reached (${actionLimit}) — ended turn`,
+          });
+          return;
+        }
+        actionsThisTurn += 1;
 
         if (stmt.action === "RELOCATE") {
           const tile = ctx.tileMap.get(tileKey(from.row, from.col));

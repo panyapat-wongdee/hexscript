@@ -249,7 +249,7 @@ class RoomRestControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status", is(400)));
 
-        // Legacy 11-field config omitting minSpawnDistance & maxTurns resolves to smart defaults (5 and 100, never 0)
+        // Legacy 11-field config omitting minSpawnDistance & maxTurns resolves to smart defaults (5 and DEFAULT_MAX_TURNS, never 0)
         CreateRoomResponse legacyCreated = objectMapper.readValue(
                 mockMvc.perform(post("/api/rooms")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -274,7 +274,9 @@ class RoomRestControllerTest {
         GameSession legacySession = roomManager.findSession(legacyCreated.roomId()).orElseThrow();
         var legacyConfig = legacySession.viewForSeat(0).config();
         assertEquals(5, legacyConfig.minSpawnDistance());
-        assertEquals(100, legacyConfig.maxTurns());
+        assertEquals(GameConfig.DEFAULT_MAX_TURNS, legacyConfig.maxTurns());
+        assertEquals(GameConfig.DEFAULT_MAX_ACTIONS_PER_TURN, legacyConfig.maxActionsPerTurn());
+        assertEquals(GameConfig.DEFAULT_SECOND_PLAYER_BUDGET_BONUS_PCT, legacyConfig.secondPlayerBudgetBonusPct());
     }
 
     @Test
@@ -315,8 +317,8 @@ class RoomRestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.phase", is("REVISION")))
                 .andExpect(jsonPath("$.myPlan", is("invest 10\ndone")))
-                .andExpect(jsonPath("$.players[0].budget", is(10_000)))
-                .andExpect(jsonPath("$.players[1].budget", is(10_000)));
+                .andExpect(jsonPath("$.players[0].budget", is(2_000)))
+                .andExpect(jsonPath("$.players[1].budget", is(2_200)));
     }
 
     @Test

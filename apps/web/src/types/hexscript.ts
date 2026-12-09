@@ -71,25 +71,29 @@ export interface GameConfig {
   enableTerrain?: boolean;
   fogOfWar?: boolean;
   territoryWinPercent?: number;
+  maxActionsPerTurn?: number;
+  secondPlayerBudgetBonusPct?: number;
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
-  rows: 20,
-  cols: 15,
-  initPlanSeconds: 300,
-  planRevSeconds: 1800,
-  initBudget: 10_000,
-  initCenterDeposit: 100,
-  revCost: 100,
-  maxDeposit: 1_000_000,
-  interestPct: 5,
+  rows: 14,
+  cols: 14,
+  initPlanSeconds: 180,
+  planRevSeconds: 60,
+  initBudget: 2_000,
+  initCenterDeposit: 400,
+  revCost: 80,
+  maxDeposit: 25_000,
+  interestPct: 3,
   unlimitedTimers: true,
   maxStatementsPerTurn: 10_000,
   minSpawnDistance: 9,
-  maxTurns: 100,
-  enableTerrain: false,
+  maxTurns: 45,
+  enableTerrain: true,
   fogOfWar: false,
-  territoryWinPercent: 0,
+  territoryWinPercent: 55,
+  maxActionsPerTurn: 10,
+  secondPlayerBudgetBonusPct: 10,
 };
 
 export const GAME_CONFIG_LIMITS = {
@@ -114,7 +118,15 @@ export const GAME_CONFIG_LIMITS = {
   minSpawnDistance: 1,
   minMaxTurns: 0,
   maxMaxTurns: 500,
-  defaultMaxTurns: 100,
+  defaultMaxTurns: 45,
+  minTerritoryWinPercent: 40,
+  maxTerritoryWinPercent: 90,
+  minActionsPerTurn: 0,
+  maxActionsPerTurn: 100,
+  defaultMaxActionsPerTurn: 10,
+  minSecondPlayerBonusPct: 0,
+  maxSecondPlayerBonusPct: 50,
+  defaultSecondPlayerBonusPct: 10,
 } as const;
 
 export interface SyntaxDiagnostic {

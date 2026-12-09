@@ -26,17 +26,17 @@ class BotPlanLibraryTest {
     }
 
     @Test
-    void hardBotUsesRelocateToAdvanceOnDefault20x15Map() {
-        GameConfig config = GameConfig.defaults(); // 20x15, minSpawnDistance >= 9
+    void hardBotUsesSafeRelocateToAdvanceOnDefault14x14Map() {
+        GameConfig config = GameConfig.defaults(); // 14x14, minSpawnDistance == 9, initBudget == 2_000, initCenterDeposit == 400
         GameSession session = GameSession.withSpawns(
-                "BOT20X15",
+                "BOT14X14",
                 GameMode.ONE_PLAYER_BOT,
                 config,
                 BotDifficulty.HARD,
                 "PassiveHuman",
                 "tok-0",
                 1_000L,
-                List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(17, 12))
+                List.of(new HexGrid.Coord(1, 1), new HexGrid.Coord(12, 12))
         );
         session.submitPlan(0, "done", 1_100L);
 
@@ -54,14 +54,24 @@ class BotPlanLibraryTest {
                 now += 500L;
                 session.stepExecution(now);
             }
-            var botView = session.viewForSeat(0).players().get(1);
+            var view = session.viewForSeat(0);
+            var botView = view.players().get(1);
             if (!Integer.valueOf(initialBotCenterRow).equals(botView.cityCenterRow())
                     || !Integer.valueOf(initialBotCenterCol).equals(botView.cityCenterCol())) {
                 relocated = true;
+                // Safe relocate guard: relocated City Center must have deposit >= 400
+                int centerRow = botView.cityCenterRow();
+                int centerCol = botView.cityCenterCol();
+                int centerDep = view.tiles().stream()
+                        .filter(t -> t.row() == centerRow && t.col() == centerCol)
+                        .findFirst()
+                        .orElseThrow()
+                        .deposit();
+                assertTrue(centerDep >= 400, "HARD bot relocated onto weak tile with deposit " + centerDep);
             }
         }
 
-        assertTrue(relocated, "Expected HARD bot to relocate its City Center forward on 20x15 map");
+        assertTrue(relocated, "Expected HARD bot to safely relocate its City Center forward on default 14x14 map");
     }
 
     @Test
@@ -248,6 +258,58 @@ class BotPlanLibraryTest {
                     .filter(e -> e.seatIndex() == 1 && "SCRIPT_ERROR".equals(e.type()))
                     .count();
             assertEquals(0, scriptErrors, "Unexpected SCRIPT_ERROR across 15 turns for " + personality);
+        }
+    }
+
+    @Test
+    void botsNeverSuicideRelocateWithLowDepositOrCloseEnemyAndRunCleanlyUnderDefaultBalance() {
+        for (BotDifficulty difficulty : BotDifficulty.values()) {
+            for (BotPersonality personality : BotPersonality.values()) {
+                String src = BotPlanLibrary.planSource(difficulty, personality);
+                boolean executesRelocate = src.lines()
+                        .map(String::stripLeading)
+                        .filter(line -> !line.startsWith("#"))
+                        .anyMatch(line -> line.contains("relocate"));
+                if (executesRelocate) {
+                    assertTrue(src.contains("deposit >= 250") || src.contains("deposit >= 400") || src.contains("deposit >= 450"),
+                            "Missing min-deposit relocate guard in " + difficulty + "/" + personality);
+                    assertTrue(src.contains("centerdeposit / 2"),
+                            "Missing relative centerdeposit relocate guard in " + difficulty + "/" + personality);
+                    assertTrue(src.contains("opp / 10 > 2") || src.contains("opp2 / 10 > 5"),
+                            "Missing enemy-proximity relocate guard in " + difficulty + "/" + personality);
+                }
+            }
+        }
+
+        // Run all 4 BALANCED difficulties on default 14x14 balance (2000 budget, 400 center, 10 actions/turn)
+        GameConfig defaults = GameConfig.defaults();
+        for (BotDifficulty difficulty : BotDifficulty.values()) {
+            GameSession session = GameSession.withSpawns(
+                    "BAL-" + difficulty.name().charAt(0),
+                    GameMode.ONE_PLAYER_BOT,
+                    defaults,
+                    difficulty,
+                    "PassiveHuman",
+                    "tok-0",
+                    1_000L,
+                    List.of(new HexGrid.Coord(2, 2), new HexGrid.Coord(11, 11))
+            );
+            session.submitPlan(0, "done", 1_100L);
+            long now = 1_200L;
+            for (int turn = 0; turn < 10 && session.phase() != TurnPhase.GAME_OVER; turn++) {
+                if (session.phase() == TurnPhase.REVISION && session.activeSeatIndex() == 0) {
+                    session.executeTurn(0, now);
+                }
+                int safety = 0;
+                while (session.phase() == TurnPhase.EXECUTING && safety++ < 200) {
+                    now += 400L;
+                    session.stepExecution(now);
+                }
+            }
+            long scriptErrors = session.viewForSeat(0).recentEvents().stream()
+                    .filter(e -> e.seatIndex() == 1 && "SCRIPT_ERROR".equals(e.type()))
+                    .count();
+            assertEquals(0, scriptErrors, "Unexpected SCRIPT_ERROR under default balance for " + difficulty);
         }
     }
 }
