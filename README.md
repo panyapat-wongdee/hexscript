@@ -11,6 +11,7 @@
 </p>
 
 <p>
+  <a href="https://hexscript.vercel.app"><img src="https://img.shields.io/badge/Live_Demo-hexscript.vercel.app-10b981?logo=vercel&logoColor=white" alt="Live Demo"></a>
   <a href="https://github.com/panyapat-wongdee/hexscript/actions/workflows/ci.yml"><img src="https://github.com/panyapat-wongdee/hexscript/actions/workflows/ci.yml/badge.svg" alt="HexScript CI"></a>
   <a href="https://github.com/panyapat-wongdee/hexscript/actions/workflows/codeql.yml"><img src="https://github.com/panyapat-wongdee/hexscript/actions/workflows/codeql.yml/badge.svg" alt="CodeQL SAST"></a>
   <a href="https://github.com/panyapat-wongdee/hexscript/releases"><img src="https://img.shields.io/github/v/release/panyapat-wongdee/hexscript?color=14b8a6&label=Release" alt="Release"></a>
@@ -20,6 +21,7 @@
 </p>
 
 <p>
+  <a href="https://hexscript.vercel.app"><strong>▶ Play Live Demo</strong></a> ·
   <a href="#overview">Overview</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#system-architecture">Architecture</a> ·
