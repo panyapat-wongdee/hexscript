@@ -8,16 +8,18 @@ import {
   Clock,
   Copy,
   Eye,
+  Flag,
+  Infinity as InfinityIcon,
   Loader2,
   LogOut,
-  MoreHorizontal,
   RefreshCw,
+  SlidersHorizontal,
+  Smile,
   Trash2,
   Volume2,
   VolumeX,
   Wifi,
   WifiOff,
-  X,
 } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -76,11 +78,11 @@ export interface MatchHeaderProps {
 }
 
 const PHASE_LABELS: Record<TurnPhase, string> = {
-  LOBBY: "Waiting",
-  INIT_PLANNING: "Initial Planning",
-  REVISION: "Revision",
-  EXECUTING: "Executing",
-  GAME_OVER: "Game Over",
+  LOBBY: "Wait",
+  INIT_PLANNING: "Init",
+  REVISION: "Revise",
+  EXECUTING: "Exec",
+  GAME_OVER: "Over",
 };
 
 function phaseBadgeVariant(phase: TurnPhase): BadgeProps["variant"] {
@@ -222,7 +224,8 @@ export function MatchHeader({
 }: MatchHeaderProps) {
   const isSpectator = viewerSeat < 0;
   const [copied, setCopied] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [emoteOpen, setEmoteOpen] = useState(false);
+  const [volumeOpen, setVolumeOpen] = useState(false);
   const [confirmingResignKey, setConfirmingResignKey] = useState<string | null>(null);
   const [confirmingCloseKey, setConfirmingCloseKey] = useState<string | null>(null);
   const resignContextKey = `${roomId}:${realTurn}:${phase}`;
@@ -233,6 +236,8 @@ export function MatchHeader({
   const emoteCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
+  const emoteMenuRef = useRef<HTMLDivElement | null>(null);
+  const volumeMenuRef = useRef<HTMLDivElement | null>(null);
 
   const hasTimedCountdown =
     !unlimitedTimers &&
@@ -301,20 +306,50 @@ export function MatchHeader({
   const showEmoteStrip =
     mode === "TWO_PLAYER_ONLINE" && !isSpectator && Boolean(onSendEmote);
 
+  useEffect(() => {
+    if (!emoteOpen && !volumeOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setEmoteOpen(false);
+        setVolumeOpen(false);
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) {
+        return;
+      }
+      if (emoteOpen && emoteMenuRef.current && !emoteMenuRef.current.contains(event.target)) {
+        setEmoteOpen(false);
+      }
+      if (volumeOpen && volumeMenuRef.current && !volumeMenuRef.current.contains(event.target)) {
+        setVolumeOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [emoteOpen, volumeOpen]);
+
   return (
     <header
-      className="sticky top-0 z-30 flex flex-col gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-sm sm:p-4"
+      className="sticky top-0 z-30 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-3"
       data-testid="match-header"
     >
       <h1 className="sr-only">Match {roomId}</h1>
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-      <div className="flex flex-wrap items-center gap-2">
+
+      <div className="flex min-w-0 items-center gap-2">
         <Link
           href="/"
           aria-label="Back to Lobby"
+          title="Back to Lobby"
           className={cn(
-            buttonVariants({ variant: "ghost", size: "sm" }),
-            "gap-1.5 px-2.5"
+            buttonVariants({ variant: "ghost", size: "icon" }),
+            "h-7 w-7 gap-1 px-0"
           )}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -322,45 +357,50 @@ export function MatchHeader({
             src="/icon.svg"
             alt=""
             aria-hidden="true"
-            width={24}
-            height={24}
-            className="h-6 w-6 shrink-0 rounded-md"
+            width={18}
+            height={18}
+            className="h-4.5 w-4.5 shrink-0 rounded-xs"
           />
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Lobby
+          <ArrowLeft className="sr-only" aria-hidden="true" />
         </Link>
 
-        <div className="h-5 w-px bg-border" aria-hidden="true" />
+        <span className="h-4 w-px bg-border" aria-hidden="true" />
+
+        <div className="inline-flex items-center gap-1">
+          <Badge
+            variant="outline"
+            className="h-6 rounded px-2 font-mono text-xs tracking-wider"
+            data-testid="header-room-code"
+          >
+            {roomId}
+          </Badge>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={() => void handleCopyInvite()}
+            aria-label="Copy Invite Link"
+            title={copied ? "Invite link copied!" : "Copy invite link"}
+          >
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+          </Button>
+        </div>
+
+        <Badge variant="secondary" className="h-5 px-1.5 font-mono text-[10px]">
+          {mode === "ONE_PLAYER_BOT" ? "1P" : "2P"}
+        </Badge>
 
         <Badge
-          variant="outline"
-          className="font-mono text-sm tracking-widest"
-          data-testid="header-room-code"
+          variant={phaseBadgeVariant(phase)}
+          data-testid="header-phase-badge"
+          title={`Phase: ${phase}`}
+          className="h-5 px-2 text-[10px]"
         >
-          {roomId}
-        </Badge>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => void handleCopyInvite()}
-          aria-label="Copy Invite Link"
-          title={copied ? "Invite link copied!" : "Copy invite link"}
-        >
-          {copied ? (
-            <Check className="h-3.5 w-3.5 text-emerald-400" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" />
-          )}
-        </Button>
-
-        <Badge variant="secondary">
-          {mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"}
-        </Badge>
-
-        <Badge variant={phaseBadgeVariant(phase)} data-testid="header-phase-badge">
           {PHASE_LABELS[phase]}
         </Badge>
 
@@ -368,42 +408,32 @@ export function MatchHeader({
           <Badge
             variant="outline"
             data-testid="spectator-mode-badge"
-            className="gap-1 border-sky-500/50 bg-sky-500/15 text-sky-300"
+            className="h-5 gap-1 border-sky-500/50 bg-sky-500/15 px-1.5 text-[10px] text-sky-300"
           >
-            <Eye className="h-3 w-3" />
+            <Eye className="h-3 w-3" aria-hidden="true" />
             Spectator Mode
           </Badge>
         )}
 
         {spectatorCount > 0 && (
-          <Badge
-            variant="outline"
-            className="gap-1 border-border/80 bg-background/70 text-[11px] text-muted-foreground"
+          <span
+            className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground"
+            title={`${spectatorCount} watching`}
           >
-            <Eye className="h-3 w-3" />
-            {spectatorCount} watching
-          </Badge>
+            <Eye className="h-3 w-3" aria-hidden="true" />
+            {spectatorCount}
+          </span>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex items-center gap-1.5">
         <div
-          className="flex items-center gap-3 rounded-lg border border-border/80 bg-background/70 px-3 py-1.5 text-xs tabular-nums"
+          className="inline-flex h-6 items-center gap-1 rounded border border-border/80 bg-[var(--surface-elevated)] px-2 font-mono text-xs tabular-nums"
           data-testid="header-turn-counters"
+          title={`Real Turn ${realTurn} · Total Turn ${totalTurn}`}
         >
-          <span>
-            <span className="text-muted-foreground">Real Turn </span>
-            <span className="font-mono font-semibold text-foreground">
-              {realTurn}
-            </span>
-          </span>
-          <span className="text-border" aria-hidden="true">•</span>
-          <span>
-            <span className="text-muted-foreground">Total Turn </span>
-            <span className="font-mono font-semibold text-foreground">
-              {totalTurn}
-            </span>
-          </span>
+          <span className="font-semibold text-foreground">T{realTurn}</span>
+          <span className="text-muted-foreground">/{totalTurn}</span>
         </div>
 
         {hasTimedCountdown && phaseDeadlineEpochMs !== null ? (
@@ -416,138 +446,204 @@ export function MatchHeader({
           <Badge
             variant="outline"
             data-testid="header-timer-unlimited"
-            className="gap-1.5 border-border/80 bg-background/70 px-3 py-1 text-xs text-muted-foreground"
+            aria-label="Unlimited timers"
+            title="Unlimited timers"
+            className="h-6 gap-1 border-border/80 bg-[var(--surface-elevated)] px-2 font-mono text-[11px] text-muted-foreground"
           >
-            <Clock className="h-3.5 w-3.5" />
-            Unlimited
+            <InfinityIcon className="h-3.5 w-3.5" aria-hidden="true" />
           </Badge>
         ) : (
           <Badge
             variant="outline"
             data-testid="header-timer-status"
-            className="gap-1.5 border-border/80 bg-background/70 px-3 py-1 text-xs text-muted-foreground"
+            aria-label={phase === "GAME_OVER" ? "Match Ended" : "Timed Standby"}
+            title={phase === "GAME_OVER" ? "Match Ended" : "Timed · Standby"}
+            className="h-6 gap-1 border-border/80 bg-[var(--surface-elevated)] px-2 text-[11px] text-muted-foreground"
           >
-            <Clock className="h-3.5 w-3.5" />
-            {phase === "GAME_OVER" ? "Match Ended" : "Timed · Standby"}
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
           </Badge>
         )}
 
         <Badge
           variant={connMeta.variant}
-          className={cn("gap-1.5", connMeta.className)}
+          className={cn("h-6 gap-1 px-2 text-[11px]", connMeta.className)}
           data-testid="header-connection-status"
+          aria-label={connMeta.label}
+          title={connMeta.label}
         >
           {connectionStatus === "connected" ? (
-            <Wifi className="h-3 w-3" />
+            <Wifi className="h-3 w-3" aria-hidden="true" />
           ) : (
-            <WifiOff className="h-3 w-3" />
+            <WifiOff className="h-3 w-3" aria-hidden="true" />
           )}
-          {connMeta.label}
+          <span className="hidden lg:inline">{connMeta.label}</span>
         </Badge>
 
         {showClosingBadge && evictionRemainingMs !== null && (
           <Badge
             variant="outline"
-            className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono text-xs tabular-nums text-amber-200"
+            className="h-6 gap-1 border-amber-500/50 bg-amber-500/15 px-2 font-mono text-[11px] tabular-nums text-amber-200"
           >
             <Clock className="h-3 w-3" aria-hidden="true" />
             Closes in {formatRemainingMs(evictionRemainingMs)}
           </Badge>
         )}
 
-        {(connectionStatus === "error" || connectionStatus === "disconnected") && onReconnect && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 gap-1.5 text-xs"
-            onClick={onReconnect}
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reconnect
-          </Button>
-        )}
-
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="h-8 w-8 lg:hidden"
-          aria-expanded={mobileMenuOpen}
-          aria-label="Match actions menu"
-          title="More match actions"
-          data-testid="mobile-header-menu-toggle"
-          onClick={() => setMobileMenuOpen((prev) => !prev)}
-        >
-          {mobileMenuOpen ? (
-            <X className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-          )}
-        </Button>
-
-        <div className="hidden flex-wrap items-center gap-2 lg:flex">
-        {onToggleSfx && (
-          <div className="flex items-center gap-1.5">
+        {(connectionStatus === "error" || connectionStatus === "disconnected") &&
+          onReconnect && (
             <Button
               type="button"
               variant="outline"
+              size="sm"
+              className="h-7 gap-1 px-2 text-xs"
+              onClick={onReconnect}
+              aria-label="Reconnect"
+              title="Reconnect"
+            >
+              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+              Reconnect
+            </Button>
+          )}
+
+        {activeEmote && (
+          <Badge
+            variant="secondary"
+            role="status"
+            aria-live="polite"
+            data-testid="emote-toast"
+            className="h-6 border border-primary/40 bg-primary/15 px-2 text-[11px] font-medium text-primary"
+          >
+            {activeEmote.senderName}:{" "}
+            {activeEmoteMeta?.toastText ?? activeEmote.emote}
+          </Badge>
+        )}
+
+        <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+
+        {showEmoteStrip && (
+          <div ref={emoteMenuRef} className="relative">
+            <Button
+              type="button"
+              variant={emoteOpen ? "default" : "ghost"}
               size="icon"
-              className="h-8 w-8"
+              className="h-7 w-7"
+              aria-label="Quick emotes"
+              aria-expanded={emoteOpen}
+              title="Quick emotes"
+              onClick={() => setEmoteOpen((prev) => !prev)}
+            >
+              <Smile className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+            {emoteOpen && (
+              <div
+                role="group"
+                aria-label="Quick emotes"
+                className="absolute right-0 top-full z-40 mt-1.5 flex w-44 flex-wrap gap-1 rounded-md border border-border bg-[var(--surface-panel)] p-2 shadow-xl"
+              >
+                {EMOTE_PRESETS.map((preset) => (
+                  <Button
+                    key={preset.emote}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 flex-1 px-2 text-[11px]"
+                    disabled={emoteCooldownActive}
+                    aria-label={`Emote ${preset.emote}`}
+                    onClick={() => {
+                      handleEmoteClick(preset.emote);
+                      setEmoteOpen(false);
+                    }}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {onToggleSfx && (
+          <div ref={volumeMenuRef} className="relative flex items-center gap-0.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
               onClick={onToggleSfx}
               aria-label="Toggle sound effects"
               aria-pressed={sfxMuted}
               title={sfxMuted ? "Sound effects muted" : "Sound effects enabled"}
             >
               {sfxMuted ? (
-                <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />
+                <VolumeX className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
               ) : (
-                <Volume2 className="h-3.5 w-3.5 text-primary" />
+                <Volume2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               )}
             </Button>
             {onChangeSfxVolume && (
-              <RangeSlider
-                min={0}
-                max={100}
-                step={5}
-                value={Math.round(sfxVolume * 100)}
-                aria-label="Sound effects volume"
-                title={`Sound effects volume: ${Math.round(sfxVolume * 100)}%`}
-                onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
-                className="hidden w-14 sm:block"
-              />
+              <>
+                <Button
+                  type="button"
+                  variant={volumeOpen ? "default" : "ghost"}
+                  size="icon"
+                  className="h-7 w-7"
+                  aria-label="Sound volume settings"
+                  aria-expanded={volumeOpen}
+                  title={`Volume ${Math.round(sfxVolume * 100)}%`}
+                  onClick={() => setVolumeOpen((prev) => !prev)}
+                >
+                  <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+                </Button>
+                {volumeOpen && (
+                  <div className="absolute right-0 top-full z-40 mt-1.5 flex items-center gap-2 rounded-md border border-border bg-[var(--surface-panel)] px-3 py-2 shadow-xl">
+                    <RangeSlider
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round(sfxVolume * 100)}
+                      aria-label="Sound effects volume"
+                      title={`Sound effects volume: ${Math.round(sfxVolume * 100)}%`}
+                      onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
+                      className="w-24"
+                    />
+                    <span className="w-8 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {Math.round(sfxVolume * 100)}%
+                    </span>
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
 
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon"
-          className="h-8 w-8"
+          className="h-7 w-7"
           onClick={onSyncRoom}
           aria-label="Re-sync room state"
           title="Re-sync room state"
         >
-          <RefreshCw className="h-3.5 w-3.5" />
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
 
         {isSpectator && onLeaveSpectate && (
           <Button
             type="button"
-            variant="outline"
-            size="sm"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
             onClick={onLeaveSpectate}
             disabled={leavingSpectate}
             aria-label="Leave Spectate"
-            className="gap-1.5"
+            title="Leave Spectate"
           >
             {leavingSpectate ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             ) : (
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            Leave Spectate
           </Button>
         )}
 
@@ -557,26 +653,26 @@ export function MatchHeader({
             phase === "EXECUTING" ||
             phase === "REVISION") &&
           (confirmingResign ? (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <Button
                 type="button"
                 variant="destructive"
                 size="sm"
-                className="h-8 gap-1 px-2.5 text-xs"
+                className="h-7 gap-1 px-2 text-xs"
                 onClick={() => {
                   setConfirmingResignKey(null);
                   onResign();
                 }}
                 disabled={resigning}
               >
-                {resigning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {resigning && <Loader2 className="h-3 w-3 animate-spin" />}
                 Confirm Resign
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="h-8 px-2 text-xs"
+                className="h-7 px-2 text-xs"
                 onClick={() => setConfirmingResignKey(null)}
                 disabled={resigning}
               >
@@ -586,42 +682,44 @@ export function MatchHeader({
           ) : (
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 border-rose-500/40 px-2.5 text-xs text-rose-300 hover:bg-rose-500/15"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
+              aria-label="Resign"
+              title="Resign match"
               onClick={() => {
                 setConfirmingCloseKey(null);
                 setConfirmingResignKey(resignContextKey);
               }}
               disabled={resigning}
             >
-              Resign
+              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           ))}
 
         {!isSpectator &&
           onCloseRoom &&
           (confirmingClose ? (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <Button
                 type="button"
                 variant="destructive"
                 size="sm"
-                className="h-8 gap-1 px-2.5 text-xs"
+                className="h-7 gap-1 px-2 text-xs"
                 onClick={() => {
                   setConfirmingCloseKey(null);
                   onCloseRoom();
                 }}
                 disabled={closingRoom}
               >
-                {closingRoom && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {closingRoom && <Loader2 className="h-3 w-3 animate-spin" />}
                 Confirm Close
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="h-8 px-2 text-xs"
+                className="h-7 px-2 text-xs"
                 onClick={() => setConfirmingCloseKey(null)}
                 disabled={closingRoom}
               >
@@ -631,9 +729,9 @@ export function MatchHeader({
           ) : (
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
-              className="h-8 w-8"
+              className="h-7 w-7 text-muted-foreground hover:text-foreground"
               onClick={() => {
                 setConfirmingResignKey(null);
                 setConfirmingCloseKey(resignContextKey);
@@ -643,251 +741,13 @@ export function MatchHeader({
               title="Close room immediately"
             >
               {closingRoom ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               )}
             </Button>
           ))}
-        </div>
       </div>
-      </div>
-
-      {mobileMenuOpen && (
-        <div
-          data-testid="mobile-header-menu-popover"
-          className="flex flex-col gap-2.5 rounded-lg border border-border bg-background/95 p-3 lg:hidden"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            {onToggleSfx && (
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 gap-1.5 text-xs"
-                  onClick={onToggleSfx}
-                  aria-pressed={sfxMuted}
-                >
-                  {sfxMuted ? (
-                    <VolumeX className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                  ) : (
-                    <Volume2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  )}
-                  {sfxMuted ? "Unmute SFX" : "Mute SFX"}
-                </Button>
-                {onChangeSfxVolume && (
-                  <RangeSlider
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={Math.round(sfxVolume * 100)}
-                    aria-label="Mobile sound effects volume"
-                    onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
-                    className="w-20"
-                  />
-                )}
-              </div>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5 text-xs"
-              onClick={() => {
-                onSyncRoom();
-                setMobileMenuOpen(false);
-              }}
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Re-sync
-            </Button>
-
-            {isSpectator && onLeaveSpectate && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1.5 text-xs"
-                onClick={onLeaveSpectate}
-                disabled={leavingSpectate}
-              >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                Leave Spectate
-              </Button>
-            )}
-
-            {!isSpectator &&
-              onResign &&
-              (phase === "INIT_PLANNING" ||
-                phase === "EXECUTING" ||
-                phase === "REVISION") &&
-              (confirmingResign ? (
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    className="h-8 gap-1 px-2.5 text-xs"
-                    onClick={() => {
-                      setConfirmingResignKey(null);
-                      setMobileMenuOpen(false);
-                      onResign();
-                    }}
-                    disabled={resigning}
-                  >
-                    Confirm Resign
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2 text-xs"
-                    onClick={() => setConfirmingResignKey(null)}
-                    disabled={resigning}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 border-rose-500/40 px-2.5 text-xs text-rose-300 hover:bg-rose-500/15"
-                  onClick={() => {
-                    setConfirmingCloseKey(null);
-                    setConfirmingResignKey(resignContextKey);
-                  }}
-                  disabled={resigning}
-                >
-                  Resign
-                </Button>
-              ))}
-
-            {!isSpectator &&
-              onCloseRoom &&
-              (confirmingClose ? (
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    className="h-8 gap-1 px-2.5 text-xs"
-                    onClick={() => {
-                      setConfirmingCloseKey(null);
-                      setMobileMenuOpen(false);
-                      onCloseRoom();
-                    }}
-                    disabled={closingRoom}
-                  >
-                    Confirm Close
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2 text-xs"
-                    onClick={() => setConfirmingCloseKey(null)}
-                    disabled={closingRoom}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 gap-1.5 text-xs"
-                  onClick={() => {
-                    setConfirmingResignKey(null);
-                    setConfirmingCloseKey(resignContextKey);
-                  }}
-                  disabled={closingRoom}
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Close Room
-                </Button>
-              ))}
-          </div>
-
-          {showEmoteStrip && (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2">
-              <span className="mr-1 text-xs font-medium text-muted-foreground">
-                Emotes:
-              </span>
-              {EMOTE_PRESETS.map((preset) => (
-                <Button
-                  key={preset.emote}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 px-2.5 text-xs"
-                  disabled={emoteCooldownActive}
-                  onClick={() => {
-                    handleEmoteClick(preset.emote);
-                    setMobileMenuOpen(false);
-                  }}
-                >
-                  {preset.label}
-                </Button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {(showEmoteStrip || activeEmote) && (
-        <div
-          className={cn(
-            "flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5",
-            activeEmote ? "flex" : "hidden lg:flex"
-          )}
-        >
-          {showEmoteStrip ? (
-            <div
-              className="hidden flex-wrap items-center gap-1.5 lg:flex"
-              role="group"
-              aria-label="Quick emotes"
-            >
-              <span className="mr-1 text-xs font-medium text-muted-foreground">
-                Quick Emotes:
-              </span>
-              {EMOTE_PRESETS.map((preset) => (
-                <Button
-                  key={preset.emote}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 px-2.5 text-xs"
-                  disabled={emoteCooldownActive}
-                  aria-label={`Emote ${preset.emote}`}
-                  onClick={() => handleEmoteClick(preset.emote)}
-                >
-                  {preset.label}
-                </Button>
-              ))}
-            </div>
-          ) : (
-            <div />
-          )}
-
-          {activeEmote && (
-            <Badge
-              variant="secondary"
-              role="status"
-              aria-live="polite"
-              data-testid="emote-toast"
-              className="border border-primary/40 bg-primary/15 px-3 py-1 text-xs font-medium text-primary"
-            >
-              {activeEmote.senderName}:{" "}
-              {activeEmoteMeta?.toastText ?? activeEmote.emote}
-            </Badge>
-          )}
-        </div>
-      )}
     </header>
   );
 }

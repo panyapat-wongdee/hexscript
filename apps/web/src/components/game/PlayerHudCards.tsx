@@ -1,18 +1,18 @@
 "use client";
 
+import { Fragment } from "react";
 import {
   Bot,
   CheckCircle2,
   Clock3,
   Coins,
   Crown,
+  Heart,
   MapPin,
   ShieldAlert,
   Sparkles,
   User,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import { cn } from "@/lib/utils";
 import type { PlayerSummaryView, TileView, TurnPhase } from "@/types/hexscript";
@@ -57,10 +57,10 @@ export function PlayerHudCards({
   return (
     <section
       aria-label="Player HUD"
-      className="grid gap-3 sm:grid-cols-2"
+      className="flex min-h-[44px] shrink-0 items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-3 py-1.5"
       data-testid="player-hud-cards"
     >
-      {orderedPlayers.map((player) => {
+      {orderedPlayers.map((player, index) => {
         const isViewer = player.seatIndex === viewerSeat;
         const isActiveTurn =
           (phase === "REVISION" || phase === "EXECUTING") &&
@@ -70,206 +70,262 @@ export function PlayerHudCards({
         const centerLabel =
           player.cityCenterRow !== null && player.cityCenterCol !== null
             ? `(${player.cityCenterRow}, ${player.cityCenterCol})`
-            : "Hidden";
+            : null;
         const budgetLabel =
           player.budget !== null
             ? player.budget.toLocaleString("en-US")
             : "Fog";
 
-        return (
-          <Card
-            key={player.seatIndex}
-            data-testid={`player-hud-seat-${player.seatIndex}`}
-            data-active-turn={isActiveTurn ? "true" : "false"}
-            className={cn(
-              "border-border bg-card/90 transition-all",
-              isActiveTurn &&
-                "border-primary/80 ring-2 ring-primary/40 shadow-md shadow-primary/10",
-              player.defeated && "border-destructive/60 opacity-80"
-            )}
-          >
-            <CardContent className="space-y-3 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {player.bot ? (
-                      <Bot className="h-4 w-4 text-rose-400" />
-                    ) : (
-                      <User className="h-4 w-4 text-primary" />
-                    )}
-                    <span className="text-sm font-semibold text-foreground">
-                      {displayName}
-                    </span>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      #{player.seatIndex + 1}
-                    </span>
-                  </div>
-                </div>
+        const centerTile =
+          player.cityCenterRow !== null && player.cityCenterCol !== null
+            ? tiles.find(
+                (t) =>
+                  t.row === player.cityCenterRow &&
+                  t.col === player.cityCenterCol
+              )
+            : undefined;
+        const centerHp =
+          centerTile && centerTile.visibility !== "FOG"
+            ? centerTile.deposit
+            : null;
+        const pct =
+          centerHp !== null && initCenterDeposit > 0
+            ? Math.min(
+                100,
+                Math.max(0, Math.round((centerHp / initCenterDeposit) * 100))
+              )
+            : 0;
 
-                <div className="flex flex-wrap items-center justify-end gap-1.5">
-                  {isViewer && <Badge variant="default">You</Badge>}
-                  {player.bot && (
-                    <Badge variant="secondary">
-                      Bot
-                      {player.botDifficulty ? ` · ${player.botDifficulty}` : ""}
-                    </Badge>
-                  )}
-                  {isActiveTurn && (
-                    <Badge
-                      variant="outline"
-                      className="border-amber-400/60 bg-amber-400/15 text-amber-200"
-                    >
-                      Active Turn
-                    </Badge>
-                  )}
-                  {player.autoPlay && (
-                    <Badge
-                      variant="outline"
-                      className="border-sky-400/50 bg-sky-400/10 text-sky-300"
-                    >
-                      <Sparkles className="mr-1 h-3 w-3" />
-                      Auto-Play
-                    </Badge>
-                  )}
-                  {territoryControlPercent > 0 &&
-                    (territoryControlStreak[player.seatIndex] ?? 0) > 0 && (
-                      <Badge
-                        variant="outline"
-                        className="border-amber-400/70 bg-amber-500/15 text-amber-200"
-                      >
-                        Control {territoryControlStreak[player.seatIndex]}/2
-                      </Badge>
+        const isDisconnected =
+          player.joined && !player.bot && player.connected === false;
+        const streakCount = territoryControlStreak[player.seatIndex] ?? 0;
+
+        return (
+          <Fragment key={player.seatIndex}>
+            {index > 0 && (
+              <span
+                className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70"
+                aria-hidden="true"
+              >
+                vs
+              </span>
+            )}
+            <div
+              data-testid={`player-hud-seat-${player.seatIndex}`}
+              data-active-turn={isActiveTurn ? "true" : "false"}
+              className={cn(
+                "flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1 text-xs transition-colors",
+                index > 0 && "justify-end",
+                isActiveTurn && "bg-primary/10 ring-1 ring-primary/40",
+                player.defeated && "opacity-60"
+              )}
+            >
+              <div className="flex min-w-0 items-center gap-1.5">
+                {isActiveTurn && (
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-amber-400 animate-pulse motion-reduce:animate-none"
+                    title="Active Turn"
+                    aria-label="Active Turn"
+                  />
+                )}
+                {player.bot ? (
+                  <Bot
+                    className="h-3.5 w-3.5 shrink-0 text-rose-400"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <User
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0",
+                      isViewer || player.seatIndex === 0
+                        ? "text-primary"
+                        : "text-rose-400"
                     )}
-                  {player.defeated && (
-                    <Badge variant="destructive">
-                      <ShieldAlert className="mr-1 h-3 w-3" />
-                      Defeated
-                    </Badge>
-                  )}
-                  {player.joined && !player.bot && player.connected === false && (
-                    <Badge
-                      variant="outline"
-                      className="border-amber-500/60 bg-amber-500/15 tabular-nums text-amber-200"
-                    >
-                      {phase !== "GAME_OVER" &&
-                      player.disconnectDeadlineEpochMs != null
-                        ? `Disconnected · Forfeit in ${formatRemainingMs(player.disconnectDeadlineEpochMs - nowMs)}`
-                        : "Disconnected"}
-                    </Badge>
-                  )}
-                </div>
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="max-w-[7.5rem] truncate font-semibold text-foreground">
+                  {displayName}
+                </span>
+                {isViewer && (
+                  <span className="rounded bg-primary/15 px-1 font-mono text-[10px] font-medium text-primary">
+                    You
+                  </span>
+                )}
+                {player.bot && player.botDifficulty && (
+                  <span className="hidden rounded bg-[var(--surface-elevated)] px-1 font-mono text-[10px] text-muted-foreground xl:inline">
+                    {player.botDifficulty}
+                  </span>
+                )}
               </div>
 
               {!player.joined ? (
-                <div className="flex items-center gap-2 rounded-md border border-dashed border-border bg-background/60 px-3 py-2 text-xs text-muted-foreground">
-                  <Clock3 className="h-3.5 w-3.5" />
-                  <span>Waiting to join</span>
-                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                  <Clock3 className="h-3 w-3" aria-hidden="true" />
+                  Waiting
+                </span>
               ) : (
-                <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
-                    <span className="inline-flex items-center gap-1 text-muted-foreground">
-                      <Coins className="h-3.5 w-3.5" aria-hidden="true" />
-                      Budget
-                    </span>
-                    <span className="font-mono font-semibold tabular-nums text-foreground">
-                      {budgetLabel}
-                    </span>
-                  </div>
+                <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] tabular-nums">
+                  <span
+                    className="inline-flex items-center gap-1 text-foreground"
+                    title="Budget"
+                  >
+                    <Coins
+                      className="h-3 w-3 text-amber-400"
+                      aria-hidden="true"
+                    />
+                    {budgetLabel}
+                  </span>
 
-                  <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
-                    <span className="inline-flex items-center gap-1 text-muted-foreground">
-                      <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-                      Regions
-                    </span>
-                    <span className="font-mono font-semibold tabular-nums text-foreground">
-                      {player.ownedRegionCount !== null ? player.ownedRegionCount : "?"}
-                    </span>
-                  </div>
+                  <span
+                    className="inline-flex items-center gap-1 text-foreground"
+                    title="Owned regions"
+                  >
+                    <Crown
+                      className="h-3 w-3 text-teal-400"
+                      aria-hidden="true"
+                    />
+                    {player.ownedRegionCount !== null
+                      ? player.ownedRegionCount
+                      : "?"}
+                  </span>
 
-                  <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
-                    <span className="inline-flex items-center gap-1 text-muted-foreground">
-                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                      Center
+                  <span
+                    className="inline-flex items-center gap-1.5 text-foreground"
+                    title={
+                      centerHp !== null
+                        ? `City Center HP: ${centerHp.toLocaleString("en-US")}`
+                        : "City Center HP hidden"
+                    }
+                  >
+                    <Heart
+                      className={cn(
+                        "h-3 w-3",
+                        centerHp === null
+                          ? "text-muted-foreground"
+                          : pct > 50
+                            ? "text-emerald-400"
+                            : pct > 25
+                              ? "text-amber-400"
+                              : "text-rose-400"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {centerHp !== null ? centerHp.toLocaleString("en-US") : "—"}
                     </span>
-                    {onFocusTile &&
-                    player.cityCenterRow !== null &&
-                    player.cityCenterCol !== null ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onFocusTile({
-                            row: player.cityCenterRow!,
-                            col: player.cityCenterCol!,
-                          })
-                        }
-                        className="rounded px-1 font-mono font-medium tabular-nums text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        title="Focus City Center on board"
-                      >
-                        {centerLabel}
-                      </button>
-                    ) : (
-                      <span className="font-mono font-medium tabular-nums text-foreground">
-                        {centerLabel}
+                    {centerHp !== null && (
+                      <span className="hidden h-1.5 w-8 overflow-hidden rounded-full bg-border/80 xl:inline-block">
+                        <span
+                          className={cn(
+                            "block h-full rounded-full transition-all",
+                            pct > 50
+                              ? "bg-emerald-400"
+                              : pct > 25
+                                ? "bg-amber-400"
+                                : "bg-rose-400"
+                          )}
+                          style={{ width: `${pct}%` }}
+                        />
                       </span>
                     )}
-                  </div>
+                  </span>
 
-                  <div className="flex items-center justify-between gap-1 rounded bg-background/60 px-2.5 py-1.5">
-                    <span className="text-muted-foreground">Plan</span>
-                    {player.submittedInitialPlan ? (
-                      <span className="inline-flex items-center gap-1 font-medium text-emerald-400">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Ready
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">Pending</span>
+                  {onFocusTile && centerLabel ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onFocusTile({
+                          row: player.cityCenterRow!,
+                          col: player.cityCenterCol!,
+                        })
+                      }
+                      className="inline-flex items-center gap-0.5 rounded px-1 text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      title="Focus City Center on board"
+                    >
+                      <MapPin className="h-3 w-3" aria-hidden="true" />
+                      {centerLabel}
+                    </button>
+                  ) : centerLabel ? (
+                    <span
+                      className="inline-flex items-center gap-0.5 text-muted-foreground"
+                      title="City Center coordinates"
+                    >
+                      <MapPin className="h-3 w-3" aria-hidden="true" />
+                      {centerLabel}
+                    </span>
+                  ) : null}
+
+                  <span
+                    className={cn(
+                      "inline-flex items-center",
+                      player.submittedInitialPlan
+                        ? "text-emerald-400"
+                        : "text-muted-foreground/50"
                     )}
-                  </div>
+                    title={
+                      player.submittedInitialPlan
+                        ? "Plan ready"
+                        : "Plan pending"
+                    }
+                    aria-label={
+                      player.submittedInitialPlan
+                        ? "Plan ready"
+                        : "Plan pending"
+                    }
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
 
-                  {(() => {
-                    const centerTile =
-                      player.cityCenterRow !== null && player.cityCenterCol !== null
-                        ? tiles.find(
-                            (t) =>
-                              t.row === player.cityCenterRow &&
-                              t.col === player.cityCenterCol
-                          )
-                        : undefined;
-                    const centerHp =
-                      centerTile && centerTile.visibility !== "FOG"
-                        ? centerTile.deposit
-                        : null;
-                    const pct =
-                      centerHp !== null && initCenterDeposit > 0
-                        ? Math.min(100, Math.max(0, Math.round((centerHp / initCenterDeposit) * 100)))
-                        : 0;
-                    return (
-                      <div className="col-span-2 space-y-1 rounded bg-background/60 px-2.5 py-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground">Center HP</span>
-                          <span className="font-mono font-semibold tabular-nums text-foreground">
-                            {centerHp !== null ? centerHp.toLocaleString("en-US") : "Hidden"}
-                          </span>
-                        </div>
-                        {centerHp !== null && (
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60">
-                            <div
-                              className={cn(
-                                "h-full rounded-full transition-all",
-                                pct > 50 ? "bg-emerald-400" : pct > 25 ? "bg-amber-400" : "bg-rose-400"
-                              )}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
+                  {player.autoPlay && (
+                    <span
+                      className="inline-flex items-center text-sky-300"
+                      title="Auto-Play active"
+                      aria-label="Auto-Play active"
+                    >
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    </span>
+                  )}
+
+                  {territoryControlPercent > 0 && streakCount > 0 && (
+                    <span
+                      className="rounded border border-amber-400/50 bg-amber-500/15 px-1 text-[10px] text-amber-200"
+                      title="Territory Control streak"
+                    >
+                      Ctrl {streakCount}/2
+                    </span>
+                  )}
+
+                  {player.defeated && (
+                    <span
+                      className="inline-flex items-center text-destructive"
+                      title="Defeated"
+                      aria-label="Defeated"
+                    >
+                      <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
+                  )}
+
+                  {isDisconnected && (
+                    <span
+                      className="rounded border border-amber-500/50 bg-amber-500/15 px-1 text-[10px] text-amber-200"
+                      title={
+                        phase !== "GAME_OVER" &&
+                        player.disconnectDeadlineEpochMs != null
+                          ? `Disconnected · Forfeit in ${formatRemainingMs(player.disconnectDeadlineEpochMs - nowMs)}`
+                          : "Disconnected"
+                      }
+                    >
+                      {phase !== "GAME_OVER" &&
+                      player.disconnectDeadlineEpochMs != null
+                        ? `DC ${formatRemainingMs(player.disconnectDeadlineEpochMs - nowMs)}`
+                        : "DC"}
+                    </span>
+                  )}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </Fragment>
         );
       })}
     </section>

@@ -37,6 +37,7 @@ describe("MatchHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: /confirm/i }));
     expect(onResign).toHaveBeenCalledTimes(1);
 
+    fireEvent.click(screen.getByRole("button", { name: /quick emotes/i }));
     fireEvent.click(screen.getByRole("button", { name: /glhf/i }));
     expect(onSendEmote).toHaveBeenCalledWith("GLHF");
   });

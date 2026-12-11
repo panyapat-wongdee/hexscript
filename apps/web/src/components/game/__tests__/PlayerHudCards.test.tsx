@@ -59,8 +59,11 @@ describe("PlayerHudCards", () => {
     expect(screen.getByText("Alice")).toBeInTheDocument();
     expect(screen.getByText("5,000")).toBeInTheDocument();
     expect(screen.getByText("Bob")).toBeInTheDocument();
-    expect(screen.getAllByText(/hidden/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/disconnected/i)).toBeInTheDocument();
+    expect(screen.getByText(/fog/i)).toBeInTheDocument();
+    expect(screen.queryByText(/^Budget$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Regions$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Center HP$/i)).not.toBeInTheDocument();
+    expect(screen.getByTitle(/disconnected/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /\(2, 2\)/i }));
     expect(onFocusTile).toHaveBeenCalledWith({ row: 2, col: 2 });

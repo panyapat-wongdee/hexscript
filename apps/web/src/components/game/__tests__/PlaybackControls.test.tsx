@@ -77,5 +77,34 @@ describe("PlaybackControls", () => {
     expect(screen.getByRole("button", { name: /step one action/i })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "X4" }));
     expect(onSetPlayback).toHaveBeenCalledWith(null, "X4");
+    expect(screen.getByTestId("playback-permission-hint")).toBeInTheDocument();
+  });
+
+  it("shows floating dirty-run confirmation banner when script has unsaved edits", () => {
+    const onExecuteTurn = vi.fn();
+    const onRevisePlan = vi.fn();
+    render(
+      <PlaybackControls
+        mode="ONE_PLAYER_BOT"
+        phase="REVISION"
+        viewerSeat={0}
+        activeSeatIndex={0}
+        paused={false}
+        speed="X1"
+        autoPlay={false}
+        isDirty={true}
+        revCost={80}
+        onRevisePlan={onRevisePlan}
+        onExecuteTurn={onExecuteTurn}
+        onSetAutoPlay={vi.fn()}
+        onSetPlayback={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /run turn/i }));
+    expect(onExecuteTurn).not.toHaveBeenCalled();
+    expect(screen.getByTestId("dirty-run-confirm-banner")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /revise plan/i }));
+    expect(onRevisePlan).toHaveBeenCalledTimes(1);
   });
 });
