@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -8,10 +8,11 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
+  Code2,
   Download,
   Pause,
   Play,
+  ScrollText,
   Share2,
   SkipBack,
   SkipForward,
@@ -24,8 +25,8 @@ import { ActionFeed } from "@/components/game/ActionFeed";
 import { TileInspector } from "@/components/game/TileInspector";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RangeSlider } from "@/components/ui/range-slider";
+import { ViewportNotice } from "@/components/ui/viewport-notice";
 import { fetchRoomReplay, HexScriptApiError } from "@/lib/api";
 import { loadSeatSession } from "@/lib/storage";
 import {
@@ -39,6 +40,7 @@ import {
   saveMatchReplay,
   type HexScriptReplayV1,
 } from "@/lib/replay";
+import { cn } from "@/lib/utils";
 
 const SPEED_DELAY_MS: Record<"X1" | "X2" | "X4", number> = {
   X1: 350,
@@ -69,8 +71,9 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     text: string;
     tone: "info" | "success" | "error";
   } | null>(null);
-  const [showFinalPlans, setShowFinalPlans] = useState(false);
-  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<"log" | "scripts">("log");
+  const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
+  const historyMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -87,13 +90,15 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         setCursor(0);
         setPlaying(false);
         setSelectedTile(null);
-        setShowFinalPlans(false);
+        setRightTab("log");
         return;
       }
       const loaded = loadMatchReplayHistory();
       setHistory(loaded);
       if (initialRoomId) {
-        const matched = loaded.find((r) => r.roomId.toUpperCase() === initialRoomId.toUpperCase()) ?? null;
+        const matched =
+          loaded.find((r) => r.roomId.toUpperCase() === initialRoomId.toUpperCase()) ??
+          null;
         if (matched) {
           setActiveReplay(matched);
           setCursor(0);
@@ -101,7 +106,11 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         }
         try {
           const seatSession = loadSeatSession(initialRoomId);
-          const fetched = await fetchRoomReplay(initialRoomId, controller.signal, seatSession?.seatToken);
+          const fetched = await fetchRoomReplay(
+            initialRoomId,
+            controller.signal,
+            seatSession?.seatToken
+          );
           if (controller.signal.aborted) return;
           const next = saveMatchReplay(fetched);
           setHistory(next);
@@ -140,12 +149,34 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         setCursor(0);
         setPlaying(false);
         setSelectedTile(null);
-        setShowFinalPlans(false);
+        setRightTab("log");
       });
     }
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
+
+  useEffect(() => {
+    if (!historyMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHistoryMenuOpen(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        historyMenuRef.current &&
+        e.target instanceof Node &&
+        !historyMenuRef.current.contains(e.target)
+      ) {
+        setHistoryMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [historyMenuOpen]);
 
   useEffect(() => {
     if (!activeReplay) return;
@@ -205,7 +236,10 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   }, [playing, cursor, activeReplay, speed]);
 
   const frame = useMemo(
-    () => (activeReplay ? buildReplayFrameAtCursor(activeReplay, cursor) : { tiles: [], players: [] }),
+    () =>
+      activeReplay
+        ? buildReplayFrameAtCursor(activeReplay, cursor)
+        : { tiles: [], players: [] },
     [activeReplay, cursor]
   );
 
@@ -217,12 +251,16 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   const highlightedCoord = useMemo(() => {
     if (!activeReplay || cursor <= 0) return null;
     const ev = activeReplay.events[cursor - 1];
-    return ev && ev.row !== null && ev.col !== null ? { row: ev.row, col: ev.col } : null;
+    return ev && ev.row !== null && ev.col !== null
+      ? { row: ev.row, col: ev.col }
+      : null;
   }, [activeReplay, cursor]);
 
   function handleExportJson() {
     if (!activeReplay) return;
-    const blob = new Blob([JSON.stringify(activeReplay, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(activeReplay, null, 2)], {
+      type: "application/json",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -265,7 +303,10 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     input.value = "";
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
-      setStatusMessage({ text: "Replay file exceeds 2 MB limit.", tone: "error" });
+      setStatusMessage({
+        text: "Replay file exceeds 2 MB limit.",
+        tone: "error",
+      });
       return;
     }
     const reader = new FileReader();
@@ -276,7 +317,10 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
       try {
         const parsed = JSON.parse(String(reader.result)) as unknown;
         if (!isValidReplay(parsed)) {
-          setStatusMessage({ text: "Invalid replay JSON file.", tone: "error" });
+          setStatusMessage({
+            text: "Invalid replay JSON file.",
+            tone: "error",
+          });
           return;
         }
         const next = saveMatchReplay(parsed);
@@ -285,52 +329,220 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         setCursor(0);
         setPlaying(false);
         setSelectedTile(null);
-        setShowFinalPlans(false);
-        setStatusMessage({ text: `Imported replay ${parsed.roomId}`, tone: "success" });
+        setRightTab("log");
+        setStatusMessage({
+          text: `Imported replay ${parsed.roomId}`,
+          tone: "success",
+        });
       } catch {
-        setStatusMessage({ text: "Failed to parse replay JSON.", tone: "error" });
+        setStatusMessage({
+          text: "Failed to parse replay JSON.",
+          tone: "error",
+        });
       }
     };
     reader.readAsText(file);
   }
 
+  const hasFinalPlans = Boolean(
+    activeReplay?.finalPlans && Object.keys(activeReplay.finalPlans).length > 0
+  );
+  const effectiveRightTab =
+    rightTab === "scripts" && !hasFinalPlans ? "log" : rightTab;
+
   return (
-    <div className="hex-tactical-bg min-h-dvh">
-      <main id="main-content" className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-4 p-4 sm:px-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-3">
-          <div className="flex items-center gap-3">
-            <Link href="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
-              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-              Lobby
+    <main id="main-content" className="bg-[var(--surface-canvas)]">
+      <h1 className="sr-only">Match Replay Theater</h1>
+
+      <ViewportNotice title="Match Replay" />
+
+      <div className="hidden h-dvh flex-col overflow-hidden bg-[var(--surface-canvas)] md:flex">
+        <header className="sticky top-0 z-30 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link
+              href="/"
+              aria-label="Back to Lobby"
+              title="Back to Lobby"
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon" }),
+                "h-7 w-7 px-0"
+              )}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon.svg"
+                alt=""
+                aria-hidden="true"
+                width={18}
+                height={18}
+                className="h-4.5 w-4.5 shrink-0 rounded-xs"
+              />
+              <ArrowLeft className="sr-only" aria-hidden="true" />
             </Link>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/icon.svg"
-              alt=""
-              aria-hidden="true"
-              width={24}
-              height={24}
-              className="h-6 w-6 shrink-0 rounded-md"
-            />
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-              Match Replay Theater
-            </h1>
+
+            <span className="h-4 w-px bg-border" aria-hidden="true" />
+
+            <div ref={historyMenuRef} className="relative">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="replay-history-selector"
+                aria-expanded={historyMenuOpen}
+                aria-haspopup="listbox"
+                onClick={() => setHistoryMenuOpen((prev) => !prev)}
+                className="h-7 gap-1.5 border-border/80 bg-[var(--surface-elevated)] px-2.5 text-xs font-medium"
+              >
+                <span className="font-mono text-foreground">
+                  {activeReplay ? activeReplay.roomId : "Select Replay"}
+                </span>
+                {activeReplay && (
+                  <span className="text-muted-foreground">
+                    · {activeReplay.mode === "ONE_PLAYER_BOT" ? "1P" : "2P"}
+                  </span>
+                )}
+                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  ({history.length}/20)
+                </span>
+                <ChevronDown
+                  className="h-3.5 w-3.5 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </Button>
+
+              {historyMenuOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Local Match History"
+                  className="absolute left-0 top-full z-40 mt-1.5 max-h-[65dvh] w-72 space-y-1 overflow-y-auto rounded-md border border-border bg-[var(--surface-panel)] p-1.5 shadow-2xl"
+                >
+                  {history.length === 0 ? (
+                    <p className="px-2 py-3 text-center text-xs text-muted-foreground">
+                      No cached replays yet. Finish a match or import a JSON file.
+                    </p>
+                  ) : (
+                    history.map((item) => {
+                      const itemKey = getReplayStorageKey(item);
+                      const isSelected =
+                        activeReplay !== null &&
+                        getReplayStorageKey(activeReplay) === itemKey;
+                      return (
+                        <div
+                          key={itemKey}
+                          className={cn(
+                            "flex items-center justify-between gap-1 rounded px-2 py-1.5 text-xs",
+                            isSelected
+                              ? "bg-primary/15 text-foreground"
+                              : "hover:bg-[var(--surface-elevated)]"
+                          )}
+                        >
+                          <button
+                            type="button"
+                            className="flex-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            onClick={() => {
+                              setActiveReplay(item);
+                              setCursor(0);
+                              setPlaying(false);
+                              setSelectedTile(null);
+                              setRightTab("log");
+                              setHistoryMenuOpen(false);
+                            }}
+                          >
+                            <div className="font-mono font-semibold">
+                              {item.roomId}
+                            </div>
+                            <div className="text-[11px] tabular-nums text-muted-foreground">
+                              {item.mode === "ONE_PLAYER_BOT"
+                                ? "1P vs Bot"
+                                : "2P Online"}{" "}
+                              · {item.events.length} events
+                            </div>
+                          </button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 shrink-0"
+                            aria-label={`Delete replay ${item.roomId}`}
+                            onClick={() => {
+                              const next = deleteMatchReplay(itemKey);
+                              setHistory(next);
+                              if (isSelected) {
+                                setActiveReplay(next[0] ?? null);
+                                setCursor(0);
+                                setPlaying(false);
+                                setSelectedTile(null);
+                                setRightTab("log");
+                              }
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+
+            {activeReplay?.winnerSeat != null && (
+              <Badge variant="secondary" className="h-5 px-2 text-[10px]">
+                Winner: Seat {activeReplay.winnerSeat + 1}
+              </Badge>
+            )}
+            {activeReplay?.winReason && (
+              <span className="hidden text-xs text-muted-foreground lg:inline">
+                {formatWinReason(activeReplay.winReason)}
+              </span>
+            )}
+            {activeReplay?.truncated === true && (
+              <Badge
+                variant="outline"
+                data-testid="replay-truncated-badge"
+                className="h-5 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] text-amber-200"
+                title="This match exceeded the server replay event cap; later events were omitted."
+              >
+                Truncated
+              </Badge>
+            )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
-              <Upload className="h-3.5 w-3.5" />
-              Import JSON
-              <input type="file" accept="application/json" className="sr-only" onChange={handleImportFile} />
+
+          <div className="flex items-center gap-1">
+            <label
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-border/80 bg-[var(--surface-elevated)] hover:bg-accent focus-within:ring-2 focus-within:ring-ring"
+              title="Import Replay JSON"
+              aria-label="Import JSON"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sr-only">Import JSON</span>
+              <input
+                type="file"
+                accept="application/json"
+                className="sr-only"
+                onChange={handleImportFile}
+              />
             </label>
             {activeReplay && (
               <>
-                <Button variant="outline" size="sm" onClick={handleExportJson}>
-                  <Download className="mr-1.5 h-3.5 w-3.5" />
-                  Export JSON
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  onClick={handleExportJson}
+                  aria-label="Export JSON"
+                  title="Export JSON"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
-                <Button variant="outline" size="sm" onClick={handleCopyShareLink}>
-                  <Share2 className="mr-1.5 h-3.5 w-3.5" />
-                  Copy Share Link
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  onClick={handleCopyShareLink}
+                  aria-label="Copy Share Link"
+                  title="Copy Share Link"
+                >
+                  <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </>
             )}
@@ -339,13 +551,14 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
 
         {statusMessage && (
           <div
-            className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs ${
+            className={cn(
+              "flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-xs",
               statusMessage.tone === "error"
                 ? "border-destructive/50 bg-destructive/15 text-destructive-foreground"
                 : statusMessage.tone === "success"
                   ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-                  : "border-border bg-card/90 text-muted-foreground"
-            }`}
+                  : "border-border bg-[var(--surface-panel)] text-muted-foreground"
+            )}
           >
             <span role="status" aria-live="polite">
               {statusMessage.text}
@@ -354,173 +567,37 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               type="button"
               variant="ghost"
               size="icon"
-              className="h-7 w-7 shrink-0"
+              className="h-6 w-6 shrink-0"
               aria-label="Dismiss status message"
               onClick={() => setStatusMessage(null)}
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr_320px] lg:items-start">
-          <Card className="border-border/70 bg-card/95">
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-sm tabular-nums">
-                  Local Match History ({history.length}/20)
-                </CardTitle>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 px-2 text-xs lg:hidden"
-                  aria-expanded={mobileHistoryOpen}
-                  onClick={() => setMobileHistoryOpen((open) => !open)}
-                >
-                  {mobileHistoryOpen ? (
-                    <>
-                      Hide
-                      <ChevronUp className="ml-1 h-3.5 w-3.5" />
-                    </>
-                  ) : (
-                    <>
-                      Show
-                      <ChevronDown className="ml-1 h-3.5 w-3.5" />
-                    </>
-                  )}
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent
-              className={`space-y-1.5 ${mobileHistoryOpen ? "block" : "hidden lg:block"}`}
+        {activeReplay?.truncated === true &&
+          cursor === activeReplay.events.length && (
+            <div
+              role="status"
+              data-testid="replay-truncated-end-banner"
+              className="flex shrink-0 items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200"
             >
-              {history.length === 0 && (
-                <p className="text-xs text-muted-foreground">No cached replays yet. Finish a match or import a JSON file.</p>
-              )}
-              {history.map((item) => {
-                const itemKey = getReplayStorageKey(item);
-                const isSelected =
-                  activeReplay !== null && getReplayStorageKey(activeReplay) === itemKey;
-                return (
-                <div
-                  key={itemKey}
-                  className={`flex items-center justify-between rounded-md border px-2.5 py-1.5 text-xs ${
-                    isSelected ? "border-primary bg-primary/10" : "border-border/60"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    className="flex-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() => {
-                      setActiveReplay(item);
-                      setCursor(0);
-                      setPlaying(false);
-                      setSelectedTile(null);
-                      setShowFinalPlans(false);
-                      setMobileHistoryOpen(false);
-                    }}
-                  >
-                    <div className="font-mono font-semibold">{item.roomId}</div>
-                    <div className="text-[11px] tabular-nums text-muted-foreground">
-                      {item.mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"} · {item.events.length} events
-                    </div>
-                  </button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    aria-label={`Delete replay ${item.roomId}`}
-                    onClick={() => {
-                      const next = deleteMatchReplay(itemKey);
-                      setHistory(next);
-                      if (isSelected) {
-                        setActiveReplay(next[0] ?? null);
-                        setCursor(0);
-                        setPlaying(false);
-                        setSelectedTile(null);
-                        setShowFinalPlans(false);
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-                );
-              })}
-            </CardContent>
-          </Card>
+              <AlertTriangle
+                className="h-3.5 w-3.5 shrink-0 text-amber-400"
+                aria-hidden="true"
+              />
+              <span>
+                Reached server replay event cap ({activeReplay.events.length} events). Later turns were omitted.
+              </span>
+            </div>
+          )}
 
-          <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <div className="flex min-w-0 flex-1 flex-col border-r border-border">
             {activeReplay ? (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-card/90 px-3 py-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-semibold">{activeReplay.roomId}</span>
-                    <Badge variant="outline">
-                      {activeReplay.mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"}
-                    </Badge>
-                    {activeReplay.winnerSeat != null && (
-                      <Badge variant="secondary">
-                        Winner: Seat {activeReplay.winnerSeat + 1}
-                      </Badge>
-                    )}
-                    {activeReplay.winReason && (
-                      <span className="text-muted-foreground">
-                        {formatWinReason(activeReplay.winReason)}
-                      </span>
-                    )}
-                    {activeReplay.truncated === true && (
-                      <Badge
-                        variant="outline"
-                        data-testid="replay-truncated-badge"
-                        className="border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-200"
-                        title="This match exceeded the server replay event cap; later events were omitted."
-                      >
-                        Truncated (event cap reached)
-                      </Badge>
-                    )}
-                  </div>
-                  {activeReplay.finalPlans && Object.keys(activeReplay.finalPlans).length > 0 && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 px-2.5 text-xs"
-                      aria-expanded={showFinalPlans}
-                      onClick={() => setShowFinalPlans((s) => !s)}
-                    >
-                      {showFinalPlans ? "Hide Final Scripts" : "Show Final Scripts"}
-                    </Button>
-                  )}
-                </div>
-                {activeReplay.truncated === true && cursor === activeReplay.events.length && (
-                  <div
-                    role="status"
-                    data-testid="replay-truncated-end-banner"
-                    className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
-                  >
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-                    <span>
-                      Reached the server replay event cap ({activeReplay.events.length} recorded events). Later turns in this match were omitted from the replay log.
-                    </span>
-                  </div>
-                )}
-                {showFinalPlans && activeReplay.finalPlans && (
-                  <div className="grid grid-cols-1 gap-2 rounded-lg border border-border/70 bg-card/90 p-3 md:grid-cols-2">
-                    {Object.entries(activeReplay.finalPlans).map(([seatKey, script]) => (
-                      <div key={seatKey} className="rounded border border-border/60 bg-background/60 p-2">
-                        <div className="mb-1 text-xs font-semibold text-muted-foreground">
-                          Seat {Number(seatKey) + 1} Final Script
-                        </div>
-                        <pre className="max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-foreground">
-                          {script || "(empty)"}
-                        </pre>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <div className="h-[clamp(360px,58dvh,640px)] overflow-hidden rounded-lg border border-border/70 bg-card/40 p-2">
+                <div className="relative min-h-0 flex-1 overflow-hidden">
                   <HexBoard
                     key={activeReplay.roomId}
                     rows={activeReplay.config.rows}
@@ -528,123 +605,250 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                     tiles={frame.tiles}
                     players={frame.players}
                     viewerSeat={-1}
-                    activeSeatIndex={cursor > 0 ? (activeReplay.events[cursor - 1]?.seatIndex ?? 0) : 0}
+                    activeSeatIndex={
+                      cursor > 0
+                        ? (activeReplay.events[cursor - 1]?.seatIndex ?? 0)
+                        : 0
+                    }
                     selectedTile={selectedTile}
                     onSelectTile={setSelectedTile}
                     highlightedTile={highlightedCoord}
-                    className="h-full"
+                    floatingBottomLeft={
+                      <TileInspector
+                        variant="floating"
+                        selectedTile={selectedTile}
+                        tiles={frame.tiles}
+                        players={frame.players}
+                        viewerSeat={-1}
+                        onClose={() => setSelectedTile(null)}
+                      />
+                    }
                   />
                 </div>
-                <div className="space-y-2 rounded-lg border border-border/70 bg-card/90 px-3 py-2.5">
-                  <div className="flex items-center gap-3">
-                    <RangeSlider
-                      min={0}
-                      max={activeReplay.events.length}
-                      value={cursor}
-                      aria-label="Replay timeline"
-                      aria-valuetext={`Event ${cursor} of ${activeReplay.events.length}`}
-                      onChange={(e) => {
+
+                <div className="flex h-12 shrink-0 items-center gap-3 border-t border-border bg-[var(--surface-panel)] px-3">
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={() => {
                         setPlaying(false);
-                        setCursor(Number(e.target.value));
+                        setCursor(0);
                       }}
-                      className="h-2 w-full"
-                    />
-                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                      {cursor}/{activeReplay.events.length}
-                    </span>
+                      aria-label="Jump to start"
+                      title="Jump to start"
+                    >
+                      <SkipBack className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={() => {
+                        setPlaying(false);
+                        setCursor((c) => Math.max(0, c - 1));
+                      }}
+                      aria-label="Step back"
+                      title="Step back (←)"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="default"
+                      size="icon"
+                      className="h-7 w-7"
+                      disabled={activeReplay.events.length === 0}
+                      aria-label={playing ? "Pause" : "Play"}
+                      title={playing ? "Pause (Space)" : "Play (Space)"}
+                      onClick={() => {
+                        if (activeReplay.events.length === 0) return;
+                        if (!playing && cursor >= activeReplay.events.length) {
+                          setCursor(0);
+                        }
+                        setPlaying((p) => !p);
+                      }}
+                    >
+                      {playing ? (
+                        <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={() => {
+                        setPlaying(false);
+                        setCursor((c) =>
+                          Math.min(activeReplay.events.length, c + 1)
+                        );
+                      }}
+                      aria-label="Step forward"
+                      title="Step forward (→)"
+                    >
+                      <ChevronRight
+                        className="h-3.5 w-3.5"
+                        aria-hidden="true"
+                      />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={() => {
+                        setPlaying(false);
+                        setCursor(activeReplay.events.length);
+                      }}
+                      aria-label="Jump to end"
+                      title="Jump to end"
+                    >
+                      <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => { setPlaying(false); setCursor(0); }} aria-label="Jump to start">
-                        <SkipBack className="h-4 w-4" />
-                      </Button>
+
+                  <RangeSlider
+                    min={0}
+                    max={activeReplay.events.length}
+                    value={cursor}
+                    aria-label="Replay timeline"
+                    aria-valuetext={`Event ${cursor} of ${activeReplay.events.length}`}
+                    onChange={(e) => {
+                      setPlaying(false);
+                      setCursor(Number(e.target.value));
+                    }}
+                    className="h-2 flex-1"
+                  />
+
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                    {cursor}/{activeReplay.events.length}
+                  </span>
+
+                  <div
+                    className="inline-flex items-center gap-0.5 rounded border border-border bg-[var(--surface-canvas)] p-0.5"
+                    role="group"
+                    aria-label="Playback speed"
+                  >
+                    {(["X1", "X2", "X4"] as const).map((sp) => (
                       <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => { setPlaying(false); setCursor((c) => Math.max(0, c - 1)); }}
-                        aria-label="Step back"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="default"
+                        key={sp}
+                        type="button"
+                        variant={speed === sp ? "default" : "ghost"}
                         size="sm"
-                        disabled={activeReplay.events.length === 0}
-                        onClick={() => {
-                          if (activeReplay.events.length === 0) return;
-                          if (!playing && cursor >= activeReplay.events.length) {
-                            setCursor(0);
-                          }
-                          setPlaying((p) => !p);
-                        }}
+                        aria-pressed={speed === sp}
+                        aria-label={sp}
+                        className={cn(
+                          "h-6 px-2 font-mono text-[11px] tabular-nums",
+                          speed !== sp && "text-muted-foreground"
+                        )}
+                        onClick={() => setSpeed(sp)}
                       >
-                        {playing ? <Pause className="mr-1.5 h-3.5 w-3.5" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
-                        {playing ? "Pause" : "Play"}
+                        {sp === "X1" ? "1×" : sp === "X2" ? "2×" : "4×"}
                       </Button>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => { setPlaying(false); setCursor((c) => Math.min(activeReplay.events.length, c + 1)); }}
-                        aria-label="Step forward"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => { setPlaying(false); setCursor(activeReplay.events.length); }}
-                        aria-label="Jump to end"
-                      >
-                        <SkipForward className="h-4 w-4" />
-                      </Button>
-                      <div className="flex items-center gap-1" role="group" aria-label="Playback speed">
-                        {(["X1", "X2", "X4"] as const).map((sp) => (
-                          <Button
-                            key={sp}
-                            type="button"
-                            variant={speed === sp ? "secondary" : "ghost"}
-                            size="sm"
-                            aria-pressed={speed === sp}
-                            className="h-8 px-2.5 font-mono text-xs"
-                            onClick={() => setSpeed(sp)}
-                          >
-                            {sp}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-                    <span className="hidden text-[11px] text-muted-foreground sm:inline">
-                      Space Play/Pause · ←/→ Step
-                    </span>
+                    ))}
                   </div>
                 </div>
               </>
             ) : (
-              <Card className="flex h-64 items-center justify-center border-border/70 bg-card/95">
-                <p className="text-sm text-muted-foreground">Select or import a replay to inspect.</p>
-              </Card>
+              <div className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
+                Select or import a replay to inspect.
+              </div>
             )}
           </div>
 
-          <div className="flex min-w-0 flex-col gap-3">
-            <TileInspector
-              selectedTile={selectedTile}
-              tiles={frame.tiles}
-              players={frame.players}
-              viewerSeat={-1}
-            />
-            <ActionFeed
-              events={visibleEvents}
-              players={frame.players}
-              viewerSeat={-1}
-              onFocusTile={setSelectedTile}
-            />
+          <div className="flex w-[320px] shrink-0 flex-col bg-[var(--surface-panel)] lg:w-[380px]">
+            <div
+              role="tablist"
+              aria-label="Replay tools"
+              className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2"
+            >
+              <button
+                id="replay-tab-log"
+                type="button"
+                role="tab"
+                aria-selected={effectiveRightTab === "log"}
+                aria-controls="replay-panel-log"
+                onClick={() => setRightTab("log")}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  effectiveRightTab === "log"
+                    ? "bg-[var(--surface-elevated)] text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <ScrollText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                Log
+                {visibleEvents.length > 0 && (
+                  <span className="rounded bg-[var(--surface-canvas)] px-1 font-mono text-[10px] tabular-nums text-muted-foreground">
+                    {visibleEvents.length}
+                  </span>
+                )}
+              </button>
+              <button
+                id="replay-tab-scripts"
+                type="button"
+                role="tab"
+                aria-selected={effectiveRightTab === "scripts"}
+                aria-controls="replay-panel-scripts"
+                disabled={!hasFinalPlans}
+                onClick={() => setRightTab("scripts")}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
+                  effectiveRightTab === "scripts"
+                    ? "bg-[var(--surface-elevated)] text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Code2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                Scripts
+              </button>
+            </div>
+
+            {effectiveRightTab === "log" && (
+              <div
+                id="replay-panel-log"
+                role="tabpanel"
+                aria-labelledby="replay-tab-log"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+              >
+                <ActionFeed
+                  borderless={true}
+                  events={visibleEvents}
+                  players={frame.players}
+                  viewerSeat={-1}
+                  onFocusTile={setSelectedTile}
+                />
+              </div>
+            )}
+
+            {effectiveRightTab === "scripts" && activeReplay?.finalPlans && (
+              <div
+                id="replay-panel-scripts"
+                role="tabpanel"
+                aria-labelledby="replay-tab-scripts"
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
+              >
+                {Object.entries(activeReplay.finalPlans).map(
+                  ([seatKey, script]) => (
+                    <div
+                      key={seatKey}
+                      className="rounded-md border border-border bg-[var(--surface-canvas)] p-2.5"
+                    >
+                      <div className="mb-1.5 text-xs font-semibold text-muted-foreground">
+                        Seat {Number(seatKey) + 1} Final Script
+                      </div>
+                      <pre className="overflow-auto whitespace-pre-wrap font-mono text-[11px] text-foreground">
+                        {script || "(empty)"}
+                      </pre>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
           </div>
         </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
