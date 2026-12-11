@@ -561,8 +561,8 @@ export function HexScriptEditor({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-destructive"
               aria-label="Delete saved script"
               title="Delete saved script"
               onClick={handleDeleteSavedScript}
@@ -576,8 +576,7 @@ export function HexScriptEditor({
           <Button
             type="button"
             variant={showSaveBar ? "default" : "ghost"}
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             aria-label="Save Script"
             aria-expanded={showSaveBar}
             title="Save Script"
@@ -590,8 +589,7 @@ export function HexScriptEditor({
             <Button
               type="button"
               variant={showCheatSheet ? "default" : "ghost"}
-              size="icon"
-              className="h-7 w-7"
+              size="icon-sm"
               aria-label="Reference"
               aria-expanded={showCheatSheet}
               title="HexScript Reference"
@@ -604,8 +602,7 @@ export function HexScriptEditor({
           <Button
             type="button"
             variant={expanded ? "default" : "ghost"}
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             aria-pressed={expanded}
             aria-label={expanded ? "Collapse editor" : "Expand editor"}
             title={expanded ? "Collapse editor" : "Expand editor"}
@@ -1027,7 +1024,7 @@ export function HexScriptEditor({
             <Button
               type="button"
               variant="outline"
-              size="icon"
+              size="icon-sm"
               className="h-8 w-8"
               aria-label="Simulate"
               title="Dry-run simulation"
@@ -1041,7 +1038,7 @@ export function HexScriptEditor({
           <Button
             type="button"
             variant="outline"
-            size="icon"
+            size="icon-sm"
             className="h-8 w-8"
             aria-label="Check Syntax"
             title={validating ? "Checking syntax..." : "Check Syntax"}

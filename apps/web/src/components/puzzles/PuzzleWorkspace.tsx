@@ -21,22 +21,20 @@ import {
   Play,
   RotateCcw,
   ScrollText,
-  SlidersHorizontal,
   Sparkles,
   StepForward,
   Trophy,
-  Volume2,
-  VolumeX,
   Zap,
 } from "lucide-react";
 import { ActionFeed } from "@/components/game/ActionFeed";
+import { CockpitTabs } from "@/components/game/CockpitTabs";
 import { type BoardVfxEffect, HexBoard } from "@/components/game/HexBoard";
 import { HexScriptCheatSheet } from "@/components/game/HexScriptCheatSheet";
 import { HexScriptEditor } from "@/components/game/HexScriptEditor";
 import { TileInspector } from "@/components/game/TileInspector";
+import { VolumePopover } from "@/components/game/VolumePopover";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { RangeSlider } from "@/components/ui/range-slider";
 import { ViewportNotice } from "@/components/ui/viewport-notice";
 import type { HexCoord } from "@/lib/hexGeometry";
 import { validateHexScript } from "@/lib/hexscriptValidator";
@@ -119,11 +117,11 @@ export function PuzzleWorkspace({
   const [progressVersion, setProgressVersion] = useState(0);
   const [rightTab, setRightTab] = useState<"code" | "log" | "ref">("code");
   const [editorExpanded, setEditorExpanded] = useState(false);
+  const [leftPanePct, setLeftPanePct] = useState(58);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const [missionMenuOpen, setMissionMenuOpen] = useState(false);
-  const [volumeOpen, setVolumeOpen] = useState(false);
   const missionMenuRef = useRef<HTMLDivElement | null>(null);
   const hintMenuRef = useRef<HTMLDivElement | null>(null);
-  const volumeMenuRef = useRef<HTMLDivElement | null>(null);
 
   const sfxMutedRef = useRef(sfxMuted);
   const followActionRef = useRef(followAction);
@@ -149,14 +147,13 @@ export function PuzzleWorkspace({
   }, []);
 
   useEffect(() => {
-    if (!missionMenuOpen && !showHints && !volumeOpen) {
+    if (!missionMenuOpen && !showHints) {
       return;
     }
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMissionMenuOpen(false);
         setShowHints(false);
-        setVolumeOpen(false);
       }
     };
     const handlePointer = (event: PointerEvent) => {
@@ -173,13 +170,6 @@ export function PuzzleWorkspace({
       if (showHints && hintMenuRef.current && !hintMenuRef.current.contains(event.target)) {
         setShowHints(false);
       }
-      if (
-        volumeOpen &&
-        volumeMenuRef.current &&
-        !volumeMenuRef.current.contains(event.target)
-      ) {
-        setVolumeOpen(false);
-      }
     };
     window.addEventListener("keydown", handleKey);
     window.addEventListener("pointerdown", handlePointer);
@@ -187,7 +177,7 @@ export function PuzzleWorkspace({
       window.removeEventListener("keydown", handleKey);
       window.removeEventListener("pointerdown", handlePointer);
     };
-  }, [missionMenuOpen, showHints, volumeOpen]);
+  }, [missionMenuOpen, showHints]);
 
   const progress: PuzzleProgressMap = useMemo(() => {
     void progressVersion;
@@ -547,6 +537,33 @@ export function PuzzleWorkspace({
     setRightTab("code");
   };
 
+  const handleSplitPointerDown = (
+    event: React.PointerEvent<HTMLDivElement>
+  ) => {
+    const container = splitContainerRef.current;
+    if (!container) {
+      return;
+    }
+    event.preventDefault();
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) {
+      return;
+    }
+    const updateFromClientX = (clientX: number) => {
+      const pct = ((clientX - rect.left) / rect.width) * 100;
+      setLeftPanePct(Math.min(75, Math.max(35, Math.round(pct))));
+    };
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      updateFromClientX(moveEvent.clientX);
+    };
+    const onPointerUp = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
+
   return (
     <main id="main-content" className="bg-[var(--surface-canvas)]">
       <h1 className="sr-only">HexScript Puzzle Missions</h1>
@@ -561,8 +578,8 @@ export function PuzzleWorkspace({
               aria-label="Back to Lobby"
               title="Back to Lobby"
               className={cn(
-                buttonVariants({ variant: "ghost", size: "icon" }),
-                "h-7 w-7 px-0"
+                buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                "px-0"
               )}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -678,8 +695,8 @@ export function PuzzleWorkspace({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              className="h-7 gap-1 px-2 text-xs"
+              size="toolbar"
+              className="gap-1 px-2"
               aria-label="Load Outline"
               title="Load mission starter outline"
               onClick={() => {
@@ -695,8 +712,7 @@ export function PuzzleWorkspace({
               <Button
                 type="button"
                 variant={showHints ? "default" : "ghost"}
-                size="icon"
-                className="h-7 w-7"
+                size="icon-sm"
                 aria-expanded={showHints}
                 aria-label={showHints ? "Hide Hint" : "Show Hint"}
                 title={showHints ? "Hide Hint" : "Show Hint"}
@@ -719,66 +735,22 @@ export function PuzzleWorkspace({
               )}
             </div>
 
-            <div ref={volumeMenuRef} className="relative flex items-center gap-0.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                onClick={handleToggleSfx}
-                aria-label={sfxMuted ? "Unmute sound effects" : "Mute sound effects"}
-                aria-pressed={sfxMuted}
-                title={sfxMuted ? "Unmute sound effects" : "Mute sound effects"}
-              >
-                {sfxMuted ? (
-                  <VolumeX className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                ) : (
-                  <Volume2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                )}
-              </Button>
-              <Button
-                type="button"
-                variant={volumeOpen ? "default" : "ghost"}
-                size="icon"
-                className="h-7 w-7"
-                aria-label="Sound volume settings"
-                aria-expanded={volumeOpen}
-                title={`Volume ${Math.round(sfxVolume * 100)}%`}
-                onClick={() => setVolumeOpen((prev) => !prev)}
-              >
-                <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
-              </Button>
-              {volumeOpen && (
-                <div className="absolute right-0 top-full z-40 mt-1.5 flex items-center gap-2 rounded-md border border-border bg-[var(--surface-panel)] px-3 py-2 shadow-xl">
-                  <RangeSlider
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={Math.round(sfxVolume * 100)}
-                    aria-label="Sound effects volume"
-                    title={`Sound effects volume: ${Math.round(sfxVolume * 100)}%`}
-                    onChange={(e) => {
-                      const next = Number(e.target.value) / 100;
-                      setSfxVolume(next);
-                      setSfxVolumeOverride(getSfxVolume());
-                    }}
-                    className="w-24"
-                  />
-                  <span className="w-8 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
-                    {Math.round(sfxVolume * 100)}%
-                  </span>
-                </div>
-              )}
-            </div>
+            <VolumePopover
+              muted={sfxMuted}
+              volume={sfxVolume}
+              onToggleMute={handleToggleSfx}
+              onChangeVolume={(next) => {
+                setSfxVolume(next);
+                setSfxVolumeOverride(getSfxVolume());
+              }}
+              muteAriaLabel={sfxMuted ? "Unmute sound effects" : "Mute sound effects"}
+            />
 
             <Link
               href="/how-to-play"
               aria-label="How to Play"
               title="How to Play"
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon" }),
-                "h-7 w-7"
-              )}
+              className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
             >
               <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             </Link>
@@ -829,18 +801,39 @@ export function PuzzleWorkspace({
           </div>
         )}
 
-        <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div
+          ref={splitContainerRef}
+          className="flex min-h-0 flex-1 overflow-hidden"
+        >
           <div
+            style={!editorExpanded ? { width: `${leftPanePct}%` } : undefined}
             className={cn(
-              "flex min-w-0 flex-col border-r border-border transition-[width] duration-200",
-              editorExpanded ? "w-[35%]" : "w-[58%] lg:w-[60%]"
+              "flex min-w-0 flex-col transition-[width] duration-150",
+              editorExpanded ? "w-[35%]" : "shrink-0"
             )}
           >
             <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-3 text-xs">
-              <span className="truncate text-foreground">{mission.objectiveSummary}</span>
-              <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                {mission.subtitle}
+              <span className="min-w-0 truncate text-foreground">
+                {mission.objectiveSummary}
               </span>
+              <div className="flex shrink-0 items-center gap-2.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                {viewerPlayer && (
+                  <>
+                    <span className="inline-flex items-center gap-1 text-foreground">
+                      <Coins className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                      {viewerPlayer.budget}
+                    </span>
+                    {viewerPlayer.crewRow !== null && viewerPlayer.crewCol !== null && (
+                      <span>
+                        ({viewerPlayer.crewRow},{viewerPlayer.crewCol})
+                      </span>
+                    )}
+                  </>
+                )}
+                <span>
+                  T{session.realTurn}/{mission.maxTurns}
+                </span>
+              </div>
             </div>
 
             <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -877,8 +870,8 @@ export function PuzzleWorkspace({
               <div className="flex items-center gap-1.5">
                 <Button
                   type="button"
-                  size="sm"
-                  className="h-7 gap-1 px-2.5 text-xs font-semibold"
+                  size="toolbar"
+                  className="gap-1 px-2.5 font-semibold"
                   disabled={hasSyntaxErrors}
                   aria-label="Run Instant"
                   title="Run Instant (Ctrl+Enter)"
@@ -890,8 +883,7 @@ export function PuzzleWorkspace({
                 <Button
                   type="button"
                   variant={autoRunning ? "default" : "ghost"}
-                  size="icon"
-                  className="h-7 w-7"
+                  size="icon-sm"
                   disabled={hasSyntaxErrors}
                   aria-label={autoRunning ? "Pause" : "Play"}
                   title={autoRunning ? "Pause (Space)" : "Play (Space)"}
@@ -906,8 +898,7 @@ export function PuzzleWorkspace({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
+                  size="icon-sm"
                   disabled={hasSyntaxErrors}
                   aria-label="Step (+1 Action)"
                   title="Step (+1 Action) [N]"
@@ -918,8 +909,7 @@ export function PuzzleWorkspace({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
+                  size="icon-sm"
                   aria-label="Reset"
                   title="Reset puzzle"
                   onClick={handleReset}
@@ -954,71 +944,59 @@ export function PuzzleWorkspace({
             </div>
           </div>
 
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize workspace panes"
+            aria-valuemin={35}
+            aria-valuemax={75}
+            aria-valuenow={editorExpanded ? 35 : leftPanePct}
+            tabIndex={0}
+            title="Drag to resize · Double-click to reset"
+            onPointerDown={handleSplitPointerDown}
+            onDoubleClick={() => {
+              setEditorExpanded(false);
+              setLeftPanePct(58);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                setEditorExpanded(false);
+                setLeftPanePct((p) => Math.max(35, p - 3));
+              } else if (e.key === "ArrowRight") {
+                e.preventDefault();
+                setEditorExpanded(false);
+                setLeftPanePct((p) => Math.min(75, p + 3));
+              }
+            }}
+            className="w-1 shrink-0 cursor-col-resize bg-border/80 transition-colors hover:bg-primary/60 focus-visible:bg-primary focus-visible:outline-none"
+          />
+
           <div className="flex min-w-0 flex-1 flex-col bg-[var(--surface-panel)]">
-            <div
-              role="tablist"
-              aria-label="Puzzle workspace tools"
-              className="flex h-9 shrink-0 items-center justify-between border-b border-border bg-[var(--surface-panel)] px-2"
-            >
-              <div className="flex items-center gap-1">
-                <button
-                  id="puzzle-tab-code"
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === "code"}
-                  aria-controls="puzzle-panel-code"
-                  onClick={() => setRightTab("code")}
-                  className={cn(
-                    "inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    rightTab === "code"
-                      ? "bg-[var(--surface-elevated)] text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <Code2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Code
-                </button>
-                <button
-                  id="puzzle-tab-log"
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === "log"}
-                  aria-controls="puzzle-panel-log"
-                  onClick={() => setRightTab("log")}
-                  className={cn(
-                    "inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    rightTab === "log"
-                      ? "bg-[var(--surface-elevated)] text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <ScrollText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Log
-                  {roomView.recentEvents.length > 0 && (
-                    <span className="rounded bg-[var(--surface-canvas)] px-1 font-mono text-[10px] tabular-nums text-muted-foreground">
-                      {roomView.recentEvents.length}
-                    </span>
-                  )}
-                </button>
-                <button
-                  id="puzzle-tab-ref"
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === "ref"}
-                  aria-controls="puzzle-panel-ref"
-                  onClick={() => setRightTab("ref")}
-                  className={cn(
-                    "inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    rightTab === "ref"
-                      ? "bg-[var(--surface-elevated)] text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Ref
-                </button>
-              </div>
-            </div>
+            <CockpitTabs
+              ariaLabel="Puzzle workspace tools"
+              idPrefix="puzzle"
+              tabs={[
+                {
+                  id: "code",
+                  label: "Code",
+                  icon: <Code2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />,
+                },
+                {
+                  id: "log",
+                  label: "Log",
+                  badge: roomView.recentEvents.length,
+                  icon: <ScrollText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />,
+                },
+                {
+                  id: "ref",
+                  label: "Ref",
+                  icon: <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />,
+                },
+              ]}
+              activeTab={rightTab}
+              onSelectTab={(id) => setRightTab(id)}
+            />
 
             {validationNotice && (
               <div

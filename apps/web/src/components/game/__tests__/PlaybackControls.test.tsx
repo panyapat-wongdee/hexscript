@@ -107,4 +107,66 @@ describe("PlaybackControls", () => {
     fireEvent.click(screen.getByRole("button", { name: /revise plan/i }));
     expect(onRevisePlan).toHaveBeenCalledTimes(1);
   });
+
+  it("resets stale dirty-run confirmation when isDirty becomes false and then true again", () => {
+    const onExecuteTurn = vi.fn();
+    const { rerender } = render(
+      <PlaybackControls
+        mode="ONE_PLAYER_BOT"
+        phase="REVISION"
+        viewerSeat={0}
+        activeSeatIndex={0}
+        paused={false}
+        speed="X1"
+        autoPlay={false}
+        isDirty={true}
+        revCost={50}
+        onRevisePlan={vi.fn()}
+        onExecuteTurn={onExecuteTurn}
+        onSetAutoPlay={vi.fn()}
+        onSetPlayback={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /run turn/i }));
+    expect(screen.getByTestId("dirty-run-confirm-banner")).toBeInTheDocument();
+
+    rerender(
+      <PlaybackControls
+        mode="ONE_PLAYER_BOT"
+        phase="REVISION"
+        viewerSeat={0}
+        activeSeatIndex={0}
+        paused={false}
+        speed="X1"
+        autoPlay={false}
+        isDirty={false}
+        revCost={50}
+        onRevisePlan={vi.fn()}
+        onExecuteTurn={onExecuteTurn}
+        onSetAutoPlay={vi.fn()}
+        onSetPlayback={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId("dirty-run-confirm-banner")).not.toBeInTheDocument();
+
+    rerender(
+      <PlaybackControls
+        mode="ONE_PLAYER_BOT"
+        phase="REVISION"
+        viewerSeat={0}
+        activeSeatIndex={0}
+        paused={false}
+        speed="X1"
+        autoPlay={false}
+        isDirty={true}
+        revCost={50}
+        onRevisePlan={vi.fn()}
+        onExecuteTurn={onExecuteTurn}
+        onSetAutoPlay={vi.fn()}
+        onSetPlayback={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId("dirty-run-confirm-banner")).not.toBeInTheDocument();
+  });
 });

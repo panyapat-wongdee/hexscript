@@ -318,16 +318,16 @@ describe("HexBoard", () => {
     expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("100%");
 
     fireEvent.click(screen.getByRole("button", { name: /zoom in/i }));
-    expect(svg).toHaveAttribute("data-zoom", "1.25");
-    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("125%");
+    expect(svg).toHaveAttribute("data-zoom", "1.05");
+    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("105%");
 
-    fireEvent.click(screen.getByRole("button", { name: /fit/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^fit$/i }));
     expect(svg).toHaveAttribute("data-zoom", "1");
     expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("100%");
 
     fireEvent.click(screen.getByRole("button", { name: /zoom out/i }));
-    expect(svg).toHaveAttribute("data-zoom", "0.75");
-    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("75%");
+    expect(svg).toHaveAttribute("data-zoom", "0.95");
+    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("95%");
   }, 15_000);
 
   it("displays Fog-safe hover tooltip, drag-pans without false tile select, and renders active VFX overlay", async () => {
@@ -736,7 +736,7 @@ describe("TileInspector", () => {
     expect(screen.getByText(/^Obstacle$/i)).toBeInTheDocument();
   });
 
-  it("strictly increases SVG pixel width when zooming in from 100% to 125% on small 8x8 board", () => {
+  it("strictly increases SVG pixel width when zooming in from 100% to 105% on small 8x8 board", () => {
     const tiles: TileView[] = [];
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -802,7 +802,7 @@ describe("TileInspector", () => {
       container.dispatchEvent(ctrlWheel);
     });
     expect(ctrlWheel.defaultPrevented).toBe(true);
-    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("115%");
+    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("105%");
   });
 
   it("toggles Coords and 6-direction Compass overlays", () => {
@@ -1001,5 +1001,62 @@ describe("TileInspector", () => {
 
     const tile00 = container.querySelector('[data-row="0"][data-col="0"]');
     expect(tile00?.getAttribute("tabindex")).toBe("0");
+  });
+
+  it("supports fine 1% zoom slider popover, Fit Height button, and unconditional focusRequest centering", () => {
+    const { rerender } = render(
+      <HexBoard
+        rows={8}
+        cols={8}
+        tiles={[]}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        followAction={false}
+        focusRequest={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    const scrollEl = screen.getByTestId("hex-board-scroll-container");
+    Object.defineProperty(scrollEl, "clientWidth", { value: 600, configurable: true });
+    Object.defineProperty(scrollEl, "clientHeight", { value: 300, configurable: true });
+    const scrollToSpy = vi.fn();
+    scrollEl.scrollTo = scrollToSpy;
+
+    // Open fine zoom slider and set 137%
+    fireEvent.click(screen.getByTestId("board-zoom-level"));
+    const fineSlider = screen.getByRole("slider", { name: /fine zoom level/i });
+    fireEvent.change(fineSlider, { target: { value: "137" } });
+    expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("137%");
+
+    const svg = screen.getByRole("group", { name: /HexScript 8 by 8 tactical board/i });
+    expect(svg).toHaveAttribute("data-zoom", "1.37");
+
+    // Fit Height computes vertical-fit zoom from clientHeight/clientWidth
+    fireEvent.click(screen.getByRole("button", { name: /^fit height$/i }));
+    const fittedZoom = Number(svg.getAttribute("data-zoom"));
+    expect(fittedZoom).toBeLessThan(1);
+    expect(fittedZoom).toBeGreaterThanOrEqual(0.25);
+
+    // focusRequest pans board even when followAction is false
+    rerender(
+      <HexBoard
+        rows={8}
+        cols={8}
+        tiles={[]}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={{ row: 4, col: 4 }}
+        highlightedTile={{ row: 4, col: 4 }}
+        followAction={false}
+        focusRequest={{ row: 4, col: 4, seq: 1 }}
+        onSelectTile={vi.fn()}
+      />
+    );
+    expect(scrollToSpy).toHaveBeenCalledTimes(1);
   });
 });

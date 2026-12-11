@@ -33,7 +33,11 @@ test.describe("HexScript Browser E2E Smoke Suite", () => {
 
       // Verify live STOMP deltas/snapshot advance the match into Turn 2 or Game Over
       await expect(
-        page.getByText(/Turn 2|Match Complete|REVISION/i).first()
+        page
+          .getByTestId("header-turn-counters")
+          .filter({ hasText: /T[2-9]|T\d{2}/ })
+          .or(page.getByTestId("game-over-overlay"))
+          .first()
       ).toBeVisible({ timeout: 20_000 });
 
       await guard.assertClean();

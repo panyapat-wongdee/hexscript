@@ -20,11 +20,13 @@ import {
   Grid3x3,
   HelpCircle,
   Maximize2,
+  MoveVertical,
   Navigation,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RangeSlider } from "@/components/ui/range-slider";
 import { TERRAIN_PALETTE } from "@/lib/boardPalette";
 import {
   HEX_DIRECTIONS,
@@ -61,6 +63,7 @@ export interface HexBoardProps {
   activeSeatIndex: number;
   selectedTile: HexCoord | null;
   highlightedTile: HexCoord | null;
+  focusRequest?: { row: number; col: number; seq: number } | null;
   onSelectTile: (coord: HexCoord) => void;
   vfxEffects?: BoardVfxEffect[];
   playbackSpeed?: PlaybackSpeed;
@@ -414,9 +417,9 @@ const HexTileGrid = memo(function HexTileGrid({
 
 const BASE_HEX_SIZE = 28;
 const BOARD_PADDING = 16;
-const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 2.5;
-const ZOOM_STEP = 0.25;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 3;
+const ZOOM_STEP = 0.05;
 
 interface TilePalette {
   fill: string;
@@ -592,18 +595,30 @@ function buildTileAriaLabel(
   return `Hex row ${tile.row}, col ${tile.col}, ${ownerLabel}, ${typeLabel}${depositLabel}${terrainSuffix}`;
 }
 
-function measureInnerWidth(container: HTMLElement): number {
-  if (container.clientWidth <= 0) {
-    return 0;
+function measureInnerDimensions(container: HTMLElement): {
+  width: number;
+  height: number;
+} {
+  const hasWidth = container.clientWidth > 0;
+  const hasHeight = container.clientHeight > 0;
+  if (!hasWidth && !hasHeight) {
+    return { width: 0, height: 0 };
   }
   let horizontalPadding = 0;
+  let verticalPadding = 0;
   if (typeof getComputedStyle === "function") {
     const styles = getComputedStyle(container);
     horizontalPadding =
       (Number.parseFloat(styles.paddingLeft) || 0) +
       (Number.parseFloat(styles.paddingRight) || 0);
+    verticalPadding =
+      (Number.parseFloat(styles.paddingTop) || 0) +
+      (Number.parseFloat(styles.paddingBottom) || 0);
   }
-  return Math.max(1, container.clientWidth - horizontalPadding);
+  return {
+    width: hasWidth ? Math.max(1, container.clientWidth - horizontalPadding) : 0,
+    height: hasHeight ? Math.max(1, container.clientHeight - verticalPadding) : 0,
+  };
 }
 
 const HexCoordsOverlay = memo(function HexCoordsOverlay({
@@ -768,6 +783,7 @@ export function HexBoard({
   activeSeatIndex,
   selectedTile,
   highlightedTile,
+  focusRequest = null,
   onSelectTile,
   vfxEffects = [],
   playbackSpeed = "X1",
@@ -779,8 +795,10 @@ export function HexBoard({
 }: HexBoardProps) {
   const [zoom, setZoom] = useState(1);
   const [legendOpen, setLegendOpen] = useState(false);
+  const [zoomSliderOpen, setZoomSliderOpen] = useState(false);
   const legendDockRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
+  const [containerHeight, setContainerHeight] = useState(0);
   const [rovingFocusTile, setRovingFocusTile] = useState<HexCoord | null>(null);
   const [keyboardFocusedTile, setKeyboardFocusedTile] = useState<HexCoord | null>(null);
   const hoverListenerRef = useRef<((coord: HexCoord | null) => void) | null>(null);
@@ -834,16 +852,19 @@ export function HexBoard({
     if (!container) {
       return;
     }
-    const updateWidth = () => {
-      const innerWidth = measureInnerWidth(container);
-      if (innerWidth > 0) {
-        setContainerWidth(innerWidth);
+    const updateDimensions = () => {
+      const dims = measureInnerDimensions(container);
+      if (dims.width > 0) {
+        setContainerWidth(dims.width);
+      }
+      if (dims.height > 0) {
+        setContainerHeight(dims.height);
       }
     };
-    updateWidth();
+    updateDimensions();
     const ro =
       typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => updateWidth())
+        ? new ResizeObserver(() => updateDimensions())
         : null;
     ro?.observe(container);
 
@@ -852,11 +873,8 @@ export function HexBoard({
         return;
       }
       event.preventDefault();
-      const innerWidth = measureInnerWidth(container);
-      if (innerWidth > 0) {
-        setContainerWidth(innerWidth);
-      }
-      const delta = event.deltaY < 0 ? 0.15 : -0.15;
+      updateDimensions();
+      const delta = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
       const rect = container.getBoundingClientRect();
       const pointerX = event.clientX - rect.left + container.scrollLeft;
       const pointerY = event.clientY - rect.top + container.scrollTop;
@@ -880,12 +898,13 @@ export function HexBoard({
   }, []);
 
   useEffect(() => {
-    if (!legendOpen) {
+    if (!legendOpen && !zoomSliderOpen) {
       return;
     }
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
         setLegendOpen(false);
+        setZoomSliderOpen(false);
       }
     };
     const onPointerDown = (event: globalThis.PointerEvent) => {
@@ -895,6 +914,7 @@ export function HexBoard({
         !legendDockRef.current.contains(event.target)
       ) {
         setLegendOpen(false);
+        setZoomSliderOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -903,7 +923,7 @@ export function HexBoard({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [legendOpen]);
+  }, [legendOpen, zoomSliderOpen]);
 
   const metrics = useMemo(
     () => computeBoardMetrics(rows, cols, BASE_HEX_SIZE, BOARD_PADDING),
@@ -970,29 +990,56 @@ export function HexBoard({
   const isDenseGrid = Math.max(rows, cols) >= 22;
   const prefersReducedMotion = useReducedMotion();
 
-  function syncContainerWidth() {
+  function syncContainerDimensions() {
     const container = scrollContainerRef.current;
     if (!container) {
-      return;
+      return { width: containerWidth, height: containerHeight };
     }
-    const innerWidth = measureInnerWidth(container);
-    if (innerWidth > 0) {
-      setContainerWidth(innerWidth);
+    const dims = measureInnerDimensions(container);
+    if (dims.width > 0) {
+      setContainerWidth(dims.width);
     }
+    if (dims.height > 0) {
+      setContainerHeight(dims.height);
+    }
+    return {
+      width: dims.width > 0 ? dims.width : containerWidth,
+      height: dims.height > 0 ? dims.height : containerHeight,
+    };
   }
 
   function handleZoomIn() {
-    syncContainerWidth();
+    syncContainerDimensions();
     setZoom((prev) => Math.min(MAX_ZOOM, Number((prev + ZOOM_STEP).toFixed(2))));
   }
 
   function handleZoomOut() {
-    syncContainerWidth();
+    syncContainerDimensions();
     setZoom((prev) => Math.max(MIN_ZOOM, Number((prev - ZOOM_STEP).toFixed(2))));
   }
 
   function handleFit() {
+    syncContainerDimensions();
     setZoom(1);
+    const container = scrollContainerRef.current;
+    if (container) {
+      container.scrollLeft = 0;
+      container.scrollTop = 0;
+    }
+  }
+
+  function handleFitHeight() {
+    const dims = syncContainerDimensions();
+    const baseWidth = dims.width > 0 ? dims.width : metrics.width;
+    const baseHeight = (baseWidth / Math.max(1, metrics.width)) * metrics.height;
+    const targetZoom =
+      dims.height > 0 && baseHeight > 0
+        ? Math.min(
+            MAX_ZOOM,
+            Math.max(MIN_ZOOM, Number((dims.height / baseHeight).toFixed(2)))
+          )
+        : 1;
+    setZoom(targetZoom);
     const container = scrollContainerRef.current;
     if (container) {
       container.scrollLeft = 0;
@@ -1068,6 +1115,13 @@ export function HexBoard({
     centerOnCoord(highlightedTile.row, highlightedTile.col);
   }, [centerOnCoord, followAction, highlightedTile]);
 
+  useEffect(() => {
+    if (!focusRequest) {
+      return;
+    }
+    centerOnCoord(focusRequest.row, focusRequest.col);
+  }, [centerOnCoord, focusRequest]);
+
   function handleCenterCrew() {
     const viewer = players.find((p) => p.seatIndex === viewerSeat);
     if (!viewer || viewer.crewRow === null || viewer.crewCol === null) {
@@ -1090,7 +1144,7 @@ export function HexBoard({
         y: event.clientY,
       });
       if (activePointersRef.current.size === 2) {
-        syncContainerWidth();
+        syncContainerDimensions();
         const pts = Array.from(activePointersRef.current.values());
         pinchStartDistRef.current = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         pinchStartZoomRef.current = zoom;
@@ -1813,6 +1867,32 @@ export function HexBoard({
           </div>
         )}
 
+        {zoomSliderOpen && (
+          <div
+            role="region"
+            aria-label="Fine zoom controls"
+            className="flex items-center gap-2 rounded-md border border-border bg-[var(--surface-panel)]/95 px-3 py-2 shadow-xl backdrop-blur-md"
+          >
+            <RangeSlider
+              min={25}
+              max={300}
+              step={1}
+              value={Math.round(zoom * 100)}
+              aria-label="Fine zoom level"
+              title={`Zoom: ${Math.round(zoom * 100)}%`}
+              onChange={(event) => {
+                syncContainerDimensions();
+                const next = Number((Number(event.target.value) / 100).toFixed(2));
+                setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next)));
+              }}
+              className="w-28"
+            />
+            <span className="w-10 text-right font-mono text-[11px] tabular-nums text-foreground">
+              {Math.round(zoom * 100)}%
+            </span>
+          </div>
+        )}
+
         <div
           className="inline-flex items-center gap-0.5 rounded-md border border-border/90 bg-[var(--surface-panel)]/90 p-1 shadow-lg backdrop-blur-md"
           role="toolbar"
@@ -1821,8 +1901,7 @@ export function HexBoard({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             onClick={handleCenterCrew}
             disabled={!canCenterCrew}
             aria-label="Center Crew"
@@ -1834,8 +1913,7 @@ export function HexBoard({
             <Button
               type="button"
               variant={followAction ? "default" : "ghost"}
-              size="icon"
-              className="h-7 w-7"
+              size="icon-sm"
               aria-pressed={followAction}
               onClick={() => onToggleFollowAction(!followAction)}
               aria-label="Follow Action"
@@ -1848,50 +1926,65 @@ export function HexBoard({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             onClick={handleZoomOut}
             disabled={zoom <= MIN_ZOOM}
             aria-label="Zoom Out"
-            title="Zoom out"
+            title="Zoom out (-5%)"
           >
             <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
-          <span
-            className="min-w-[2.75rem] text-center font-mono text-[11px] tabular-nums text-muted-foreground"
+          <button
+            type="button"
+            className="min-w-[2.75rem] rounded px-1 py-0.5 text-center font-mono text-[11px] tabular-nums text-muted-foreground transition-colors hover:bg-[var(--surface-elevated)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             data-testid="board-zoom-level"
+            aria-label="Zoom level"
+            aria-expanded={zoomSliderOpen}
+            title="Adjust zoom level"
+            onClick={() => {
+              setLegendOpen(false);
+              setZoomSliderOpen((prev) => !prev);
+            }}
           >
             {Math.round(zoom * 100)}%
-          </span>
+          </button>
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             onClick={handleZoomIn}
             disabled={zoom >= MAX_ZOOM}
             aria-label="Zoom In"
-            title="Zoom in"
+            title="Zoom in (+5%)"
           >
             <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             onClick={handleFit}
             aria-label="Fit"
-            title="Fit grid to viewport"
+            title="Fit grid width to viewport"
           >
             <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={handleFitHeight}
+            aria-label="Fit Height"
+            title="Fit grid height to viewport"
+          >
+            <MoveVertical className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
           <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
           <Button
             type="button"
             variant={showCoords ? "default" : "ghost"}
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             aria-pressed={showCoords}
             onClick={() => {
               const next = !showCoords;
@@ -1906,8 +1999,7 @@ export function HexBoard({
           <Button
             type="button"
             variant={showCompass ? "default" : "ghost"}
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             aria-pressed={showCompass}
             onClick={() => {
               const next = !showCompass;
@@ -1922,10 +2014,12 @@ export function HexBoard({
           <Button
             type="button"
             variant={legendOpen ? "default" : "ghost"}
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             aria-expanded={legendOpen}
-            onClick={() => setLegendOpen((prev) => !prev)}
+            onClick={() => {
+              setZoomSliderOpen(false);
+              setLegendOpen((prev) => !prev);
+            }}
             aria-label="Board legend"
             title="Board legend"
           >

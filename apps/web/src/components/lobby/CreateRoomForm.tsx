@@ -556,7 +556,7 @@ export function CreateRoomForm({
         <div
           role="group"
           aria-labelledby="match-archetype-label"
-          className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2"
         >
           {MATCH_ARCHETYPES.map((preset) => {
             const selected = archetype === preset.id;

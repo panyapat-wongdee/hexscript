@@ -26,9 +26,9 @@ export default function RouteError({
   return (
     <main
       id="main-content"
-      className="hex-tactical-bg flex min-h-dvh items-center justify-center px-4 py-8"
+      className="flex min-h-dvh items-center justify-center bg-[var(--surface-canvas)] px-4 py-8"
     >
-      <Card className="w-full max-w-md border-destructive/40 bg-card/90 shadow-xl backdrop-blur-sm">
+      <Card className="w-full max-w-md border-destructive/40 bg-[var(--surface-panel)] shadow-none">
         <CardContent className="flex flex-col items-center gap-4 p-6 text-center">
           <div
             className="flex h-12 w-12 items-center justify-center rounded-xl border border-destructive/40 bg-destructive/15 text-rose-400"

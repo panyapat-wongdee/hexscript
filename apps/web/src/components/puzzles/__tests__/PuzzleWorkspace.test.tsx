@@ -98,7 +98,9 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     fireEvent.click(
       screen.getByRole("option", { name: /Mission 2 — Compound Harvest/i })
     );
-    expect(screen.getByText(/Gold Vein 2× Interest/i)).toBeInTheDocument();
+    expect(screen.getByTestId("puzzle-mission-selector")).toHaveTextContent(
+      "M2/10"
+    );
     fireEvent.click(screen.getByTestId("puzzle-mission-selector"));
     fireEvent.click(
       screen.getByRole("option", { name: /Mission 1 — First Expansion/i })

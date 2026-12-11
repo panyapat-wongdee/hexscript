@@ -7,7 +7,7 @@ import {
 } from "./helpers";
 
 test.describe("HexScript Mobile Viewport E2E", () => {
-  test("renders mobile Board/Code/Intel tabs and sticky action bar cleanly", async ({ page }) => {
+  test("renders ViewportNotice on mobile (<768px) with Back to Lobby link and zero runtime errors", async ({ page }) => {
     const guard = attachStrictRuntimeGuards(page);
     let roomId: string | null = null;
 
@@ -18,20 +18,10 @@ test.describe("HexScript Mobile Viewport E2E", () => {
       await page.waitForURL(/\/play\/[A-Z0-9]+/i, { timeout: 20_000 });
       roomId = extractRoomIdFromUrl(page.url());
 
-      const boardTab = page.getByRole("tab", { name: "Board" });
-      const codeTab = page.getByRole("tab", { name: "Code" });
-      const intelTab = page.getByRole("tab", { name: "Intel" });
-      await expect(boardTab).toBeVisible({ timeout: 20_000 });
-      await expect(codeTab).toBeVisible();
-      await expect(intelTab).toBeVisible();
-
-      await expect(page.getByTestId("mobile-sticky-action-bar")).toBeVisible();
-      await codeTab.click();
-      await expect(codeTab).toHaveAttribute("aria-selected", "true");
-      await intelTab.click();
-      await expect(intelTab).toHaveAttribute("aria-selected", "true");
-      await boardTab.click();
-      await expect(boardTab).toHaveAttribute("aria-selected", "true");
+      const notice = page.getByTestId("viewport-notice");
+      await expect(notice).toBeVisible({ timeout: 20_000 });
+      await expect(notice).toContainText(/Arena requires a larger display/i);
+      await expect(notice.getByRole("link", { name: /back to lobby/i })).toBeVisible();
 
       await guard.assertClean();
     } finally {

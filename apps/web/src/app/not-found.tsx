@@ -12,9 +12,9 @@ export default function NotFound() {
   return (
     <main
       id="main-content"
-      className="hex-tactical-bg flex min-h-dvh items-center justify-center px-4 py-8"
+      className="flex min-h-dvh items-center justify-center bg-[var(--surface-canvas)] px-4 py-8"
     >
-      <Card className="w-full max-w-md border-border bg-card/90 shadow-xl backdrop-blur-sm">
+      <Card className="w-full max-w-md border-border bg-[var(--surface-panel)] shadow-none">
         <CardContent className="flex flex-col items-center gap-4 p-6 text-center">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {/* eslint-disable-next-line @next/next/no-img-element */}

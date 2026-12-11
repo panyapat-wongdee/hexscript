@@ -176,7 +176,7 @@ describe("TileInspector terrain telemetry", () => {
     const pill = screen.getByTestId("floating-tile-pill");
     expect(pill).toHaveTextContent("(1, 2)");
     expect(pill).toHaveTextContent("145");
-    expect(pill).toHaveTextContent(/Gold Vein/i);
+    expect(pill).toHaveTextContent(/Gold 2×/i);
     fireEvent.click(screen.getByRole("button", { name: /close tile inspector/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

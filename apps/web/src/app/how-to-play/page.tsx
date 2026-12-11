@@ -238,7 +238,7 @@ export default function HowToPlayPage() {
               </div>
 
               <div className="grid gap-4 md:grid-cols-3">
-                <Card className="bg-card/85">
+                <Card className="border-border bg-[var(--surface-panel)] shadow-none">
                   <CardHeader className="pb-2">
                     <CardTitle as="h3" className="text-base">
                       Program Your Strategy
@@ -256,7 +256,7 @@ export default function HowToPlayPage() {
                   </CardContent>
                 </Card>
 
-                <Card className="bg-card/85">
+                <Card className="border-border bg-[var(--surface-panel)] shadow-none">
                   <CardHeader className="pb-2">
                     <CardTitle as="h3" className="text-base">
                       Base &amp; Crew
@@ -274,7 +274,7 @@ export default function HowToPlayPage() {
                   </CardContent>
                 </Card>
 
-                <Card className="bg-card/85">
+                <Card className="border-border bg-[var(--surface-panel)] shadow-none">
                   <CardHeader className="pb-2">
                     <CardTitle as="h3" className="text-base">Win Condition</CardTitle>
                   </CardHeader>
@@ -330,7 +330,7 @@ export default function HowToPlayPage() {
                 ))}
               </div>
 
-              <Card className="bg-card/85">
+              <Card className="border-border bg-[var(--surface-panel)] shadow-none">
                 <CardHeader>
                   <CardTitle as="h3" className="flex items-center gap-2 text-base">
                     <EyeOff className="h-4 w-4 text-primary" />
@@ -389,7 +389,7 @@ export default function HowToPlayPage() {
                 </h2>
               </div>
 
-              <Card className="bg-card/85">
+              <Card className="border-border bg-[var(--surface-panel)] shadow-none">
                 <CardHeader>
                   <CardTitle as="h3" className="text-base">6 Hex Directions</CardTitle>
                   <CardDescription>
@@ -417,7 +417,7 @@ export default function HowToPlayPage() {
                 </CardContent>
               </Card>
 
-              <Card className="bg-card/85">
+              <Card className="border-border bg-[var(--surface-panel)] shadow-none">
                 <CardHeader>
                   <CardTitle as="h3" className="text-base">
                     Actions &amp; Costs

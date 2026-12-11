@@ -17,6 +17,7 @@ import {
   BookOpen,
   History,
   Pencil,
+  Puzzle,
   Trash2,
   User,
   X,
@@ -515,28 +516,41 @@ export function LobbyClient() {
               </p>
             </div>
           </div>
-          <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/puzzles"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            >
-              Puzzles
-            </Link>
-            <Link
-              href="/replay"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            >
-              <History className="h-3.5 w-3.5 text-primary" />
-              Replays
-            </Link>
-            <Link
-              href="/how-to-play"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            >
-              <BookOpen className="h-3.5 w-3.5 text-primary" />
-              How to Play
-            </Link>
-          </nav>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-1.5 rounded-md border border-border bg-[var(--surface-panel)] py-0.5 pl-2.5 pr-1 text-xs">
+              <User className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span className="font-medium text-foreground">Commander</span>
+              <span className="inline-flex h-7 w-7 items-center justify-center text-muted-foreground">
+                <Pencil className="h-3 w-3" aria-hidden="true" />
+              </span>
+            </div>
+            <Button type="button" size="sm" disabled>
+              Quick Play (2P)
+            </Button>
+            <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/puzzles"
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              >
+                <Puzzle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                Puzzles
+              </Link>
+              <Link
+                href="/replay"
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              >
+                <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                Replays
+              </Link>
+              <Link
+                href="/how-to-play"
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              >
+                <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                How to Play
+              </Link>
+            </nav>
+          </div>
         </header>
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="h-72 animate-pulse motion-reduce:animate-none rounded-lg border border-border bg-[var(--surface-panel)] lg:col-span-6" />
@@ -676,22 +690,23 @@ export function LobbyClient() {
               <Pencil className="h-3 w-3" aria-hidden="true" />
             </Button>
           </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => void handleQuickPlay()}
+            disabled={joiningQuickPlay}
+          >
+            {joiningQuickPlay ? "Matching..." : "Quick Play (2P)"}
+          </Button>
           <nav
             aria-label="Main navigation"
             className="flex flex-wrap items-center gap-2"
           >
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => void handleQuickPlay()}
-              disabled={joiningQuickPlay}
-            >
-              {joiningQuickPlay ? "Matching..." : "Quick Play (2P)"}
-            </Button>
             <Link
               href="/puzzles"
               className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
             >
+              <Puzzle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               Puzzles
             </Link>
             <Link

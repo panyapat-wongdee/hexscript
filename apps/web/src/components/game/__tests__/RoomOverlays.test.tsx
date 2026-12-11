@@ -109,4 +109,54 @@ describe("RoomOverlays (GameOverOverlay)", () => {
 
     expect(screen.getByText(/draw/i)).toBeInTheDocument();
   });
+
+  it("renders as an accessible dialog modal that dismisses on Escape and backdrop click", () => {
+    const onDismiss = vi.fn();
+    const onRestore = vi.fn();
+
+    const { rerender } = render(
+      <GameOverOverlay
+        roomId="MDL01"
+        players={PLAYERS}
+        winnerSeat={0}
+        viewerSeat={0}
+        dismissed={false}
+        onDismiss={onDismiss}
+        onRestore={onRestore}
+        mode="ONE_PLAYER_BOT"
+        forfeitedByDisconnect={false}
+        winReason="CITY_CENTER_DESTROYED"
+      />
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(dialog).toHaveAttribute("data-testid", "game-over-overlay");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("game-over-modal-backdrop"));
+    expect(onDismiss).toHaveBeenCalledTimes(2);
+
+    rerender(
+      <GameOverOverlay
+        roomId="MDL01"
+        players={PLAYERS}
+        winnerSeat={0}
+        viewerSeat={0}
+        dismissed={true}
+        onDismiss={onDismiss}
+        onRestore={onRestore}
+        mode="ONE_PLAYER_BOT"
+        forfeitedByDisconnect={false}
+        winReason="CITY_CENTER_DESTROYED"
+      />
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("game-over-collapsed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /show summary/i }));
+    expect(onRestore).toHaveBeenCalledTimes(1);
+  });
 });

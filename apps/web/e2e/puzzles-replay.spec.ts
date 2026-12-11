@@ -20,7 +20,7 @@ test.describe("HexScript Puzzles, Replay & Error Recovery E2E", () => {
       timeout: 15_000,
     });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.getByText(/1\s*\/\s*10/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTitle("Missions solved")).toHaveText("1/10", { timeout: 10_000 });
 
     // 2. Load /replay, import a minimal valid replay via localStorage, and scrub timeline
     await page.goto("/replay", { waitUntil: "domcontentloaded" });

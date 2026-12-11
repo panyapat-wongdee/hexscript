@@ -22,6 +22,8 @@ const buttonVariants = cva(
         sm: "h-8 rounded-md px-3 text-xs [@media(pointer:coarse)]:min-h-11",
         lg: "h-10 rounded-md px-6 [@media(pointer:coarse)]:min-h-11",
         icon: "h-9 w-9 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+        toolbar: "h-7 rounded-md px-2.5 text-xs [@media(pointer:coarse)]:min-h-8",
+        "icon-sm": "h-7 w-7 [@media(pointer:coarse)]:min-h-8 [@media(pointer:coarse)]:min-w-8",
       },
     },
     defaultVariants: {

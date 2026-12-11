@@ -128,4 +128,54 @@ describe("MatchHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: /confirm close/i }));
     expect(onCloseRoom).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps resign confirmation open across turn updates and supports Hide/Show IDE toggle", () => {
+    const onResign = vi.fn();
+    const onToggleIdeHidden = vi.fn();
+    const { rerender } = render(
+      <MatchHeader
+        roomId="IDE01"
+        mode="ONE_PLAYER_BOT"
+        phase="REVISION"
+        realTurn={1}
+        totalTurn={1}
+        unlimitedTimers={true}
+        phaseDeadlineEpochMs={null}
+        connectionStatus="connected"
+        onSyncRoom={vi.fn()}
+        onResign={onResign}
+        ideHidden={false}
+        onToggleIdeHidden={onToggleIdeHidden}
+      />
+    );
+
+    const hideBtn = screen.getByRole("button", { name: /hide ide/i });
+    expect(hideBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(hideBtn);
+    expect(onToggleIdeHidden).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /^resign$/i }));
+    expect(screen.getByRole("button", { name: /confirm resign/i })).toBeInTheDocument();
+
+    rerender(
+      <MatchHeader
+        roomId="IDE01"
+        mode="ONE_PLAYER_BOT"
+        phase="EXECUTING"
+        realTurn={2}
+        totalTurn={3}
+        unlimitedTimers={true}
+        phaseDeadlineEpochMs={null}
+        connectionStatus="connected"
+        onSyncRoom={vi.fn()}
+        onResign={onResign}
+        ideHidden={true}
+        onToggleIdeHidden={onToggleIdeHidden}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: /confirm resign/i })).toBeInTheDocument();
+    const showBtn = screen.getByRole("button", { name: /show ide/i });
+    expect(showBtn).toHaveAttribute("aria-pressed", "true");
+  });
 });

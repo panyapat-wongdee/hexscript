@@ -62,9 +62,9 @@ export function ServerWakeupOverlay({
       aria-modal="true"
       aria-labelledby={titleId}
       data-testid="server-wakeup-overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4"
     >
-      <Card className="w-full max-w-md border-primary/40 bg-card/95 shadow-2xl">
+      <Card className="w-full max-w-md border-border bg-[var(--surface-panel)] shadow-2xl">
         <CardContent className="space-y-4 p-6">
           <div className="flex items-start gap-3">
             <div className="rounded-lg border border-primary/40 bg-primary/15 p-2.5 text-primary">

@@ -264,7 +264,7 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
         elapsedMs={wakeupElapsedMs}
         onCancel={() => wakeupAbortRef.current?.abort()}
       />
-      <Card className="w-full border-primary/30 bg-card/95 shadow-xl backdrop-blur-sm">
+      <Card className="w-full border-border bg-[var(--surface-panel)] shadow-none">
         <CardHeader className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <Badge variant="outline" className="font-mono text-sm tracking-widest">
@@ -417,87 +417,85 @@ export function WaitingOpponentBanner({
   }
 
   return (
-    <Card
-      className="border-primary/40 bg-primary/5"
+    <div
+      className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
       data-testid="waiting-opponent-banner"
     >
-      <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 rounded-lg border border-primary/40 bg-primary/15 p-2 text-primary">
-            <Users className="h-4 w-4" />
-          </div>
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-foreground">
-                Waiting for Opponent to Join
-              </span>
-              <Badge
-                variant="outline"
-                className="border-primary/50 bg-background font-mono text-sm tracking-widest"
-              >
-                {roomId}
-              </Badge>
-            </div>
-            <p className="break-all font-mono text-xs text-muted-foreground">
-              {inviteLink}
-            </p>
-          </div>
+      <div className="flex items-start gap-3">
+        <div className="mt-0.5 rounded-md border border-primary/40 bg-primary/15 p-1.5 text-primary">
+          <Users className="h-4 w-4" />
         </div>
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-foreground">
+              Waiting for Opponent to Join
+            </span>
+            <Badge
+              variant="outline"
+              className="border-primary/50 bg-[var(--surface-canvas)] font-mono text-xs tracking-widest"
+            >
+              {roomId}
+            </Badge>
+          </div>
+          <p className="break-all font-mono text-xs text-muted-foreground">
+            {inviteLink}
+          </p>
+        </div>
+      </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
-          {canConvertToBot && onConvertToBot && (
-            <div className="flex items-center gap-1.5">
-              <Select
-                size="sm"
-                aria-label="Bot difficulty for instant match"
-                value={selectedBotDifficulty}
-                disabled={convertingToBot}
-                onChange={(e) =>
-                  setSelectedBotDifficulty(e.target.value as BotDifficulty)
-                }
-              >
-                <option value="EASY">Easy</option>
-                <option value="NORMAL">Normal</option>
-                <option value="HARD">Hard</option>
-                <option value="EXPERT">Expert</option>
-              </Select>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={convertingToBot}
-                onClick={() => onConvertToBot(selectedBotDifficulty)}
-              >
-                {convertingToBot ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Bot className="h-3.5 w-3.5" />
-                )}
-                Play vs Bot Instead
-              </Button>
-            </div>
+      <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
+        {canConvertToBot && onConvertToBot && (
+          <div className="flex items-center gap-1.5">
+            <Select
+              size="sm"
+              aria-label="Bot difficulty for instant match"
+              value={selectedBotDifficulty}
+              disabled={convertingToBot}
+              onChange={(e) =>
+                setSelectedBotDifficulty(e.target.value as BotDifficulty)
+              }
+            >
+              <option value="EASY">Easy</option>
+              <option value="NORMAL">Normal</option>
+              <option value="HARD">Hard</option>
+              <option value="EXPERT">Expert</option>
+            </Select>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={convertingToBot}
+              onClick={() => onConvertToBot(selectedBotDifficulty)}
+            >
+              {convertingToBot ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Bot className="h-3.5 w-3.5" />
+              )}
+              Play vs Bot Instead
+            </Button>
+          </div>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => void handleCopy()}
+        >
+          {copied ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+              Invite Link Copied
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5" />
+              Copy Invite Link
+            </>
           )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => void handleCopy()}
-          >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-                Invite Link Copied
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                Copy Invite Link
-              </>
-            )}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -577,6 +575,19 @@ export function GameOverOverlay({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (dismissed) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onDismiss();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [dismissed, onDismiss]);
   const isSpectator = viewerSeat < 0;
   const orderedPlayers = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
   const winnerPlayer =
@@ -636,7 +647,7 @@ export function GameOverOverlay({
   if (dismissed) {
     return (
       <div
-        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card/90 px-4 py-2 text-xs"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-3 py-1.5 text-xs"
         data-testid="game-over-collapsed"
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -722,68 +733,93 @@ export function GameOverOverlay({
     revealedPlans !== null && Object.keys(revealedPlans).length > 0;
 
   return (
-    <Card
-      role="status"
-      aria-live="polite"
-      className={cn(
-        "border-2 shadow-lg",
-        isSpectator
-          ? "border-sky-500/50 bg-card/95"
-          : winnerSeat === viewerSeat
-            ? "border-emerald-500/60 bg-emerald-950/25"
-            : winnerSeat !== null
-              ? "border-rose-500/60 bg-rose-950/20"
-              : "border-border bg-card/95"
-      )}
-      data-testid="game-over-overlay"
+    <div
+      data-testid="game-over-modal-backdrop"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onDismiss();
+        }
+      }}
     >
-      <CardContent className="space-y-4 p-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Trophy
-                className={cn(
-                  "h-5 w-5",
-                  winnerSeat === viewerSeat ? "text-emerald-400" : "text-amber-400"
+      <Card
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="game-over-modal-title"
+        className={cn(
+          "w-full max-w-2xl max-h-[90dvh] overflow-y-auto border bg-[var(--surface-panel)] shadow-2xl",
+          isSpectator
+            ? "border-sky-500/50"
+            : winnerSeat === viewerSeat
+              ? "border-emerald-500/60"
+              : winnerSeat !== null
+                ? "border-rose-500/60"
+                : "border-border"
+        )}
+        data-testid="game-over-overlay"
+      >
+        <CardContent className="space-y-4 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Trophy
+                  className={cn(
+                    "h-5 w-5",
+                    winnerSeat === viewerSeat ? "text-emerald-400" : "text-amber-400"
+                  )}
+                />
+                <h2 id="game-over-modal-title" className="text-lg font-bold text-foreground">
+                  {headline}
+                </h2>
+                {winnerName && (
+                  <Badge variant="secondary" className="font-medium">
+                    Winner: {winnerName}
+                  </Badge>
                 )}
-              />
-              <h2 className="text-lg font-bold text-foreground">{headline}</h2>
-              {winnerName && (
-                <Badge variant="secondary" className="font-medium">
-                  Winner: {winnerName}
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "font-mono text-xs tabular-nums",
+                    isEvictionUrgent
+                      ? "border-amber-500/60 bg-amber-500/15 text-amber-200"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {evictionRemainingMs !== null
+                    ? `Closes in ${formatRemainingMs(evictionRemainingMs)}`
+                    : "Auto-closes in 1m"}
                 </Badge>
-              )}
-              <Badge
-                variant="outline"
-                className={cn(
-                  "font-mono text-xs tabular-nums",
-                  isEvictionUrgent
-                    ? "border-amber-500/60 bg-amber-500/15 text-amber-200"
-                    : "text-muted-foreground"
-                )}
-              >
-                {evictionRemainingMs !== null
-                  ? `Closes in ${formatRemainingMs(evictionRemainingMs)}`
-                  : "Auto-closes in 1m"}
-              </Badge>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                {orderedPlayers.map((player) => (
+                  <span
+                    key={player.seatIndex}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background/70 px-2.5 py-1"
+                  >
+                    <Crown className="h-3.5 w-3.5 text-primary" />
+                    <span className="font-medium text-foreground">
+                      {player.displayName?.trim() || `Seat ${player.seatIndex + 1}`}
+                    </span>
+                    <span className="font-mono text-muted-foreground">
+                      {player.ownedRegionCount !== null ? player.ownedRegionCount : "?"} regions
+                    </span>
+                  </span>
+                ))}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-              {orderedPlayers.map((player) => (
-                <span
-                  key={player.seatIndex}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background/70 px-2.5 py-1"
-                >
-                  <Crown className="h-3.5 w-3.5 text-primary" />
-                  <span className="font-medium text-foreground">
-                    {player.displayName?.trim() || `Seat ${player.seatIndex + 1}`}
-                  </span>
-                  <span className="font-mono text-muted-foreground">
-                    {player.ownedRegionCount !== null ? player.ownedRegionCount : "?"} regions
-                  </span>
-                </span>
-              ))}
-            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={onDismiss}
+              aria-label="Close summary"
+              title="Close summary"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -890,7 +926,6 @@ export function GameOverOverlay({
               Play Again / New Match
             </Link>
           </div>
-        </div>
 
         {statRows.length > 0 && (
           <div
@@ -1002,7 +1037,8 @@ export function GameOverOverlay({
             })}
           </div>
         )}
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

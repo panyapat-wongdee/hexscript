@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { HexBoard } from "@/components/game/HexBoard";
 import { ActionFeed } from "@/components/game/ActionFeed";
+import { CockpitTabs } from "@/components/game/CockpitTabs";
 import { TileInspector } from "@/components/game/TileInspector";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -364,8 +365,8 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               aria-label="Back to Lobby"
               title="Back to Lobby"
               className={cn(
-                buttonVariants({ variant: "ghost", size: "icon" }),
-                "h-7 w-7 px-0"
+                buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                "px-0"
               )}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -526,8 +527,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               <>
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
+                  size="icon-sm"
                   onClick={handleExportJson}
                   aria-label="Export JSON"
                   title="Export JSON"
@@ -536,8 +536,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 </Button>
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
+                  size="icon-sm"
                   onClick={handleCopyShareLink}
                   aria-label="Copy Share Link"
                   title="Copy Share Link"
@@ -630,8 +629,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                   <div className="flex items-center gap-1">
                     <Button
                       variant="ghost"
-                      size="icon"
-                      className="h-7 w-7"
+                      size="icon-sm"
                       onClick={() => {
                         setPlaying(false);
                         setCursor(0);
@@ -643,8 +641,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                     </Button>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      className="h-7 w-7"
+                      size="icon-sm"
                       onClick={() => {
                         setPlaying(false);
                         setCursor((c) => Math.max(0, c - 1));
@@ -656,8 +653,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                     </Button>
                     <Button
                       variant="default"
-                      size="icon"
-                      className="h-7 w-7"
+                      size="icon-sm"
                       disabled={activeReplay.events.length === 0}
                       aria-label={playing ? "Pause" : "Play"}
                       title={playing ? "Pause (Space)" : "Play (Space)"}
@@ -677,8 +673,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                     </Button>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      className="h-7 w-7"
+                      size="icon-sm"
                       onClick={() => {
                         setPlaying(false);
                         setCursor((c) =>
@@ -695,8 +690,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                     </Button>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      className="h-7 w-7"
+                      size="icon-sm"
                       onClick={() => {
                         setPlaying(false);
                         setCursor(activeReplay.events.length);
@@ -758,52 +752,26 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
           </div>
 
           <div className="flex w-[320px] shrink-0 flex-col bg-[var(--surface-panel)] lg:w-[380px]">
-            <div
-              role="tablist"
-              aria-label="Replay tools"
-              className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2"
-            >
-              <button
-                id="replay-tab-log"
-                type="button"
-                role="tab"
-                aria-selected={effectiveRightTab === "log"}
-                aria-controls="replay-panel-log"
-                onClick={() => setRightTab("log")}
-                className={cn(
-                  "inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  effectiveRightTab === "log"
-                    ? "bg-[var(--surface-elevated)] text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <ScrollText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                Log
-                {visibleEvents.length > 0 && (
-                  <span className="rounded bg-[var(--surface-canvas)] px-1 font-mono text-[10px] tabular-nums text-muted-foreground">
-                    {visibleEvents.length}
-                  </span>
-                )}
-              </button>
-              <button
-                id="replay-tab-scripts"
-                type="button"
-                role="tab"
-                aria-selected={effectiveRightTab === "scripts"}
-                aria-controls="replay-panel-scripts"
-                disabled={!hasFinalPlans}
-                onClick={() => setRightTab("scripts")}
-                className={cn(
-                  "inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
-                  effectiveRightTab === "scripts"
-                    ? "bg-[var(--surface-elevated)] text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <Code2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                Scripts
-              </button>
-            </div>
+            <CockpitTabs
+              ariaLabel="Replay tools"
+              idPrefix="replay"
+              tabs={[
+                {
+                  id: "log",
+                  label: "Log",
+                  badge: visibleEvents.length,
+                  icon: <ScrollText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />,
+                },
+                {
+                  id: "scripts",
+                  label: "Scripts",
+                  disabled: !hasFinalPlans,
+                  icon: <Code2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />,
+                },
+              ]}
+              activeTab={effectiveRightTab}
+              onSelectTab={(id) => setRightTab(id)}
+            />
 
             {effectiveRightTab === "log" && (
               <div

@@ -65,6 +65,11 @@ describe("PlayerHudCards", () => {
     expect(screen.queryByText(/^Center HP$/i)).not.toBeInTheDocument();
     expect(screen.getByTitle(/disconnected/i)).toBeInTheDocument();
 
+    const seat0 = screen.getByTestId("player-hud-seat-0");
+    const seat1 = screen.getByTestId("player-hud-seat-1");
+    expect(seat0.className).toContain("flex-col");
+    expect(seat1.className).toContain("flex-col");
+
     fireEvent.click(screen.getByRole("button", { name: /\(2, 2\)/i }));
     expect(onFocusTile).toHaveBeenCalledWith({ row: 2, col: 2 });
   });

@@ -27,6 +27,8 @@ export interface PlaybackControlsProps {
   unlimitedTimers?: boolean;
   isDirty?: boolean;
   revCost?: number;
+  dirtyConfirmOpen?: boolean;
+  onDirtyConfirmOpenChange?: (open: boolean) => void;
   onRevisePlan?: () => void;
   onExecuteTurn: () => void;
   onSetAutoPlay: (enabled: boolean) => void;
@@ -93,14 +95,36 @@ export function PlaybackControls({
   unlimitedTimers = true,
   isDirty = false,
   revCost = 0,
+  dirtyConfirmOpen,
+  onDirtyConfirmOpenChange,
   onRevisePlan,
   onExecuteTurn,
   onSetAutoPlay,
   onSetPlayback,
   onStepPlayback,
 }: PlaybackControlsProps) {
-  const [confirmingDirtyRun, setConfirmingDirtyRun] = useState(false);
+  const [internalConfirmingDirtyRun, setInternalConfirmingDirtyRun] =
+    useState(false);
+  const confirmingDirtyRun = dirtyConfirmOpen ?? internalConfirmingDirtyRun;
+  const setConfirmingDirtyRun = (next: boolean) => {
+    if (onDirtyConfirmOpenChange) {
+      onDirtyConfirmOpenChange(next);
+    } else {
+      setInternalConfirmingDirtyRun(next);
+    }
+  };
   const canExecute = phase === "REVISION" && activeSeatIndex === viewerSeat;
+  const [prevDirtyCanExec, setPrevDirtyCanExec] = useState(isDirty && canExecute);
+  if (prevDirtyCanExec !== (isDirty && canExecute)) {
+    setPrevDirtyCanExec(isDirty && canExecute);
+    if (!isDirty || !canExecute) {
+      if (onDirtyConfirmOpenChange) {
+        onDirtyConfirmOpenChange(false);
+      } else {
+        setInternalConfirmingDirtyRun(false);
+      }
+    }
+  }
   const showDirtyConfirm = confirmingDirtyRun && isDirty && canExecute;
 
   function handleRunTurnClick() {
@@ -199,12 +223,12 @@ export function PlaybackControls({
       <div className="flex items-center gap-1.5">
         <Button
           type="button"
-          size="sm"
+          size="toolbar"
           onClick={handleRunTurnClick}
           disabled={!canExecute}
           aria-label="Run Turn"
           title="Execute current turn"
-          className="h-7 gap-1.5 px-3 text-xs font-semibold"
+          className="gap-1.5 px-3 font-semibold"
         >
           <Play className="h-3.5 w-3.5" aria-hidden="true" />
           Run
@@ -215,8 +239,7 @@ export function PlaybackControls({
         <Button
           type="button"
           variant={paused ? "default" : "ghost"}
-          size="icon"
-          className="h-7 w-7"
+          size="icon-sm"
           disabled={!pauseAllowed}
           onClick={() => onSetPlayback(!paused, null)}
           aria-label={paused ? "Resume playback" : "Pause playback"}
@@ -238,8 +261,7 @@ export function PlaybackControls({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
-          className="h-7 w-7"
+          size="icon-sm"
           disabled={
             !(pauseAllowed && phase === "EXECUTING" && paused && onStepPlayback)
           }

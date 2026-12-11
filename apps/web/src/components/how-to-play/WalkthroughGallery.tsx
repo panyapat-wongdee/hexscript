@@ -52,7 +52,7 @@ const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
     title: "Match Rules & Archetypes",
     subtitle: "Pick a balanced preset or fine-tune map size, economy, and Fog of War",
     caption:
-      "Start from Quick Duel, Standard, Gold Rush Frontier, or Mega Map presets, then customize grid dimensions (4×4 to 30×30), timers, terrain, and Territory Control win %.",
+      "Start from Quick Duel, Standard, Gold Rush Frontier, or Grand Arena presets, then customize grid dimensions (4×4 to 30×30), timers, terrain, and Territory Control win %.",
     highlights: [
       "4 one-click archetypes tune grid size, budget, turn cap, and Fog",
       "Toggle Unlimited Timers or enforce per-turn planning countdowns",
@@ -118,14 +118,20 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
     case "lobby":
       return (
         <div
-          className="grid gap-3 rounded-lg border border-border/80 bg-[#070b12] p-4 font-sans"
+          className="grid gap-3 rounded-lg border border-border/80 bg-[var(--surface-canvas)] p-4 font-sans"
           data-testid="walkthrough-diagram-lobby"
         >
           <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
             <div className="flex items-center gap-2">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-emerald-500/20 text-xs font-bold text-emerald-300">
-                H
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon.svg"
+                alt=""
+                aria-hidden="true"
+                width={20}
+                height={20}
+                className="h-5 w-5 rounded-xs"
+              />
               <span className="text-sm font-semibold text-foreground">HexScript Arena</span>
             </div>
             <div className="flex items-center gap-1.5">
@@ -172,7 +178,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
     case "rules":
       return (
         <div
-          className="space-y-3 rounded-lg border border-border/80 bg-[#070b12] p-4"
+          className="space-y-3 rounded-lg border border-border/80 bg-[var(--surface-canvas)] p-4"
           data-testid="walkthrough-diagram-rules"
         >
           <div className="flex items-center justify-between">
@@ -186,10 +192,10 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
-              { name: "Quick Duel", meta: "8×8 · 60t", active: false },
-              { name: "Standard", meta: "20×15 · 100t", active: false },
-              { name: "Gold Rush Frontier", meta: "14×14 · 80t", active: true },
-              { name: "Mega Map", meta: "28×22 · 150t", active: false },
+              { name: "Quick Duel", meta: "10×10 · 30t", active: false },
+              { name: "Standard", meta: "14×14 · 45t", active: false },
+              { name: "Gold Rush Frontier", meta: "14×12 · 45t", active: true },
+              { name: "Grand Arena", meta: "20×18 · 70t", active: false },
             ].map((preset) => (
               <div
                 key={preset.name}
@@ -197,7 +203,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
                   "rounded-md border px-2.5 py-2 text-center",
                   preset.active
                     ? "border-primary bg-primary/15 text-foreground"
-                    : "border-border/70 bg-card/50 text-muted-foreground"
+                    : "border-border/70 bg-[var(--surface-panel)] text-muted-foreground"
                 )}
               >
                 <div className="text-xs font-semibold">{preset.name}</div>
@@ -206,17 +212,17 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
             ))}
           </div>
           <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
-            <div className="rounded border border-border/60 bg-card/40 px-2.5 py-1.5">
+            <div className="rounded border border-border/60 bg-[var(--surface-panel)] px-2.5 py-1.5">
               <span className="text-muted-foreground">Budget:</span>{" "}
-              <span className="text-emerald-300">10,000</span>
+              <span className="text-emerald-300">2,500</span>
             </div>
-            <div className="rounded border border-border/60 bg-card/40 px-2.5 py-1.5">
+            <div className="rounded border border-border/60 bg-[var(--surface-panel)] px-2.5 py-1.5">
               <span className="text-muted-foreground">Interest:</span>{" "}
-              <span className="text-amber-300">5%</span>
+              <span className="text-amber-300">3%</span>
             </div>
-            <div className="rounded border border-border/60 bg-card/40 px-2.5 py-1.5">
+            <div className="rounded border border-border/60 bg-[var(--surface-panel)] px-2.5 py-1.5">
               <span className="text-muted-foreground">Win %:</span>{" "}
-              <span className="text-cyan-300">65% · 2 rounds</span>
+              <span className="text-cyan-300">50% · 2 rounds</span>
             </div>
           </div>
         </div>
@@ -225,7 +231,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
     case "editor":
       return (
         <div
-          className="space-y-2.5 rounded-lg border border-border/80 bg-[#070b12] p-4"
+          className="space-y-2.5 rounded-lg border border-border/80 bg-[var(--surface-canvas)] p-4"
           data-testid="walkthrough-diagram-editor"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
@@ -236,10 +242,10 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
             <div className="flex items-center gap-1.5">
               <span className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 font-mono text-[10px] text-cyan-200">
                 <FlaskConical className="h-3 w-3" />
-                Simulate (Free)
+                Simulate
               </span>
               <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                Commit Plan
+                Submit Initial Plan
               </span>
             </div>
           </div>
@@ -271,7 +277,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
     case "board":
       return (
         <div
-          className="flex flex-col items-center gap-3 rounded-lg border border-border/80 bg-[#070b12] p-4"
+          className="flex flex-col items-center gap-3 rounded-lg border border-border/80 bg-[var(--surface-canvas)] p-4"
           data-testid="walkthrough-diagram-board"
         >
           <svg
@@ -363,19 +369,21 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
     case "execution":
       return (
         <div
-          className="space-y-2.5 rounded-lg border border-border/80 bg-[#070b12] p-4"
+          className="space-y-2.5 rounded-lg border border-border/80 bg-[var(--surface-canvas)] p-4"
           data-testid="walkthrough-diagram-execution"
         >
           <div className="flex items-center justify-between border-b border-border/60 pb-2 text-xs">
             <span className="flex items-center gap-1.5 font-semibold text-emerald-300">
               <Play className="h-3.5 w-3.5" />
-              EXECUTING · Real Turn 4
+              Exec · T4
             </span>
             <div className="flex items-center gap-1 font-mono text-[10px]">
-              <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">X1</span>
-              <span className="rounded border border-primary bg-primary/20 px-1.5 py-0.5 text-primary">X2</span>
-              <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">X4</span>
-              <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">INST</span>
+              <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">1×</span>
+              <span className="rounded border border-primary bg-primary/20 px-1.5 py-0.5 text-primary">2×</span>
+              <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">4×</span>
+              <span className="inline-flex items-center rounded border border-border px-1.5 py-0.5 text-muted-foreground">
+                <Zap className="h-2.5 w-2.5" aria-hidden="true" />
+              </span>
             </div>
           </div>
           <div className="space-y-1.5 font-mono text-[11px]">
@@ -398,7 +406,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
     default:
       return (
         <div
-          className="space-y-3 rounded-lg border border-border/80 bg-[#070b12] p-4"
+          className="space-y-3 rounded-lg border border-border/80 bg-[var(--surface-canvas)] p-4"
           data-testid="walkthrough-diagram-victory"
         >
           <div className="flex items-center justify-between border-b border-border/60 pb-2">
@@ -464,7 +472,7 @@ export function WalkthroughGallery() {
                 "flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 isActive
                   ? "border-primary bg-primary/15 text-foreground"
-                  : "border-border/70 bg-card/60 text-muted-foreground hover:border-border hover:bg-card"
+                  : "border-border/70 bg-[var(--surface-panel)] text-muted-foreground hover:border-border"
               )}
             >
               <span className="font-mono text-[10px] font-semibold text-primary">
@@ -478,7 +486,7 @@ export function WalkthroughGallery() {
         })}
       </div>
 
-      <Card className="border-border/80 bg-card/85">
+      <Card className="border-border bg-[var(--surface-panel)] shadow-none">
         <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">

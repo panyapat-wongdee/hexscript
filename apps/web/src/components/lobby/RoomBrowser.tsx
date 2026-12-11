@@ -198,7 +198,7 @@ export function RoomBrowser({
   const nowMs = useTickNow(hasEvictionCountdown, clockOffsetMs);
 
   return (
-    <Card className="border-border/90 bg-card/95 shadow-lg">
+    <Card className="border-border bg-[var(--surface-panel)] shadow-none">
       <CardHeader className="pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
@@ -217,7 +217,12 @@ export function RoomBrowser({
               data-testid="room-capacity-badge"
               className="font-mono tabular-nums text-xs"
             >
-              Active Rooms: {activeCount} / {maxRooms}
+              <span className="sr-only">
+                Active Rooms: {activeCount} / {maxRooms}
+              </span>
+              <span aria-hidden="true">
+                {activeCount} / {maxRooms}
+              </span>
             </Badge>
             <Button
               type="button"
@@ -256,15 +261,6 @@ export function RoomBrowser({
             />
           </div>
         )}
-
-        <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-background/50 px-3 py-2 text-xs text-muted-foreground">
-          <Clock className="h-3.5 w-3.5 shrink-0 text-primary" />
-          <span>
-            Finished rooms close in <strong>1 min</strong> · Idle rooms close{" "}
-            <strong>10 min</strong> after host inactivity (max {maxRooms}{" "}
-            rooms).
-          </span>
-        </div>
 
         {waking && !browser && (
           <div
@@ -388,6 +384,13 @@ export function RoomBrowser({
             })}
           </div>
         )}
+
+        <p className="flex items-center gap-1.5 border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
+          <Clock className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>
+            Finished rooms close in 1 min · Idle rooms close 10 min after host inactivity (max {maxRooms}).
+          </span>
+        </p>
       </CardContent>
     </Card>
   );

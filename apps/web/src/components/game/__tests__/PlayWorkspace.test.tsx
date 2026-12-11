@@ -487,8 +487,8 @@ describe("PlayWorkspace", () => {
     const feed = screen.getByTestId("action-feed");
     expect(feed).toHaveTextContent("Fog");
     const listItems = feed.querySelectorAll("li");
-    expect(listItems[0]).toHaveTextContent("Turn 3");
-    expect(listItems[2]).toHaveTextContent("Turn 1");
+    expect(listItems[0]).toHaveTextContent("T3");
+    expect(listItems[2]).toHaveTextContent("T1");
 
     await user.click(screen.getByRole("button", { name: "Focus tile (1, 2)" }));
     expect(screen.getByTestId("highlighted-tile-ring")).toBeInTheDocument();
@@ -2701,6 +2701,14 @@ describe("PlayWorkspace", () => {
       "aria-pressed",
       "true"
     );
+
+    const hideIdeBtn = screen.getByRole("button", { name: /^hide ide$/i });
+    fireEvent.click(hideIdeBtn);
+    expect(screen.getByTestId("cockpit-right-panel")).toHaveClass("hidden");
+
+    const showIdeBtn = screen.getByRole("button", { name: /^show ide$/i });
+    fireEvent.click(showIdeBtn);
+    expect(screen.getByTestId("cockpit-right-panel")).not.toHaveClass("hidden");
   });
 
   it("auto-recovers on window online and visibilitychange for non-fatal sessions and skips fatal ones", async () => {

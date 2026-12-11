@@ -48,7 +48,13 @@ test.describe("HexScript 2P Multiplayer, Spectator & Rematch E2E", () => {
       const hostRunBtn = hostPage.getByRole("button", { name: /run turn/i });
       await expect(hostRunBtn).toBeEnabled({ timeout: 15_000 });
       await hostRunBtn.click();
-      await expect(hostPage.getByText(/Turn 2|REVISION/i).first()).toBeVisible({ timeout: 20_000 });
+      await expect(
+        hostPage
+          .getByTestId("header-turn-counters")
+          .filter({ hasText: /\/[2-9]|\/\d{2}/ })
+          .or(hostPage.getByTestId("game-over-overlay"))
+          .first()
+      ).toBeVisible({ timeout: 20_000 });
 
       // Spectator joins and leaves cleanly
       await specPage.goto(`/play/${roomId}`, { waitUntil: "domcontentloaded" });

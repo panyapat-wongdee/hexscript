@@ -17,6 +17,21 @@ export interface ActionFeedProps {
   borderless?: boolean;
 }
 
+const EVENT_TEXT_STYLES: Record<string, string> = {
+  TURN_START: "text-sky-300",
+  MOVE: "text-teal-300",
+  INVEST: "text-emerald-300",
+  COLLECT: "text-lime-300",
+  SHOOT: "text-rose-300",
+  RELOCATE: "text-indigo-300",
+  DONE: "text-slate-400",
+  PLAN_REVISED: "text-amber-300",
+  LOG: "text-cyan-300",
+  SCRIPT_ERROR: "text-red-300",
+  DEFEAT: "text-rose-300",
+  VICTORY: "text-emerald-300",
+};
+
 const EVENT_TYPE_STYLES: Record<string, string> = {
   TURN_START: "border-sky-500/40 bg-sky-500/10 text-sky-300",
   MOVE: "border-teal-500/40 bg-teal-500/10 text-teal-300",
@@ -172,8 +187,9 @@ export function ActionFeed({
         aria-live="polite"
         aria-relevant="additions text"
         className={cn(
-          "space-y-1.5 pr-1",
-          borderless ? "flex-1" : "max-h-72 overflow-y-auto"
+          borderless
+            ? "flex-1 divide-y divide-border/50"
+            : "max-h-72 space-y-1.5 overflow-y-auto pr-1"
         )}
       >
         {newestFirst.map((event, idx) => {
@@ -181,6 +197,8 @@ export function ActionFeed({
           const typeStyle =
             EVENT_TYPE_STYLES[event.type] ??
             "border-border bg-background text-muted-foreground";
+          const typeTextStyle =
+            EVENT_TEXT_STYLES[event.type] ?? "text-muted-foreground";
           const accentClass = EVENT_BORDER_ACCENTS[event.type] ?? "";
           const seatLabel = getSeatLabel(
             event.seatIndex,
@@ -188,6 +206,62 @@ export function ActionFeed({
             viewerSeat
           );
           const hasCoord = event.row !== null && event.col !== null;
+
+          if (borderless) {
+            return (
+              <li
+                key={
+                  event.seq ??
+                  `${event.turn}-${event.seatIndex}-${event.type}-${chronologicalIndex}`
+                }
+                className={cn(
+                  "px-2.5 py-1.5 text-xs transition-colors hover:bg-[var(--surface-elevated)]/50",
+                  accentClass
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                    <span className="tabular-nums text-muted-foreground">
+                      T{event.turn}
+                    </span>
+                    <span className={cn("font-semibold", typeTextStyle)}>
+                      {event.type}
+                    </span>
+                    <span className="font-sans font-medium text-foreground">
+                      {seatLabel}
+                    </span>
+                    {event.redacted && (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-400">
+                        <EyeOff className="h-2.5 w-2.5" aria-hidden="true" />
+                        Fog
+                      </span>
+                    )}
+                  </div>
+
+                  {hasCoord && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onFocusTile({
+                          row: event.row as number,
+                          col: event.col as number,
+                        })
+                      }
+                      aria-label={`Focus tile (${event.row}, ${event.col})`}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 font-mono text-[11px] tabular-nums text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <MapPin className="h-2.5 w-2.5" aria-hidden="true" />(
+                      {event.row}, {event.col})
+                    </button>
+                  )}
+                </div>
+
+                <p className="mt-0.5 leading-snug text-muted-foreground">
+                  {event.message}
+                </p>
+              </li>
+            );
+          }
 
           return (
             <li
@@ -263,7 +337,7 @@ export function ActionFeed({
         <div className="shrink-0 space-y-2 border-b border-border px-3 py-2">
           {headerBar}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
+        <div className={cn("min-h-0 flex-1 overflow-y-auto", !borderless && "p-2.5")}>
           {eventList}
         </div>
       </div>

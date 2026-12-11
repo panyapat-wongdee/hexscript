@@ -12,18 +12,17 @@ import {
   Infinity as InfinityIcon,
   Loader2,
   LogOut,
+  PanelRightClose,
+  PanelRightOpen,
   RefreshCw,
-  SlidersHorizontal,
   Smile,
   Trash2,
-  Volume2,
-  VolumeX,
   Wifi,
   WifiOff,
 } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { RangeSlider } from "@/components/ui/range-slider";
+import { VolumePopover } from "@/components/game/VolumePopover";
 import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import type { StompConnectionStatus } from "@/lib/stompClient";
 import { cn } from "@/lib/utils";
@@ -75,6 +74,8 @@ export interface MatchHeaderProps {
   onChangeSfxVolume?: (volume: number) => void;
   activeEmote?: EmoteEvent | null;
   onSendEmote?: (emote: EmoteType) => void;
+  ideHidden?: boolean;
+  onToggleIdeHidden?: () => void;
 }
 
 const PHASE_LABELS: Record<TurnPhase, string> = {
@@ -221,14 +222,15 @@ export function MatchHeader({
   onChangeSfxVolume,
   activeEmote = null,
   onSendEmote,
+  ideHidden = false,
+  onToggleIdeHidden,
 }: MatchHeaderProps) {
   const isSpectator = viewerSeat < 0;
   const [copied, setCopied] = useState(false);
   const [emoteOpen, setEmoteOpen] = useState(false);
-  const [volumeOpen, setVolumeOpen] = useState(false);
   const [confirmingResignKey, setConfirmingResignKey] = useState<string | null>(null);
   const [confirmingCloseKey, setConfirmingCloseKey] = useState<string | null>(null);
-  const resignContextKey = `${roomId}:${realTurn}:${phase}`;
+  const resignContextKey = roomId;
   const confirmingResign = confirmingResignKey === resignContextKey;
   const confirmingClose = confirmingCloseKey === resignContextKey;
   const [emoteCooldownActive, setEmoteCooldownActive] = useState(false);
@@ -237,7 +239,6 @@ export function MatchHeader({
     null
   );
   const emoteMenuRef = useRef<HTMLDivElement | null>(null);
-  const volumeMenuRef = useRef<HTMLDivElement | null>(null);
 
   const hasTimedCountdown =
     !unlimitedTimers &&
@@ -307,24 +308,20 @@ export function MatchHeader({
     mode === "TWO_PLAYER_ONLINE" && !isSpectator && Boolean(onSendEmote);
 
   useEffect(() => {
-    if (!emoteOpen && !volumeOpen) {
+    if (!emoteOpen) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setEmoteOpen(false);
-        setVolumeOpen(false);
       }
     };
     const onPointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) {
         return;
       }
-      if (emoteOpen && emoteMenuRef.current && !emoteMenuRef.current.contains(event.target)) {
+      if (emoteMenuRef.current && !emoteMenuRef.current.contains(event.target)) {
         setEmoteOpen(false);
-      }
-      if (volumeOpen && volumeMenuRef.current && !volumeMenuRef.current.contains(event.target)) {
-        setVolumeOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -333,7 +330,7 @@ export function MatchHeader({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [emoteOpen, volumeOpen]);
+  }, [emoteOpen]);
 
   return (
     <header
@@ -348,8 +345,8 @@ export function MatchHeader({
           aria-label="Back to Lobby"
           title="Back to Lobby"
           className={cn(
-            buttonVariants({ variant: "ghost", size: "icon" }),
-            "h-7 w-7 gap-1 px-0"
+            buttonVariants({ variant: "ghost", size: "icon-sm" }),
+            "gap-1 px-0"
           )}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -377,8 +374,7 @@ export function MatchHeader({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             onClick={() => void handleCopyInvite()}
             aria-label="Copy Invite Link"
             title={copied ? "Invite link copied!" : "Copy invite link"}
@@ -525,8 +521,7 @@ export function MatchHeader({
             <Button
               type="button"
               variant={emoteOpen ? "default" : "ghost"}
-              size="icon"
-              className="h-7 w-7"
+              size="icon-sm"
               aria-label="Quick emotes"
               aria-expanded={emoteOpen}
               title="Quick emotes"
@@ -563,64 +558,40 @@ export function MatchHeader({
         )}
 
         {onToggleSfx && (
-          <div ref={volumeMenuRef} className="relative flex items-center gap-0.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={onToggleSfx}
-              aria-label="Toggle sound effects"
-              aria-pressed={sfxMuted}
-              title={sfxMuted ? "Sound effects muted" : "Sound effects enabled"}
-            >
-              {sfxMuted ? (
-                <VolumeX className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              )}
-            </Button>
-            {onChangeSfxVolume && (
+          <VolumePopover
+            muted={sfxMuted}
+            volume={sfxVolume}
+            onToggleMute={onToggleSfx}
+            onChangeVolume={onChangeSfxVolume}
+          />
+        )}
+
+        {onToggleIdeHidden && (
+          <Button
+            type="button"
+            variant={ideHidden ? "secondary" : "ghost"}
+            size={ideHidden ? "toolbar" : "icon-sm"}
+            className={ideHidden ? "gap-1 px-2" : undefined}
+            aria-label={ideHidden ? "Show IDE" : "Hide IDE"}
+            aria-pressed={ideHidden}
+            title={ideHidden ? "Show IDE panel" : "Hide IDE panel (Full Grid)"}
+            onClick={onToggleIdeHidden}
+          >
+            {ideHidden ? (
               <>
-                <Button
-                  type="button"
-                  variant={volumeOpen ? "default" : "ghost"}
-                  size="icon"
-                  className="h-7 w-7"
-                  aria-label="Sound volume settings"
-                  aria-expanded={volumeOpen}
-                  title={`Volume ${Math.round(sfxVolume * 100)}%`}
-                  onClick={() => setVolumeOpen((prev) => !prev)}
-                >
-                  <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
-                </Button>
-                {volumeOpen && (
-                  <div className="absolute right-0 top-full z-40 mt-1.5 flex items-center gap-2 rounded-md border border-border bg-[var(--surface-panel)] px-3 py-2 shadow-xl">
-                    <RangeSlider
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={Math.round(sfxVolume * 100)}
-                      aria-label="Sound effects volume"
-                      title={`Sound effects volume: ${Math.round(sfxVolume * 100)}%`}
-                      onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
-                      className="w-24"
-                    />
-                    <span className="w-8 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {Math.round(sfxVolume * 100)}%
-                    </span>
-                  </div>
-                )}
+                <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                Show IDE
               </>
+            ) : (
+              <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-          </div>
+          </Button>
         )}
 
         <Button
           type="button"
           variant="ghost"
-          size="icon"
-          className="h-7 w-7"
+          size="icon-sm"
           onClick={onSyncRoom}
           aria-label="Re-sync room state"
           title="Re-sync room state"
@@ -632,8 +603,7 @@ export function MatchHeader({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             onClick={onLeaveSpectate}
             disabled={leavingSpectate}
             aria-label="Leave Spectate"
@@ -683,8 +653,8 @@ export function MatchHeader({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
+              size="icon-sm"
+              className="text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
               aria-label="Resign"
               title="Resign match"
               onClick={() => {
@@ -730,8 +700,8 @@ export function MatchHeader({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-foreground"
               onClick={() => {
                 setConfirmingResignKey(null);
                 setConfirmingCloseKey(resignContextKey);

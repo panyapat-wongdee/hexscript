@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, BookOpen, Code2, Eye, Loader2, RefreshCw, ScrollText, WifiOff, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, Code2, Eye, Loader2, PanelRightClose, RefreshCw, ScrollText, WifiOff, X } from "lucide-react";
 import type { StoreApi, UseBoundStore } from "zustand";
 import { ActionFeed } from "@/components/game/ActionFeed";
+import { CockpitTabs } from "@/components/game/CockpitTabs";
 import { type BoardVfxEffect, HexBoard } from "@/components/game/HexBoard";
 import { HexScriptCheatSheet } from "@/components/game/HexScriptCheatSheet";
 import { HexScriptEditor } from "@/components/game/HexScriptEditor";
@@ -168,6 +169,7 @@ interface RoomContentProps {
   editorDiagnostics: SyntaxDiagnostic[];
   selectedTile: TileCoord | null;
   highlightedTile: TileCoord | null;
+  focusRequest?: { row: number; col: number; seq: number } | null;
   skipLocalMonacoBootstrap: boolean;
   closingRoom: boolean;
   resigning: boolean;
@@ -222,6 +224,7 @@ function RoomContent({
   editorDiagnostics,
   selectedTile,
   highlightedTile,
+  focusRequest,
   skipLocalMonacoBootstrap,
   closingRoom,
   resigning,
@@ -273,7 +276,21 @@ function RoomContent({
     room.viewerSeat < 0 ? "log" : "code"
   );
   const [editorExpanded, setEditorExpanded] = useState(false);
+  const [ideHidden, setIdeHidden] = useState(false);
+  const [leftPanePct, setLeftPanePct] = useState(58);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const [spaceDirtyGuardOpen, setSpaceDirtyGuardOpen] = useState(false);
+  const isSpaceDirtyEligible =
+    isDirty &&
+    room.phase === "REVISION" &&
+    room.activeSeatIndex === room.viewerSeat;
+  const [prevSpaceDirtyEligible, setPrevSpaceDirtyEligible] = useState(isSpaceDirtyEligible);
+  if (prevSpaceDirtyEligible !== isSpaceDirtyEligible) {
+    setPrevSpaceDirtyEligible(isSpaceDirtyEligible);
+    if (!isSpaceDirtyEligible) {
+      setSpaceDirtyGuardOpen(false);
+    }
+  }
   const [urgentTimerAnnouncement, setUrgentTimerAnnouncement] = useState("");
   const lastAnnouncedThresholdRef = useRef<number | null>(null);
   const [simulationState, setSimulationState] = useState<{
@@ -539,11 +556,33 @@ function RoomContent({
     room.viewerSeat,
   ]);
 
-  const showSpaceDirtyGuard =
-    spaceDirtyGuardOpen &&
-    isDirty &&
-    room.phase === "REVISION" &&
-    room.activeSeatIndex === room.viewerSeat;
+  const handleSplitPointerDown = (
+    event: React.PointerEvent<HTMLDivElement>
+  ) => {
+    const container = splitContainerRef.current;
+    if (!container) {
+      return;
+    }
+    event.preventDefault();
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) {
+      return;
+    }
+    const updateFromClientX = (clientX: number) => {
+      const pct = ((clientX - rect.left) / rect.width) * 100;
+      const clamped = Math.min(75, Math.max(35, Math.round(pct)));
+      setLeftPanePct(clamped);
+    };
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      updateFromClientX(moveEvent.clientX);
+    };
+    const onPointerUp = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
 
   return (
     <main
@@ -589,6 +628,16 @@ function RoomContent({
           onChangeSfxVolume={onChangeSfxVolume}
           activeEmote={activeEmote}
           onSendEmote={onSendEmote}
+          ideHidden={ideHidden}
+          onToggleIdeHidden={() => {
+            setIdeHidden((prev) => {
+              const next = !prev;
+              if (next) {
+                setEditorExpanded(false);
+              }
+              return next;
+            });
+          }}
         />
 
         {errorBanner && (
@@ -623,8 +672,7 @@ function RoomContent({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
-                className="h-7 w-7"
+                size="icon-sm"
                 onClick={onClearError}
                 aria-label="Dismiss error"
               >
@@ -675,58 +723,23 @@ function RoomContent({
           />
         )}
 
-        {showSpaceDirtyGuard && (
+        <div
+          ref={splitContainerRef}
+          className="flex min-h-0 flex-1 overflow-hidden"
+        >
           <div
-            role="alert"
-            data-testid="space-dirty-guard-banner"
-            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-xs text-amber-100"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
-              Unsaved script edits — revise your plan or run the previous plan anyway?
-            </span>
-            <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                size="sm"
-                className="h-7 px-2.5 text-xs"
-                onClick={() => {
-                  setSpaceDirtyGuardOpen(false);
-                  onSubmitPlan();
-                }}
-              >
-                Revise Plan{room.config.revCost > 0 ? ` (-${room.config.revCost})` : ""}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7 border-amber-500/50 px-2 text-xs text-amber-100 hover:bg-amber-500/20"
-                onClick={() => {
-                  setSpaceDirtyGuardOpen(false);
-                  onExecuteTurn();
-                }}
-              >
-                Run Anyway
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs"
-                onClick={() => setSpaceDirtyGuardOpen(false)}
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        )}
-
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div
+            style={
+              !ideHidden && !editorExpanded
+                ? { width: `${leftPanePct}%` }
+                : undefined
+            }
             className={cn(
-              "flex min-w-0 flex-col border-r border-border transition-[width] duration-200",
-              editorExpanded ? "w-[35%]" : "w-[58%] lg:w-[60%]"
+              "flex min-w-0 flex-col transition-[width] duration-150",
+              ideHidden
+                ? "w-full"
+                : editorExpanded
+                  ? "w-[35%]"
+                  : "shrink-0"
             )}
           >
             <PlayerHudCards
@@ -752,6 +765,7 @@ function RoomContent({
                 activeSeatIndex={room.activeSeatIndex}
                 selectedTile={selectedTile}
                 highlightedTile={highlightedTile}
+                focusRequest={focusRequest}
                 onSelectTile={onSelectTile}
                 vfxEffects={vfxEffects}
                 playbackSpeed={room.speed}
@@ -783,6 +797,8 @@ function RoomContent({
                 unlimitedTimers={room.config.unlimitedTimers}
                 isDirty={isDirty}
                 revCost={room.config.revCost}
+                dirtyConfirmOpen={spaceDirtyGuardOpen}
+                onDirtyConfirmOpenChange={setSpaceDirtyGuardOpen}
                 onRevisePlan={onSubmitPlan}
                 onExecuteTurn={onExecuteTurn}
                 onSetAutoPlay={onSetAutoPlay}
@@ -792,69 +808,79 @@ function RoomContent({
             )}
           </div>
 
-          <div className="flex min-w-0 flex-1 flex-col bg-[var(--surface-panel)]">
+          {!ideHidden && (
             <div
-              role="tablist"
-              aria-label="Workspace tools"
-              data-testid="cockpit-right-tabs"
-              className="flex h-9 shrink-0 items-center justify-between border-b border-border bg-[var(--surface-panel)] px-2"
-            >
-              <div className="flex items-center gap-1">
-                {rightTabItems.map((tab, index, allTabs) => {
-                  const isActive = effectiveRightTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      id={`cockpit-tab-${tab.id}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      aria-controls={`cockpit-panel-${tab.id}`}
-                      tabIndex={isActive ? 0 : -1}
-                      onClick={() => setRightTab(tab.id)}
-                      onKeyDown={(event) => {
-                        let nextIndex: number | null = null;
-                        if (event.key === "ArrowRight") {
-                          nextIndex = (index + 1) % allTabs.length;
-                        } else if (event.key === "ArrowLeft") {
-                          nextIndex = (index - 1 + allTabs.length) % allTabs.length;
-                        } else if (event.key === "Home") {
-                          nextIndex = 0;
-                        } else if (event.key === "End") {
-                          nextIndex = allTabs.length - 1;
-                        }
-                        if (nextIndex !== null) {
-                          event.preventDefault();
-                          const nextTab = allTabs[nextIndex]!;
-                          setRightTab(nextTab.id);
-                          document.getElementById(`cockpit-tab-${nextTab.id}`)?.focus();
-                        }
-                      }}
-                      className={cn(
-                        "inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        isActive
-                          ? "bg-[var(--surface-elevated)] text-foreground"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {tab.id === "code" ? (
-                        <Code2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                      ) : tab.id === "log" ? (
-                        <ScrollText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                      ) : (
-                        <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                      )}
-                      {tab.label}
-                      {tab.id === "log" && room.recentEvents.length > 0 && (
-                        <span className="rounded bg-[var(--surface-canvas)] px-1 font-mono text-[10px] tabular-nums text-muted-foreground">
-                          {room.recentEvents.length}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize workspace panes"
+              aria-valuemin={35}
+              aria-valuemax={75}
+              aria-valuenow={editorExpanded ? 35 : leftPanePct}
+              tabIndex={0}
+              title="Drag to resize · Double-click to reset"
+              onPointerDown={handleSplitPointerDown}
+              onDoubleClick={() => {
+                setEditorExpanded(false);
+                setLeftPanePct(58);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  setEditorExpanded(false);
+                  setLeftPanePct((p) => Math.max(35, p - 3));
+                } else if (e.key === "ArrowRight") {
+                  e.preventDefault();
+                  setEditorExpanded(false);
+                  setLeftPanePct((p) => Math.min(75, p + 3));
+                }
+              }}
+              className="w-1 shrink-0 cursor-col-resize bg-border/80 transition-colors hover:bg-primary/60 focus-visible:bg-primary focus-visible:outline-none"
+            />
+          )}
+
+          <div
+            data-testid="cockpit-right-panel"
+            className={cn(
+              "flex min-w-0 flex-1 flex-col bg-[var(--surface-panel)]",
+              ideHidden && "hidden"
+            )}
+          >
+            <CockpitTabs
+              ariaLabel="Workspace tools"
+              testId="cockpit-right-tabs"
+              idPrefix="cockpit"
+              tabs={rightTabItems.map((tab) => ({
+                id: tab.id,
+                label: tab.label,
+                badge: tab.id === "log" ? room.recentEvents.length : undefined,
+                icon:
+                  tab.id === "code" ? (
+                    <Code2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  ) : tab.id === "log" ? (
+                    <ScrollText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  ) : (
+                    <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  ),
+              }))}
+              activeTab={effectiveRightTab}
+              onSelectTab={(id) => setRightTab(id)}
+              rightSlot={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground hover:text-foreground"
+                  aria-label="Hide IDE panel"
+                  title="Hide IDE panel (Full Grid)"
+                  onClick={() => {
+                    setEditorExpanded(false);
+                    setIdeHidden(true);
+                  }}
+                >
+                  <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              }
+            />
 
             {effectiveRightTab === "code" && !isSpectator && (
               <div
@@ -991,6 +1017,12 @@ export function PlayWorkspace({
   const [sfxVolume, setSfxVolumeState] = useState<number>(() => getSfxVolume());
   const [followAction, setFollowAction] = useState(true);
   const [vfxEffects, setVfxEffects] = useState<BoardVfxEffect[]>([]);
+  const [focusRequest, setFocusRequest] = useState<{
+    row: number;
+    col: number;
+    seq: number;
+  } | null>(null);
+  const focusSeqRef = useRef(0);
 
   const sfxMutedRef = useRef(sfxMuted);
   const followActionRef = useRef(followAction);
@@ -1399,6 +1431,8 @@ export function PlayWorkspace({
   function handleFocusTile(coord: TileCoord) {
     selectTile(coord);
     highlightTile(coord);
+    focusSeqRef.current += 1;
+    setFocusRequest({ row: coord.row, col: coord.col, seq: focusSeqRef.current });
   }
 
   async function handleCloseRoom() {
@@ -1766,6 +1800,7 @@ export function PlayWorkspace({
         editorDiagnostics={editorDiagnostics}
         selectedTile={selectedTile}
         highlightedTile={highlightedTile}
+        focusRequest={focusRequest}
         skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
         closingRoom={closingRoom}
         resigning={resigning}

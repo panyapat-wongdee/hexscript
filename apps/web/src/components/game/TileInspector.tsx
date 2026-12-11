@@ -49,6 +49,15 @@ const TERRAIN_LABELS = {
   RUIN: "Ancient Ruin (+500 Bounty)",
 } as const;
 
+const TERRAIN_SHORT_LABELS = {
+  NORMAL: "Normal",
+  GOLD_VEIN: "Gold 2×",
+  OBSTACLE: "Obstacle",
+  FORTRESS: "Fortress ½",
+  WATCHTOWER: "Tower +3",
+  RUIN: "Ruin +500",
+} as const;
+
 function visibilityBadgeVariant(
   visibility: TileVisibility
 ): BadgeProps["variant"] {
@@ -230,8 +239,11 @@ export function TileInspector({
         )}
 
         {terrain !== "NORMAL" && (
-          <span className="rounded border border-border/80 bg-[var(--surface-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-foreground">
-            {TERRAIN_LABELS[terrain]}
+          <span
+            className="rounded border border-border/80 bg-[var(--surface-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-foreground"
+            title={TERRAIN_LABELS[terrain]}
+          >
+            {TERRAIN_SHORT_LABELS[terrain]}
           </span>
         )}
 
