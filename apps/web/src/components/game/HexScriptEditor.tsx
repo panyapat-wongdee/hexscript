@@ -18,13 +18,13 @@ import {
   BookmarkPlus,
   BookOpen,
   CheckCircle2,
-  Code2,
   Cpu,
   FlaskConical,
   Loader2,
+  Lock,
   Maximize2,
   Minimize2,
-  Play,
+  Send,
   ShieldCheck,
   Trash2,
   X,
@@ -32,7 +32,6 @@ import {
 import { HexScriptCheatSheet } from "@/components/game/HexScriptCheatSheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -90,6 +89,10 @@ export interface HexScriptEditorProps {
   submitLabelOverride?: string;
   hideSubmitButton?: boolean;
   recentScriptError?: string | null;
+  fillHeight?: boolean;
+  hideCheatSheetButton?: boolean;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
 }
 
 function getSubmitButtonLabel(
@@ -209,13 +212,25 @@ export function HexScriptEditor({
   submitLabelOverride,
   hideSubmitButton = false,
   recentScriptError = null,
+  fillHeight = true,
+  hideCheatSheetButton = false,
+  expanded: controlledExpanded,
+  onToggleExpand,
 }: HexScriptEditorProps) {
   const [localMonacoReady, setLocalMonacoReady] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   const [showCheatSheet, setShowCheatSheet] = useState(false);
   const [showSaveBar, setShowSaveBar] = useState(false);
   const [saveScriptName, setSaveScriptName] = useState("");
-  const [expanded, setExpanded] = useState(false);
+  const [internalExpanded, setInternalExpanded] = useState(false);
+  const expanded = controlledExpanded ?? internalExpanded;
+  const handleToggleExpand = () => {
+    if (onToggleExpand) {
+      onToggleExpand();
+    } else {
+      setInternalExpanded((prev) => !prev);
+    }
+  };
   const isClient = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -495,606 +510,564 @@ export function HexScriptEditor({
     editor.focus();
   };
 
+  const isStarterLoaded =
+    phase === "INIT_PLANNING" && isDirty && value === DEFAULT_STARTER_SCRIPT;
+
   return (
-    <Card className="border-border bg-card/90" data-testid="hexscript-editor-card">
-      <CardHeader className="space-y-3 pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Code2 className="h-4 w-4 text-primary" />
-            <CardTitle className="text-sm">Construction Plan IDE</CardTitle>
-            {isDirty ? (
-              <Badge variant="secondary" className="text-[11px]">
-                Modified
-              </Badge>
-            ) : (
-              <Badge variant="outline" className="text-[11px]">
-                Synced
-              </Badge>
+    <div
+      className="flex h-full min-h-0 flex-col bg-[var(--surface-canvas)]"
+      data-testid="hexscript-editor-card"
+    >
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className={cn(
+              "h-2 w-2 shrink-0 rounded-full",
+              isDirty ? "bg-amber-400" : "bg-emerald-400"
             )}
-            {phase === "INIT_PLANNING" &&
-              isDirty &&
-              value === DEFAULT_STARTER_SCRIPT && (
-                <Badge
-                  variant="outline"
-                  className="border-primary/40 bg-primary/10 text-[11px] text-primary"
-                >
-                  Starter loaded — ready to submit or customize
-                </Badge>
-              )}
-          </div>
+            title={
+              isStarterLoaded
+                ? "Starter loaded — ready to submit or customize"
+                : isDirty
+                  ? "Modified draft"
+                  : "Synced with active plan"
+            }
+            aria-label={isDirty ? "Modified" : "Synced"}
+          />
+          <label htmlFor="hexscript-preset-select" className="sr-only">
+            Load HexScript Preset
+          </label>
+          <Select
+            id="hexscript-preset-select"
+            size="sm"
+            aria-label="Load HexScript Preset"
+            value={selectedPresetId}
+            disabled={effectiveReadOnly}
+            className="h-7 w-40 border-border/80 bg-[var(--surface-elevated)] px-2 text-xs"
+            onChange={(event) => handlePresetChange(event.target.value)}
+          >
+            <option value="">Load preset...</option>
+            {HEXSCRIPT_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.name}
+              </option>
+            ))}
+            {savedScripts.map((saved) => (
+              <option key={saved.id} value={`saved:${saved.id}`}>
+                ★ {saved.name}
+              </option>
+            ))}
+          </Select>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="hexscript-preset-select" className="sr-only">
-              Load HexScript Preset
-            </label>
-            <Select
-              id="hexscript-preset-select"
-              size="sm"
-              aria-label="Load HexScript Preset"
-              value={selectedPresetId}
-              disabled={effectiveReadOnly}
-              onChange={(event) => handlePresetChange(event.target.value)}
-            >
-              <option value="">Load preset...</option>
-              {HEXSCRIPT_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.name}
-                </option>
-              ))}
-              {savedScripts.map((saved) => (
-                <option key={saved.id} value={`saved:${saved.id}`}>
-                  ★ {saved.name}
-                </option>
-              ))}
-            </Select>
-
-            {savedMatch && !effectiveReadOnly && (
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                aria-label="Delete saved script"
-                title="Delete saved script"
-                onClick={handleDeleteSavedScript}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            )}
-
+          {savedMatch && !effectiveReadOnly && (
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              aria-expanded={showSaveBar}
-              onClick={() => setShowSaveBar((prev) => !prev)}
+              size="icon"
+              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+              aria-label="Delete saved script"
+              title="Delete saved script"
+              onClick={handleDeleteSavedScript}
             >
-              <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              Save Script
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
+          )}
+        </div>
 
+        <div className="flex items-center gap-0.5">
+          <Button
+            type="button"
+            variant={showSaveBar ? "default" : "ghost"}
+            size="icon"
+            className="h-7 w-7"
+            aria-label="Save Script"
+            aria-expanded={showSaveBar}
+            title="Save Script"
+            onClick={() => setShowSaveBar((prev) => !prev)}
+          >
+            <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+
+          {!hideCheatSheetButton && (
             <Button
               type="button"
-              variant="ghost"
-              size="sm"
+              variant={showCheatSheet ? "default" : "ghost"}
+              size="icon"
+              className="h-7 w-7"
+              aria-label="Reference"
               aria-expanded={showCheatSheet}
+              title="HexScript Reference"
               onClick={() => setShowCheatSheet((prev) => !prev)}
             >
               <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              Reference
             </Button>
+          )}
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-pressed={expanded}
-              aria-label={expanded ? "Collapse editor" : "Expand editor"}
-              onClick={() => setExpanded((prev) => !prev)}
-            >
-              {expanded ? (
-                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {expanded ? "Collapse" : "Expand"}
-            </Button>
-          </div>
-        </div>
-
-        {showSaveBar && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSaveCustomScript();
-            }}
-            className="flex flex-wrap items-center gap-2 rounded-md border border-border/80 bg-background/70 p-2"
+          <Button
+            type="button"
+            variant={expanded ? "default" : "ghost"}
+            size="icon"
+            className="h-7 w-7"
+            aria-pressed={expanded}
+            aria-label={expanded ? "Collapse editor" : "Expand editor"}
+            title={expanded ? "Collapse editor" : "Expand editor"}
+            onClick={handleToggleExpand}
           >
-            <Input
-              aria-label="Saved script name"
-              value={saveScriptName}
-              onChange={(e) => setSaveScriptName(e.target.value)}
-              placeholder="Name your script (max 48 chars)"
-              maxLength={48}
-              className="h-8 flex-1 text-xs"
-            />
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!saveScriptName.trim()}
-            >
-              Save
-            </Button>
-          </form>
-        )}
+            {expanded ? (
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </Button>
+        </div>
+      </div>
 
-        {showCheatSheet && (
+      {showSaveBar && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSaveCustomScript();
+          }}
+          className="flex shrink-0 items-center gap-2 border-b border-border bg-[var(--surface-panel)] px-2.5 py-1.5"
+        >
+          <Input
+            aria-label="Saved script name"
+            value={saveScriptName}
+            onChange={(e) => setSaveScriptName(e.target.value)}
+            placeholder="Name your script (max 48 chars)"
+            maxLength={48}
+            className="h-7 flex-1 text-xs"
+          />
+          <Button
+            type="submit"
+            size="sm"
+            className="h-7 px-2.5 text-xs"
+            disabled={!saveScriptName.trim()}
+          >
+            Save
+          </Button>
+        </form>
+      )}
+
+      {showCheatSheet && !hideCheatSheetButton && (
+        <div className="max-h-60 shrink-0 overflow-y-auto border-b border-border bg-[var(--surface-panel)] p-2">
           <HexScriptCheatSheet
             readOnly={effectiveReadOnly}
             onInsertSnippet={handleInsertSnippet}
           />
-        )}
-
-        {autoPlay && isDirty && onPauseAutoPlay && (
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200"
-            data-testid="autoplay-revise-banner"
-          >
-            <span>
-              Auto-Play is active — turns will auto-run without pausing to revise.
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={onPauseAutoPlay}
-              className="h-7 border-amber-500/40 bg-background/60 text-xs text-amber-100 hover:bg-amber-500/20"
-            >
-              Pause Auto-Play to Revise
-            </Button>
-          </div>
-        )}
-
-        {lockNote && (
-          <p
-            className="rounded-md border border-border/80 bg-background/70 px-3 py-1.5 text-xs text-muted-foreground"
-            data-testid="editor-lock-note"
-          >
-            {lockNote}
-          </p>
-        )}
-      </CardHeader>
-
-      <CardContent className="space-y-3 pt-0">
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
-          {bootstrapError ? (
-            <div
-              className="flex h-[340px] flex-col items-center justify-center gap-2 px-4 text-center text-xs text-destructive"
-              role="alert"
-            >
-              <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-              <p>Unable to load local code editor: {bootstrapError}</p>
-            </div>
-          ) : !isMonacoReady ? (
-            <div
-              className="flex h-[340px] items-center justify-center gap-2 text-xs text-muted-foreground"
-              role="status"
-              data-testid="editor-loading"
-            >
-              <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
-              Initializing HexScript IDE...
-            </div>
-          ) : (
-            <Editor
-              height={expanded ? "65dvh" : "340px"}
-              language={HEXSCRIPT_LANGUAGE_ID}
-              theme={HEXSCRIPT_THEME_ID}
-              value={value}
-              onChange={(nextValue) => onChange(nextValue ?? "")}
-              beforeMount={handleBeforeMount}
-              onMount={handleMount}
-              loading={
-                <div
-                  role="status"
-                  className="flex h-[340px] items-center justify-center gap-2 text-xs text-muted-foreground"
-                >
-                  <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
-                  Loading HexScript editor...
-                </div>
-              }
-              options={{
-                readOnly: effectiveReadOnly,
-                accessibilitySupport: "auto",
-                fontFamily: "var(--font-mono)",
-                glyphMargin: true,
-                minimap: { enabled: false },
-                fontSize: 13,
-                lineNumbers: "on",
-                scrollBeyondLastLine: false,
-                automaticLayout: true,
-                tabSize: 2,
-                insertSpaces: true,
-                wordWrap: "on",
-                padding: { top: 12, bottom: 12 },
-              }}
-            />
-          )}
         </div>
+      )}
 
+      {autoPlay && isDirty && onPauseAutoPlay && (
         <div
-          ref={actionFooterRef}
-          data-testid="editor-action-footer"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-background/60 px-3 py-2"
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-200"
+          data-testid="autoplay-revise-banner"
         >
-          <span className="text-[11px] text-muted-foreground">
-            <kbd className="rounded border border-border bg-card px-1 py-0.5 font-mono text-[10px]">
-              Ctrl+M
-            </kbd>{" "}
-            Tab focus ·{" "}
-            <kbd className="rounded border border-border bg-card px-1 py-0.5 font-mono text-[10px]">
-              Shift+Esc
-            </kbd>{" "}
-            Exit editor
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            {onSimulate && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onSimulate}
-                disabled={effectiveReadOnly || phase === "LOBBY" || phase === "EXECUTING"}
-              >
-                <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
-                Simulate
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onValidate}
-              disabled={validating}
-            >
-              {validating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {validating ? "Checking..." : "Check Syntax"}
-            </Button>
-
-            {!hideSubmitButton && (
-              <Button
-                type="button"
-                variant={phase === "REVISION" && !isDirty ? "outline" : "default"}
-                size="sm"
-                onClick={onSubmitPlan}
-                disabled={submitDisabled}
-              >
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                {submitLabel}
-              </Button>
-            )}
-          </div>
+          <span className="truncate">Auto-Play active — pause to revise edits.</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onPauseAutoPlay}
+            className="h-6 shrink-0 border-amber-500/40 bg-[var(--surface-elevated)] px-2 text-[11px] text-amber-100 hover:bg-amber-500/20"
+          >
+            Pause Auto-Play to Revise
+          </Button>
         </div>
+      )}
 
-        {recentScriptError && (
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-[var(--surface-canvas)]">
+        {bootstrapError ? (
           <div
+            className="flex h-full min-h-[200px] flex-col items-center justify-center gap-2 px-4 text-center text-xs text-destructive"
             role="alert"
-            data-testid="editor-recent-script-error"
-            className="flex items-start gap-2 rounded-lg border border-destructive/50 bg-destructive/15 px-3 py-2 text-xs text-destructive-foreground"
           >
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
-            <span className="font-mono">{recentScriptError}</span>
+            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+            <p>Unable to load local code editor: {bootstrapError}</p>
           </div>
-        )}
-
-        {(myVariables !== undefined ||
-          viewerTelemetry !== undefined ||
-          (currentExecutingLine !== null && currentExecutingLine > 0)) && (
+        ) : !isMonacoReady ? (
           <div
-            data-testid="variable-watch-panel"
-            className="space-y-1.5 rounded-lg border border-border bg-background/70 p-2.5 text-xs"
+            className="flex h-full min-h-[200px] items-center justify-center gap-2 text-xs text-muted-foreground"
+            role="status"
+            data-testid="editor-loading"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-semibold text-foreground">
-                <Cpu className="h-3.5 w-3.5 text-primary" />
-                Live Script Watch
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {currentExecutingLine !== null && currentExecutingLine > 0 && (
-                  <Badge
-                    variant="default"
-                    data-testid="executing-line-badge"
-                    className="font-mono text-[11px]"
-                  >
-                    Executing Line {currentExecutingLine}
-                  </Badge>
-                )}
-                {viewerTelemetry && (
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    budget:{" "}
-                    {viewerTelemetry.budget !== null
-                      ? viewerTelemetry.budget.toLocaleString("en-US")
-                      : "-"}
-                    {viewerTelemetry.crewRow !== null &&
-                    viewerTelemetry.crewCol !== null
-                      ? ` · crew (${viewerTelemetry.crewRow}, ${viewerTelemetry.crewCol})`
-                      : ""}
-                    {(viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit) !== undefined &&
-                    (viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit) !== null
-                      ? ` · deposit ${viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit}`
-                      : ""}
-                    {viewerTelemetry.crewDeposit !== undefined &&
-                    viewerTelemetry.centerDeposit !== undefined &&
-                    viewerTelemetry.centerDeposit !== null
-                      ? ` · center ${viewerTelemetry.centerDeposit}`
-                      : ""}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {myVariables && Object.keys(myVariables).length > 0 ? (
-                Object.entries(myVariables)
-                  .sort(([a], [b]) => a.localeCompare(b))
-                  .map(([varName, varValue]) => (
-                    <Badge
-                      key={varName}
-                      variant="secondary"
-                      className="font-mono text-[11px]"
-                    >
-                      {varName}: {varValue}
-                    </Badge>
-                  ))
-              ) : (
-                <span className="text-[11px] text-muted-foreground">
-                  No script variables yet.
-                </span>
-              )}
-            </div>
+            <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+            Initializing HexScript IDE...
           </div>
-        )}
-
-        {simulationPreview && (
-          <div
-            data-testid="dry-run-preview-panel"
-            className="space-y-2 rounded-lg border border-cyan-500/40 bg-cyan-950/20 p-2.5 text-xs"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="flex items-center gap-1.5 font-semibold text-cyan-300">
-                  <FlaskConical className="h-3.5 w-3.5" />
-                  Dry-Run Preview
-                </span>
-                <Badge variant="outline" className="font-mono text-[10px]">
-                  Turn {simulationPreview.simulatedTurn} ·{" "}
-                  {simulationPreview.estimateMode === "INITIAL_TURN_1"
-                    ? "Turn 1"
-                    : simulationPreview.estimateMode === "CURRENT_REVISION_TURN"
-                      ? "Revision"
-                      : "Next Turn Est."}
-                </Badge>
-              </div>
-              <div className="flex items-center gap-2">
-                {onChangeRandomSeed && (
-                  <label className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
-                    <span>Rand:</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={2147483647}
-                      aria-label="Simulation random seed"
-                      value={randomSeedValue}
-                      onChange={(e) => {
-                        const parsed = Number.parseInt(e.target.value, 10);
-                        const clamped = Number.isFinite(parsed)
-                          ? Math.max(0, Math.min(2_147_483_647, parsed))
-                          : 0;
-                        onChangeRandomSeed(clamped);
-                      }}
-                      className="h-8 w-16 rounded border border-input bg-background px-1.5 font-mono text-xs tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  </label>
-                )}
-                {onViewSimOnBoard && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={onViewSimOnBoard}
-                    className="h-8 px-2.5 text-xs lg:hidden"
-                  >
-                    View Path on Board
-                  </Button>
-                )}
-                {onClearSimulation && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={onClearSimulation}
-                    className="h-8 px-2.5 text-xs"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    Clear Preview
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {simulationPreview.revCostInsufficient ? (
-              <p className="text-amber-300">
-                Insufficient budget to cover revision cost before simulating.
-              </p>
-            ) : simulationPreview.runtimeError ? (
-              <p className="font-mono text-rose-300">
-                Runtime Error: {simulationPreview.runtimeError}
-              </p>
-            ) : !simulationPreview.valid ? (
-              <p className="text-rose-300">
-                Fix {simulationPreview.diagnostics.length} syntax issue(s) to simulate.
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-muted-foreground">
-                  <span>
-                    Budget:{" "}
-                    <strong className="text-foreground">
-                      {simulationPreview.startBudget.toLocaleString("en-US")} →{" "}
-                      {simulationPreview.endBudget.toLocaleString("en-US")}
-                    </strong>
-                  </span>
-                  <span>
-                    Final:{" "}
-                    <strong className="text-foreground">
-                      ({simulationPreview.finalCoord.row},{" "}
-                      {simulationPreview.finalCoord.col})
-                    </strong>
-                  </span>
-                  {simulationPreview.revCostDeducted > 0 && (
-                    <span className="text-amber-300">
-                      Rev fee: -{simulationPreview.revCostDeducted}
-                    </span>
-                  )}
-                  <span>
-                    {simulationPreview.steps.length}{" "}
-                    {simulationPreview.steps.length === 1 ? "step" : "steps"}
-                  </span>
-                  {simulationPreview.steps.some(
-                    (s) => s.outcome === "UNCONFIRMED_FOG"
-                  ) && (
-                    <Badge
-                      variant="outline"
-                      className="border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-300"
-                    >
-                      Unconfirmed (Fog)
-                    </Badge>
-                  )}
-                </div>
-                {simulationPreview.stepLimitReached && (
-                  <p
-                    data-testid="sim-step-limit-warning"
-                    className="text-[11px] text-amber-300"
-                  >
-                    Step limit reached — simulation stopped early.
-                  </p>
-                )}
-                {simulationPreview.steps.length > 0 ? (
-                  <ul className="max-h-36 space-y-1 overflow-y-auto">
-                    {simulationPreview.steps.map((step) => (
-                      <li key={`preview-step-${step.index}`}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectSimStep?.(step);
-                            handleDiagnosticJump({
-                              line: step.line,
-                              column: 1,
-                              message: step.note,
-                            });
-                          }}
-                          className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left font-mono text-[11px] transition-colors hover:bg-cyan-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <span className="truncate text-foreground">
-                            #{step.index} {step.note}
-                          </span>
-                          <span className="shrink-0 text-muted-foreground">
-                            L{step.line} · {step.budgetAfter}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-[11px] text-muted-foreground">
-                    No actions executed in this turn.
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        <div
-          className="rounded-lg border border-border bg-background/70 p-2.5"
-          data-testid="diagnostics-panel"
-        >
-          {diagnostics.length === 0 ? (
-            <div className="flex items-center gap-2 text-xs text-emerald-400">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <Badge
-                variant="outline"
-                className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+        ) : (
+          <Editor
+            height={fillHeight ? "100%" : expanded ? "65dvh" : "340px"}
+            language={HEXSCRIPT_LANGUAGE_ID}
+            theme={HEXSCRIPT_THEME_ID}
+            value={value}
+            onChange={(nextValue) => onChange(nextValue ?? "")}
+            beforeMount={handleBeforeMount}
+            onMount={handleMount}
+            loading={
+              <div
+                role="status"
+                className="flex h-full min-h-[200px] items-center justify-center gap-2 text-xs text-muted-foreground"
               >
-                No syntax issues
+                <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+                Loading HexScript editor...
+              </div>
+            }
+            options={{
+              readOnly: effectiveReadOnly,
+              accessibilitySupport: "auto",
+              fontFamily: "var(--font-mono)",
+              glyphMargin: true,
+              minimap: { enabled: false },
+              fontSize: 13,
+              lineNumbers: "on",
+              scrollBeyondLastLine: false,
+              automaticLayout: true,
+              tabSize: 2,
+              insertSpaces: true,
+              wordWrap: "on",
+              padding: { top: 10, bottom: 10 },
+            }}
+          />
+        )}
+      </div>
+
+      {recentScriptError && (
+        <div
+          role="alert"
+          data-testid="editor-recent-script-error"
+          className="flex shrink-0 items-start gap-2 border-t border-destructive/50 bg-destructive/15 px-2.5 py-1.5 text-xs text-destructive-foreground"
+        >
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+          <span className="font-mono">{recentScriptError}</span>
+        </div>
+      )}
+
+      {(myVariables !== undefined ||
+        viewerTelemetry !== undefined ||
+        (currentExecutingLine !== null && currentExecutingLine > 0)) && (
+        <div
+          data-testid="variable-watch-panel"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-[var(--surface-panel)] px-2.5 py-1.5 text-xs"
+        >
+          <Cpu className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+          {currentExecutingLine !== null && currentExecutingLine > 0 && (
+            <Badge
+              variant="default"
+              data-testid="executing-line-badge"
+              className="h-5 px-1.5 font-mono text-[10px]"
+            >
+              Executing Line {currentExecutingLine}
+            </Badge>
+          )}
+          {viewerTelemetry && (
+            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+              ${viewerTelemetry.budget !== null ? viewerTelemetry.budget.toLocaleString("en-US") : "-"}
+              {viewerTelemetry.crewRow !== null && viewerTelemetry.crewCol !== null
+                ? ` · (${viewerTelemetry.crewRow},${viewerTelemetry.crewCol})`
+                : ""}
+              {(viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit) !== undefined &&
+              (viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit) !== null
+                ? ` · dep ${viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit}`
+                : ""}
+            </span>
+          )}
+          {myVariables &&
+            Object.keys(myVariables).length > 0 &&
+            Object.entries(myVariables)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([varName, varValue]) => (
+                <Badge
+                  key={varName}
+                  variant="secondary"
+                  className="h-5 px-1.5 font-mono text-[10px]"
+                >
+                  {varName}: {varValue}
+                </Badge>
+              ))}
+        </div>
+      )}
+
+      {simulationPreview && (
+        <div
+          data-testid="dry-run-preview-panel"
+          className="max-h-48 shrink-0 space-y-1.5 overflow-y-auto border-t border-cyan-500/40 bg-cyan-950/20 px-2.5 py-2 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <FlaskConical className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+              <span className="font-semibold text-cyan-300">Dry-Run</span>
+              <Badge variant="outline" className="h-5 px-1.5 font-mono text-[10px]">
+                T{simulationPreview.simulatedTurn}
               </Badge>
             </div>
+            <div className="flex items-center gap-1.5">
+              {onChangeRandomSeed && (
+                <label className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                  <span>Seed</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={2147483647}
+                    aria-label="Simulation random seed"
+                    value={randomSeedValue}
+                    onChange={(e) => {
+                      const parsed = Number.parseInt(e.target.value, 10);
+                      const clamped = Number.isFinite(parsed)
+                        ? Math.max(0, Math.min(2_147_483_647, parsed))
+                        : 0;
+                      onChangeRandomSeed(clamped);
+                    }}
+                    className="h-6 w-14 rounded border border-input bg-[var(--surface-canvas)] px-1 font-mono text-[11px] tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </label>
+              )}
+              {onClearSimulation && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={onClearSimulation}
+                  aria-label="Clear Preview"
+                  title="Clear simulation preview"
+                  className="h-6 w-6"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {simulationPreview.revCostInsufficient ? (
+            <p className="text-amber-300">
+              Insufficient budget to cover revision cost before simulating.
+            </p>
+          ) : simulationPreview.runtimeError ? (
+            <p className="font-mono text-rose-300">
+              Runtime Error: {simulationPreview.runtimeError}
+            </p>
+          ) : !simulationPreview.valid ? (
+            <p className="text-rose-300">
+              Fix {simulationPreview.diagnostics.length} syntax issue(s) to simulate.
+            </p>
           ) : (
-            <div className="space-y-1.5">
-              {(() => {
-                const errorCount = diagnostics.filter((d) => d.severity !== "warning").length;
-                const warningCount = diagnostics.length - errorCount;
-                return (
-                  <div
-                    className={cn(
-                      "flex items-center gap-2 text-xs font-medium",
-                      errorCount > 0 ? "text-destructive" : "text-amber-300"
-                    )}
+            <>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground">
+                <span>
+                  <strong className="text-foreground">
+                    {simulationPreview.startBudget.toLocaleString("en-US")} →{" "}
+                    {simulationPreview.endBudget.toLocaleString("en-US")}
+                  </strong>
+                </span>
+                <span>
+                  <strong className="text-foreground">
+                    ({simulationPreview.finalCoord.row},{" "}
+                    {simulationPreview.finalCoord.col})
+                  </strong>
+                </span>
+                {simulationPreview.revCostDeducted > 0 && (
+                  <span className="text-amber-300">
+                    -{simulationPreview.revCostDeducted}
+                  </span>
+                )}
+                <span>
+                  {simulationPreview.steps.length}{" "}
+                  {simulationPreview.steps.length === 1 ? "step" : "steps"}
+                </span>
+                {simulationPreview.steps.some(
+                  (s) => s.outcome === "UNCONFIRMED_FOG"
+                ) && (
+                  <Badge
+                    variant="outline"
+                    className="h-5 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] text-amber-300"
                   >
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                    <span>
-                      {errorCount > 0 && (
-                        <>
-                          {errorCount} {errorCount === 1 ? "syntax issue" : "syntax issues"}
-                        </>
-                      )}
-                      {errorCount > 0 && warningCount > 0 && " · "}
-                      {warningCount > 0 && (
-                        <>
-                          {warningCount} {warningCount === 1 ? "warning" : "warnings"}
-                        </>
-                      )}
-                    </span>
-                  </div>
-                );
-              })()}
-              <ul className="max-h-32 space-y-1 overflow-y-auto">
-                {diagnostics.map((diagnostic, index) => {
-                  const isWarning = diagnostic.severity === "warning";
-                  return (
-                    <li key={`${diagnostic.line}:${diagnostic.column}:${index}`}>
+                    Unconfirmed (Fog)
+                  </Badge>
+                )}
+              </div>
+              {simulationPreview.stepLimitReached && (
+                <p
+                  data-testid="sim-step-limit-warning"
+                  className="text-[11px] text-amber-300"
+                >
+                  Step limit reached — simulation stopped early.
+                </p>
+              )}
+              {simulationPreview.steps.length > 0 ? (
+                <ul className="max-h-24 space-y-0.5 overflow-y-auto">
+                  {simulationPreview.steps.map((step) => (
+                    <li key={`preview-step-${step.index}`}>
                       <button
                         type="button"
-                        onClick={() => handleDiagnosticJump(diagnostic)}
-                        className={cn(
-                          "flex w-full items-start gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          isWarning
-                            ? "text-amber-200 hover:bg-amber-500/15"
-                            : "text-rose-300 hover:bg-destructive/15"
-                        )}
+                        onClick={() => {
+                          onSelectSimStep?.(step);
+                          handleDiagnosticJump({
+                            line: step.line,
+                            column: 1,
+                            message: step.note,
+                          });
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left font-mono text-[11px] transition-colors hover:bg-cyan-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <span
-                          className={cn(
-                            "shrink-0 font-semibold",
-                            isWarning ? "text-amber-400" : "text-rose-400"
-                          )}
-                        >
-                          {isWarning ? "Warn" : "Line"} {diagnostic.line}:{diagnostic.column}
+                        <span className="truncate text-foreground">
+                          #{step.index} {step.note}
                         </span>
-                        <span className="text-muted-foreground">—</span>
-                        <span className="text-foreground">{diagnostic.message}</span>
+                        <span className="shrink-0 text-muted-foreground">
+                          L{step.line} · {step.budgetAfter}
+                        </span>
                       </button>
                     </li>
-                  );
-                })}
-              </ul>
-            </div>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">
+                  No actions executed in this turn.
+                </p>
+              )}
+            </>
           )}
         </div>
-      </CardContent>
-    </Card>
+      )}
+
+      {diagnostics.length > 0 && (
+        <div
+          className="max-h-28 shrink-0 space-y-1 overflow-y-auto border-t border-border bg-[var(--surface-panel)] px-2.5 py-1.5"
+          data-testid="diagnostics-panel"
+        >
+          {(() => {
+            const errorCount = diagnostics.filter(
+              (d) => d.severity !== "warning"
+            ).length;
+            const warningCount = diagnostics.length - errorCount;
+            return (
+              <div
+                className={cn(
+                  "flex items-center gap-1.5 text-[11px] font-medium",
+                  errorCount > 0 ? "text-destructive" : "text-amber-300"
+                )}
+              >
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                <span>
+                  {errorCount > 0 &&
+                    `${errorCount} ${errorCount === 1 ? "issue" : "issues"}`}
+                  {errorCount > 0 && warningCount > 0 && " · "}
+                  {warningCount > 0 &&
+                    `${warningCount} ${warningCount === 1 ? "warning" : "warnings"}`}
+                </span>
+              </div>
+            );
+          })()}
+          <ul className="space-y-0.5">
+            {diagnostics.map((diagnostic, index) => {
+              const isWarning = diagnostic.severity === "warning";
+              return (
+                <li key={`${diagnostic.line}:${diagnostic.column}:${index}`}>
+                  <button
+                    type="button"
+                    onClick={() => handleDiagnosticJump(diagnostic)}
+                    className={cn(
+                      "flex w-full items-start gap-2 rounded px-1.5 py-0.5 text-left font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      isWarning
+                        ? "text-amber-200 hover:bg-amber-500/15"
+                        : "text-rose-300 hover:bg-destructive/15"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "shrink-0 font-semibold",
+                        isWarning ? "text-amber-400" : "text-rose-400"
+                      )}
+                    >
+                      {isWarning ? "Warn" : "Line"} {diagnostic.line}:
+                      {diagnostic.column}
+                    </span>
+                    <span className="text-muted-foreground">—</span>
+                    <span className="text-foreground">{diagnostic.message}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      <div
+        ref={actionFooterRef}
+        data-testid="editor-action-footer"
+        className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-border bg-[var(--surface-panel)] px-2.5"
+      >
+        <div className="flex items-center gap-2">
+          {diagnostics.length === 0 ? (
+            <span
+              data-testid="diagnostics-panel"
+              className="inline-flex items-center gap-1 text-[11px] text-emerald-400"
+              title="No syntax issues"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sr-only">No syntax issues</span>
+            </span>
+          ) : null}
+
+          {lockNote && (
+            <span
+              data-testid="editor-lock-indicator"
+              title={lockNote}
+              aria-label={lockNote}
+              className="inline-flex items-center text-muted-foreground"
+            >
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {onSimulate && (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-8 w-8"
+              aria-label="Simulate"
+              title="Dry-run simulation"
+              onClick={onSimulate}
+              disabled={effectiveReadOnly || phase === "LOBBY" || phase === "EXECUTING"}
+            >
+              <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-8 w-8"
+            aria-label="Check Syntax"
+            title={validating ? "Checking syntax..." : "Check Syntax"}
+            onClick={onValidate}
+            disabled={validating}
+          >
+            {validating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </Button>
+
+          {!hideSubmitButton && (
+            <Button
+              type="button"
+              variant={phase === "REVISION" && !isDirty ? "outline" : "default"}
+              size="sm"
+              className="h-8 gap-1.5 px-3 text-xs font-semibold"
+              onClick={onSubmitPlan}
+              disabled={submitDisabled}
+              title={lockNote ?? undefined}
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              {submitLabel}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

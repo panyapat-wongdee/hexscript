@@ -215,8 +215,9 @@ describe("HexScriptEditor", () => {
     expect(screen.getByTestId("mock-monaco-textarea")).not.toHaveAttribute(
       "readonly"
     );
-    expect(screen.getByTestId("editor-lock-note")).toHaveTextContent(
-      /executing/i
+    expect(screen.getByTestId("editor-lock-indicator")).toHaveAttribute(
+      "title",
+      expect.stringMatching(/executing/i)
     );
 
     // GAME_OVER locks editor & submit button
@@ -489,7 +490,7 @@ describe("HexScriptEditor", () => {
       />
     );
     expect(
-      screen.getByText(/starter loaded — ready to submit or customize/i)
+      screen.getByTitle(/starter loaded/i)
     ).toBeInTheDocument();
   });
 
@@ -677,5 +678,7 @@ describe("HexScriptEditor", () => {
       "aria-pressed",
       "true"
     );
+    expect(screen.queryByText(/Shift\+Esc/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("hexscript-editor-card").className).toContain("min-h-0");
   });
 });
