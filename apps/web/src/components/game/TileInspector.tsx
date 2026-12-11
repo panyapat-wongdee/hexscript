@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Compass, Coins, Copy, Eye, Map as MapIcon, MapPin, Navigation, Shield, Users } from "lucide-react";
+import { Check, Compass, Coins, Copy, Eye, Map as MapIcon, MapPin, Navigation, Shield, Users, X } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +19,8 @@ export interface TileInspectorProps {
   players: PlayerSummaryView[];
   viewerSeat: number;
   viewerCrewCoord?: HexCoord | null;
+  variant?: "card" | "floating";
+  onClose?: () => void;
 }
 
 function hexOffsetDistance(r1: number, c1: number, r2: number, c2: number): number {
@@ -69,6 +71,8 @@ export function TileInspector({
   players,
   viewerSeat,
   viewerCrewCoord,
+  variant = "card",
+  onClose,
 }: TileInspectorProps) {
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -82,6 +86,9 @@ export function TileInspector({
   }, []);
 
   if (!selectedTile) {
+    if (variant === "floating") {
+      return null;
+    }
     return (
       <Card className="border-border bg-card/90">
         <CardHeader className="pb-2">
@@ -176,6 +183,92 @@ export function TileInspector({
     } catch {
       setCopied(false);
     }
+  }
+
+  if (variant === "floating") {
+    const terrain = tile.terrain ?? "NORMAL";
+    return (
+      <div
+        data-testid="floating-tile-pill"
+        className="inline-flex flex-wrap items-center gap-2 rounded-md border border-border/90 bg-[var(--surface-panel)]/95 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur-md"
+      >
+        <div className="inline-flex items-center gap-1">
+          <span className="font-mono font-semibold tabular-nums text-foreground">
+            ({selectedTile.row}, {selectedTile.col})
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6"
+            onClick={handleCopyCoord}
+            aria-label="Copy coordinates"
+            title="Copy (row, col)"
+          >
+            {copied ? (
+              <Check className="h-3 w-3 text-emerald-400" />
+            ) : (
+              <Copy className="h-3 w-3" />
+            )}
+          </Button>
+        </div>
+
+        <Badge variant={visibilityBadgeVariant(tile.visibility)} className="px-1.5 py-0 text-[10px]">
+          {tile.visibility}
+        </Badge>
+
+        {isFog ? (
+          <span className="text-muted-foreground">Hidden in Fog</span>
+        ) : (
+          <>
+            <span className="font-medium text-foreground">{ownerLabel}</span>
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums text-foreground">
+              <Coins className="h-3 w-3 text-amber-400" aria-hidden="true" />
+              {tile.deposit === null ? "—" : tile.deposit.toLocaleString("en-US")}
+            </span>
+          </>
+        )}
+
+        {terrain !== "NORMAL" && (
+          <span className="rounded border border-border/80 bg-[var(--surface-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+            {TERRAIN_LABELS[terrain]}
+          </span>
+        )}
+
+        {centerDist !== null && relocateCost !== null && (
+          <span
+            className="font-mono text-[11px] tabular-nums text-muted-foreground"
+            data-testid="tile-relocate-estimate"
+            title="Hex distance and relocate budget estimate"
+          >
+            {centerDist}h · ${relocateCost}
+          </span>
+        )}
+
+        {!isFog && stationedCrews.length > 0 && (
+          <span className="inline-flex items-center gap-1 text-[11px] text-primary">
+            <Users className="h-3 w-3" aria-hidden="true" />
+            {stationedCrews
+              .map((c) => (c.seatIndex === viewerSeat ? "You" : c.bot ? "Bot" : `P${c.seatIndex + 1}`))
+              .join(", ")}
+          </span>
+        )}
+
+        {onClose && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 text-muted-foreground hover:text-foreground"
+            onClick={onClose}
+            aria-label="Close tile inspector"
+            title="Close"
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        )}
+      </div>
+    );
   }
 
   return (

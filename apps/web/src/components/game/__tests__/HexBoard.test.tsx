@@ -122,7 +122,7 @@ function buildSample4x4Tiles(): TileView[] {
 }
 
 describe("HexBoard", () => {
-  it("renders tile visibilities, city centers, deposits, and fog glyphs accurately", () => {
+  it("renders tile visibilities, city centers, deposits, and fog glyphs accurately", async () => {
     render(
       <HexBoard
         rows={4}
@@ -191,7 +191,10 @@ describe("HexBoard", () => {
     expect(screen.getByTestId("selected-tile-ring")).toBeInTheDocument();
     expect(screen.getByTestId("highlighted-tile-ring")).toBeInTheDocument();
 
-    // Legend entries present
+    // Legend is hidden by default until Board legend button is toggled
+    expect(screen.queryByRole("region", { name: "Board Legend" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /board legend/i }));
+    expect(screen.getByRole("region", { name: "Board Legend" })).toBeInTheDocument();
     for (const label of [
       "Owned",
       "City Center",
@@ -202,6 +205,8 @@ describe("HexBoard", () => {
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Board Legend" })).not.toBeInTheDocument();
   });
 
   it("renders visible City Crew markers and omits hidden fog opponent crew", () => {
@@ -727,6 +732,7 @@ describe("TileInspector", () => {
 
     expect(screen.getByTestId("gold-vein-glyph-3-0")).toBeInTheDocument();
     expect(screen.getByTestId("gold-vein-glyph-1-1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /board legend/i }));
     expect(screen.getByText(/Gold Vein \(2× Interest\)/i)).toBeInTheDocument();
     expect(screen.getByText(/^Obstacle$/i)).toBeInTheDocument();
   });
@@ -845,6 +851,7 @@ describe("TileInspector", () => {
         onSelectTile={vi.fn()}
       />
     );
+    fireEvent.click(screen.getByRole("button", { name: /board legend/i }));
     expect(container.innerHTML).toContain("border-[#67e8f9]");
     expect(container.innerHTML).toContain("border-[#d8b4fe]");
   });
@@ -909,6 +916,7 @@ describe("TileInspector", () => {
     expect(seat1Tile?.getAttribute("fill")).toBe("#381722");
     expect(seat0Crown?.getAttribute("fill")).toBe("#2dd4bf");
     expect(seat1Crown?.getAttribute("fill")).toBe("#fb7185");
+    fireEvent.click(screen.getByRole("button", { name: /board legend/i }));
     expect(screen.getByText("Seat 1")).toBeInTheDocument();
     expect(screen.getByText("Seat 2")).toBeInTheDocument();
   });

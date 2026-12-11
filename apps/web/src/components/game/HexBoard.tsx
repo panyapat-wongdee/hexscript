@@ -11,12 +11,14 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   Compass,
   Crosshair,
   Grid3x3,
+  HelpCircle,
   Maximize2,
   Navigation,
   ZoomIn,
@@ -65,6 +67,7 @@ export interface HexBoardProps {
   simulationPreview?: TurnSimulationResult | null;
   followAction?: boolean;
   onToggleFollowAction?: (next: boolean) => void;
+  floatingBottomLeft?: ReactNode;
   className?: string;
 }
 
@@ -722,7 +725,7 @@ const HexHoverTooltip = memo(function HexHoverTooltip({
   return (
     <div
       data-testid="hex-hover-tooltip"
-      className="pointer-events-none absolute bottom-2 left-2 z-10 inline-flex items-center gap-2 rounded-md border border-border/80 bg-card/95 px-2.5 py-1 text-xs text-foreground shadow-md backdrop-blur-xs transition-opacity duration-150"
+      className="pointer-events-none absolute top-2.5 left-[4.75rem] z-10 inline-flex items-center gap-2 rounded-md border border-border/80 bg-[var(--surface-panel)]/95 px-2.5 py-1 text-xs text-foreground shadow-md backdrop-blur-md transition-opacity duration-150"
     >
       {info.isFog ? (
         <span className="font-mono tabular-nums text-muted-foreground">
@@ -771,9 +774,12 @@ export function HexBoard({
   simulationPreview = null,
   followAction = true,
   onToggleFollowAction,
+  floatingBottomLeft,
   className,
 }: HexBoardProps) {
   const [zoom, setZoom] = useState(1);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const legendDockRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [rovingFocusTile, setRovingFocusTile] = useState<HexCoord | null>(null);
   const [keyboardFocusedTile, setKeyboardFocusedTile] = useState<HexCoord | null>(null);
@@ -872,6 +878,32 @@ export function HexBoard({
       ro?.disconnect();
     };
   }, []);
+
+  useEffect(() => {
+    if (!legendOpen) {
+      return;
+    }
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setLegendOpen(false);
+      }
+    };
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      if (
+        legendDockRef.current &&
+        event.target instanceof Node &&
+        !legendDockRef.current.contains(event.target)
+      ) {
+        setLegendOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [legendOpen]);
 
   const metrics = useMemo(
     () => computeBoardMetrics(rows, cols, BASE_HEX_SIZE, BOARD_PADDING),
@@ -1253,169 +1285,14 @@ export function HexBoard({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 rounded-xl border border-border bg-card/90 p-3 shadow-sm",
+        "relative flex h-full w-full flex-col overflow-hidden bg-[var(--surface-canvas)]",
         className
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2.5">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Tactical Grid
-          </span>
-          <span className="rounded border border-border bg-background/70 px-2 py-0.5 font-mono text-xs text-foreground">
-            {rows} × {cols}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Board zoom controls">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleCenterCrew}
-            disabled={!canCenterCrew}
-            aria-label="Center Crew"
-          >
-            <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden xl:inline">Center Crew</span>
-          </Button>
-          {onToggleFollowAction && (
-            <Button
-              type="button"
-              variant={followAction ? "default" : "outline"}
-              size="sm"
-              aria-pressed={followAction}
-              onClick={() => onToggleFollowAction(!followAction)}
-              aria-label="Follow Action"
-            >
-              <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden xl:inline">Follow Action</span>
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleZoomOut}
-            disabled={zoom <= MIN_ZOOM}
-            aria-label="Zoom Out"
-          >
-            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden xl:inline">Zoom Out</span>
-          </Button>
-          <span
-            className="min-w-[3.25rem] text-center font-mono text-xs tabular-nums text-muted-foreground"
-            data-testid="board-zoom-level"
-          >
-            {Math.round(zoom * 100)}%
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleZoomIn}
-            disabled={zoom >= MAX_ZOOM}
-            aria-label="Zoom In"
-          >
-            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden xl:inline">Zoom In</span>
-          </Button>
-          <Button
-            type="button"
-            variant={showCoords ? "default" : "outline"}
-            size="sm"
-            aria-pressed={showCoords}
-            onClick={() => {
-              const next = !showCoords;
-              setShowCoords(next);
-              saveBoardFlag(SHOW_COORDS_KEY, next);
-            }}
-            aria-label="Coords"
-          >
-            <Grid3x3 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden xl:inline">Coords</span>
-          </Button>
-          <Button
-            type="button"
-            variant={showCompass ? "default" : "outline"}
-            size="sm"
-            aria-pressed={showCompass}
-            onClick={() => {
-              const next = !showCompass;
-              setShowCompass(next);
-              saveBoardFlag(SHOW_COMPASS_KEY, next);
-            }}
-            aria-label="Compass"
-          >
-            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden xl:inline">Compass</span>
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={handleFit}
-            aria-label="Fit"
-          >
-            <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden xl:inline">Fit</span>
-          </Button>
-        </div>
-      </div>
-
-      <div
-        role="region"
-        className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
-        aria-label="Board Legend"
-      >
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-xs border border-[#14b8a6] bg-[#0b3632]" />
-          {viewerSeat < 0 ? "Seat 1" : "Owned"}
+      <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 inline-flex items-center">
+        <span className="rounded border border-border/80 bg-[var(--surface-panel)]/90 px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground backdrop-blur-md">
+          {rows} × {cols}
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-xs border-2 border-[#2dd4bf] bg-[#0d4a42]" />
-          City Center
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-xs border border-[#f43f5e] bg-[#381722]" />
-          {viewerSeat < 0 ? "Seat 2" : "Enemy"}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-xs border border-[#64748b] bg-[#172336]" />
-          Scouted
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-xs border border-[#3b4b63] bg-[#111927]" />
-          Neutral
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-xs border border-dashed border-[#263248] bg-[#0a101b]" />
-          Fog
-        </span>
-        {hasSpecialTerrain && (
-          <>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-xs border border-[#f59e0b] bg-[#2a1f0a]" />
-              Gold Vein (2× Interest)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-xs border border-[#64748b] bg-[#111318]" />
-              Obstacle
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-xs border border-[#38bdf8] bg-[#172554]" />
-              Fortress (½ Dmg)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-xs border border-[#67e8f9] bg-[#083344]" />
-              Watchtower (+Vision)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-xs border border-[#d8b4fe] bg-[#2e1065]" />
-              Ruin (+500)
-            </span>
-          </>
-        )}
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -1430,7 +1307,7 @@ export function HexBoard({
           handleHoverCoord(null);
         }}
         style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
-        className="relative h-full max-h-[68dvh] overflow-auto rounded-lg border border-border/80 bg-[#070b12] p-2 cursor-grab active:cursor-grabbing"
+        className="relative h-full w-full overflow-auto bg-[var(--surface-canvas)] p-2 cursor-grab active:cursor-grabbing"
         data-testid="hex-board-scroll-container"
       >
         <svg
@@ -1868,6 +1745,194 @@ export function HexBoard({
         players={players}
         viewerSeat={viewerSeat}
       />
+
+      {floatingBottomLeft && (
+        <div className="pointer-events-auto absolute bottom-3 left-3 z-20 max-w-[calc(100%-22rem)]">
+          {floatingBottomLeft}
+        </div>
+      )}
+
+      <div
+        ref={legendDockRef}
+        className="pointer-events-auto absolute bottom-3 right-3 z-20 flex flex-col items-end gap-1.5"
+      >
+        {legendOpen && (
+          <div
+            role="region"
+            aria-label="Board Legend"
+            className="grid max-w-xs grid-cols-2 gap-x-4 gap-y-1.5 rounded-md border border-border bg-[var(--surface-panel)]/95 p-3 text-xs text-muted-foreground shadow-xl backdrop-blur-md"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border border-[#14b8a6] bg-[#0b3632]" />
+              {viewerSeat < 0 ? "Seat 1" : "Owned"}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border-2 border-[#2dd4bf] bg-[#0d4a42]" />
+              City Center
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border border-[#f43f5e] bg-[#381722]" />
+              {viewerSeat < 0 ? "Seat 2" : "Enemy"}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border border-[#64748b] bg-[#172336]" />
+              Scouted
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border border-[#3b4b63] bg-[#111927]" />
+              Neutral
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-xs border border-dashed border-[#263248] bg-[#0a101b]" />
+              Fog
+            </span>
+            {hasSpecialTerrain && (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-xs border border-[#f59e0b] bg-[#2a1f0a]" />
+                  Gold Vein (2× Interest)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-xs border border-[#64748b] bg-[#111318]" />
+                  Obstacle
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-xs border border-[#38bdf8] bg-[#172554]" />
+                  Fortress (½ Dmg)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-xs border border-[#67e8f9] bg-[#083344]" />
+                  Watchtower (+Vision)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-xs border border-[#d8b4fe] bg-[#2e1065]" />
+                  Ruin (+500)
+                </span>
+              </>
+            )}
+          </div>
+        )}
+
+        <div
+          className="inline-flex items-center gap-0.5 rounded-md border border-border/90 bg-[var(--surface-panel)]/90 p-1 shadow-lg backdrop-blur-md"
+          role="toolbar"
+          aria-label="Board zoom controls"
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={handleCenterCrew}
+            disabled={!canCenterCrew}
+            aria-label="Center Crew"
+            title="Center on Crew"
+          >
+            <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          {onToggleFollowAction && (
+            <Button
+              type="button"
+              variant={followAction ? "default" : "ghost"}
+              size="icon"
+              className="h-7 w-7"
+              aria-pressed={followAction}
+              onClick={() => onToggleFollowAction(!followAction)}
+              aria-label="Follow Action"
+              title="Follow active turn actions"
+            >
+              <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          )}
+          <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={handleZoomOut}
+            disabled={zoom <= MIN_ZOOM}
+            aria-label="Zoom Out"
+            title="Zoom out"
+          >
+            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          <span
+            className="min-w-[2.75rem] text-center font-mono text-[11px] tabular-nums text-muted-foreground"
+            data-testid="board-zoom-level"
+          >
+            {Math.round(zoom * 100)}%
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={handleZoomIn}
+            disabled={zoom >= MAX_ZOOM}
+            aria-label="Zoom In"
+            title="Zoom in"
+          >
+            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={handleFit}
+            aria-label="Fit"
+            title="Fit grid to viewport"
+          >
+            <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+          <Button
+            type="button"
+            variant={showCoords ? "default" : "ghost"}
+            size="icon"
+            className="h-7 w-7"
+            aria-pressed={showCoords}
+            onClick={() => {
+              const next = !showCoords;
+              setShowCoords(next);
+              saveBoardFlag(SHOW_COORDS_KEY, next);
+            }}
+            aria-label="Coords"
+            title="Toggle tile coordinates"
+          >
+            <Grid3x3 className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant={showCompass ? "default" : "ghost"}
+            size="icon"
+            className="h-7 w-7"
+            aria-pressed={showCompass}
+            onClick={() => {
+              const next = !showCompass;
+              setShowCompass(next);
+              saveBoardFlag(SHOW_COMPASS_KEY, next);
+            }}
+            aria-label="Compass"
+            title="Toggle direction compass"
+          >
+            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant={legendOpen ? "default" : "ghost"}
+            size="icon"
+            className="h-7 w-7"
+            aria-expanded={legendOpen}
+            onClick={() => setLegendOpen((prev) => !prev)}
+            aria-label="Board legend"
+            title="Board legend"
+          >
+            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
       </div>
     </div>
   );

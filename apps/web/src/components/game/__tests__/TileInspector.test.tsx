@@ -137,4 +137,47 @@ describe("TileInspector terrain telemetry", () => {
     expect(seat0Badge.className).toContain("bg-primary");
     expect(seat0Badge.className).not.toContain("destructive");
   });
+
+  it("supports floating pill variant that returns null when unselected and closes on button click", () => {
+    const onClose = vi.fn();
+    const tiles: TileView[] = [
+      {
+        row: 1,
+        col: 2,
+        visibility: "OWNED",
+        ownerSeat: 0,
+        type: "TERRITORY",
+        deposit: 145,
+        terrain: "GOLD_VEIN",
+      },
+    ];
+    const { container, rerender } = render(
+      <TileInspector
+        variant="floating"
+        selectedTile={null}
+        tiles={tiles}
+        players={players}
+        viewerSeat={0}
+        onClose={onClose}
+      />
+    );
+    expect(container.firstChild).toBeNull();
+
+    rerender(
+      <TileInspector
+        variant="floating"
+        selectedTile={{ row: 1, col: 2 }}
+        tiles={tiles}
+        players={players}
+        viewerSeat={0}
+        onClose={onClose}
+      />
+    );
+    const pill = screen.getByTestId("floating-tile-pill");
+    expect(pill).toHaveTextContent("(1, 2)");
+    expect(pill).toHaveTextContent("145");
+    expect(pill).toHaveTextContent(/Gold Vein/i);
+    fireEvent.click(screen.getByRole("button", { name: /close tile inspector/i }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
