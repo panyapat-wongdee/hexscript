@@ -74,30 +74,34 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
 
+    const selectorBtn = screen.getByTestId("puzzle-mission-selector");
+    expect(selectorBtn).toHaveTextContent(/Mission 1 — First Expansion/i);
+    expect(screen.getByTestId("viewport-notice")).toBeInTheDocument();
+
+    // Open mission selector popover
+    fireEvent.click(selectorBtn);
     expect(
-      screen.getByText(/Client-Side Sandbox \(0 Server Slots\)/i)
+      screen.getByRole("option", { name: /Mission 1 — First Expansion/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Mission 1 — First Expansion/i })
+      screen.getByRole("option", { name: /Mission 5 — Tactical Duel/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Mission 5 — Tactical Duel/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Mission 10 — Grandmaster Gauntlet/i })
+      screen.getByRole("option", { name: /Mission 10 — Grandmaster Gauntlet/i })
     ).toBeInTheDocument();
 
-    // Toggle hint
+    // Toggle hint popover
     fireEvent.click(screen.getByRole("button", { name: /show hint/i }));
     expect(screen.getByTestId("puzzle-hints-panel")).toBeInTheDocument();
 
-    // Switch to Mission 2 and back to Mission 1
+    // Switch to Mission 2 and back to Mission 1 via selector popover
     fireEvent.click(
-      screen.getByRole("button", { name: /Mission 2 — Compound Harvest/i })
+      screen.getByRole("option", { name: /Mission 2 — Compound Harvest/i })
     );
     expect(screen.getByText(/Gold Vein 2× Interest/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("puzzle-mission-selector"));
     fireEvent.click(
-      screen.getByRole("button", { name: /Mission 1 — First Expansion/i })
+      screen.getByRole("option", { name: /Mission 1 — First Expansion/i })
     );
 
     // Click Load Outline and then enter Mission 1 full solution and Run Instant
@@ -133,7 +137,7 @@ describe("PuzzleWorkspace (/puzzles)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /step \(\+1 action\)/i }));
     // Only 1 MOVE + 1 TURN_START = 2 events (not double-stepped to INVEST)
-    expect(screen.getByText(/2 events/i)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^log/i })).toHaveTextContent("2");
 
     // Run failing script -> outcome FAILED, editor remains editable & Simulate enabled
     fireEvent.change(editor, { target: { value: "done" } });
@@ -163,12 +167,15 @@ describe("PuzzleWorkspace (/puzzles)", () => {
       target: { value: "move down\ninvest 80\ndone" },
     });
     fireEvent.click(screen.getByRole("button", { name: /step \(\+1 action\)/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /^log/i }));
     expect(screen.getByTestId("action-feed")).toHaveTextContent(/move down/i);
 
-    fireEvent.change(editor, {
+    fireEvent.click(screen.getByRole("tab", { name: /^code$/i }));
+    fireEvent.change(screen.getByLabelText(/hexscript code editor/i), {
       target: { value: "move upright\ninvest 40\ndone" },
     });
     fireEvent.click(screen.getByRole("button", { name: /step \(\+1 action\)/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /^log/i }));
     expect(screen.getByTestId("action-feed")).toHaveTextContent(/move upright/i);
 
     // Mute toggle & Follow Action on HexBoard
@@ -179,9 +186,10 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     ).toBeInTheDocument();
 
     // A11y checks
-    expect(
-      screen.getByRole("button", { name: /Mission 1 — First Expansion/i })
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("puzzle-mission-selector")).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
     const hintBtn = screen.getByRole("button", { name: /show hint/i });
     expect(hintBtn).toHaveAttribute("aria-expanded", "false");
     expect(
@@ -193,7 +201,10 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     );
 
     // Outcome banner has role="status"
-    fireEvent.change(editor, { target: { value: "done" } });
+    fireEvent.click(screen.getByRole("tab", { name: /^code$/i }));
+    fireEvent.change(screen.getByLabelText(/hexscript code editor/i), {
+      target: { value: "done" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /run instant/i }));
     expect(screen.getByTestId("puzzle-outcome-banner")).toHaveAttribute(
       "role",
@@ -227,14 +238,23 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     expect(screen.getByRole("button", { name: /pause/i })).toBeInTheDocument();
   });
 
-  it("renders compact mission selector for mobile and switches missions", () => {
+  it("opens mission selector popover, closes on Escape, and switches Right Pane Code/Log/Ref tabs", () => {
     render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
 
-    const select = screen.getByTestId("mobile-puzzle-mission-select");
-    fireEvent.change(select, { target: { value: "1" } });
-    expect(
-      screen.getByRole("button", { name: /Mission 2 — Compound Harvest/i })
-    ).toHaveAttribute("aria-pressed", "true");
+    const selector = screen.getByTestId("puzzle-mission-selector");
+    fireEvent.click(selector);
+    expect(selector).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(selector).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(selector);
+    fireEvent.click(
+      screen.getByRole("option", { name: /Mission 2 — Compound Harvest/i })
+    );
+    expect(selector).toHaveTextContent(/Mission 2 — Compound Harvest/i);
+
+    fireEvent.click(screen.getByRole("tab", { name: /^ref$/i }));
+    expect(screen.getByTestId("hexscript-cheat-sheet")).toBeInTheDocument();
   });
 
   it("does not hijack Space key when a button or hex tile has focus", () => {
@@ -266,6 +286,7 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     expect(screen.getByText(/ready to run with/i)).toBeInTheDocument();
 
     // Volume slider updates sfxVolume
+    fireEvent.click(screen.getByRole("button", { name: /sound volume settings/i }));
     const volSlider = screen.getByRole("slider", { name: /sound effects volume/i });
     fireEvent.change(volSlider, { target: { value: "40" } });
     expect(window.localStorage.getItem("hexscript.sfxVolume")).toBe("0.4");
@@ -280,7 +301,7 @@ describe("PuzzleWorkspace (/puzzles)", () => {
 
     fireEvent.change(editor, { target: { value: "move down\ninvest 50\ndone" } });
     fireEvent.click(screen.getByRole("button", { name: /simulate/i }));
-    expect(screen.getByTestId("dry-run-preview-panel")).toHaveTextContent("Turn 1");
+    expect(screen.getByTestId("dry-run-preview-panel")).toHaveTextContent("T1");
 
     // Ctrl+Enter originating inside .monaco-editor must not trigger window shortcut
     const monacoWrapper = document.createElement("div");
