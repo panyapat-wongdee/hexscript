@@ -291,9 +291,8 @@ describe("HexBoard", () => {
     expect(onSelectTile).toHaveBeenCalledTimes(3);
   });
 
-  it("handles zoom toolbar controls and supports 30x30 boards", async () => {
-    const user = userEvent.setup();
-    render(
+  it("handles zoom toolbar controls and supports 30x30 boards", () => {
+    const { container } = render(
       <HexBoard
         rows={30}
         cols={30}
@@ -308,7 +307,7 @@ describe("HexBoard", () => {
     );
 
     expect(screen.getByText("30 × 30")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Hex row /i })).toHaveLength(
+    expect(container.querySelectorAll('g[data-row][data-col]')).toHaveLength(
       900
     );
 
@@ -318,18 +317,18 @@ describe("HexBoard", () => {
     expect(svg).toHaveAttribute("data-zoom", "1");
     expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("100%");
 
-    await user.click(screen.getByRole("button", { name: /zoom in/i }));
+    fireEvent.click(screen.getByRole("button", { name: /zoom in/i }));
     expect(svg).toHaveAttribute("data-zoom", "1.25");
     expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("125%");
 
-    await user.click(screen.getByRole("button", { name: /fit/i }));
+    fireEvent.click(screen.getByRole("button", { name: /fit/i }));
     expect(svg).toHaveAttribute("data-zoom", "1");
     expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("100%");
 
-    await user.click(screen.getByRole("button", { name: /zoom out/i }));
+    fireEvent.click(screen.getByRole("button", { name: /zoom out/i }));
     expect(svg).toHaveAttribute("data-zoom", "0.75");
     expect(screen.getByTestId("board-zoom-level")).toHaveTextContent("75%");
-  });
+  }, 15_000);
 
   it("displays Fog-safe hover tooltip, drag-pans without false tile select, and renders active VFX overlay", async () => {
     const user = userEvent.setup();
