@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
 :root {
+  --surface-canvas: #f8fafc;
+  --surface-panel: #ffffff;
+  --surface-elevated: #f1f5f9;
+  --hairline: #cbd5e1;
   --background: #f8fafc;
   --foreground: #09090b;
   --card: #ffffff;
@@ -20,29 +24,33 @@
   --border: #cbd5e1;
   --input: #cbd5e1;
   --ring: #0d9488;
-  --radius: 0.625rem;
+  --radius: 0.5rem;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #090d14;
+  --surface-canvas: #070a0f;
+  --surface-panel: #0d1117;
+  --surface-elevated: #151b24;
+  --hairline: #1e293b;
+  --background: #070a0f;
   --foreground: #f4f6fb;
-  --card: #111827;
+  --card: #0d1117;
   --card-foreground: #f4f6fb;
   --popover: #111827;
   --popover-foreground: #f4f6fb;
   --primary: #14b8a6;
   --primary-foreground: #042f2e;
-  --secondary: #1e293b;
+  --secondary: #151b24;
   --secondary-foreground: #e2e8f0;
-  --muted: #1e293b;
+  --muted: #151b24;
   --muted-foreground: #94a3b8;
   --accent: #134e4a;
   --accent-foreground: #ccfbf1;
   --destructive: #dc2626;
   --destructive-foreground: #fef2f2;
-  --border: #273449;
-  --input: #526582;
+  --border: #1e293b;
+  --input: #334155;
   --ring: #2dd4bf;
 }
 
@@ -106,16 +114,7 @@
 }
 
 .hex-tactical-bg {
-  background-color: var(--background);
-  background-image:
-    radial-gradient(circle at 18% 12%, rgba(20, 184, 166, 0.14), transparent 36%),
-    radial-gradient(circle at 84% 18%, rgba(45, 212, 191, 0.08), transparent 34%),
-    linear-gradient(30deg, rgba(39, 52, 73, 0.18) 12%, transparent 12.5%, transparent 87%, rgba(39, 52, 73, 0.18) 87.5%, rgba(39, 52, 73, 0.18)),
-    linear-gradient(150deg, rgba(39, 52, 73, 0.18) 12%, transparent 12.5%, transparent 87%, rgba(39, 52, 73, 0.18) 87.5%, rgba(39, 52, 73, 0.18)),
-    linear-gradient(30deg, rgba(39, 52, 73, 0.18) 12%, transparent 12.5%, transparent 87%, rgba(39, 52, 73, 0.18) 87.5%, rgba(39, 52, 73, 0.18)),
-    linear-gradient(150deg, rgba(39, 52, 73, 0.18) 12%, transparent 12.5%, transparent 87%, rgba(39, 52, 73, 0.18) 87.5%, rgba(39, 52, 73, 0.18));
-  background-size: 100% 100%, 100% 100%, 48px 84px, 48px 84px, 48px 84px, 48px 84px;
-  background-position: 0 0, 0 0, 0 0, 0 0, 24px 42px, 24px 42px;
+  background-color: var(--surface-canvas);
 }
 
 .hexscript-executing-line {
