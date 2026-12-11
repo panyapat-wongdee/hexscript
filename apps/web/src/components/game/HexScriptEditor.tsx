@@ -83,7 +83,6 @@ export interface HexScriptEditorProps {
   simulationPreview?: TurnSimulationResult | null;
   onClearSimulation?: () => void;
   onSelectSimStep?: (step: SimStep) => void;
-  onViewSimOnBoard?: () => void;
   randomSeedValue?: number;
   onChangeRandomSeed?: (seed: number) => void;
   submitLabelOverride?: string;
@@ -206,7 +205,6 @@ export function HexScriptEditor({
   simulationPreview = null,
   onClearSimulation,
   onSelectSimStep,
-  onViewSimOnBoard,
   randomSeedValue = 0,
   onChangeRandomSeed,
   submitLabelOverride,
