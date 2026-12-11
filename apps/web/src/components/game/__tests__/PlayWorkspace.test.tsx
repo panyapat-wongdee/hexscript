@@ -417,18 +417,16 @@ describe("PlayWorkspace", () => {
 
     expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
     expect(screen.getByTestId("header-room-code")).toHaveTextContent("AB12CD");
-    expect(screen.getByText("1P vs Bot")).toBeInTheDocument();
+    expect(screen.getByText("1P")).toBeInTheDocument();
     expect(screen.getByTestId("header-phase-badge")).toHaveTextContent(
-      "Revision"
+      "Revise"
     );
     expect(screen.getByTestId("header-turn-counters")).toHaveTextContent(
-      "Real Turn 3"
+      "T3/6"
     );
-    expect(screen.getByTestId("header-turn-counters")).toHaveTextContent(
-      "Total Turn 6"
-    );
-    expect(screen.getByTestId("header-timer-unlimited")).toHaveTextContent(
-      "Unlimited"
+    expect(screen.getByTestId("header-timer-unlimited")).toHaveAttribute(
+      "aria-label",
+      "Unlimited timers"
     );
     expect(screen.getByTestId("header-connection-status")).toHaveTextContent(
       "Connected"
@@ -451,7 +449,7 @@ describe("PlayWorkspace", () => {
     expect(seat0Card).toHaveTextContent("(2, 3)");
 
     const seat1Card = screen.getByTestId("player-hud-seat-1");
-    expect(seat1Card).toHaveTextContent("Bot · NORMAL");
+    expect(seat1Card).toHaveTextContent("NORMAL");
 
     // Re-sync button
     await user.click(
@@ -484,7 +482,8 @@ describe("PlayWorkspace", () => {
       { paused: null, speed: "X4" }
     );
 
-    // ActionFeed newest-first + Fog badge + coordinate chip click focuses HexBoard & TileInspector
+    // Switch to Log tab -> ActionFeed newest-first + Fog badge + coordinate chip click focuses HexBoard & floating TileInspector
+    await user.click(screen.getByRole("tab", { name: /^log/i }));
     const feed = screen.getByTestId("action-feed");
     expect(feed).toHaveTextContent("Fog");
     const listItems = feed.querySelectorAll("li");
@@ -494,11 +493,13 @@ describe("PlayWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Focus tile (1, 2)" }));
     expect(screen.getByTestId("highlighted-tile-ring")).toBeInTheDocument();
     expect(screen.getByTestId("selected-tile-ring")).toBeInTheDocument();
-    expect(screen.getByTestId("tile-inspector")).toHaveTextContent(
-      "currow 1, curcol 2"
+    expect(screen.getByTestId("floating-tile-pill")).toHaveTextContent(
+      "(1, 2)"
     );
+    expect(screen.getByTestId("floating-tile-pill")).toHaveTextContent("50");
 
-    // Server error payload populates diagnostics + dismissible banner
+    // Return to Code tab and verify server error payload populates diagnostics + dismissible banner
+    await user.click(screen.getByRole("tab", { name: /^code$/i }));
     act(() => {
       harness.emitError({
         valid: false,
@@ -583,7 +584,7 @@ describe("PlayWorkspace", () => {
       await screen.findByTestId("waiting-opponent-banner")
     ).toHaveTextContent("DUEL22");
     expect(screen.getByTestId("player-hud-seat-1")).toHaveTextContent(
-      "Waiting to join"
+      "Waiting"
     );
 
     // Opponent joined in INIT_PLANNING with Fog-of-War redacted fields
@@ -622,8 +623,8 @@ describe("PlayWorkspace", () => {
     ).not.toBeInTheDocument();
     const rivalHud = screen.getByTestId("player-hud-seat-1");
     expect(rivalHud).toHaveTextContent("Fog");
-    expect(rivalHud).toHaveTextContent("Hidden");
-    expect(rivalHud).toHaveTextContent("Ready");
+    expect(rivalHud).toHaveTextContent("—");
+    expect(within(rivalHud).getByLabelText("Plan ready")).toBeInTheDocument();
   });
 
   it("enforces server playback permission rules for Seat 0 vs Seat 1 in 2P Online", () => {
@@ -817,7 +818,10 @@ describe("PlayWorkspace", () => {
       />
     );
 
-    expect(screen.getByTestId("header-timer-status")).toHaveTextContent(/timed/i);
+    expect(screen.getByTestId("header-timer-status")).toHaveAttribute(
+      "title",
+      expect.stringMatching(/timed/i)
+    );
     expect(screen.queryByTestId("header-timer-unlimited")).not.toBeInTheDocument();
 
     act(() => {
@@ -1001,8 +1005,8 @@ describe("PlayWorkspace", () => {
       screen.getByRole("button", { name: /re-apply plan/i })
     ).toBeDisabled();
     expect(
-      screen.getByText(/submission is locked until your turn/i)
-    ).toBeInTheDocument();
+      screen.getByTestId("editor-lock-indicator")
+    ).toHaveAttribute("title", expect.stringMatching(/submission is locked until your turn/i));
     expect(screen.getByTestId("player-hud-seat-1")).toHaveAttribute(
       "data-active-turn",
       "true"
@@ -1549,7 +1553,7 @@ describe("PlayWorkspace", () => {
     await user.click(screen.getByRole("button", { name: /rematch \(keep room\)/i }));
     await waitFor(() => {
       expect(mockRematchRoom).toHaveBeenCalledWith("OVER99", "tok-over-0");
-      expect(screen.getByTestId("header-phase-badge")).toHaveTextContent("Initial Planning");
+      expect(screen.getByTestId("header-phase-badge")).toHaveTextContent("Init");
     });
 
     unmount();
@@ -1612,6 +1616,7 @@ describe("PlayWorkspace", () => {
     );
 
     expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /quick emotes/i }));
     await user.click(screen.getByRole("button", { name: /emote glhf/i }));
     expect(harness.publishSpy).toHaveBeenCalledWith("/app/rooms/EMT2P/emote", {
       emote: "GLHF",
@@ -1760,7 +1765,7 @@ describe("PlayWorkspace", () => {
     );
 
     expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
-    expect(screen.getByText(/disconnected\s*·\s*forfeit in/i)).toBeInTheDocument();
+    expect(screen.getByTitle(/disconnected\s*·\s*forfeit in/i)).toBeInTheDocument();
     expect(screen.getByText(/closes in/i)).toBeInTheDocument();
   });
 
@@ -2314,10 +2319,11 @@ describe("PlayWorkspace", () => {
       />
     );
 
-    expect(await screen.findByTestId("header-phase-badge")).toHaveTextContent("Initial Planning");
-    expect(screen.getByTestId("player-hud-cards")).toHaveTextContent(/center hp/i);
+    expect(await screen.findByTestId("header-phase-badge")).toHaveTextContent("Init");
+    expect(screen.getByTestId("player-hud-cards")).toHaveTextContent("250");
 
-    // Filter ActionFeed by Combat
+    // Switch to Log tab & filter ActionFeed by Combat
+    await user.click(screen.getByRole("tab", { name: /^log/i }));
     const feed = screen.getByTestId("action-feed");
     await user.click(within(feed).getByRole("button", { name: /^combat$/i }));
     expect(feed).toHaveTextContent("Shot enemy");
@@ -2329,7 +2335,7 @@ describe("PlayWorkspace", () => {
     expect(feed).not.toHaveTextContent("Shot enemy");
   });
 
-  it("switches mobile Board/Code/Intel tabs while preserving draftPlan and renders sticky mobile bar", async () => {
+  it("renders ViewportNotice and switches Right Pane Code/Log/Ref tabs while preserving draftPlan", async () => {
     const user = userEvent.setup();
     saveSeatSession({
       roomId: "MOB01",
@@ -2348,13 +2354,17 @@ describe("PlayWorkspace", () => {
       />
     );
 
-    const tabBar = await screen.findByTestId("mobile-workspace-tabs");
-    expect(screen.getByTestId("mobile-sticky-action-bar")).toBeInTheDocument();
+    expect(await screen.findByTestId("viewport-notice")).toBeInTheDocument();
+    expect(screen.queryByTestId("mobile-workspace-tabs")).not.toBeInTheDocument();
+    const tabBar = screen.getByTestId("cockpit-right-tabs");
 
     const editor = screen.getByLabelText(/hexscript code editor/i);
     fireEvent.change(editor, { target: { value: "move up\ndone" } });
 
-    await user.click(within(tabBar).getByRole("tab", { name: /^intel$/i }));
+    await user.click(within(tabBar).getByRole("tab", { name: /^ref$/i }));
+    expect(screen.getByTestId("hexscript-cheat-sheet")).toBeInTheDocument();
+    await user.click(within(tabBar).getByRole("tab", { name: /^log/i }));
+    expect(screen.getByTestId("action-feed")).toBeInTheDocument();
     await user.click(within(tabBar).getByRole("tab", { name: /^code$/i }));
 
     expect(screen.getByLabelText(/hexscript code editor/i)).toHaveValue("move up\ndone");
@@ -2558,7 +2568,7 @@ describe("PlayWorkspace", () => {
 
     render(<PlayWorkspace roomId="CTRL01" store={store} skipLocalMonacoBootstrap />);
 
-    expect(await screen.findByText("Control 1/2")).toBeInTheDocument();
+    expect(await screen.findByText("Ctrl 1/2")).toBeInTheDocument();
   });
 
   it("shows Reconnect button and non-spinning disconnected state when connectionStatus is disconnected without room", async () => {
@@ -2593,7 +2603,7 @@ describe("PlayWorkspace", () => {
     expect(screen.getByRole("button", { name: /reconnect/i })).toBeInTheDocument();
   });
 
-  it("wires aria-controls and ArrowLeft/ArrowRight keyboard navigation on mobile workspace tabs", async () => {
+  it("wires aria-controls and ArrowLeft/ArrowRight keyboard navigation on Right Pane cockpit tabs", async () => {
     const base = makeRoom({
       roomId: "MOB01",
       mode: "ONE_PLAYER_BOT",
@@ -2611,66 +2621,51 @@ describe("PlayWorkspace", () => {
 
     render(<PlayWorkspace roomId="MOB01" store={store} skipLocalMonacoBootstrap />);
 
-    const boardTab = await screen.findByRole("tab", { name: "Board" });
-    const codeTab = screen.getByRole("tab", { name: "Code" });
-    expect(boardTab).toHaveAttribute("aria-controls", "mobile-panel-board");
-    expect(boardTab).toHaveAttribute("aria-selected", "true");
+    const codeTab = await screen.findByRole("tab", { name: /^code$/i });
+    const logTab = screen.getByRole("tab", { name: /^log/i });
+    expect(codeTab).toHaveAttribute("aria-controls", "cockpit-panel-code");
+    expect(codeTab).toHaveAttribute("aria-selected", "true");
 
-    boardTab.focus();
-    fireEvent.keyDown(boardTab, { key: "ArrowRight" });
+    codeTab.focus();
+    fireEvent.keyDown(codeTab, { key: "ArrowRight" });
+    expect(logTab).toHaveAttribute("aria-selected", "true");
+    expect(logTab).toHaveFocus();
+
+    fireEvent.keyDown(logTab, { key: "ArrowLeft" });
     expect(codeTab).toHaveAttribute("aria-selected", "true");
     expect(codeTab).toHaveFocus();
-
-    fireEvent.keyDown(codeTab, { key: "ArrowLeft" });
-    expect(boardTab).toHaveAttribute("aria-selected", "true");
-    expect(boardTab).toHaveFocus();
   });
 
-  it("renders ServerWakeupOverlay when reconnecting an already-loaded room and omits desktop tabpanel roles", async () => {
+  it("renders ServerWakeupOverlay when reconnecting an already-loaded room without mobile chrome", async () => {
     const base = makeRoom({
       roomId: "WAKE02",
       mode: "ONE_PLAYER_BOT",
       phase: "REVISION",
       viewerSeat: 0,
     });
-    const prevMatchMedia = window.matchMedia;
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query === "(min-width: 1024px)",
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    }));
-    try {
-      const { store } = createHarness(base);
-      saveSeatSession({
-        roomId: "WAKE02",
-        seatToken: "tok-wake",
-        seatIndex: 0,
-        mode: "ONE_PLAYER_BOT",
-        playerName: "Commander 1",
-      });
+    const { store } = createHarness(base);
+    saveSeatSession({
+      roomId: "WAKE02",
+      seatToken: "tok-wake",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Commander 1",
+    });
 
-      render(<PlayWorkspace roomId="WAKE02" store={store} skipLocalMonacoBootstrap />);
-      await screen.findByTestId("hex-board-scroll-container");
+    render(<PlayWorkspace roomId="WAKE02" store={store} skipLocalMonacoBootstrap />);
+    await screen.findByTestId("hex-board-scroll-container");
 
-      // Desktop viewport must not expose orphaned tabpanel roles tied to hidden mobile tabs
-      expect(screen.queryAllByRole("tabpanel")).toHaveLength(0);
+    expect(screen.queryByTestId("mobile-workspace-tabs")).not.toBeInTheDocument();
+    expect(screen.getByRole("tablist", { name: /workspace tools/i })).toBeInTheDocument();
 
-      // Simulate wakingUp while room is already hydrated (preserveState: true)
-      act(() => {
-        store.setState({ wakingUp: true, wakeElapsedMs: 5_000 });
-      });
-      expect(screen.getByRole("dialog")).toBeInTheDocument();
-    } finally {
-      window.matchMedia = prevMatchMedia;
-    }
+    // Simulate wakingUp while room is already hydrated (preserveState: true)
+    act(() => {
+      store.setState({ wakingUp: true, wakeElapsedMs: 5_000 });
+    });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("switches to Code tab on mobile Quick Simulate error and shows Revise (-revCost) on dirty REVISION", async () => {
+  it("shows Revise (-revCost) on dirty REVISION and toggles Zen editor expansion", async () => {
     const base = makeRoom({
       roomId: "MOB01",
       mode: "ONE_PLAYER_BOT",
@@ -2689,18 +2684,23 @@ describe("PlayWorkspace", () => {
     });
 
     render(<PlayWorkspace roomId="MOB01" store={store} skipLocalMonacoBootstrap />);
-    await screen.findByTestId("mobile-sticky-action-bar");
+    await screen.findByTestId("editor-action-footer");
 
     act(() => {
-      store.getState().setDraftPlan("invalid_kw ???");
+      store.getState().setDraftPlan("move up\ndone");
     });
 
-    const stickyBar = screen.getByTestId("mobile-sticky-action-bar");
-    expect(stickyBar).toHaveTextContent(`Revise (-${base.config.revCost})`);
+    expect(screen.getByTestId("editor-action-footer")).toHaveTextContent(
+      `Revise Plan (-${base.config.revCost} budget)`
+    );
 
-    const quickSimBtn = screen.getByRole("button", { name: "Quick Simulate" });
-    fireEvent.click(quickSimBtn);
-    expect(screen.getByRole("tab", { name: "Code" })).toHaveAttribute("aria-selected", "true");
+    const expandBtn = screen.getByRole("button", { name: /expand editor/i });
+    expect(expandBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(expandBtn);
+    expect(screen.getByRole("button", { name: /collapse editor/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
   });
 
   it("auto-recovers on window online and visibilitychange for non-fatal sessions and skips fatal ones", async () => {

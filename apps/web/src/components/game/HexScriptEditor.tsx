@@ -767,7 +767,12 @@ export function HexScriptEditor({
                 : ""}
               {(viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit) !== undefined &&
               (viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit) !== null
-                ? ` · dep ${viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit}`
+                ? ` · deposit ${viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit}`
+                : ""}
+              {viewerTelemetry.crewDeposit !== undefined &&
+              viewerTelemetry.centerDeposit !== undefined &&
+              viewerTelemetry.centerDeposit !== null
+                ? ` · center ${viewerTelemetry.centerDeposit}`
                 : ""}
             </span>
           )}

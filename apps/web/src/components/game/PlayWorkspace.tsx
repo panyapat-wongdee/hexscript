@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Eye, Loader2, RefreshCw, WifiOff, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, Code2, Eye, Loader2, RefreshCw, ScrollText, WifiOff, X } from "lucide-react";
 import type { StoreApi, UseBoundStore } from "zustand";
 import { ActionFeed } from "@/components/game/ActionFeed";
 import { type BoardVfxEffect, HexBoard } from "@/components/game/HexBoard";
+import { HexScriptCheatSheet } from "@/components/game/HexScriptCheatSheet";
 import { HexScriptEditor } from "@/components/game/HexScriptEditor";
 import { MatchHeader } from "@/components/game/MatchHeader";
 import { PlaybackControls } from "@/components/game/PlaybackControls";
@@ -21,6 +22,7 @@ import { ServerWakeupOverlay } from "@/components/lobby/ServerWakeupOverlay";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ViewportNotice } from "@/components/ui/viewport-notice";
 import {
   closeRoom,
   continueVsBot,
@@ -267,26 +269,13 @@ function RoomContent({
       setGameOverDismissedKey(null);
     }
   }
-  const [mobileTab, setMobileTab] = useState<"board" | "code" | "intel">("board");
+  const [rightTab, setRightTab] = useState<"code" | "log" | "ref">(
+    room.viewerSeat < 0 ? "log" : "code"
+  );
+  const [editorExpanded, setEditorExpanded] = useState(false);
   const [spaceDirtyGuardOpen, setSpaceDirtyGuardOpen] = useState(false);
   const [urgentTimerAnnouncement, setUrgentTimerAnnouncement] = useState("");
   const lastAnnouncedThresholdRef = useRef<number | null>(null);
-  const hasMounted = useIsClient();
-  const isDesktopViewport = useSyncExternalStore(
-    (onStoreChange) => {
-      if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-        return () => {};
-      }
-      const mql = window.matchMedia("(min-width: 1024px)");
-      mql.addEventListener?.("change", onStoreChange);
-      return () => mql.removeEventListener?.("change", onStoreChange);
-    },
-    () =>
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(min-width: 1024px)").matches,
-    () => false
-  );
   const [simulationState, setSimulationState] = useState<{
     draft: string;
     phase: string;
@@ -380,13 +369,6 @@ function RoomContent({
     return runSimulation(simRandomSeed);
   };
 
-  const handleMobileSimulate = () => {
-    const result = runSimulation(simRandomSeed);
-    if (!result.valid || Boolean(result.runtimeError) || Boolean(result.revCostInsufficient)) {
-      setMobileTab("code");
-    }
-  };
-
   const handleChangeSimRandomSeed = (nextSeed: number) => {
     setSimRandomSeed(nextSeed);
     if (activeSimulationPreview !== null) {
@@ -432,16 +414,16 @@ function RoomContent({
     canControlPlayback &&
     !(room.mode === "TWO_PLAYER_ONLINE" && !room.config.unlimitedTimers);
 
-  const effectiveMobileTab = isSpectator && mobileTab === "code" ? "board" : mobileTab;
-  const mobileTabItems = isSpectator
+  const effectiveRightTab = isSpectator && rightTab === "code" ? "log" : rightTab;
+  const rightTabItems = isSpectator
     ? ([
-        { id: "board", label: "Board" },
-        { id: "intel", label: "Intel" },
+        { id: "log", label: "Log" },
+        { id: "ref", label: "Ref" },
       ] as const)
     : ([
-        { id: "board", label: "Board" },
         { id: "code", label: "Code" },
-        { id: "intel", label: "Intel" },
+        { id: "log", label: "Log" },
+        { id: "ref", label: "Ref" },
       ] as const);
 
   const recentScriptError = (() => {
@@ -458,11 +440,14 @@ function RoomContent({
     return null;
   })();
 
-  const selectedTileView = selectedTile
-    ? room.tiles.find(
-        (t) => t.row === selectedTile.row && t.col === selectedTile.col
-      )
-    : undefined;
+  const handleInsertSnippet = (snippet: string) => {
+    if (isSpectator || room.phase === "GAME_OVER") {
+      return;
+    }
+    const prefix = draftPlan.trim().length === 0 ? "" : draftPlan.endsWith("\n") ? "" : "\n";
+    onChangeDraft(`${draftPlan}${prefix}${snippet}`);
+    setRightTab("code");
+  };
 
   const politeAnnouncement = `Room ${room.roomId}. Phase ${room.phase.replaceAll("_", " ")}. Real turn ${room.realTurn}. Connection ${connectionStatus}.`;
 
@@ -563,7 +548,7 @@ function RoomContent({
   return (
     <main
       id="main-content"
-      className="hex-tactical-bg min-h-dvh px-4 py-4 lg:px-6 lg:py-5"
+      className="bg-[var(--surface-canvas)]"
       data-testid="play-workspace"
     >
       <div className="sr-only" aria-live="polite" aria-atomic="true">
@@ -572,7 +557,10 @@ function RoomContent({
       <div className="sr-only" aria-live="assertive" aria-atomic="true">
         {urgentTimerAnnouncement}
       </div>
-      <div className="mx-auto max-w-[1600px] space-y-4">
+
+      <ViewportNotice title="Arena" />
+
+      <div className="hidden h-dvh flex-col overflow-hidden bg-[var(--surface-canvas)] md:flex">
         <MatchHeader
           roomId={room.roomId}
           mode={room.mode}
@@ -607,18 +595,18 @@ function RoomContent({
           <div
             role="alert"
             data-testid="workspace-error-banner"
-            className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-destructive/60 bg-destructive/15 px-4 py-3 text-sm text-destructive-foreground"
+            className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/60 bg-destructive/15 px-3 py-1.5 text-xs text-destructive-foreground"
           >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <div>
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+              <span>
                 {errorBanner.code && (
-                  <span className="mr-2 font-mono text-xs font-semibold uppercase text-rose-300">
+                  <span className="mr-1.5 font-mono font-semibold uppercase text-rose-300">
                     [{errorBanner.code}]
                   </span>
                 )}
-                <span>{errorBanner.message}</span>
-              </div>
+                {errorBanner.message}
+              </span>
             </div>
             <div className="flex items-center gap-2">
               {fatalSessionError && onResetInvalidSession && (
@@ -626,6 +614,7 @@ function RoomContent({
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="h-7 px-2 text-xs"
                   onClick={onResetInvalidSession}
                 >
                   Clear Local Seat &amp; Rejoin
@@ -634,25 +623,28 @@ function RoomContent({
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="icon"
+                className="h-7 w-7"
                 onClick={onClearError}
                 aria-label="Dismiss error"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
         )}
 
         {room.phase === "LOBBY" && (
-          <WaitingOpponentBanner
-            roomId={room.roomId}
-            canConvertToBot={
-              room.viewerSeat === 0 && room.mode === "TWO_PLAYER_ONLINE"
-            }
-            convertingToBot={convertingToBot}
-            onConvertToBot={onConvertToBot}
-          />
+          <div className="shrink-0 border-b border-border bg-[var(--surface-panel)] px-3 py-2">
+            <WaitingOpponentBanner
+              roomId={room.roomId}
+              canConvertToBot={
+                room.viewerSeat === 0 && room.mode === "TWO_PLAYER_ONLINE"
+              }
+              convertingToBot={convertingToBot}
+              onConvertToBot={onConvertToBot}
+            />
+          </div>
         )}
 
         {room.phase === "GAME_OVER" && (
@@ -687,16 +679,17 @@ function RoomContent({
           <div
             role="alert"
             data-testid="space-dirty-guard-banner"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 px-4 py-2.5 text-xs text-amber-100"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-xs text-amber-100"
           >
             <span className="inline-flex items-center gap-1.5">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-              You have unsaved script edits — revise your plan or run the previous plan anyway?
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+              Unsaved script edits — revise your plan or run the previous plan anyway?
             </span>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Button
                 type="button"
                 size="sm"
+                className="h-7 px-2.5 text-xs"
                 onClick={() => {
                   setSpaceDirtyGuardOpen(false);
                   onSubmitPlan();
@@ -708,7 +701,7 @@ function RoomContent({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="border-amber-500/50 text-amber-100 hover:bg-amber-500/20"
+                className="h-7 border-amber-500/50 px-2 text-xs text-amber-100 hover:bg-amber-500/20"
                 onClick={() => {
                   setSpaceDirtyGuardOpen(false);
                   onExecuteTurn();
@@ -720,6 +713,7 @@ function RoomContent({
                 type="button"
                 size="sm"
                 variant="ghost"
+                className="h-7 px-2 text-xs"
                 onClick={() => setSpaceDirtyGuardOpen(false)}
               >
                 Cancel
@@ -728,89 +722,27 @@ function RoomContent({
           </div>
         )}
 
-        {!isSpectator && viewerPlayer && (
+        <div className="flex min-h-0 flex-1 overflow-hidden">
           <div
-            data-testid="mobile-compact-hud"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-card/90 px-3 py-1.5 font-mono text-xs tabular-nums lg:hidden"
+            className={cn(
+              "flex min-w-0 flex-col border-r border-border transition-[width] duration-200",
+              editorExpanded ? "w-[35%]" : "w-[58%] lg:w-[60%]"
+            )}
           >
-            <span>
-              <span className="text-muted-foreground">Budget: </span>
-              <strong className="text-foreground">
-                {viewerPlayer.budget !== null
-                  ? viewerPlayer.budget.toLocaleString("en-US")
-                  : "Fog"}
-              </strong>
-            </span>
-            <span>
-              <span className="text-muted-foreground">Regions: </span>
-              <strong className="text-foreground">
-                {viewerPlayer.ownedRegionCount ?? "?"}
-              </strong>
-            </span>
-            <span>
-              <span className="text-muted-foreground">Center HP: </span>
-              <strong className="text-foreground">
-                {centerTile && centerTile.visibility !== "FOG" && centerTile.deposit !== null
-                  ? centerTile.deposit.toLocaleString("en-US")
-                  : "—"}
-              </strong>
-            </span>
-          </div>
-        )}
+            <PlayerHudCards
+              players={room.players}
+              viewerSeat={room.viewerSeat}
+              activeSeatIndex={room.activeSeatIndex}
+              phase={room.phase}
+              clockOffsetMs={clockOffsetMs}
+              tiles={room.tiles}
+              initCenterDeposit={room.config.initCenterDeposit}
+              territoryControlStreak={room.territoryControlStreak}
+              territoryControlPercent={room.config.territoryWinPercent}
+              onFocusTile={onFocusTile}
+            />
 
-        <div
-          data-testid="mobile-workspace-tabs"
-          className={cn(
-            "grid gap-1.5 rounded-lg border border-border bg-card/85 p-1 lg:hidden",
-            isSpectator ? "grid-cols-2" : "grid-cols-3"
-          )}
-          role="tablist"
-          aria-label="Mobile workspace sections"
-        >
-          {mobileTabItems.map((tab, index, allTabs) => (
-            <Button
-              key={tab.id}
-              id={`mobile-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={effectiveMobileTab === tab.id}
-              aria-controls={`mobile-panel-${tab.id}`}
-              tabIndex={effectiveMobileTab === tab.id ? 0 : -1}
-              size="sm"
-              variant={effectiveMobileTab === tab.id ? "default" : "ghost"}
-              onClick={() => setMobileTab(tab.id)}
-              onKeyDown={(event) => {
-                let nextIndex: number | null = null;
-                if (event.key === "ArrowRight") {
-                  nextIndex = (index + 1) % allTabs.length;
-                } else if (event.key === "ArrowLeft") {
-                  nextIndex = (index - 1 + allTabs.length) % allTabs.length;
-                } else if (event.key === "Home") {
-                  nextIndex = 0;
-                } else if (event.key === "End") {
-                  nextIndex = allTabs.length - 1;
-                }
-                if (nextIndex !== null) {
-                  event.preventDefault();
-                  const nextTab = allTabs[nextIndex];
-                  setMobileTab(nextTab.id);
-                  document.getElementById(`mobile-tab-${nextTab.id}`)?.focus();
-                }
-              }}
-            >
-              {tab.label}
-            </Button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-          <div className="space-y-4 lg:col-span-7">
-            <div
-              id="mobile-panel-board"
-              role={hasMounted && !isDesktopViewport ? "tabpanel" : undefined}
-              aria-labelledby={hasMounted && !isDesktopViewport ? "mobile-tab-board" : undefined}
-              className={cn(effectiveMobileTab === "board" ? "block space-y-2.5" : "hidden lg:block")}
-            >
+            <div className="relative min-h-0 flex-1 overflow-hidden">
               <HexBoard
                 rows={room.rows}
                 cols={room.cols}
@@ -826,191 +758,110 @@ function RoomContent({
                 simulationPreview={activeSimulationPreview}
                 followAction={followAction}
                 onToggleFollowAction={onToggleFollowAction}
+                floatingBottomLeft={
+                  <TileInspector
+                    variant="floating"
+                    selectedTile={selectedTile}
+                    tiles={room.tiles}
+                    players={room.players}
+                    viewerSeat={room.viewerSeat}
+                    onClose={() => onSelectTile(null)}
+                  />
+                }
               />
-
-              {activeSimulationPreview && (
-                <div
-                  data-testid="mobile-board-sim-strip"
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500/40 bg-cyan-950/25 px-3 py-2 font-mono text-xs tabular-nums lg:hidden"
-                >
-                  <span className="text-cyan-200">
-                    Sim: {activeSimulationPreview.steps.length} steps · Budget{" "}
-                    {activeSimulationPreview.endBudget.toLocaleString("en-US")}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-8 px-2 text-xs"
-                      onClick={() => setMobileTab("code")}
-                    >
-                      Details
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 px-2 text-xs"
-                      onClick={() => setSimulationState(null)}
-                    >
-                      Clear
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {selectedTile && (
-                <div
-                  data-testid="mobile-selected-tile-pill"
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card/95 px-3 py-2 text-xs lg:hidden"
-                >
-                  <span className="truncate font-mono tabular-nums text-foreground">
-                    Tile ({selectedTile.row}, {selectedTile.col})
-                    {selectedTileView && selectedTileView.visibility !== "FOG"
-                      ? ` · ${selectedTileView.visibility} · Deposit ${selectedTileView.deposit ?? 0}`
-                      : " · Hidden in Fog"}
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 shrink-0 px-2.5 text-xs"
-                    onClick={() => setMobileTab("intel")}
-                  >
-                    Inspect
-                  </Button>
-                </div>
-              )}
             </div>
 
             {!isSpectator && (
-              <div
-                id="mobile-panel-intel"
-                role={hasMounted && !isDesktopViewport ? "tabpanel" : undefined}
-                aria-labelledby={hasMounted && !isDesktopViewport ? "mobile-tab-intel" : undefined}
-                className={cn(
-                  "grid-cols-1 gap-4 md:grid-cols-2",
-                  effectiveMobileTab === "intel" ? "grid" : "hidden lg:grid"
-                )}
-              >
-                <TileInspector
-                  selectedTile={selectedTile}
-                  tiles={room.tiles}
-                  players={room.players}
-                  viewerSeat={room.viewerSeat}
-                />
-                <ActionFeed
-                  events={room.recentEvents}
-                  players={room.players}
-                  viewerSeat={room.viewerSeat}
-                  onFocusTile={onFocusTile}
-                />
-              </div>
+              <PlaybackControls
+                mode={room.mode}
+                phase={room.phase}
+                viewerSeat={room.viewerSeat}
+                activeSeatIndex={room.activeSeatIndex}
+                paused={room.paused}
+                speed={room.speed}
+                autoPlay={viewerPlayer?.autoPlay ?? false}
+                unlimitedTimers={room.config.unlimitedTimers}
+                isDirty={isDirty}
+                revCost={room.config.revCost}
+                onRevisePlan={onSubmitPlan}
+                onExecuteTurn={onExecuteTurn}
+                onSetAutoPlay={onSetAutoPlay}
+                onSetPlayback={onSetPlayback}
+                onStepPlayback={onStepPlayback}
+              />
             )}
           </div>
 
-          <div className="space-y-4 lg:col-span-5">
-            <div className={cn(effectiveMobileTab === "intel" ? "block" : "hidden lg:block")}>
-              <PlayerHudCards
-                players={room.players}
-                viewerSeat={room.viewerSeat}
-                activeSeatIndex={room.activeSeatIndex}
-                phase={room.phase}
-                clockOffsetMs={clockOffsetMs}
-                tiles={room.tiles}
-                initCenterDeposit={room.config.initCenterDeposit}
-                territoryControlStreak={room.territoryControlStreak}
-                territoryControlPercent={room.config.territoryWinPercent}
-                onFocusTile={onFocusTile}
-              />
-            </div>
-
-            {isSpectator && (
-              <div
-                id="mobile-panel-intel"
-                role={hasMounted && !isDesktopViewport ? "tabpanel" : undefined}
-                aria-labelledby={hasMounted && !isDesktopViewport ? "mobile-tab-intel" : undefined}
-                className={cn(
-                  "space-y-4",
-                  effectiveMobileTab === "intel" ? "block" : "hidden lg:block"
-                )}
-              >
-                <Card
-                  className="border-sky-500/30 bg-card/90"
-                  data-testid="spectator-readonly-panel"
-                >
-                  <CardContent className="space-y-2 p-4 text-sm">
-                    <div className="flex items-center gap-2 font-semibold text-sky-300">
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                      Read-Only Spectator View
-                    </div>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      {room.mode === "TWO_PLAYER_ONLINE" &&
-                      room.config.fogOfWar &&
-                      room.phase !== "GAME_OVER" &&
-                      !room.allowSpectators
-                        ? "Fog of War Active — Full board reveals at Game Over."
-                        : room.allowSpectators && room.config.fogOfWar && room.phase !== "GAME_OVER"
-                          ? "Open Observer — Viewing full un-fogged board. Construction plans and private script internals stay hidden until Game Over."
-                          : "Watching live territory, crew positions, and combat telemetry. Construction plans and private script internals stay hidden until Game Over."}
-                    </p>
-                  </CardContent>
-                </Card>
-                <TileInspector
-                  selectedTile={selectedTile}
-                  tiles={room.tiles}
-                  players={room.players}
-                  viewerSeat={room.viewerSeat}
-                />
-                <ActionFeed
-                  events={room.recentEvents}
-                  players={room.players}
-                  viewerSeat={room.viewerSeat}
-                  onFocusTile={onFocusTile}
-                />
-              </div>
-            )}
-
+          <div className="flex min-w-0 flex-1 flex-col bg-[var(--surface-panel)]">
             <div
-              className={cn(
-                effectiveMobileTab === "code" ||
-                  (effectiveMobileTab === "board" &&
-                    (room.phase === "EXECUTING" || room.paused))
-                  ? "block"
-                  : "hidden lg:block"
-              )}
+              role="tablist"
+              aria-label="Workspace tools"
+              data-testid="cockpit-right-tabs"
+              className="flex h-9 shrink-0 items-center justify-between border-b border-border bg-[var(--surface-panel)] px-2"
             >
-              {!isSpectator && (
-                <PlaybackControls
-                  mode={room.mode}
-                  phase={room.phase}
-                  viewerSeat={room.viewerSeat}
-                  activeSeatIndex={room.activeSeatIndex}
-                  paused={room.paused}
-                  speed={room.speed}
-                  autoPlay={viewerPlayer?.autoPlay ?? false}
-                  unlimitedTimers={room.config.unlimitedTimers}
-                  isDirty={isDirty}
-                  revCost={room.config.revCost}
-                  onRevisePlan={onSubmitPlan}
-                  onExecuteTurn={onExecuteTurn}
-                  onSetAutoPlay={onSetAutoPlay}
-                  onSetPlayback={onSetPlayback}
-                  onStepPlayback={onStepPlayback}
-                />
-              )}
+              <div className="flex items-center gap-1">
+                {rightTabItems.map((tab, index, allTabs) => {
+                  const isActive = effectiveRightTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      id={`cockpit-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-controls={`cockpit-panel-${tab.id}`}
+                      tabIndex={isActive ? 0 : -1}
+                      onClick={() => setRightTab(tab.id)}
+                      onKeyDown={(event) => {
+                        let nextIndex: number | null = null;
+                        if (event.key === "ArrowRight") {
+                          nextIndex = (index + 1) % allTabs.length;
+                        } else if (event.key === "ArrowLeft") {
+                          nextIndex = (index - 1 + allTabs.length) % allTabs.length;
+                        } else if (event.key === "Home") {
+                          nextIndex = 0;
+                        } else if (event.key === "End") {
+                          nextIndex = allTabs.length - 1;
+                        }
+                        if (nextIndex !== null) {
+                          event.preventDefault();
+                          const nextTab = allTabs[nextIndex]!;
+                          setRightTab(nextTab.id);
+                          document.getElementById(`cockpit-tab-${nextTab.id}`)?.focus();
+                        }
+                      }}
+                      className={cn(
+                        "inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        isActive
+                          ? "bg-[var(--surface-elevated)] text-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {tab.id === "code" ? (
+                        <Code2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      ) : tab.id === "log" ? (
+                        <ScrollText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      ) : (
+                        <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      )}
+                      {tab.label}
+                      {tab.id === "log" && room.recentEvents.length > 0 && (
+                        <span className="rounded bg-[var(--surface-canvas)] px-1 font-mono text-[10px] tabular-nums text-muted-foreground">
+                          {room.recentEvents.length}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {!isSpectator && (
+            {effectiveRightTab === "code" && !isSpectator && (
               <div
-                id="mobile-panel-code"
-                role={hasMounted && !isDesktopViewport ? "tabpanel" : undefined}
-                aria-labelledby={hasMounted && !isDesktopViewport ? "mobile-tab-code" : undefined}
-                className={cn(
-                  "space-y-4",
-                  effectiveMobileTab === "code" ? "block" : "hidden lg:block"
-                )}
+                id="cockpit-panel-code"
+                role="tabpanel"
+                aria-labelledby="cockpit-tab-code"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
               >
                 <HexScriptEditor
                   value={draftPlan}
@@ -1033,10 +884,13 @@ function RoomContent({
                   simulationPreview={activeSimulationPreview}
                   onClearSimulation={() => setSimulationState(null)}
                   onSelectSimStep={(step) => onFocusTile(step.to)}
-                  onViewSimOnBoard={() => setMobileTab("board")}
                   randomSeedValue={simRandomSeed}
                   onChangeRandomSeed={handleChangeSimRandomSeed}
                   recentScriptError={recentScriptError}
+                  fillHeight={true}
+                  hideCheatSheetButton={true}
+                  expanded={editorExpanded}
+                  onToggleExpand={() => setEditorExpanded((prev) => !prev)}
                   viewerTelemetry={
                     viewerPlayer
                       ? {
@@ -1051,44 +905,62 @@ function RoomContent({
                 />
               </div>
             )}
+
+            {effectiveRightTab === "log" && (
+              <div
+                id="cockpit-panel-log"
+                role="tabpanel"
+                aria-labelledby="cockpit-tab-log"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+              >
+                {isSpectator && (
+                  <div
+                    data-testid="spectator-readonly-panel"
+                    className="shrink-0 border-b border-sky-500/30 bg-sky-950/20 px-3 py-2 text-xs"
+                  >
+                    <div className="flex items-center gap-1.5 font-semibold text-sky-300">
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      Read-Only Spectator View
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+                      {room.mode === "TWO_PLAYER_ONLINE" &&
+                      room.config.fogOfWar &&
+                      room.phase !== "GAME_OVER" &&
+                      !room.allowSpectators
+                        ? "Fog of War Active — Full board reveals at Game Over."
+                        : room.allowSpectators &&
+                            room.config.fogOfWar &&
+                            room.phase !== "GAME_OVER"
+                          ? "Open Observer — Viewing full un-fogged board. Construction plans and private script internals stay hidden until Game Over."
+                          : "Watching live territory, crew positions, and combat telemetry. Construction plans and private script internals stay hidden until Game Over."}
+                    </p>
+                  </div>
+                )}
+                <ActionFeed
+                  borderless={true}
+                  events={room.recentEvents}
+                  players={room.players}
+                  viewerSeat={room.viewerSeat}
+                  onFocusTile={onFocusTile}
+                />
+              </div>
+            )}
+
+            {effectiveRightTab === "ref" && (
+              <div
+                id="cockpit-panel-ref"
+                role="tabpanel"
+                aria-labelledby="cockpit-tab-ref"
+                className="min-h-0 flex-1 overflow-y-auto p-3"
+              >
+                <HexScriptCheatSheet
+                  readOnly={isSpectator || room.phase === "GAME_OVER"}
+                  onInsertSnippet={handleInsertSnippet}
+                />
+              </div>
+            )}
           </div>
         </div>
-
-        {!isSpectator && room.phase !== "GAME_OVER" && (
-          <div
-            data-testid="mobile-sticky-action-bar"
-            className="sticky bottom-2 z-20 flex items-center justify-between gap-2 rounded-lg border border-border bg-card/95 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-lg backdrop-blur-sm lg:hidden"
-          >
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-label="Quick Simulate"
-              onClick={handleMobileSimulate}
-              disabled={room.phase === "LOBBY" || room.phase === "EXECUTING"}
-            >
-              Simulate
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={
-                room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat && !isDirty
-                  ? onExecuteTurn
-                  : onSubmitPlan
-              }
-              disabled={!canSubmitPlan || submittingPlan}
-            >
-              {submittingPlan
-                ? "Submitting..."
-                : room.phase === "REVISION" && room.activeSeatIndex === room.viewerSeat && !isDirty
-                  ? "Execute Turn"
-                  : room.phase === "REVISION" && isDirty && room.config.revCost > 0
-                    ? `Revise (-${room.config.revCost})`
-                    : "Submit Plan"}
-            </Button>
-          </div>
-        )}
       </div>
     </main>
   );
