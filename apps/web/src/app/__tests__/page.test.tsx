@@ -72,7 +72,7 @@ describe("HomePage", () => {
     });
   });
 
-  it("renders the welcome setup screen on first visit with logo, Key Capabilities, and how-to-play link", () => {
+  it("renders Direct Command Deck on first visit with logo, nav links, and lobby tabs without Name Gate", () => {
     render(<HomePage />);
 
     expect(
@@ -89,18 +89,6 @@ describe("HomePage", () => {
       screen.getByRole("link", { name: /puzzles/i })
     ).toHaveAttribute("href", "/puzzles");
     expect(
-      screen.getByLabelText(/key capabilities/i)
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /enter lobby/i })
-    ).toBeInTheDocument();
-  });
-
-  it("renders the lobby tabs when player name is already saved", () => {
-    savePlayerName("Commander One");
-    render(<HomePage />);
-
-    expect(
       screen.getByRole("tab", { name: /create room/i })
     ).toBeInTheDocument();
     expect(
@@ -109,6 +97,21 @@ describe("HomePage", () => {
     expect(
       screen.queryByLabelText(/key capabilities/i)
     ).not.toBeInTheDocument();
+  });
+
+  it("displays saved player callsign in the lobby header when already saved", () => {
+    savePlayerName("Commander One");
+    render(<HomePage />);
+
+    expect(screen.getByTestId("active-player-name")).toHaveTextContent(
+      "Commander One"
+    );
+    expect(
+      screen.getByRole("tab", { name: /create room/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /join room/i })
+    ).toBeInTheDocument();
   });
 });
 

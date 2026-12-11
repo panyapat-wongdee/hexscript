@@ -71,7 +71,7 @@ describe("LobbyClient", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows onboarding screen on first visit, saves player name, and supports changing name via modal", async () => {
+  it("renders Direct Command Deck on first visit with default Commander callsign and supports changing name via modal", async () => {
     const user = userEvent.setup();
     memoryStorage.clear();
 
@@ -81,25 +81,29 @@ describe("LobbyClient", () => {
       screen.getByRole("heading", { name: /^hexscript$/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByLabelText(/key capabilities/i)
+      screen.queryByLabelText(/key capabilities/i)
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("active-player-name")).toHaveTextContent(
+      "Commander"
+    );
+    expect(
+      screen.getByRole("tab", { name: /create room/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /join room/i })
     ).toBeInTheDocument();
 
-    // Blank submission shows validation error
-    await user.click(screen.getByRole("button", { name: /enter lobby/i }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/enter a player name/i);
-
-    await user.type(screen.getByLabelText(/player name/i), "Alice");
-    await user.click(screen.getByRole("button", { name: /enter lobby/i }));
-
-    expect(loadPlayerName()).toBe("Alice");
-    expect(screen.getByTestId("active-player-name")).toHaveTextContent("Alice");
-
-    // Open Change Name modal and update name
+    // Open Change Name modal, verify blank validation, and update callsign
     await user.click(screen.getByRole("button", { name: /change name/i }));
     const dialog = screen.getByRole("dialog");
     expect(dialog).toBeInTheDocument();
     const modalInput = within(dialog).getByLabelText(/player name/i);
     await user.clear(modalInput);
+    await user.click(within(dialog).getByRole("button", { name: /save name/i }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      /player name cannot be empty/i
+    );
+
     await user.type(modalInput, "Commander Alice");
     await user.click(within(dialog).getByRole("button", { name: /save name/i }));
 

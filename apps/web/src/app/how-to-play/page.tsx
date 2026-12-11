@@ -190,7 +190,7 @@ while (deposit) { # while standing on our tile
 
 export default function HowToPlayPage() {
   return (
-    <div className="hex-tactical-bg min-h-dvh">
+    <div className="min-h-dvh bg-[var(--surface-canvas)]">
       <main id="main-content" className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
         <header className="flex flex-col gap-4 border-b border-border/80 pb-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">

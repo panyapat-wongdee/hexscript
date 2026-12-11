@@ -9,10 +9,10 @@ export const metadata: Metadata = {
 
 export default function HomePage() {
   return (
-    <div className="hex-tactical-bg min-h-dvh">
+    <div className="min-h-dvh bg-[var(--surface-canvas)]">
       <main
         id="main-content"
-        className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col justify-center gap-8 px-4 py-8 sm:px-6 sm:py-12"
+        className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6"
       >
         <LobbyClient />
       </main>
