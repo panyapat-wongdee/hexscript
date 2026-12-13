@@ -144,11 +144,11 @@ flowchart LR
 
 | Route | Purpose | Highlights |
 | --- | --- | --- |
-| `/` | **Arena Lobby** | 1-click **Play Solo vs Bot (Guest)**, **Quick Play (2P)** matchmaking, Match Archetypes (`Quick Duel`, `Standard`, `Gold Rush Frontier`, `Mega Map`, `Custom`), live Room Browser, and on-demand server wake-up |
-| `/play/[roomId]` | **Live Tactical Arena** | Real-time SVG + Motion `HexBoard`, locally bundled Monaco `HexScriptEditor`, Dry-Run Turn Simulator, live variable watch & executing-line highlight, `TileInspector`, `ActionFeed`, Spectator Mode, and `GAME_OVER` Script Reveal |
-| `/puzzles` | **Puzzle Missions** | 100% client-side 10-mission tactical training sandbox (0 server slots) covering economy, Gold Veins, Obstacles, Fog-of-War radar, and combat with 3-star par tracking |
-| `/replay` | **Match Replay Theater** | Zero-DB local match history (20 matches / 2 MB), full-width timeline scrubber, step playback (`X1`/`X2`/`X4`), final script reveal, JSON import/export, and compressed `#replay2=` URL sharing |
-| `/how-to-play` | **Interactive Guide & DSL Reference** | Sticky progress-tracked `GuideSidebar`, match lifecycle, full HexScript v2 grammar & operator table, terrain rules, and a 6-step interactive visual walkthrough |
+| `/` | **Command Deck Lobby** | **Launch Match**, **Quick Play (2P)** matchmaking, Match Archetypes (`Quick Duel`, `Standard`, `Gold Rush Frontier`, `Grand Arena`, `Custom`), unified `Active Rooms` (`/5`) with inline Join-by-code, and on-demand server wake-up |
+| `/play/[roomId]` | **Live Tactical Arena** | Zero-scroll `100dvh` Tactical IDE Cockpit with full-bleed SVG + Motion `HexBoard`, borderless Monaco `HexScriptEditor`, Dry-Run Simulator toggle, live variable watch & executing-line highlight, `TileInspector`, `ActionFeed`, Spectator Mode, and `GAME_OVER` Script Reveal |
+| `/puzzles` · `/puzzles/[missionId]` | **Puzzle Missions** | 100% client-side 10-mission picker and dedicated `100dvh` Tactical IDE Cockpit (0 server slots) covering economy, Gold Veins, Obstacles, Fog-of-War radar, and combat with 3-star par tracking |
+| `/replay` · `/replay/[roomId]` | **Match Replay Theater** | Zero-DB paginated replay library (`/replay`, 20 matches / 2 MB) and `100dvh` Replay Theater (`/replay/[roomId]`) with timeline scrubber, step playback (`1x`/`2x`/`4x`), final script reveal, JSON import/export, and compressed `#replay2=` URL sharing |
+| `/how-to-play` | **Interactive Guide & DSL Reference** | Sticky progress-tracked `GuideSidebar`, match lifecycle & inline SVG tactical diagrams, full HexScript v2 grammar & operator table, terrain rules, and a 6-step interactive visual walkthrough |
 
 ### Core Capabilities
 
@@ -166,7 +166,7 @@ flowchart LR
 | **Backend (`apps/server`)** | Java 25 LTS (Temurin), Spring Boot 4.2.0, Gradle 9.9.3, Virtual Threads, Java `record` DTOs, STOMP over WebSocket |
 | **Language Engine** | Hand-written `PlanTokenizer`, Recursive-Descent `PlanParser`, Metered `PlanExecutor`, shared Java ↔ TypeScript parity corpora |
 | **Frontend (`apps/web`)** | Next.js 16 (App Router, `standalone`), React 19, TypeScript (strict), Tailwind CSS v4, shadcn/ui, `Inter` & `JetBrains Mono`, Monaco Editor, Motion, Zustand, `@stomp/stompjs` |
-| **Testing & DevOps** | JUnit 5 + JaCoCo, Vitest + V8 + React Testing Library, ESLint 10, Playwright E2E (desktop + mobile), Multi-stage Docker + Compose, GitHub Actions CI, CodeQL SAST, Trivy, GHCR/Cloud Run SLSA release workflow |
+| **Testing & DevOps** | JUnit 5 + JaCoCo, Vitest + V8 + React Testing Library, ESLint 10, Playwright E2E (desktop + narrow-viewport gate), Multi-stage Docker + Compose, GitHub Actions CI, CodeQL SAST, Trivy, GHCR/Cloud Run SLSA release workflow |
 
 ---
 
@@ -252,10 +252,10 @@ HexScript is built for split cloud hosting (**Vercel** for `apps/web` + single-i
 
 | Suite | Scope | Command |
 | --- | --- | --- |
-| **Backend Unit & STOMP Integration** | 32 JUnit 5 test classes, Spring Boot 4 / STOMP integration, OpenAPI parity & JaCoCo gates (`≥ 70%` line, `≥ 55%` branch) | `cd apps/server && ./gradlew clean test jacocoTestReport jacocoTestCoverageVerification bootJar --no-daemon` |
+| **Backend Unit & STOMP Integration** | 33 JUnit 5 test classes (291 tests), Spring Boot 4 / STOMP integration, OpenAPI parity & JaCoCo gates (`≥ 70%` line, `≥ 55%` branch) | `cd apps/server && ./gradlew clean test jacocoTestReport jacocoTestCoverageVerification bootJar --no-daemon` |
 | **Frontend Lint & Typecheck** | ESLint 10 (`--max-warnings=0`) & TypeScript strict (`tsc --noEmit`) | `cd apps/web && npm run lint && npm run typecheck` |
-| **Frontend Unit & Component Tests** | 39 Vitest + React Testing Library suites (304 tests) with V8 coverage | `cd apps/web && npm run test:coverage` |
-| **Production Build & E2E** | Next.js 16 standalone production build + 4 Playwright E2E specs (desktop + mobile) | `cd apps/web && npm run build && npm run test:e2e` |
+| **Frontend Unit & Component Tests** | 42 Vitest + React Testing Library suites (327 tests) with V8 coverage | `cd apps/web && npm run test:coverage` |
+| **Production Build & E2E** | Next.js 16 standalone production build + 4 Playwright E2E specs (desktop + narrow-viewport gate) | `cd apps/web && npm run build && npm run test:e2e` |
 | **Security Scans (CI)** | CodeQL SAST (Java + JS/TS) & Trivy container CVE/SARIF scans | Automated in `.github/workflows/ci.yml` & `codeql.yml` |
 
 ### API & DSL Parity Contracts

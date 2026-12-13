@@ -8,7 +8,7 @@ This runbook covers day-2 operations, incident triage, and rollback procedures f
 
 | Limit / Policy | Default | Env Var / Property |
 | --- | --- | --- |
-| Concurrent active rooms | `3` | `HEXSCRIPT_MAX_ROOMS` |
+| Concurrent active rooms | `5` | `HEXSCRIPT_MAX_ROOMS` |
 | Max REST request body | `256 KiB` (`262144` bytes) | `HEXSCRIPT_MAX_REQUEST_BODY_BYTES` |
 | Max WebSocket connections per IP | `8` | `HEXSCRIPT_WS_MAX_CONNECTIONS_PER_IP` |
 | WebSocket idle / first-message timeout | `60s` / `5s` | `HEXSCRIPT_WS_MAX_SESSION_IDLE_TIMEOUT_MS` / `HEXSCRIPT_WS_TIME_TO_FIRST_MESSAGE_MS` |
@@ -36,18 +36,18 @@ Every HTTP response includes an `X-Request-Id` header echoed from the SLF4J MDC 
 - **Symptoms:** Container exits with code `137` or JVM logs `Terminating due to java.lang.OutOfMemoryError` (`-XX:+ExitOnOutOfMemoryError`).
 - **Triage:**
   1. Check `activeRooms` and WS connection metrics in recent logs (`HEXSCRIPT_LOG_FORMAT=ecs` on Cloud Run / Render).
-  2. Verify `HEXSCRIPT_MAX_ROOMS` (default `3`), `JAVA_OPTS` (`-XX:MaxRAMPercentage=65.0` or `-Xmx512m`), and container memory limit (`512m` Docker/Render, `1Gi` Cloud Run).
+  2. Verify `HEXSCRIPT_MAX_ROOMS` (default `5`), `JAVA_OPTS` (`-XX:MaxRAMPercentage=65.0` or `-Xmx512m`), and container memory limit (`512m` Docker/Render, `1Gi` Cloud Run).
 - **Mitigation:**
   - Lower `HEXSCRIPT_MAX_ROOMS` temporarily or raise container memory limit.
   - On Docker Compose VPS, `restart: unless-stopped` brings the JVM back automatically; inspect `docker compose logs --tail=200 server`.
 
 ### B. Room Capacity Exhaustion (`409 ROOM_CAPACITY_REACHED`)
-- **Symptoms:** Users cannot create rooms; `/api/rooms` shows `activeCount == maxRooms` (default `3`).
+- **Symptoms:** Users cannot create rooms; `/api/rooms` shows `activeCount == maxRooms` (default `5`).
 - **Triage:**
   1. Inspect `GET /api/rooms` for `phase`, `lastActivityEpochMs`, and `evictionDeadlineEpochMs`.
   2. Confirm `TurnScheduler` eviction TTLs (`HEXSCRIPT_IDLE_TTL_MS=600000`, `HEXSCRIPT_FINISHED_TTL_MS=60000`, `HEXSCRIPT_ABANDONED_ROOM_GRACE_MS=60000`).
 - **Mitigation:**
-  - Idle/abandoned rooms self-evict automatically. If legitimate traffic exceeds 3 concurrent rooms, increase `HEXSCRIPT_MAX_ROOMS` alongside container RAM (budget ~50–80 MB headroom per active 30×30 room).
+  - Idle/abandoned rooms self-evict automatically. If legitimate traffic exceeds 5 concurrent rooms, increase `HEXSCRIPT_MAX_ROOMS` alongside container RAM (budget ~50–80 MB headroom per active 30×30 room).
 
 ### C. WebSocket Connection Flood / HTTP Rate-Limit Spike (`429 TOO_MANY_REQUESTS`)
 - **Symptoms:** Elevated `429` responses or `HTTP rate limit exceeded` / WS per-IP cap warnings in logs.

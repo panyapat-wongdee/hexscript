@@ -9,8 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Turn-based hexagonal strategy game driven by live construction-plan scripting.",
     start_url: "/",
     display: "standalone",
-    background_color: "#090d14",
-    theme_color: "#090d14",
+    background_color: "#070a0f",
+    theme_color: "#070a0f",
     categories: ["games", "education"],
     icons: [
       {

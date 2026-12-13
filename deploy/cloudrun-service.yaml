@@ -40,7 +40,7 @@ spec:
             - name: CORS_ALLOWED_ORIGINS
               value: https://your-app.vercel.app
             - name: HEXSCRIPT_MAX_ROOMS
-              value: "3"
+              value: "5"
             - name: HEXSCRIPT_IDLE_TTL_MS
               value: "600000"
             - name: HEXSCRIPT_FINISHED_TTL_MS

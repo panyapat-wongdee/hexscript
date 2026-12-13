@@ -9,7 +9,7 @@ HexScript is split into two deployable services inside this monorepo:
 
 ```mermaid
 flowchart TB
-    Browser["Player Browser (Desktop / Mobile)"]
+    Browser["Player Browser (Desktop / Tablet)"]
     subgraph Edge ["Vercel (apps/web — Next.js 16)"]
         Web["App Router SSR + Static Assets + CSP"]
     end
@@ -17,7 +17,7 @@ flowchart TB
         Proxy["HTTPS / WSS Edge Proxy (X-Forwarded-For)"]
         JVM["Java 25 + Spring Boot 4.2 (AppCDS, Virtual Threads)"]
         Probes["Probes: /api/health/live & /api/health/ready"]
-        Rooms["In-Memory RoomManager (max 3 rooms) + TurnScheduler"]
+        Rooms["In-Memory RoomManager (max 5 rooms) + TurnScheduler"]
         Proxy --> JVM
         JVM --- Probes
         JVM --- Rooms
@@ -66,7 +66,7 @@ Steps:
 4. Leave `PORT` unset so Render injects its dynamic `PORT` environment variable, which Spring Boot binds via `server.port=${PORT:8080}`. Set `HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true` when running behind a reverse proxy (Render, Cloud Run, Nginx) so per-IP rate limiting reads `X-Forwarded-For` right-to-left; leave it `false` for direct exposure.
 5. Wait for `/api/health` to return `{"status":"UP","service":"hexscript-server","version":"1.0.0","activeRooms":0}` and copy your service URL (for example `https://hexscript-server.onrender.com`).
 
-> **Free plan tuning & cold-start UX:** `render.yaml` and `apps/server/Dockerfile` configure `JAVA_OPTS` (`-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k`), Spring Boot AppCDS (`app.jsa`), Tomcat compression and `server.tomcat.max-connections=128` (for Virtual Threads), and a **3-room limit** (`1m` `GAME_OVER` / `10m` idle eviction) to stay safely inside Render Free (`512 MB RAM / 0.1 CPU`). Because Render Free spins down after 15 minutes of inactivity without consuming hours via background pings, the Vercel UI detects cold starts on demand and displays a `"Waking up HexScript Server..."` loader polling `/api/health` until ready (~30–60s).
+> **Free plan tuning & cold-start UX:** `render.yaml` and `apps/server/Dockerfile` configure `JAVA_OPTS` (`-XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k`), Spring Boot AppCDS (`app.jsa`), Tomcat compression and `server.tomcat.max-connections=128` (for Virtual Threads), and a **5-room limit** (`1m` `GAME_OVER` / `10m` idle eviction) to stay safely inside Render Free (`512 MB RAM / 0.1 CPU`). Because Render Free spins down after 15 minutes of inactivity without consuming hours via background pings, the Vercel UI detects cold starts on demand and displays a `"Waking up HexScript Server..."` loader polling `/api/health` until ready (~30–60s).
 
 ### Option B: Railway
 
@@ -235,7 +235,7 @@ api.example.com {
 | --- | --- | --- |
 | `PORT` | `8080` | HTTP/WebSocket bind port (`server.port`) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated allowed origins/patterns for `/api/**` and `/ws` |
-| `HEXSCRIPT_MAX_ROOMS` | `3` | Hard cap on concurrent in-memory match rooms |
+| `HEXSCRIPT_MAX_ROOMS` | `5` | Hard cap on concurrent in-memory match rooms |
 | `HEXSCRIPT_IDLE_TTL_MS` | `600000` | Idle room eviction TTL (10 minutes) |
 | `HEXSCRIPT_FINISHED_TTL_MS` | `60000` | Post-`GAME_OVER` room eviction TTL (1 minute) |
 | `HEXSCRIPT_PLAYER_DISCONNECT_GRACE_MS` | `60000` | Disconnect grace before forfeit in 2P matches |
