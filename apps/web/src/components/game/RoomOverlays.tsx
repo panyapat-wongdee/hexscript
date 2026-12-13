@@ -410,11 +410,11 @@ export function WaitingOpponentBanner({
       className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
       data-testid="waiting-opponent-banner"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex min-w-0 items-start gap-3">
         <div className="mt-0.5 rounded-md border border-primary/40 bg-primary/15 p-1.5 text-primary">
           <Users className="h-4 w-4" />
         </div>
-        <div className="space-y-0.5">
+        <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-foreground">
               Waiting for Opponent to Join
@@ -426,14 +426,31 @@ export function WaitingOpponentBanner({
               {roomId}
             </Badge>
           </div>
-          <p className="break-all font-mono text-xs text-muted-foreground">
-            {inviteLink}
-          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="break-all font-mono text-xs text-muted-foreground">
+              {inviteLink}
+            </span>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={() => void handleCopy()}
+              aria-label="Copy Invite Link"
+              title={copied ? "Invite link copied!" : "Copy invite link"}
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </Button>
+          </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
-        {canConvertToBot && onConvertToBot && (
+      {canConvertToBot && onConvertToBot && (
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
           <div className="flex items-center gap-1.5">
             <Select
               size="sm"
@@ -464,26 +481,8 @@ export function WaitingOpponentBanner({
               Play vs Bot Instead
             </Button>
           </div>
-        )}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => void handleCopy()}
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
-              Invite Link Copied
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              Copy Invite Link
-            </>
-          )}
-        </Button>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -645,20 +644,20 @@ export function GameOverOverlay({
   if (dismissed) {
     return (
       <div
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-3 py-1.5 text-xs"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border bg-[var(--surface-panel)] px-3.5 py-2 text-xs"
         data-testid="game-over-collapsed"
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <ResultIcon className={cn("h-3.5 w-3.5 shrink-0", resultIconColor)} aria-hidden="true" />
-          <span className="truncate font-semibold text-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <ResultIcon className={cn("h-4.5 w-4.5 shrink-0", resultIconColor)} aria-hidden="true" />
+          <span className="truncate text-sm font-bold tracking-tight text-foreground">
             {headline}
           </span>
           {winnerName && (
             <Badge
               variant="secondary"
-              className="h-5 gap-1 px-1.5 text-[10px] font-medium"
+              className="h-6 gap-1.5 px-2.5 text-xs font-medium"
             >
-              <Crown className="h-2.5 w-2.5 text-amber-400" aria-hidden="true" />
+              <Crown className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
               {winnerName}
             </Badge>
           )}
@@ -754,7 +753,7 @@ export function GameOverOverlay({
         aria-modal="true"
         aria-labelledby="game-over-modal-title"
         className={cn(
-          "flex w-full max-w-2xl max-h-[90dvh] flex-col overflow-hidden border bg-[var(--surface-panel)] shadow-2xl",
+          "flex w-full max-w-3xl max-h-[90dvh] flex-col overflow-hidden border bg-[var(--surface-panel)] shadow-2xl",
           isSpectator
             ? "border-sky-500/50"
             : winnerSeat === viewerSeat
@@ -958,12 +957,13 @@ export function GameOverOverlay({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-[var(--surface-canvas)]/70 px-5 py-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-[var(--surface-canvas)]/70 px-5 py-3.5">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
               size="toolbar"
+              className="h-8 px-2.5"
               onClick={onDismiss}
             >
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
@@ -974,6 +974,7 @@ export function GameOverOverlay({
                 type="button"
                 variant="outline"
                 size="toolbar"
+                className="h-8 px-2.5"
                 onClick={() => setShowScripts((prev) => !prev)}
                 aria-expanded={showScripts}
               >
@@ -984,7 +985,7 @@ export function GameOverOverlay({
             {roomId && !forfeitedByDisconnect && (
               <Link
                 href={`/replay/${encodeURIComponent(roomId)}`}
-                className={cn(buttonVariants({ variant: "outline", size: "toolbar" }))}
+                className={cn(buttonVariants({ variant: "outline", size: "toolbar" }), "h-8 px-2.5")}
               >
                 <Film className="h-3.5 w-3.5" aria-hidden="true" />
                 Watch Replay
@@ -992,13 +993,13 @@ export function GameOverOverlay({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             {!isSpectator && onCloseRoom && (
               <Button
                 type="button"
                 variant="outline"
                 size="toolbar"
-                className="border-rose-500/40 text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
+                className="h-8 border-rose-500/40 px-2.5 text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
                 disabled={closingRoom || rematching}
                 onClick={onCloseRoom}
               >
@@ -1020,7 +1021,7 @@ export function GameOverOverlay({
                     setBotDifficulty(e.target.value as BotDifficulty)
                   }
                   disabled={continuingVsBot || closingRoom}
-                  className="h-7 text-xs"
+                  className="h-8 text-xs"
                 >
                   <option value="EASY">Easy</option>
                   <option value="NORMAL">Normal</option>
@@ -1030,6 +1031,7 @@ export function GameOverOverlay({
                 <Button
                   type="button"
                   size="toolbar"
+                  className="h-8 px-3"
                   disabled={continuingVsBot || closingRoom}
                   onClick={() => onContinueVsBot(botDifficulty)}
                 >
@@ -1046,6 +1048,7 @@ export function GameOverOverlay({
               <Button
                 type="button"
                 size="toolbar"
+                className="h-8 px-3"
                 disabled={rematching || closingRoom || selfRematchReady}
                 onClick={onRematch}
               >
@@ -1060,7 +1063,7 @@ export function GameOverOverlay({
             {(isSpectator || (!onCloseRoom && !onRematch)) && (
               <Link
                 href="/"
-                className={cn(buttonVariants({ variant: "default", size: "toolbar" }))}
+                className={cn(buttonVariants({ variant: "default", size: "toolbar" }), "h-8 px-3")}
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 Back to Lobby

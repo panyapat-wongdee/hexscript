@@ -28,8 +28,9 @@ describe("VolumePopover", () => {
 
     const slider = screen.getByRole("slider", { name: "Sound effects volume" });
     expect(slider).toBeInTheDocument();
-    fireEvent.change(slider, { target: { value: "45" } });
-    expect(onChangeVolume).toHaveBeenCalledWith(0.45);
+    expect(slider).toHaveAttribute("step", "1");
+    fireEvent.change(slider, { target: { value: "47" } });
+    expect(onChangeVolume).toHaveBeenCalledWith(0.47);
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("slider", { name: "Sound effects volume" })).not.toBeInTheDocument();

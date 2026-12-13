@@ -333,9 +333,9 @@ export default function HowToPlayPage() {
 
               <TurnLifecycleDiagram />
 
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {MATCH_PHASES.map((item, idx) => (
-                  <Card key={item.phase} className="border-border bg-[var(--surface-panel)] shadow-none">
+                  <Card key={item.phase} className="min-w-0 border-border bg-[var(--surface-panel)] shadow-none">
                     <CardHeader className="pb-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-foreground">
@@ -371,37 +371,37 @@ export default function HowToPlayPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 text-xs text-muted-foreground md:grid-cols-3">
-                  <div className="space-y-1.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
+                  <div className="min-w-0 space-y-1.5 break-words rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
                     <p className="font-semibold text-foreground">
                       Turn Start: Interest &amp; Crew Reset
                     </p>
                     <p className="leading-relaxed">
                       Before your script runs, owned tiles compound interest at{" "}
-                      <code>interestPct × log₁₀(deposit) × ln(turn)</code>{" "}
+                      <code className="break-all">interestPct × log₁₀(deposit) × ln(turn)</code>{" "}
                       (<strong>2×</strong> on <code>GOLD_VEIN</code>), and your{" "}
                       <strong className="text-foreground">City Crew resets to your City Center</strong>.
                     </p>
                   </div>
-                  <div className="space-y-1.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
+                  <div className="min-w-0 space-y-1.5 break-words rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
                     <p className="font-semibold text-foreground">
                       Action &amp; Statement Caps
                     </p>
                     <p className="leading-relaxed">
                       Each turn executes up to{" "}
-                      <code>maxStatementsPerTurn</code> (default <code>10,000</code>)
+                      <code className="break-all">maxStatementsPerTurn</code> (default <code>10,000</code>)
                       statements and up to{" "}
-                      <code>maxActionsPerTurn</code> (default <code>10</code>)
+                      <code className="break-all">maxActionsPerTurn</code> (default <code>10</code>)
                       board actions (<code>move</code>, <code>invest</code>,{" "}
                       <code>collect</code>, <code>shoot</code>, <code>relocate</code>).
                     </p>
                   </div>
-                  <div className="space-y-1.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
+                  <div className="min-w-0 space-y-1.5 break-words rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
                     <p className="font-semibold text-foreground">
                       2nd-Player Bonus &amp; Tie-Breaker
                     </p>
                     <p className="leading-relaxed">
                       Seat 2 starts with <code>+10%</code> extra budget (configurable via{" "}
-                      <code>secondPlayerBudgetBonusPct</code>). At <code>maxTurns</code>{" "}
+                      <code className="break-all">secondPlayerBudgetBonusPct</code>). At <code>maxTurns</code>{" "}
                       (default <code>45</code>), winner is decided by{" "}
                       <strong className="text-foreground">
                         Owned Regions → Total Assets → Center Deposit
@@ -450,7 +450,7 @@ export default function HowToPlayPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 text-xs text-muted-foreground md:grid-cols-3">
-                  <div className="space-y-1 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
+                  <div className="min-w-0 space-y-1 break-words rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
                     <p className="font-semibold text-foreground">
                       1P vs Bot (Open Map or Fog Practice)
                     </p>
@@ -460,7 +460,7 @@ export default function HowToPlayPage() {
                       toggle to rehearse 2P scouting solo.
                     </p>
                   </div>
-                  <div className="space-y-1 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
+                  <div className="min-w-0 space-y-1 break-words rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
                     <p className="font-semibold text-foreground">
                       2P Online Vision
                     </p>
@@ -473,7 +473,7 @@ export default function HowToPlayPage() {
                       viewing while keeping scripts private until Game Over.
                     </p>
                   </div>
-                  <div className="space-y-1 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
+                  <div className="min-w-0 space-y-1 break-words rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
                     <p className="font-semibold text-foreground">
                       Hidden Rival Info
                     </p>
@@ -506,13 +506,13 @@ export default function HowToPlayPage() {
                     by <code>opponent</code>.
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="grid gap-4 md:grid-cols-[270px_1fr] md:items-center">
+                <CardContent className="grid gap-4 xl:grid-cols-[300px_1fr] xl:items-center">
                   <HexDirectionCompassDiagram />
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                     {DIRECTIONS.map((dir) => (
                       <div
                         key={dir.keyword}
-                        className="flex flex-col gap-1 rounded-md border border-border bg-[var(--surface-canvas)] px-3 py-2.5 text-xs"
+                        className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-[var(--surface-canvas)] px-3 py-2.5 text-xs"
                       >
                         <code className="font-mono font-semibold text-primary">
                           {dir.keyword}
@@ -686,7 +686,7 @@ export default function HowToPlayPage() {
                       {BUILTIN_VARS.map((variable) => (
                         <div
                           key={variable.name}
-                          className="rounded-md border border-border bg-[var(--surface-canvas)] p-2.5"
+                          className="min-w-0 break-words rounded-md border border-border bg-[var(--surface-canvas)] p-2.5"
                         >
                           <code className="font-mono text-xs font-semibold text-primary">
                             {variable.name}
@@ -817,23 +817,23 @@ export default function HowToPlayPage() {
 
             <section
               aria-label="Get started"
-              className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-primary/30 bg-[var(--surface-panel)] p-5"
+              className="flex flex-col gap-4 rounded-lg border border-primary/30 bg-[var(--surface-panel)] p-5 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div className="space-y-1">
+              <div className="min-w-0 flex-1 space-y-1">
                 <h2 className="text-base font-semibold text-foreground">
                   Ready to command the hex grid?
                 </h2>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs leading-relaxed text-muted-foreground">
                   Practice with deterministic Puzzle Missions or launch an instant Bot duel in the Lobby.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
                 <Link
-                  href="/puzzles/mission-1-first-expansion"
+                  href="/puzzles"
                   className={cn(buttonVariants({ size: "sm" }))}
                 >
                   <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />
-                  Try Puzzle Mission 1
+                  Explore Puzzles
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
                 <Link
@@ -841,7 +841,7 @@ export default function HowToPlayPage() {
                   className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
                 >
                   <Swords className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Launch Match in Lobby
+                  Go to Lobby
                 </Link>
               </div>
             </section>

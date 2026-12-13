@@ -361,4 +361,32 @@ class PlanParserTest {
         assertEquals(1, absTwoArgs.size());
         assertTrue(absTwoArgs.get(0).message().contains("takes only 1 argument"));
     }
+
+    @Test
+    void reportsActionableErrorsForMissingNumbersOperatorsAndForeignSyntax() {
+        assertTrue(PlanParser.validate("x = 1 +").get(0).message().contains("after '+' operator"));
+        assertTrue(PlanParser.validate("x = 1 + * 2").get(0).message().contains("two operators in a row"));
+        assertTrue(PlanParser.validate("x = 2 ** 3").get(0).message().contains("use '^' for exponentiation"));
+        assertTrue(PlanParser.validate("if (a === b) then done").get(0).message().contains("uses '==' and '!='"));
+        assertTrue(PlanParser.validate("if (a <> b) then done").get(0).message().contains("use '!='"));
+
+        assertTrue(PlanParser.validate("if (budget = 100) then done").get(0).message().contains("use '=='"));
+        assertTrue(PlanParser.validate("if (budget => 100) then done").get(0).message().contains("use '>='"));
+        assertTrue(PlanParser.validate("if (budget =< 100) then done").get(0).message().contains("use '<='"));
+        assertTrue(PlanParser.validate("if (a > 0 and b > 0) then done").get(0).message().contains("use '&&'"));
+        assertTrue(PlanParser.validate("if (a > 0 or b > 0) then done").get(0).message().contains("use '||'"));
+        assertTrue(PlanParser.validate("if (not a) then done").get(0).message().contains("use '!'"));
+
+        assertTrue(PlanParser.validate("x++").get(0).message().contains("x = x + 1"));
+        assertTrue(PlanParser.validate("x += 5").get(0).message().contains("x = x + <expr>"));
+        assertTrue(PlanParser.validate("elif (x > 1) then done").get(0).message().contains("else if (...) then"));
+        assertTrue(PlanParser.validate("let x = 10").get(0).message().contains("x = 10"));
+
+        assertTrue(PlanParser.validate("x = ()").get(0).message().contains("Empty parentheses"));
+        assertTrue(PlanParser.validate("if () then done").get(0).message().contains("cannot be empty"));
+        assertTrue(PlanParser.validate("while () done").get(0).message().contains("cannot be empty"));
+        assertTrue(PlanParser.validate("x = (2 3)").get(0).message().contains("did you forget an operator"));
+        assertTrue(PlanParser.validate("x = 2 (a + b)").get(0).message().contains("write '*' explicitly"));
+        assertTrue(PlanParser.validate("x = min(1 2)").get(0).message().contains("Expected ','"));
+    }
 }

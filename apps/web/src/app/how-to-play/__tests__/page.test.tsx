@@ -45,8 +45,8 @@ describe("HowToPlayPage", () => {
     expect(screen.getByTestId("guide-diagram-terrain")).toBeInTheDocument();
     expect(screen.getByTestId("guide-diagram-radar")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /try puzzle mission 1/i })
-    ).toHaveAttribute("href", "/puzzles/mission-1-first-expansion");
+      screen.getByRole("link", { name: /explore puzzles/i })
+    ).toHaveAttribute("href", "/puzzles");
   });
 
   it("documents HexScript actions, radar expressions, built-in variables, and exponent operator", () => {

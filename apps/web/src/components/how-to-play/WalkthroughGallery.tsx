@@ -211,7 +211,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+          <div className="grid grid-cols-1 gap-2 font-mono text-[11px] sm:grid-cols-3">
             <div className="rounded border border-border/60 bg-[var(--surface-panel)] px-2.5 py-1.5">
               <span className="text-muted-foreground">Budget:</span>{" "}
               <span className="text-emerald-300">2,500</span>
@@ -281,20 +281,20 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
           data-testid="walkthrough-diagram-board"
         >
           <svg
-            viewBox="0 0 420 160"
-            className="h-36 w-full max-w-lg"
+            viewBox="0 0 420 124"
+            className="h-auto w-full max-w-lg"
             role="img"
             aria-label="HexScript tactical hex board diagram showing City Center, Gold Vein, Fortress, Watchtower, Ancient Ruin, Mountain Obstacle, and Fog of War"
           >
             {/* Row 0/1 offset hex cluster */}
             {[
-              { cx: 48, cy: 48, fill: "#064e3b", stroke: "#34d399", label: "CC", sub: "400" },
-              { cx: 102, cy: 78, fill: "#451a03", stroke: "#f59e0b", label: "GOLD", sub: "2x" },
-              { cx: 156, cy: 48, fill: "#172554", stroke: "#38bdf8", label: "FORT", sub: "½ DMG" },
-              { cx: 210, cy: 78, fill: "#083344", stroke: "#67e8f9", label: "TOWER", sub: "R3 VIS" },
-              { cx: 264, cy: 48, fill: "#3b0764", stroke: "#d8b4fe", label: "RUIN", sub: "+500" },
-              { cx: 318, cy: 78, fill: "#1e293b", stroke: "#64748b", label: "MTN", sub: "BLOCK" },
-              { cx: 372, cy: 48, fill: "#070a0f", stroke: "#334155", label: "FOG", sub: "???" },
+              { cx: 48, cy: 42, fill: "#064e3b", stroke: "#34d399", label: "CC", sub: "400" },
+              { cx: 102, cy: 74, fill: "#451a03", stroke: "#f59e0b", label: "GOLD", sub: "2x" },
+              { cx: 156, cy: 42, fill: "#172554", stroke: "#38bdf8", label: "FORT", sub: "½ DMG" },
+              { cx: 210, cy: 74, fill: "#083344", stroke: "#67e8f9", label: "TOWER", sub: "R3 VIS" },
+              { cx: 264, cy: 42, fill: "#3b0764", stroke: "#d8b4fe", label: "RUIN", sub: "+500" },
+              { cx: 318, cy: 74, fill: "#1e293b", stroke: "#64748b", label: "MTN", sub: "BLOCK" },
+              { cx: 372, cy: 42, fill: "#070a0f", stroke: "#334155", label: "FOG", sub: "???" },
             ].map((hex) => {
               const r = 27;
               const pts = Array.from({ length: 6 }, (_, i) => {
@@ -336,9 +336,9 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
             {/* Movement preview arrow from CC to GOLD */}
             <line
               x1="68"
-              y1="58"
+              y1="52"
               x2="84"
-              y2="68"
+              y2="63"
               stroke="#38bdf8"
               strokeWidth="2.5"
               strokeDasharray="3 2"
@@ -460,7 +460,7 @@ export function WalkthroughGallery() {
   return (
     <div className="space-y-4" data-testid="walkthrough-gallery">
       <div
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+        className="grid grid-cols-2 gap-2.5 sm:grid-cols-3"
         role="group"
         aria-label="Match walkthrough steps"
       >

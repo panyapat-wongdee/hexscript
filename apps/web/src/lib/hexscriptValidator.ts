@@ -133,6 +133,44 @@ const DIRECTION_KEYWORDS = [
   "upleft",
 ] as const;
 
+const VALUE_START_TYPES = new Set<HexTokenType>([
+  "NUMBER",
+  "IDENTIFIER",
+  "LPAREN",
+  "OPPONENT",
+  "NEARBY",
+  "CANMOVE",
+  "MIN",
+  "MAX",
+  "ABS",
+]);
+
+const OPERATOR_TOKEN_TYPES = new Set<HexTokenType>([
+  "PLUS",
+  "MINUS",
+  "STAR",
+  "SLASH",
+  "PERCENT",
+  "CARET",
+  "EQ",
+  "NEQ",
+  "LT",
+  "LTE",
+  "GT",
+  "GTE",
+  "AND",
+  "OR",
+  "BANG",
+]);
+
+function isValueStartToken(type: HexTokenType): boolean {
+  return VALUE_START_TYPES.has(type);
+}
+
+function isOperatorToken(type: HexTokenType): boolean {
+  return OPERATOR_TOKEN_TYPES.has(type);
+}
+
 function formatTokenForError(token: HexToken): string {
   return token.type === "EOF" ? "end of script" : `'${token.lexeme}'`;
 }
@@ -538,7 +576,7 @@ class HexParser {
             eofTok.column
           );
         }
-        return { type: "log", expr: this.parseExpression(depth + 1), line: logTok.line };
+        return { type: "log", expr: this.parseExpression(depth + 1, "after 'log'"), line: logTok.line };
       }
       case "IDENTIFIER":
         return this.parseAssignmentStatement(depth);
@@ -578,6 +616,12 @@ class HexParser {
           token.line,
           token.column
         );
+      case "LPAREN":
+        throw new HexSyntaxError(
+          "Unexpected '(' at start of statement — if you meant multiplication, write '*' explicitly (e.g., '2 * (a + b)').",
+          token.line,
+          token.column
+        );
       case "UP":
       case "UPRIGHT":
       case "DOWNRIGHT":
@@ -602,11 +646,18 @@ class HexParser {
         );
       case "NUMBER":
         throw new HexSyntaxError(
-          `Unexpected number '${token.lexeme}' at start of statement — statements must begin with a command or variable assignment.`,
+          `Unexpected number '${token.lexeme}' — did you forget an operator (+, -, *, /, %) before '${token.lexeme}'? Statements cannot start with a number.`,
           token.line,
           token.column
         );
       default:
+        if (isOperatorToken(token.type)) {
+          throw new HexSyntaxError(
+            `Unexpected operator '${token.lexeme}' at start of statement — operators must appear inside an expression (e.g., 'x = a ${token.lexeme} b').`,
+            token.line,
+            token.column
+          );
+        }
         throw new HexSyntaxError(
           `Unexpected token ${formatTokenForError(token)} at start of statement — expected a command (move, invest, collect, shoot, relocate, done, log), control flow (if, while), or variable assignment.`,
           token.line,
@@ -634,7 +685,7 @@ class HexParser {
       "LPAREN",
       "Expected '(' after 'if' to wrap the condition (example: if (budget > 50) then ...)"
     );
-    const condition = this.parseExpression(depth + 1);
+    const condition = this.parseExpression(depth + 1, "inside 'if (...)' condition");
     this.consume("RPAREN", "Expected ')' to close 'if' condition");
     this.consume(
       "THEN",
@@ -661,7 +712,7 @@ class HexParser {
       "LPAREN",
       "Expected '(' after 'while' to wrap the condition (example: while (deposit > 0) { ... })"
     );
-    const condition = this.parseExpression(depth + 1);
+    const condition = this.parseExpression(depth + 1, "inside 'while (...)' condition");
     this.consume("RPAREN", "Expected ')' to close 'while' condition");
     const body = this.parseStatement(depth + 1);
     return {
@@ -682,7 +733,7 @@ class HexParser {
       case "MOVE":
         if (this.peek().type === "LPAREN") {
           this.advance();
-          const directionExpr = this.parseExpression(depth + 1);
+          const directionExpr = this.parseExpression(depth + 1, "inside 'move(...)'");
           this.consume("RPAREN", "Expected ')' after move direction expression (1–6)");
           return {
             type: "action",
@@ -709,7 +760,7 @@ class HexParser {
         return {
           type: "action",
           action: "INVEST",
-          expr: this.parseExpression(depth + 1),
+          expr: this.parseExpression(depth + 1, "after 'invest'"),
           line: token.line,
         };
       case "COLLECT":
@@ -724,15 +775,15 @@ class HexParser {
         return {
           type: "action",
           action: "COLLECT",
-          expr: this.parseExpression(depth + 1),
+          expr: this.parseExpression(depth + 1, "after 'collect'"),
           line: token.line,
         };
       case "SHOOT": {
         if (this.peek().type === "LPAREN") {
           this.advance();
-          const directionExpr = this.parseExpression(depth + 1);
+          const directionExpr = this.parseExpression(depth + 1, "inside 'shoot(dir, amount)'");
           this.consume("COMMA", "Expected ',' and power expression in 'shoot(dir, amount)'");
-          const expr = this.parseExpression(depth + 1);
+          const expr = this.parseExpression(depth + 1, "after ',' in 'shoot(dir, amount)'");
           this.consume("RPAREN", "Expected ')' after 'shoot(dir, amount)' arguments");
           return {
             type: "action",
@@ -751,7 +802,7 @@ class HexParser {
             eofTok.column
           );
         }
-        const expr = this.parseExpression(depth + 1);
+        const expr = this.parseExpression(depth + 1, `after 'shoot ${direction}'`);
         return {
           type: "action",
           action: "SHOOT",
@@ -772,6 +823,55 @@ class HexParser {
   private parseAssignmentStatement(depth: number): HexStatement {
     const ident = this.consume("IDENTIFIER", "Expected variable name");
     if (this.peek().type !== "ASSIGN") {
+      const nextTok = this.peek();
+      const afterNext = this.peekAt(1);
+      if (
+        (nextTok.type === "PLUS" && afterNext.type === "PLUS") ||
+        (nextTok.type === "MINUS" && afterNext.type === "MINUS")
+      ) {
+        const op = nextTok.lexeme;
+        throw new HexSyntaxError(
+          `HexScript does not support '${op}${op}' — write '${ident.lexeme} = ${ident.lexeme} ${op} 1'.`,
+          nextTok.line,
+          nextTok.column,
+          nextTok.column + 2
+        );
+      }
+      if (
+        (nextTok.type === "PLUS" ||
+          nextTok.type === "MINUS" ||
+          nextTok.type === "STAR" ||
+          nextTok.type === "SLASH" ||
+          nextTok.type === "PERCENT") &&
+        afterNext.type === "ASSIGN"
+      ) {
+        throw new HexSyntaxError(
+          `HexScript does not support '${nextTok.lexeme}=' — write '${ident.lexeme} = ${ident.lexeme} ${nextTok.lexeme} <expr>'.`,
+          nextTok.line,
+          nextTok.column,
+          nextTok.column + 2
+        );
+      }
+      const lowerIdent = ident.lexeme.toLowerCase();
+      if (lowerIdent === "elif" || lowerIdent === "elseif") {
+        throw new HexSyntaxError(
+          `HexScript uses 'else if (...) then ...' instead of '${ident.lexeme}'.`,
+          ident.line,
+          ident.column,
+          ident.column + ident.lexeme.length
+        );
+      }
+      if (
+        (lowerIdent === "let" || lowerIdent === "var" || lowerIdent === "const") &&
+        nextTok.type === "IDENTIFIER"
+      ) {
+        throw new HexSyntaxError(
+          `HexScript does not use '${ident.lexeme}' to declare variables — assign directly (e.g., '${nextTok.lexeme} = 10').`,
+          ident.line,
+          ident.column,
+          ident.column + ident.lexeme.length
+        );
+      }
       const suggestion = suggestClosestKeyword(ident.lexeme, STATEMENT_KEYWORDS);
       if (suggestion) {
         throw new HexSyntaxError(
@@ -789,7 +889,6 @@ class HexParser {
           ident.column + ident.lexeme.length
         );
       }
-      const nextTok = this.peek();
       throw new HexSyntaxError(
         `Expected '=' after variable '${ident.lexeme}' to assign a value, found ${formatTokenForError(nextTok)} (example: ${ident.lexeme} = 10).`,
         nextTok.line,
@@ -797,7 +896,7 @@ class HexParser {
       );
     }
     this.advance();
-    const value = this.parseExpression(depth + 1);
+    const value = this.parseExpression(depth + 1, `after '=' in '${ident.lexeme} ='`);
     return {
       type: "assign",
       name: ident.lexeme,
@@ -806,13 +905,13 @@ class HexParser {
     };
   }
 
-  private parseExpression(depth: number): HexExpr {
+  private parseExpression(depth: number, afterContext?: string): HexExpr {
     this.checkDepth(depth);
-    return this.parseOrExpr(depth);
+    return this.parseOrExpr(depth, afterContext);
   }
 
-  private parseOrExpr(depth: number): HexExpr {
-    let left = this.parseAndExpr(depth);
+  private parseOrExpr(depth: number, afterContext?: string): HexExpr {
+    let left = this.parseAndExpr(depth, afterContext);
     let chain = 0;
     while (this.peek().type === "OR") {
       if (++chain > MAX_BINARY_CHAIN) {
@@ -823,14 +922,19 @@ class HexParser {
           tok.column
         );
       }
-      this.advance();
-      left = { type: "logical", op: "OR", left, right: this.parseAndExpr(depth) };
+      const opTok = this.advance();
+      left = {
+        type: "logical",
+        op: "OR",
+        left,
+        right: this.parseAndExpr(depth, `after '${opTok.lexeme}' operator`),
+      };
     }
     return left;
   }
 
-  private parseAndExpr(depth: number): HexExpr {
-    let left = this.parseEqualityExpr(depth);
+  private parseAndExpr(depth: number, afterContext?: string): HexExpr {
+    let left = this.parseEqualityExpr(depth, afterContext);
     let chain = 0;
     while (this.peek().type === "AND") {
       if (++chain > MAX_BINARY_CHAIN) {
@@ -841,14 +945,19 @@ class HexParser {
           tok.column
         );
       }
-      this.advance();
-      left = { type: "logical", op: "AND", left, right: this.parseEqualityExpr(depth) };
+      const opTok = this.advance();
+      left = {
+        type: "logical",
+        op: "AND",
+        left,
+        right: this.parseEqualityExpr(depth, `after '${opTok.lexeme}' operator`),
+      };
     }
     return left;
   }
 
-  private parseEqualityExpr(depth: number): HexExpr {
-    let left = this.parseRelationalExpr(depth);
+  private parseEqualityExpr(depth: number, afterContext?: string): HexExpr {
+    let left = this.parseRelationalExpr(depth, afterContext);
     let chain = 0;
     while (this.peek().type === "EQ" || this.peek().type === "NEQ") {
       if (++chain > MAX_BINARY_CHAIN) {
@@ -859,14 +968,28 @@ class HexParser {
           tok.column
         );
       }
-      const op: HexCompareOp = this.advance().type === "EQ" ? "EQ" : "NEQ";
-      left = { type: "compare", op, left, right: this.parseRelationalExpr(depth) };
+      const opTok = this.advance();
+      if (this.peek().type === "ASSIGN") {
+        const eqTok = this.peek();
+        throw new HexSyntaxError(
+          `Unexpected '=' after '${opTok.lexeme}' — HexScript uses '==' and '!=' for equality (not '===' or '!==').`,
+          eqTok.line,
+          eqTok.column
+        );
+      }
+      const op: HexCompareOp = opTok.type === "EQ" ? "EQ" : "NEQ";
+      left = {
+        type: "compare",
+        op,
+        left,
+        right: this.parseRelationalExpr(depth, `after '${opTok.lexeme}' operator`),
+      };
     }
     return left;
   }
 
-  private parseRelationalExpr(depth: number): HexExpr {
-    let left = this.parseAdditiveExpr(depth);
+  private parseRelationalExpr(depth: number, afterContext?: string): HexExpr {
+    let left = this.parseAdditiveExpr(depth, afterContext);
     let chain = 0;
     while (
       this.peek().type === "LT" ||
@@ -882,16 +1005,36 @@ class HexParser {
           tok.column
         );
       }
-      const tok = this.advance().type;
+      const opTok = this.advance();
+      if (opTok.type === "LT" && this.peek().type === "GT") {
+        const gtTok = this.peek();
+        throw new HexSyntaxError(
+          "Unexpected '<>' — use '!=' for not-equal in HexScript.",
+          opTok.line,
+          opTok.column,
+          gtTok.column + 1
+        );
+      }
       const op: HexCompareOp =
-        tok === "LT" ? "LT" : tok === "LTE" ? "LTE" : tok === "GT" ? "GT" : "GTE";
-      left = { type: "compare", op, left, right: this.parseAdditiveExpr(depth) };
+        opTok.type === "LT"
+          ? "LT"
+          : opTok.type === "LTE"
+            ? "LTE"
+            : opTok.type === "GT"
+              ? "GT"
+              : "GTE";
+      left = {
+        type: "compare",
+        op,
+        left,
+        right: this.parseAdditiveExpr(depth, `after '${opTok.lexeme}' operator`),
+      };
     }
     return left;
   }
 
-  private parseAdditiveExpr(depth: number): HexExpr {
-    let left = this.parseTerm(depth);
+  private parseAdditiveExpr(depth: number, afterContext?: string): HexExpr {
+    let left = this.parseTerm(depth, afterContext);
     let chain = 0;
     while (this.peek().type === "PLUS" || this.peek().type === "MINUS") {
       if (++chain > MAX_BINARY_CHAIN) {
@@ -902,14 +1045,20 @@ class HexParser {
           tok.column
         );
       }
-      const op: HexBinaryOp = this.advance().type === "PLUS" ? "ADD" : "SUB";
-      left = { type: "binary", op, left, right: this.parseTerm(depth) };
+      const opTok = this.advance();
+      const op: HexBinaryOp = opTok.type === "PLUS" ? "ADD" : "SUB";
+      left = {
+        type: "binary",
+        op,
+        left,
+        right: this.parseTerm(depth, `after '${opTok.lexeme}' operator`),
+      };
     }
     return left;
   }
 
-  private parseTerm(depth: number): HexExpr {
-    let left = this.parseUnaryExpr(depth);
+  private parseTerm(depth: number, afterContext?: string): HexExpr {
+    let left = this.parseUnaryExpr(depth, afterContext);
     let chain = 0;
     while (
       this.peek().type === "STAR" ||
@@ -924,37 +1073,57 @@ class HexParser {
           tok.column
         );
       }
-      const tok = this.advance().type;
-      const op: HexBinaryOp = tok === "STAR" ? "MUL" : tok === "SLASH" ? "DIV" : "MOD";
-      left = { type: "binary", op, left, right: this.parseUnaryExpr(depth) };
+      const opTok = this.advance();
+      if (opTok.type === "STAR" && this.peek().type === "STAR") {
+        const secondStar = this.peek();
+        throw new HexSyntaxError(
+          "Unexpected '**' — use '^' for exponentiation in HexScript (example: 2 ^ 3).",
+          opTok.line,
+          opTok.column,
+          secondStar.column + 1
+        );
+      }
+      const op: HexBinaryOp =
+        opTok.type === "STAR" ? "MUL" : opTok.type === "SLASH" ? "DIV" : "MOD";
+      left = {
+        type: "binary",
+        op,
+        left,
+        right: this.parseUnaryExpr(depth, `after '${opTok.lexeme}' operator`),
+      };
     }
     return left;
   }
 
-  private parseUnaryExpr(depth: number): HexExpr {
+  private parseUnaryExpr(depth: number, afterContext?: string): HexExpr {
     this.checkDepth(depth);
     if (this.peek().type === "BANG") {
       this.advance();
-      return { type: "unaryNot", operand: this.parseUnaryExpr(depth + 1) };
+      return { type: "unaryNot", operand: this.parseUnaryExpr(depth + 1, "after '!'") };
     }
     if (this.peek().type === "MINUS") {
       this.advance();
-      return { type: "unaryMinus", operand: this.parseUnaryExpr(depth + 1) };
+      return { type: "unaryMinus", operand: this.parseUnaryExpr(depth + 1, "after unary '-'") };
     }
-    return this.parseFactor(depth);
+    return this.parseFactor(depth, afterContext);
   }
 
-  private parseFactor(depth: number): HexExpr {
+  private parseFactor(depth: number, afterContext?: string): HexExpr {
     this.checkDepth(depth);
-    const base = this.parsePower(depth);
+    const base = this.parsePower(depth, afterContext);
     if (this.peek().type === "CARET") {
       this.advance();
-      return { type: "binary", op: "POW", left: base, right: this.parseUnaryExpr(depth + 1) };
+      return {
+        type: "binary",
+        op: "POW",
+        left: base,
+        right: this.parseUnaryExpr(depth + 1, "after '^' operator"),
+      };
     }
     return base;
   }
 
-  private parsePower(depth: number): HexExpr {
+  private parsePower(depth: number, afterContext?: string): HexExpr {
     const token = this.peek();
     switch (token.type) {
       case "NUMBER": {
@@ -970,6 +1139,17 @@ class HexParser {
         return { type: "number", value: parsed };
       }
       case "IDENTIFIER":
+        if (
+          token.lexeme.toLowerCase() === "not" &&
+          isValueStartToken(this.peekAt(1).type)
+        ) {
+          throw new HexSyntaxError(
+            "Unexpected 'not' — use '!' for logical NOT in HexScript (example: !a or !(a > 0)).",
+            token.line,
+            token.column,
+            token.column + token.lexeme.length
+          );
+        }
         this.advance();
         return { type: "identifier", name: token.lexeme };
       case "OPPONENT":
@@ -979,7 +1159,7 @@ class HexParser {
         this.advance();
         if (this.peek().type === "LPAREN") {
           this.advance();
-          const directionExpr = this.parseExpression(depth + 1);
+          const directionExpr = this.parseExpression(depth + 1, "inside 'nearby(...)'");
           this.consume("RPAREN", "Expected ')' after nearby direction expression (1–6)");
           return { type: "info", kind: "NEARBY", directionExpr };
         }
@@ -988,7 +1168,7 @@ class HexParser {
         this.advance();
         if (this.peek().type === "LPAREN") {
           this.advance();
-          const directionExpr = this.parseExpression(depth + 1);
+          const directionExpr = this.parseExpression(depth + 1, "inside 'canmove(...)'");
           this.consume("RPAREN", "Expected ')' after canmove direction expression (1–6)");
           return { type: "info", kind: "CANMOVE", directionExpr };
         }
@@ -997,9 +1177,9 @@ class HexParser {
       case "MAX": {
         const fn = this.advance();
         this.consume("LPAREN", `Expected '(' after '${fn.lexeme}'`);
-        const first = this.parseExpression(depth + 1);
+        const first = this.parseExpression(depth + 1, `inside '${fn.lexeme}(a, b)'`);
         this.consume("COMMA", `Expected ',' and a second argument in '${fn.lexeme}(a, b)'`);
-        const second = this.parseExpression(depth + 1);
+        const second = this.parseExpression(depth + 1, `after ',' in '${fn.lexeme}(a, b)'`);
         this.consume("RPAREN", `Expected ')' after arguments of '${fn.lexeme}(a, b)'`);
         return {
           type: "mathFunc",
@@ -1011,7 +1191,7 @@ class HexParser {
       case "ABS": {
         this.advance();
         this.consume("LPAREN", "Expected '(' after 'abs'");
-        const first = this.parseExpression(depth + 1);
+        const first = this.parseExpression(depth + 1, "inside 'abs(x)'");
         if (this.peek().type === "COMMA") {
           const commaTok = this.peek();
           throw new HexSyntaxError(
@@ -1025,31 +1205,60 @@ class HexParser {
       }
       case "LPAREN": {
         this.advance();
-        const inner = this.parseExpression(depth + 1);
+        const inner = this.parseExpression(depth + 1, "inside '(...)'");
         this.consume("RPAREN", "Expected ')' to close expression");
         return inner;
       }
       case "EOF":
         throw new HexSyntaxError(
-          "Expected an expression (number, variable, or radar sensor), found end of script.",
+          afterContext
+            ? `Expected a number, variable, or expression ${afterContext}, found end of script.`
+            : "Expected an expression (number, variable, or radar sensor), found end of script.",
           token.line,
           token.column
         );
       case "PLUS":
         throw new HexSyntaxError(
-          "Unexpected '+' in expression — unary '+' is not supported; write the value directly (e.g. '1').",
+          afterContext
+            ? `Expected a number or variable ${afterContext}, found '+' (two operators in a row, or unsupported unary '+').`
+            : "Unexpected '+' in expression — unary '+' is not supported; write the value directly (e.g. '1').",
           token.line,
           token.column
         );
       case "RPAREN":
+        if (afterContext === "inside 'if (...)' condition") {
+          throw new HexSyntaxError(
+            "Condition inside 'if (...)' cannot be empty — expected an expression (example: if (budget > 50) then ...).",
+            token.line,
+            token.column
+          );
+        }
+        if (afterContext === "inside 'while (...)' condition") {
+          throw new HexSyntaxError(
+            "Condition inside 'while (...)' cannot be empty — expected an expression (example: while (deposit > 0) { ... }).",
+            token.line,
+            token.column
+          );
+        }
+        if (afterContext === "inside '(...)'") {
+          throw new HexSyntaxError(
+            "Empty parentheses '()' — expected a number, variable, or expression inside '(...)'.",
+            token.line,
+            token.column
+          );
+        }
         throw new HexSyntaxError(
-          "Expected an expression before ')' (empty parentheses or missing operand).",
+          afterContext
+            ? `Expected a number, variable, or expression ${afterContext} before ')'.`
+            : "Expected an expression before ')' (empty parentheses or missing operand).",
           token.line,
           token.column
         );
       case "RBRACE":
         throw new HexSyntaxError(
-          "Expected an expression before '}'.",
+          afterContext
+            ? `Expected a number, variable, or expression ${afterContext} before '}'.`
+            : "Expected an expression before '}'.",
           token.line,
           token.column
         );
@@ -1076,13 +1285,26 @@ class HexParser {
       case "SHOOT":
       case "LOG":
         throw new HexSyntaxError(
-          `'${token.lexeme}' is a statement keyword and cannot be used inside an expression.`,
+          afterContext
+            ? `Expected a number, variable, or expression ${afterContext}, found statement keyword '${token.lexeme}'.`
+            : `'${token.lexeme}' is a statement keyword and cannot be used inside an expression.`,
           token.line,
           token.column
         );
       default:
+        if (isOperatorToken(token.type)) {
+          throw new HexSyntaxError(
+            afterContext
+              ? `Expected a number or variable ${afterContext}, found operator '${token.lexeme}' (two operators in a row).`
+              : `Unexpected operator '${token.lexeme}' in expression — missing value before '${token.lexeme}'.`,
+            token.line,
+            token.column
+          );
+        }
         throw new HexSyntaxError(
-          `Expected an expression, found ${formatTokenForError(token)}.`,
+          afterContext
+            ? `Expected a number, variable, or expression ${afterContext}, found ${formatTokenForError(token)}.`
+            : `Expected an expression, found ${formatTokenForError(token)}.`,
           token.line,
           token.column
         );
@@ -1117,6 +1339,70 @@ class HexParser {
   private consume(expected: HexTokenType, errorMessage: string): HexToken {
     const token = this.peek();
     if (token.type !== expected) {
+      if (expected === "RPAREN") {
+        if (token.type === "ASSIGN") {
+          const next = this.peekAt(1);
+          if (next.type === "GT") {
+            throw new HexSyntaxError(
+              "Unexpected '=>' — use '>=' for greater-than-or-equal.",
+              token.line,
+              token.column,
+              next.column + 1
+            );
+          }
+          if (next.type === "LT") {
+            throw new HexSyntaxError(
+              "Unexpected '=<' — use '<=' for less-than-or-equal.",
+              token.line,
+              token.column,
+              next.column + 1
+            );
+          }
+          throw new HexSyntaxError(
+            "Unexpected '=' inside condition or expression — use '==' to compare values.",
+            token.line,
+            token.column
+          );
+        }
+        if (token.type === "IDENTIFIER") {
+          const lower = token.lexeme.toLowerCase();
+          if (lower === "and") {
+            throw new HexSyntaxError(
+              "Unexpected 'and' — use '&&' for logical AND in HexScript.",
+              token.line,
+              token.column
+            );
+          }
+          if (lower === "or") {
+            throw new HexSyntaxError(
+              "Unexpected 'or' — use '||' for logical OR in HexScript.",
+              token.line,
+              token.column
+            );
+          }
+          if (lower === "not") {
+            throw new HexSyntaxError(
+              "Unexpected 'not' — use '!' for logical NOT in HexScript.",
+              token.line,
+              token.column
+            );
+          }
+        }
+        if (isValueStartToken(token.type)) {
+          throw new HexSyntaxError(
+            `Expected ')' or an operator (+, -, *, /, %, ^, ==, !=, <, >, &&, ||) before '${token.lexeme}' — did you forget an operator or closing ')'?`,
+            token.line,
+            token.column
+          );
+        }
+      }
+      if (expected === "COMMA" && isValueStartToken(token.type)) {
+        throw new HexSyntaxError(
+          `Expected ',' between arguments or an operator (+, -, *, /, %) before '${token.lexeme}'.`,
+          token.line,
+          token.column
+        );
+      }
       const fullMessage =
         errorMessage.endsWith(".") || errorMessage.includes("found ")
           ? errorMessage
@@ -1128,6 +1414,11 @@ class HexParser {
 
   private peek(): HexToken {
     return this.tokens[this.pos];
+  }
+
+  private peekAt(offset: number): HexToken {
+    const idx = Math.min(this.pos + offset, this.tokens.length - 1);
+    return this.tokens[idx];
   }
 
   private advance(): HexToken {

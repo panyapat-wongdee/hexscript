@@ -247,6 +247,37 @@ describe("hexscriptValidator", () => {
     expect(validateHexScript("x = min(1)")[0].message).toContain("second argument");
   });
 
+  it("explains missing numbers, missing operators, and foreign syntax clearly", () => {
+    // Missing number / operand after operator or keyword
+    expect(validateHexScript("x = 1 +")[0].message).toContain("after '+' operator");
+    expect(validateHexScript("x = 1 + * 2")[0].message).toContain("two operators in a row");
+    expect(validateHexScript("x = 2 ** 3")[0].message).toContain("use '^' for exponentiation");
+    expect(validateHexScript("if (a === b) then done")[0].message).toContain("uses '==' and '!='");
+    expect(validateHexScript("if (a <> b) then done")[0].message).toContain("use '!='");
+
+    // Assignment operator or foreign operators inside conditions
+    expect(validateHexScript("if (budget = 100) then done")[0].message).toContain("use '=='");
+    expect(validateHexScript("if (budget => 100) then done")[0].message).toContain("use '>='");
+    expect(validateHexScript("if (budget =< 100) then done")[0].message).toContain("use '<='");
+    expect(validateHexScript("if (a > 0 and b > 0) then done")[0].message).toContain("use '&&'");
+    expect(validateHexScript("if (a > 0 or b > 0) then done")[0].message).toContain("use '||'");
+    expect(validateHexScript("if (not a) then done")[0].message).toContain("use '!'");
+
+    // C-style increments / compound assignments / declarations / elif
+    expect(validateHexScript("x++")[0].message).toContain("x = x + 1");
+    expect(validateHexScript("x += 5")[0].message).toContain("x = x + <expr>");
+    expect(validateHexScript("elif (x > 1) then done")[0].message).toContain("else if (...) then");
+    expect(validateHexScript("let x = 10")[0].message).toContain("x = 10");
+
+    // Empty parentheses & missing operator / implicit multiplication
+    expect(validateHexScript("x = ()")[0].message).toContain("Empty parentheses");
+    expect(validateHexScript("if () then done")[0].message).toContain("cannot be empty");
+    expect(validateHexScript("while () done")[0].message).toContain("cannot be empty");
+    expect(validateHexScript("x = (2 3)")[0].message).toContain("did you forget an operator");
+    expect(validateHexScript("x = 2 (a + b)")[0].message).toContain("write '*' explicitly");
+    expect(validateHexScript("x = min(1 2)")[0].message).toContain("Expected ','");
+  });
+
   it("enriches server diagnostics with full token endColumn and default error severity", () => {
     const enriched = enrichDiagnosticsWithTokenSpans("x = 1\nmove north", [
       { line: 2, column: 6, message: "Expected direction" },

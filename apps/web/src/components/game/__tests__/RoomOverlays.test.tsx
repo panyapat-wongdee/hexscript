@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { GameOverOverlay } from "@/components/game/RoomOverlays";
+import { GameOverOverlay, WaitingOpponentBanner } from "@/components/game/RoomOverlays";
 import type { PlayerSummaryView } from "@/types/hexscript";
 
 const PLAYERS: PlayerSummaryView[] = [
@@ -158,5 +158,32 @@ describe("RoomOverlays (GameOverOverlay)", () => {
     expect(screen.getByTestId("game-over-collapsed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /show summary/i }));
     expect(onRestore).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders WaitingOpponentBanner with icon-only copy button next to invite URL", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    const onConvertToBot = vi.fn();
+
+    render(
+      <WaitingOpponentBanner
+        roomId="DUEL22"
+        canConvertToBot
+        convertingToBot={false}
+        onConvertToBot={onConvertToBot}
+      />
+    );
+
+    expect(screen.getByText(/\/play\/DUEL22/)).toBeInTheDocument();
+    const copyButton = screen.getByRole("button", { name: /copy invite link/i });
+    expect(copyButton).toBeInTheDocument();
+    expect(copyButton.textContent?.trim()).toBe("");
+    fireEvent.click(copyButton);
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/play/DUEL22"));
+
+    const botBtn = screen.getByRole("button", { name: /play vs bot instead/i });
+    expect(botBtn).toBeInTheDocument();
+    fireEvent.click(botBtn);
+    expect(onConvertToBot).toHaveBeenCalledTimes(1);
   });
 });

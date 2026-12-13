@@ -91,14 +91,14 @@ export function VolumePopover({
               <RangeSlider
                 min={0}
                 max={100}
-                step={5}
+                step={1}
                 value={Math.round(volume * 100)}
                 aria-label="Sound effects volume"
                 title={`Sound effects volume: ${Math.round(volume * 100)}%`}
                 onChange={(e) => onChangeVolume(Number(e.target.value) / 100)}
                 className="w-24"
               />
-              <span className="w-8 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+              <span className="w-9 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
                 {Math.round(volume * 100)}%
               </span>
             </div>

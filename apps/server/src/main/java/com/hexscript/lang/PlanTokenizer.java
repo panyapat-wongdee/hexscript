@@ -242,6 +242,11 @@ public final class PlanTokenizer {
         return peek().type() == type;
     }
 
+    public Token peek(int offset) {
+        int target = index + offset;
+        return target >= 0 && target < tokens.size() ? tokens.get(target) : eofToken;
+    }
+
     public Token consume() {
         if (!hasNext()) {
             throw new NoSuchElementException("No more tokens");
