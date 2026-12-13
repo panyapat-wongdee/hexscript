@@ -596,6 +596,28 @@ function RoomContent({
     room.viewerSeat,
   ]);
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const [isDesktopOrTablet, setIsDesktopOrTablet] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return true;
+    }
+    return window.matchMedia("(min-width: 768px)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(min-width: 768px)");
+    const onChange = (e: MediaQueryListEvent) => setIsDesktopOrTablet(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => {
+      mq.removeEventListener("change", onChange);
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
+
   const handleSplitPointerDown = (
     event: React.PointerEvent<HTMLDivElement>
   ) => {
@@ -608,6 +630,7 @@ function RoomContent({
     if (rect.width <= 0) {
       return;
     }
+    dragCleanupRef.current?.();
     setIsDraggingSplit(true);
     const updateFromClientX = (clientX: number) => {
       const pct = ((clientX - rect.left) / rect.width) * 100;
@@ -617,13 +640,17 @@ function RoomContent({
     const onPointerMove = (moveEvent: PointerEvent) => {
       updateFromClientX(moveEvent.clientX);
     };
-    const onPointerUp = () => {
+    const cleanup = () => {
       setIsDraggingSplit(false);
       window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+      dragCleanupRef.current = null;
     };
+    dragCleanupRef.current = cleanup;
     window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
   };
 
   return (
@@ -943,7 +970,7 @@ function RoomContent({
                   validating={validating}
                   onValidate={onValidateDraft}
                   onSubmitPlan={onSubmitPlan}
-                  skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
+                  skipLocalMonacoBootstrap={skipLocalMonacoBootstrap || !isDesktopOrTablet}
                   myVariables={room.myVariables}
                   currentExecutingLine={room.currentExecutingLine}
                   autoPlay={viewerPlayer?.autoPlay ?? false}
@@ -1207,6 +1234,9 @@ export function PlayWorkspace({
     const isDeadSpectatorError =
       errorBanner?.code === "ACCESS_DENIED" ||
       errorBanner?.code === "ROOM_NOT_FOUND" ||
+      errorBanner?.code === "ROOM_EXPIRED" ||
+      errorBanner?.code === "ROOM_CLOSED" ||
+      errorBanner?.code === "SERVER_RESTARTING" ||
       (!room && errorBanner?.code === "CONNECTION_ERROR");
     if (
       activeSession &&
@@ -1695,6 +1725,12 @@ export function PlayWorkspace({
   if (!activeSession) {
     return (
       <main id="main-content" className="hex-tactical-bg min-h-dvh px-4 py-6">
+        <div
+          role="note"
+          className="mx-auto mb-4 max-w-lg rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 md:hidden"
+        >
+          Live Arena requires a Tablet or Laptop display (&ge; 768px) to play.
+        </div>
         <JoinRoomGate
           roomId={normalizedRoomId}
           onJoined={(session) => setJoinedSession(session)}

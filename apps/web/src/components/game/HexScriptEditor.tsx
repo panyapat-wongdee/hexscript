@@ -718,6 +718,7 @@ export function HexScriptEditor({
               lineNumbers: "on",
               scrollBeyondLastLine: false,
               automaticLayout: true,
+              links: false,
               tabSize: 2,
               insertSpaces: true,
               wordWrap: "on",

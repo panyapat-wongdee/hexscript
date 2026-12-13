@@ -22,13 +22,27 @@ describe("formatErrorBanner", () => {
     expect(result.message).toMatch(/no longer active/i);
   });
 
-  it("strips leading bracketed error codes from arbitrary fallback messages", () => {
+  it("strips leading bracketed and unbracketed error codes and formats proxy HTTP codes", () => {
     const result = formatErrorBanner({
       code: "CUSTOM_ERROR",
       message: "[ROOM_EXPIRED] Unexpected server timeout",
     });
     expect(result.severity).toBe("error");
     expect(result.message).toBe("Unexpected server timeout");
+
+    const forfeited = formatErrorBanner({
+      code: "DISCONNECT_FORFEITED",
+      message: "DISCONNECT_FORFEITED: You forfeited this match due to disconnect timeout.",
+    });
+    expect(forfeited.severity).toBe("error");
+    expect(forfeited.message).toBe("You forfeited this match due to disconnect timeout.");
+
+    const gateway = formatErrorBanner({
+      code: "HTTP_502",
+      message: "Bad Gateway",
+    });
+    expect(gateway.severity).toBe("warning");
+    expect(gateway.message).toMatch(/temporarily unavailable/i);
   });
 });
 

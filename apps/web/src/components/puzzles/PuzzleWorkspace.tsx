@@ -565,6 +565,28 @@ export function PuzzleWorkspace({
     setRightTab("code");
   };
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const [isDesktopOrTablet, setIsDesktopOrTablet] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return true;
+    }
+    return window.matchMedia("(min-width: 768px)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(min-width: 768px)");
+    const onChange = (e: MediaQueryListEvent) => setIsDesktopOrTablet(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => {
+      mq.removeEventListener("change", onChange);
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
+
   const handleSplitPointerDown = (
     event: React.PointerEvent<HTMLDivElement>
   ) => {
@@ -577,6 +599,7 @@ export function PuzzleWorkspace({
     if (rect.width <= 0) {
       return;
     }
+    dragCleanupRef.current?.();
     setIsDraggingSplit(true);
     const updateFromClientX = (clientX: number) => {
       const pct = ((clientX - rect.left) / rect.width) * 100;
@@ -585,13 +608,17 @@ export function PuzzleWorkspace({
     const onPointerMove = (moveEvent: PointerEvent) => {
       updateFromClientX(moveEvent.clientX);
     };
-    const onPointerUp = () => {
+    const cleanup = () => {
       setIsDraggingSplit(false);
       window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+      dragCleanupRef.current = null;
     };
+    dragCleanupRef.current = cleanup;
     window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
   };
 
   return (
@@ -1035,7 +1062,7 @@ export function PuzzleWorkspace({
                   onValidate={handleCheckSyntax}
                   onSubmitPlan={handleRunInstant}
                   hideSubmitButton={true}
-                  skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
+                  skipLocalMonacoBootstrap={skipLocalMonacoBootstrap || !isDesktopOrTablet}
                   myVariables={roomView.myVariables}
                   currentExecutingLine={roomView.currentExecutingLine}
                   onSimulate={handleSimulate}

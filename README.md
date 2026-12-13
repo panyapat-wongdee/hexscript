@@ -252,9 +252,9 @@ HexScript is built for split cloud hosting (**Vercel** for `apps/web` + single-i
 
 | Suite | Scope | Command |
 | --- | --- | --- |
-| **Backend Unit & STOMP Integration** | 33 JUnit 5 test classes (291 tests), Spring Boot 4 / STOMP integration, OpenAPI parity & JaCoCo gates (`≥ 70%` line, `≥ 55%` branch) | `cd apps/server && ./gradlew clean test jacocoTestReport jacocoTestCoverageVerification bootJar --no-daemon` |
+| **Backend Unit & STOMP Integration** | 33 JUnit 5 test classes (294 tests), Spring Boot 4 / STOMP integration, OpenAPI parity & JaCoCo gates (`≥ 70%` line, `≥ 55%` branch) | `cd apps/server && ./gradlew clean test jacocoTestReport jacocoTestCoverageVerification bootJar --no-daemon` |
 | **Frontend Lint & Typecheck** | ESLint 10 (`--max-warnings=0`) & TypeScript strict (`tsc --noEmit`) | `cd apps/web && npm run lint && npm run typecheck` |
-| **Frontend Unit & Component Tests** | 42 Vitest + React Testing Library suites (327 tests) with V8 coverage | `cd apps/web && npm run test:coverage` |
+| **Frontend Unit & Component Tests** | 42 Vitest + React Testing Library suites (329 tests) with V8 coverage | `cd apps/web && npm run test:coverage` |
 | **Production Build & E2E** | Next.js 16 standalone production build + 4 Playwright E2E specs (desktop + narrow-viewport gate) | `cd apps/web && npm run build && npm run test:e2e` |
 | **Security Scans (CI)** | CodeQL SAST (Java + JS/TS) & Trivy container CVE/SARIF scans | Automated in `.github/workflows/ci.yml` & `codeql.yml` |
 

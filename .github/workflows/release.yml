@@ -65,6 +65,25 @@ jobs:
             type=sha,prefix=sha-,format=short
             type=raw,value=${{ github.event.inputs.tag }},enable=${{ github.event.inputs.tag != '' }}
 
+      - name: Build local server image for Trivy scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./apps/server
+          file: ./apps/server/Dockerfile
+          load: true
+          tags: hexscript-server:release-scan
+          cache-from: type=gha,scope=release-server
+          cache-to: type=gha,mode=max,scope=release-server
+
+      - name: Scan server image for High/Critical CVEs
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: hexscript-server:release-scan
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
       - name: Build and push server image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -125,6 +144,25 @@ jobs:
             type=sha,prefix=sha-,format=short
             type=raw,value=${{ github.event.inputs.tag }},enable=${{ github.event.inputs.tag != '' }}
 
+      - name: Build local web image for Trivy scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./apps/web
+          file: ./apps/web/Dockerfile
+          load: true
+          tags: hexscript-web:release-scan
+          cache-from: type=gha,scope=release-web
+          cache-to: type=gha,mode=max,scope=release-web
+
+      - name: Scan web image for High/Critical CVEs
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: hexscript-web:release-scan
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
       - name: Build and push web image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -148,7 +186,7 @@ jobs:
   deploy-cloudrun:
     name: Deploy Backend to Cloud Run
     needs: [publish-server]
-    if: ${{ vars.CLOUD_RUN_ENABLED == 'true' && vars.GCP_ARTIFACT_REGISTRY_IMAGE != '' }}
+    if: ${{ vars.CLOUD_RUN_ENABLED == 'true' && vars.GCP_ARTIFACT_REGISTRY_IMAGE != '' && vars.CORS_ALLOWED_ORIGINS != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -201,4 +239,4 @@ jobs:
             --min-instances=0
             --session-affinity
             --timeout=3600
-            --set-env-vars=CORS_ALLOWED_ORIGINS=${{ vars.CORS_ALLOWED_ORIGINS }},HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true,HEXSCRIPT_LOG_FORMAT=ecs
+            --update-env-vars=^@^CORS_ALLOWED_ORIGINS=${{ vars.CORS_ALLOWED_ORIGINS }}@HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS=true@HEXSCRIPT_LOG_FORMAT=ecs

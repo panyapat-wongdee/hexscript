@@ -601,4 +601,18 @@ describe("error payload type guards", () => {
       false
     );
   });
+
+  it("sanitizes reverse-proxy HTML error pages into fallback message instead of leaking raw HTML", async () => {
+    const htmlBody = "<!DOCTYPE html><html><head><title>502 Bad Gateway</title></head><body><h1>502</h1></body></html>";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(htmlBody, { status: 502, headers: { "Content-Type": "text/html" } })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchRooms()).rejects.toMatchObject({
+      status: 502,
+      code: "HTTP_502",
+      message: "Request failed with status 502",
+    });
+  });
 });

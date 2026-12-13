@@ -1,5 +1,6 @@
 package com.hexscript.config;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
+import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
@@ -28,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class WebSocketConnectionLimitInterceptor implements HandshakeInterceptor {
 
     public static final int DEFAULT_MAX_CONNECTIONS_PER_IP = 8;
+    public static final int MAX_TRACKED_IPS = 2_000;
 
     private static final Logger log = LoggerFactory.getLogger(WebSocketConnectionLimitInterceptor.class);
     private static final String ATTR_CLIENT_IP = WebSocketConnectionLimitInterceptor.class.getName() + ".clientIp";
@@ -35,21 +38,32 @@ public class WebSocketConnectionLimitInterceptor implements HandshakeInterceptor
 
     private final int maxConnectionsPerIp;
     private final boolean trustForwardedHeaders;
+    private final String clientIpHeader;
     private final OperationalMetrics metrics;
     private final ConcurrentHashMap<String, Integer> activeConnectionsByIp = new ConcurrentHashMap<>();
 
     public WebSocketConnectionLimitInterceptor(int maxConnectionsPerIp, boolean trustForwardedHeaders) {
-        this(maxConnectionsPerIp, trustForwardedHeaders, null);
+        this(maxConnectionsPerIp, trustForwardedHeaders, "", null);
+    }
+
+    public WebSocketConnectionLimitInterceptor(
+            int maxConnectionsPerIp,
+            boolean trustForwardedHeaders,
+            OperationalMetrics metrics
+    ) {
+        this(maxConnectionsPerIp, trustForwardedHeaders, "", metrics);
     }
 
     @Autowired
     public WebSocketConnectionLimitInterceptor(
             @Value("${hexscript.ws.max-connections-per-ip:" + DEFAULT_MAX_CONNECTIONS_PER_IP + "}") int maxConnectionsPerIp,
             @Value("${hexscript.rate-limit.trust-forwarded-headers:false}") boolean trustForwardedHeaders,
+            @Value("${hexscript.rate-limit.client-ip-header:}") String clientIpHeader,
             @Autowired(required = false) OperationalMetrics metrics
     ) {
         this.maxConnectionsPerIp = Math.max(0, maxConnectionsPerIp);
         this.trustForwardedHeaders = trustForwardedHeaders;
+        this.clientIpHeader = clientIpHeader != null ? clientIpHeader.trim() : "";
         this.metrics = metrics;
     }
 
@@ -63,9 +77,19 @@ public class WebSocketConnectionLimitInterceptor implements HandshakeInterceptor
         if (maxConnectionsPerIp <= 0) {
             return true;
         }
+        if (request instanceof ServletServerHttpRequest servletRequest) {
+            String method = servletRequest.getServletRequest().getMethod();
+            if (method != null && !method.isBlank() && !"GET".equalsIgnoreCase(method)) {
+                return true;
+            }
+        }
         String clientIp = resolveClientIp(request);
         boolean[] allowed = new boolean[1];
         activeConnectionsByIp.compute(clientIp, (ip, existing) -> {
+            if (existing == null && activeConnectionsByIp.size() >= MAX_TRACKED_IPS) {
+                allowed[0] = false;
+                return null;
+            }
             int current = existing != null ? existing : 0;
             if (current >= maxConnectionsPerIp) {
                 allowed[0] = false;
@@ -100,8 +124,19 @@ public class WebSocketConnectionLimitInterceptor implements HandshakeInterceptor
             WebSocketHandler wsHandler,
             Exception exception
     ) {
-        if (exception != null) {
-            log.debug("WebSocket handshake failed: {}", exception.getMessage());
+        boolean rejectedWithoutException = false;
+        if (response instanceof ServletServerHttpResponse servletResponse) {
+            int status = servletResponse.getServletResponse().getStatus();
+            if (status != HttpServletResponse.SC_SWITCHING_PROTOCOLS) {
+                rejectedWithoutException = true;
+            }
+        }
+        if (exception != null || rejectedWithoutException) {
+            if (exception != null) {
+                log.debug("WebSocket handshake failed: {}", exception.getMessage());
+            } else {
+                log.debug("WebSocket handshake rejected without exception; releasing slot.");
+            }
             if (request instanceof ServletServerHttpRequest servletRequest) {
                 Object ip = servletRequest.getServletRequest().getAttribute(ATTR_CLIENT_IP);
                 Object flag = servletRequest.getServletRequest().getAttribute(ATTR_SLOT_RELEASED);
@@ -173,7 +208,11 @@ public class WebSocketConnectionLimitInterceptor implements HandshakeInterceptor
 
     private String resolveClientIp(ServerHttpRequest request) {
         if (request instanceof ServletServerHttpRequest servletRequest) {
-            return ForwardedHeaderSupport.resolveClientIp(servletRequest.getServletRequest(), trustForwardedHeaders);
+            return ForwardedHeaderSupport.resolveClientIp(
+                    servletRequest.getServletRequest(),
+                    trustForwardedHeaders,
+                    clientIpHeader
+            );
         }
         InetSocketAddress remote = request != null ? request.getRemoteAddress() : null;
         if (remote == null) {

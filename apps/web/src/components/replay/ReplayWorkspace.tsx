@@ -148,6 +148,14 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
 
   const handleSplitPointerDown = (
     event: React.PointerEvent<HTMLDivElement>
@@ -157,6 +165,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     event.preventDefault();
     const rect = container.getBoundingClientRect();
     if (rect.width <= 0) return;
+    dragCleanupRef.current?.();
     setIsDraggingSplit(true);
     const updateFromClientX = (clientX: number) => {
       const pct = ((clientX - rect.left) / rect.width) * 100;
@@ -165,13 +174,17 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     const onPointerMove = (moveEvent: PointerEvent) => {
       updateFromClientX(moveEvent.clientX);
     };
-    const onPointerUp = () => {
+    const cleanup = () => {
       setIsDraggingSplit(false);
       window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+      dragCleanupRef.current = null;
     };
+    dragCleanupRef.current = cleanup;
     window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
   };
 
   useEffect(() => {
@@ -359,10 +372,12 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     [activeReplay, cursor]
   );
 
-  const visibleEvents = useMemo(
-    () => (activeReplay ? activeReplay.events.slice(0, cursor) : []),
-    [activeReplay, cursor]
-  );
+  const MAX_REPLAY_FEED_EVENTS = 300;
+  const visibleEvents = useMemo(() => {
+    if (!activeReplay) return [];
+    const start = Math.max(0, cursor - MAX_REPLAY_FEED_EVENTS);
+    return activeReplay.events.slice(start, cursor);
+  }, [activeReplay, cursor]);
 
   const highlightedCoord = useMemo(() => {
     if (!activeReplay || cursor <= 0) return null;
@@ -382,7 +397,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     a.href = url;
     a.download = `hexscript-replay-${target.roomId}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function handleCopyShareLink(target: HexScriptReplayV1 | null = activeReplay) {

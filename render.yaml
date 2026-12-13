@@ -27,7 +27,9 @@ services:
         value: "true"
       - key: HEXSCRIPT_RATE_LIMIT_TRUST_FORWARDED_HEADERS
         value: "true"
+      - key: HEXSCRIPT_CLIENT_IP_HEADER
+        value: "True-Client-IP"
       - key: HEXSCRIPT_LOG_FORMAT
         value: "ecs"
       - key: JAVA_OPTS
-        value: -XX:+UseSerialGC -XX:MaxRAMPercentage=65.0 -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k
+        value: -XX:+UseCompressedOops -XX:+UseSerialGC -XX:MaxRAMPercentage=50.0 -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Xss256k

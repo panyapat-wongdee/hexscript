@@ -872,18 +872,18 @@ class HexParser {
           ident.column + ident.lexeme.length
         );
       }
-      const suggestion = suggestClosestKeyword(ident.lexeme, STATEMENT_KEYWORDS);
-      if (suggestion) {
+      if (READONLY_BUILTINS.has(ident.lexeme)) {
         throw new HexSyntaxError(
-          `Unknown command '${ident.lexeme}' — did you mean '${suggestion}'? (HexScript keywords are lowercase; or use '${ident.lexeme} = <expr>' to assign a variable.)`,
+          `'${ident.lexeme}' is a read-only built-in variable, not a standalone statement — use it inside an expression (e.g., 'if (${ident.lexeme} > 0) then ...').`,
           ident.line,
           ident.column,
           ident.column + ident.lexeme.length
         );
       }
-      if (READONLY_BUILTINS.has(ident.lexeme)) {
+      const suggestion = suggestClosestKeyword(ident.lexeme, STATEMENT_KEYWORDS);
+      if (suggestion) {
         throw new HexSyntaxError(
-          `'${ident.lexeme}' is a read-only built-in variable, not a standalone statement — use it inside an expression (e.g., 'if (${ident.lexeme} > 0) then ...').`,
+          `Unknown command '${ident.lexeme}' — did you mean '${suggestion}'? (HexScript keywords are lowercase; or use '${ident.lexeme} = <expr>' to assign a variable.)`,
           ident.line,
           ident.column,
           ident.column + ident.lexeme.length
@@ -1138,10 +1138,13 @@ class HexParser {
         }
         return { type: "number", value: parsed };
       }
-      case "IDENTIFIER":
+      case "IDENTIFIER": {
+        const next1 = this.peekAt(1);
         if (
           token.lexeme.toLowerCase() === "not" &&
-          isValueStartToken(this.peekAt(1).type)
+          next1.line === token.line &&
+          isValueStartToken(next1.type) &&
+          !(next1.type === "IDENTIFIER" && this.peekAt(2).type === "ASSIGN")
         ) {
           throw new HexSyntaxError(
             "Unexpected 'not' — use '!' for logical NOT in HexScript (example: !a or !(a > 0)).",
@@ -1152,6 +1155,7 @@ class HexParser {
         }
         this.advance();
         return { type: "identifier", name: token.lexeme };
+      }
       case "OPPONENT":
         this.advance();
         return { type: "info", kind: "OPPONENT" };

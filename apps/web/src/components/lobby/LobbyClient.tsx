@@ -598,6 +598,12 @@ export function LobbyClient() {
 
   return (
     <div className="space-y-6">
+      <div
+        role="note"
+        className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 md:hidden"
+      >
+        Live Arena requires a Tablet or Laptop display (&ge; 768px) for the Tactical Grid &amp; Monaco IDE. You can still browse rooms or study How to Play here.
+      </div>
       <ServerWakeupOverlay
         open={wakeupOpen}
         elapsedMs={wakeupElapsedMs}

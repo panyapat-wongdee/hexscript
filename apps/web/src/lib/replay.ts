@@ -147,12 +147,32 @@ export function isValidReplay(value: unknown): value is HexScriptReplayV1 {
   return true;
 }
 
+function getSafeLocalStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const storage = window.localStorage;
+    if (
+      !storage ||
+      typeof storage.getItem !== "function" ||
+      typeof storage.setItem !== "function"
+    ) {
+      return null;
+    }
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
 export function loadMatchReplayHistory(): HexScriptReplayV1[] {
-  if (typeof window === "undefined" || !window.localStorage) {
+  const storage = getSafeLocalStorage();
+  if (!storage) {
     return [];
   }
   try {
-    const raw = window.localStorage.getItem(REPLAY_STORAGE_KEY);
+    const raw = storage.getItem(REPLAY_STORAGE_KEY);
     if (!raw) {
       return [];
     }
@@ -187,10 +207,11 @@ export function saveMatchReplay(replay: HexScriptReplayV1): HexScriptReplayV1[] 
     serialized = JSON.stringify(next);
   }
 
-  if (typeof window !== "undefined" && window.localStorage) {
+  const storage = getSafeLocalStorage();
+  if (storage) {
     while (true) {
       try {
-        window.localStorage.setItem(REPLAY_STORAGE_KEY, serialized);
+        storage.setItem(REPLAY_STORAGE_KEY, serialized);
         break;
       } catch {
         if (next.length <= 1) {
@@ -208,9 +229,10 @@ export function deleteMatchReplay(keyOrRoomId: string): HexScriptReplayV1[] {
   const next = loadMatchReplayHistory().filter(
     (item) => getReplayStorageKey(item) !== keyOrRoomId && item.roomId !== keyOrRoomId
   );
-  if (typeof window !== "undefined" && window.localStorage) {
+  const storage = getSafeLocalStorage();
+  if (storage) {
     try {
-      window.localStorage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(next));
+      storage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(next));
     } catch {
       // ignore storage errors
     }
@@ -387,12 +409,8 @@ interface ReplayCheckpoint {
 const replayKeyframeCache = new WeakMap<HexScriptReplayV1, Map<number, ReplayCheckpoint>>();
 
 function cloneCheckpoint(cp: ReplayCheckpoint): ReplayCheckpoint {
-  const tileMap = new Map<string, TileView>();
-  for (const [k, v] of cp.tileMap.entries()) {
-    tileMap.set(k, { ...v });
-  }
   return {
-    tileMap,
+    tileMap: new Map(cp.tileMap),
     exactDepositMap: new Map(cp.exactDepositMap),
     players: cp.players.map((p) => ({ ...p })),
   };

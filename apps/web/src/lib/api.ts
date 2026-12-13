@@ -100,7 +100,14 @@ async function parseErrorFromResponse(response: Response): Promise<HexScriptApiE
     // Non-JSON body (e.g. reverse proxy HTML or plain text error)
   }
 
-  return new HexScriptApiError(trimmed, response.status, `HTTP_${response.status}`);
+  const isHtmlOrOversized =
+    /^\s*<!doctype\s+html|^\s*<html|<\/html>\s*$/i.test(trimmed) ||
+    trimmed.length > 300;
+  return new HexScriptApiError(
+    isHtmlOrOversized ? fallbackMessage : trimmed,
+    response.status,
+    `HTTP_${response.status}`
+  );
 }
 
 export const DEFAULT_FETCH_TIMEOUT_MS = 15_000;

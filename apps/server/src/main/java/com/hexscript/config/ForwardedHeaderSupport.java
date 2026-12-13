@@ -30,8 +30,7 @@ public final class ForwardedHeaderSupport {
                 || lower.startsWith("127.")
                 || lower.startsWith("192.168.")
                 || lower.startsWith("169.254.")
-                || lower.startsWith("fc")
-                || lower.startsWith("fd")
+                || ((lower.startsWith("fc") || lower.startsWith("fd")) && lower.contains(":"))
                 || lower.startsWith("fe80:")) {
             return true;
         }
@@ -103,12 +102,29 @@ public final class ForwardedHeaderSupport {
     }
 
     public static String resolveClientIp(HttpServletRequest request, boolean trustForwardedHeaders) {
+        return resolveClientIp(request, trustForwardedHeaders, null);
+    }
+
+    public static String resolveClientIp(
+            HttpServletRequest request,
+            boolean trustForwardedHeaders,
+            String trustedClientIpHeader
+    ) {
         if (request == null) {
             return "unknown";
         }
         String remote = request.getRemoteAddr();
         String normalizedRemote = (remote == null || remote.isBlank()) ? "unknown" : remote.trim();
         if (trustForwardedHeaders && isInternalProxyAddress(normalizedRemote)) {
+            if (trustedClientIpHeader != null && !trustedClientIpHeader.isBlank()) {
+                String headerVal = request.getHeader(trustedClientIpHeader.trim());
+                if (headerVal != null && !headerVal.isBlank()) {
+                    String candidate = headerVal.split(",")[0].trim();
+                    if (!candidate.isEmpty() && !isInternalProxyAddress(candidate)) {
+                        return candidate;
+                    }
+                }
+            }
             var xffHeaders = request.getHeaders("X-Forwarded-For");
             if (xffHeaders != null) {
                 java.util.List<String> headerValues = new java.util.ArrayList<>();

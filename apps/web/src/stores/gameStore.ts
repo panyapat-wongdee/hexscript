@@ -356,7 +356,7 @@ export function createGameStore(deps: GameStoreDeps = {}) {
           const syncEpoch = connectionEpoch;
           pendingDeltaSyncTimer = setTimeout(() => {
             pendingDeltaSyncTimer = null;
-            if (syncEpoch !== connectionEpoch) {
+            if (syncEpoch !== connectionEpoch || get().connectionStatus !== "connected") {
               return;
             }
             lastDeltaSyncEpochMs = Date.now();
@@ -687,7 +687,9 @@ export function createGameStore(deps: GameStoreDeps = {}) {
               }
               if (
                 status === "connected" &&
-                state.errorBanner?.code === "CONNECTION_ERROR"
+                (state.errorBanner?.code === "CONNECTION_ERROR" ||
+                  state.errorBanner?.code === "NOT_CONNECTED" ||
+                  state.errorBanner?.code === "STOMP_TRANSIENT_ERROR")
               ) {
                 return {
                   connectionStatus: status,

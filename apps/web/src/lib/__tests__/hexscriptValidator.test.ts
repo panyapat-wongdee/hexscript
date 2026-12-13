@@ -276,6 +276,11 @@ describe("hexscriptValidator", () => {
     expect(validateHexScript("x = (2 3)")[0].message).toContain("did you forget an operator");
     expect(validateHexScript("x = 2 (a + b)")[0].message).toContain("write '*' explicitly");
     expect(validateHexScript("x = min(1 2)")[0].message).toContain("Expected ','");
+
+    // Valid identifier 'not' followed by newline assignment must not trigger false-positive hint
+    expect(validateHexScript("not = 1\nx = not\ny = 2\ndone")).toEqual([]);
+    // Standalone read-only built-in 'int' reports read-only built-in error rather than keyword typo 'if'
+    expect(validateHexScript("int")[0].message).toContain("read-only built-in variable");
   });
 
   it("enriches server diagnostics with full token endColumn and default error severity", () => {

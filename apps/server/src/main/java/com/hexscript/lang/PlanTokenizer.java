@@ -93,11 +93,11 @@ public final class PlanTokenizer {
 
             if (c == '=') {
                 if (pos + 1 < len && source.charAt(pos + 1) == '=') {
-                    scanned.add(new Token(TokenType.EQ, "==", line, col));
+                    addToken(scanned, new Token(TokenType.EQ, "==", line, col));
                     pos += 2;
                     col += 2;
                 } else {
-                    scanned.add(new Token(TokenType.ASSIGN, "=", line, col));
+                    addToken(scanned, new Token(TokenType.ASSIGN, "=", line, col));
                     pos++;
                     col++;
                 }
@@ -105,11 +105,11 @@ public final class PlanTokenizer {
             }
             if (c == '!') {
                 if (pos + 1 < len && source.charAt(pos + 1) == '=') {
-                    scanned.add(new Token(TokenType.NEQ, "!=", line, col));
+                    addToken(scanned, new Token(TokenType.NEQ, "!=", line, col));
                     pos += 2;
                     col += 2;
                 } else {
-                    scanned.add(new Token(TokenType.BANG, "!", line, col));
+                    addToken(scanned, new Token(TokenType.BANG, "!", line, col));
                     pos++;
                     col++;
                 }
@@ -117,11 +117,11 @@ public final class PlanTokenizer {
             }
             if (c == '<') {
                 if (pos + 1 < len && source.charAt(pos + 1) == '=') {
-                    scanned.add(new Token(TokenType.LTE, "<=", line, col));
+                    addToken(scanned, new Token(TokenType.LTE, "<=", line, col));
                     pos += 2;
                     col += 2;
                 } else {
-                    scanned.add(new Token(TokenType.LT, "<", line, col));
+                    addToken(scanned, new Token(TokenType.LT, "<", line, col));
                     pos++;
                     col++;
                 }
@@ -129,11 +129,11 @@ public final class PlanTokenizer {
             }
             if (c == '>') {
                 if (pos + 1 < len && source.charAt(pos + 1) == '=') {
-                    scanned.add(new Token(TokenType.GTE, ">=", line, col));
+                    addToken(scanned, new Token(TokenType.GTE, ">=", line, col));
                     pos += 2;
                     col += 2;
                 } else {
-                    scanned.add(new Token(TokenType.GT, ">", line, col));
+                    addToken(scanned, new Token(TokenType.GT, ">", line, col));
                     pos++;
                     col++;
                 }
@@ -141,7 +141,7 @@ public final class PlanTokenizer {
             }
             if (c == '&') {
                 if (pos + 1 < len && source.charAt(pos + 1) == '&') {
-                    scanned.add(new Token(TokenType.AND, "&&", line, col));
+                    addToken(scanned, new Token(TokenType.AND, "&&", line, col));
                     pos += 2;
                     col += 2;
                     continue;
@@ -150,7 +150,7 @@ public final class PlanTokenizer {
             }
             if (c == '|') {
                 if (pos + 1 < len && source.charAt(pos + 1) == '|') {
-                    scanned.add(new Token(TokenType.OR, "||", line, col));
+                    addToken(scanned, new Token(TokenType.OR, "||", line, col));
                     pos += 2;
                     col += 2;
                     continue;
@@ -163,7 +163,7 @@ public final class PlanTokenizer {
 
             TokenType symbolType = SINGLE_CHAR_TOKENS.get(c);
             if (symbolType != null) {
-                scanned.add(new Token(symbolType, String.valueOf(c), line, col));
+                addToken(scanned, new Token(symbolType, String.valueOf(c), line, col));
                 pos++;
                 col++;
                 continue;
@@ -176,7 +176,7 @@ public final class PlanTokenizer {
                     pos++;
                     col++;
                 }
-                scanned.add(new Token(TokenType.NUMBER, source.substring(start, pos), line, startCol));
+                addToken(scanned, new Token(TokenType.NUMBER, source.substring(start, pos), line, startCol));
                 continue;
             }
 
@@ -189,7 +189,7 @@ public final class PlanTokenizer {
                 }
                 String lexeme = source.substring(start, pos);
                 TokenType type = KEYWORDS.getOrDefault(lexeme, TokenType.IDENTIFIER);
-                scanned.add(new Token(type, lexeme, line, startCol));
+                addToken(scanned, new Token(type, lexeme, line, startCol));
                 continue;
             }
 
@@ -213,13 +213,16 @@ public final class PlanTokenizer {
             throw new LexicalError(line, col, "Unexpected character '" + c + "'.");
         }
 
-        if (scanned.size() > MAX_TOKENS) {
-            Token overflowTok = scanned.get(MAX_TOKENS);
-            throw new LexicalError(overflowTok.line(), overflowTok.column(),
-                    "Script exceeds maximum token limit (" + MAX_TOKENS + ")");
-        }
         this.tokens = List.copyOf(scanned);
         this.eofToken = new Token(TokenType.EOF, "", line, col);
+    }
+
+    private static void addToken(List<Token> scanned, Token token) {
+        if (scanned.size() >= MAX_TOKENS) {
+            throw new LexicalError(token.line(), token.column(),
+                    "Script exceeds maximum token limit (" + MAX_TOKENS + ")");
+        }
+        scanned.add(token);
     }
 
     public static List<Token> tokenize(String source) {

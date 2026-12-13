@@ -112,6 +112,50 @@ class WebSocketConnectionLimitInterceptorTest {
         assertEquals(0, disabled.totalTrackedIps());
     }
 
+    @Test
+    void releasesSlotWhenHandshakeRejectedWithoutExceptionAndSkipsNonGetRequests() {
+        WebSocketConnectionLimitInterceptor interceptor = new WebSocketConnectionLimitInterceptor(1, false);
+        WebSocketHandler delegate = mock(WebSocketHandler.class);
+
+        // 1. Non-GET request does not acquire or leak a slot
+        MockHttpServletRequest postReq = new MockHttpServletRequest("POST", "/ws");
+        postReq.setRemoteAddr("203.0.113.40");
+        MockHttpServletResponse postResp = new MockHttpServletResponse();
+        assertTrue(interceptor.beforeHandshake(
+                new ServletServerHttpRequest(postReq),
+                new ServletServerHttpResponse(postResp),
+                delegate,
+                new HashMap<>()
+        ));
+        assertEquals(0, interceptor.activeConnectionsForIp("203.0.113.40"));
+        assertEquals(0, interceptor.totalTrackedIps());
+
+        // 2. Rejected handshake without exception (e.g., 403 Origin check) releases slot in afterHandshake
+        MockHttpServletRequest req403 = new MockHttpServletRequest("GET", "/ws");
+        req403.setRemoteAddr("203.0.113.41");
+        MockHttpServletResponse resp403 = new MockHttpServletResponse();
+        ServletServerHttpRequest sReq403 = new ServletServerHttpRequest(req403);
+        ServletServerHttpResponse sResp403 = new ServletServerHttpResponse(resp403);
+        assertTrue(interceptor.beforeHandshake(sReq403, sResp403, delegate, new HashMap<>()));
+        assertEquals(1, interceptor.activeConnectionsForIp("203.0.113.41"));
+
+        resp403.setStatus(HttpStatus.FORBIDDEN.value());
+        interceptor.afterHandshake(sReq403, sResp403, delegate, null);
+        assertEquals(0, interceptor.activeConnectionsForIp("203.0.113.41"));
+        assertEquals(0, interceptor.totalTrackedIps());
+
+        // 3. Successful upgrade (101 Switching Protocols) retains slot
+        MockHttpServletRequest req101 = new MockHttpServletRequest("GET", "/ws");
+        req101.setRemoteAddr("203.0.113.42");
+        MockHttpServletResponse resp101 = new MockHttpServletResponse();
+        ServletServerHttpRequest sReq101 = new ServletServerHttpRequest(req101);
+        ServletServerHttpResponse sResp101 = new ServletServerHttpResponse(resp101);
+        assertTrue(interceptor.beforeHandshake(sReq101, sResp101, delegate, new HashMap<>()));
+        resp101.setStatus(HttpStatus.SWITCHING_PROTOCOLS.value());
+        interceptor.afterHandshake(sReq101, sResp101, delegate, null);
+        assertEquals(1, interceptor.activeConnectionsForIp("203.0.113.42"));
+    }
+
     private static boolean handshake(
             WebSocketConnectionLimitInterceptor interceptor,
             String remoteAddr,

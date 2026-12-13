@@ -23,8 +23,8 @@ public final class PlanExecutor {
 
     private static final int MAX_WHILE_ITERATIONS = 10_000;
     private static final long MAX_TOTAL_TURN_STATEMENTS_CEILING = 250_000L;
-    private static final int MAX_SENSOR_EVALS_PER_ACTION = 5_000;
-    private static final long MAX_TOTAL_TURN_SENSOR_EVALS = 25_000L;
+    private static final int MAX_SENSOR_EVALS_PER_ACTION = 1_000;
+    private static final long MAX_TOTAL_TURN_SENSOR_EVALS = 5_000L;
     private static final int MAX_EXPR_EVALS_PER_ACTION = 50_000;
     private static final long MAX_TOTAL_TURN_EXPR_EVALS = 250_000L;
 

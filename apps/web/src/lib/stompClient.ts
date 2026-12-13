@@ -48,6 +48,14 @@ export function classifyStompFallbackError(message: string): ApiErrorResponse {
       diagnostics: [],
     };
   }
+  if (/disconnect_forfeited|forfeited/.test(normalized)) {
+    return {
+      status: 403,
+      error: "DISCONNECT_FORFEITED",
+      message,
+      diagnostics: [],
+    };
+  }
   if (
     /missing or invalid x-seat-token|revoked|expired|not found|room closed|not authorized|unauthorized/.test(
       normalized

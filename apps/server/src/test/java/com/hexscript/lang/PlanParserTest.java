@@ -388,5 +388,10 @@ class PlanParserTest {
         assertTrue(PlanParser.validate("x = (2 3)").get(0).message().contains("did you forget an operator"));
         assertTrue(PlanParser.validate("x = 2 (a + b)").get(0).message().contains("write '*' explicitly"));
         assertTrue(PlanParser.validate("x = min(1 2)").get(0).message().contains("Expected ','"));
+
+        // Valid identifier named 'not' followed by a newline assignment must not trigger false-positive hint
+        assertTrue(PlanParser.validate("not = 1\nx = not\ny = 2\ndone").isEmpty());
+        // Standalone read-only built-in 'int' reports read-only built-in error rather than keyword typo 'if'
+        assertTrue(PlanParser.validate("int").get(0).message().contains("read-only built-in variable"));
     }
 }

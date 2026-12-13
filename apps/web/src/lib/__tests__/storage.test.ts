@@ -162,7 +162,7 @@ describe("storage helpers", () => {
     expect(() => clearLastRoomId()).not.toThrow();
   });
 
-  it("handles localStorage access errors gracefully", () => {
+  it("handles localStorage access errors gracefully via session/in-memory fallback", () => {
     const getItemSpy = vi
       .spyOn(memoryStorage, "getItem")
       .mockImplementation(() => {
@@ -174,19 +174,23 @@ describe("storage helpers", () => {
         throw new Error("QuotaExceededError");
       });
 
-    expect(
-      saveSeatSession({
-        roomId: "ERR1",
-        seatToken: "tok",
-        seatIndex: 0,
-        mode: "ONE_PLAYER_BOT",
-        playerName: "Alice",
-      })
-    ).toBeNull();
-    expect(loadSeatSession("ERR1")).toBeNull();
-    expect(loadLastRoomId()).toBeNull();
+    const saved = saveSeatSession({
+      roomId: "ERR1",
+      seatToken: "tok",
+      seatIndex: 0,
+      mode: "ONE_PLAYER_BOT",
+      playerName: "Alice",
+    });
+    expect(saved).not.toBeNull();
+    expect(saved?.roomId).toBe("ERR1");
+    expect(loadSeatSession("ERR1")?.seatToken).toBe("tok");
+    expect(loadLastRoomId()).toBe("ERR1");
     expect(getItemSpy).toHaveBeenCalled();
     expect(setItemSpy).toHaveBeenCalled();
+
+    clearSeatSession("ERR1");
+    expect(loadSeatSession("ERR1")).toBeNull();
+    expect(loadLastRoomId()).toBeNull();
   });
 
   it("saves, lists, deletes custom scripts, recovers corrupt JSON, and enforces max 20 cap", () => {

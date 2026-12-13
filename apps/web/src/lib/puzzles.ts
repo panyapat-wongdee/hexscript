@@ -481,22 +481,42 @@ function sanitizeProgressMap(parsed: unknown): PuzzleProgressMap {
   return clean;
 }
 
+function getSafeLocalStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const storage = window.localStorage;
+    if (
+      !storage ||
+      typeof storage.getItem !== "function" ||
+      typeof storage.setItem !== "function"
+    ) {
+      return null;
+    }
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
 export function loadPuzzleProgress(): PuzzleProgressMap {
-  if (typeof window === "undefined" || !window.localStorage) {
+  const storage = getSafeLocalStorage();
+  if (!storage) {
     return {};
   }
   try {
-    const rawV2 = window.localStorage.getItem(PUZZLE_STORAGE_KEY_V2);
+    const rawV2 = storage.getItem(PUZZLE_STORAGE_KEY_V2);
     if (rawV2) {
       return sanitizeProgressMap(JSON.parse(rawV2));
     }
-    const rawV1 = window.localStorage.getItem(PUZZLE_STORAGE_KEY);
+    const rawV1 = storage.getItem(PUZZLE_STORAGE_KEY);
     if (!rawV1) {
       return {};
     }
     const migrated = sanitizeProgressMap(JSON.parse(rawV1));
     if (Object.keys(migrated).length > 0) {
-      window.localStorage.setItem(PUZZLE_STORAGE_KEY_V2, JSON.stringify(migrated));
+      storage.setItem(PUZZLE_STORAGE_KEY_V2, JSON.stringify(migrated));
     }
     return migrated;
   } catch {
@@ -532,9 +552,10 @@ export function savePuzzleCompletion(
       updatedAt: Date.now(),
     },
   };
-  if (typeof window !== "undefined" && window.localStorage) {
+  const storage = getSafeLocalStorage();
+  if (storage) {
     try {
-      window.localStorage.setItem(PUZZLE_STORAGE_KEY_V2, JSON.stringify(next));
+      storage.setItem(PUZZLE_STORAGE_KEY_V2, JSON.stringify(next));
     } catch {
       // ignore storage quota errors
     }

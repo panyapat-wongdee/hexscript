@@ -219,18 +219,18 @@ public final class PlanParser {
                 throw new SyntaxError(ident.line(), ident.column(),
                         "HexScript does not use '" + ident.lexeme() + "' to declare variables — assign directly (e.g., '" + nextTok.lexeme() + " = 10').");
             }
+            if (READONLY_BUILTINS.contains(ident.lexeme())) {
+                throw new SyntaxError(ident.line(), ident.column(),
+                        "'" + ident.lexeme()
+                                + "' is a read-only built-in variable, not a standalone statement — use it inside an expression (e.g., 'if ("
+                                + ident.lexeme() + " > 0) then ...').");
+            }
             String suggestion = suggestClosestKeyword(ident.lexeme(), STATEMENT_KEYWORDS);
             if (suggestion != null) {
                 throw new SyntaxError(ident.line(), ident.column(),
                         "Unknown command '" + ident.lexeme() + "' — did you mean '" + suggestion
                                 + "'? (HexScript keywords are lowercase; or use '" + ident.lexeme()
                                 + " = <expr>' to assign a variable.)");
-            }
-            if (READONLY_BUILTINS.contains(ident.lexeme())) {
-                throw new SyntaxError(ident.line(), ident.column(),
-                        "'" + ident.lexeme()
-                                + "' is a read-only built-in variable, not a standalone statement — use it inside an expression (e.g., 'if ("
-                                + ident.lexeme() + " > 0) then ...').");
             }
             throw new SyntaxError(nextTok.line(), nextTok.column(),
                     "Expected '=' after variable '" + ident.lexeme() + "' to assign a value, found "
@@ -510,7 +510,11 @@ public final class PlanParser {
                 }
             }
             case IDENTIFIER -> {
-                if ("not".equalsIgnoreCase(tok.lexeme()) && VALUE_START_TYPES.contains(tkz.peek(1).type())) {
+                Token next1 = tkz.peek(1);
+                if ("not".equalsIgnoreCase(tok.lexeme())
+                        && next1.line() == tok.line()
+                        && VALUE_START_TYPES.contains(next1.type())
+                        && !(next1.type() == TokenType.IDENTIFIER && tkz.peek(2).type() == TokenType.ASSIGN)) {
                     throw new SyntaxError(tok.line(), tok.column(),
                             "Unexpected 'not' — use '!' for logical NOT in HexScript (example: !a or !(a > 0)).");
                 }

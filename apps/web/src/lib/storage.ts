@@ -28,6 +28,29 @@ export type SaveSeatSessionInput = Omit<SeatSession, "savedAt"> & {
   savedAt?: number;
 };
 
+const memorySeatSessions = new Map<string, SeatSession>();
+let memoryLastRoomId: string | null = null;
+
+function getSafeSessionStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const storage = window.sessionStorage;
+    if (
+      !storage ||
+      typeof storage.getItem !== "function" ||
+      typeof storage.setItem !== "function" ||
+      typeof storage.removeItem !== "function"
+    ) {
+      return null;
+    }
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
 function getSafeStorage(): Storage | null {
   if (typeof window === "undefined") {
     return null;
@@ -74,10 +97,12 @@ function isValidSeatSession(value: unknown): value is SeatSession {
 }
 
 export function saveSeatSession(input: SaveSeatSessionInput): SeatSession | null {
-  const storage = getSafeStorage();
+  if (typeof window === "undefined") {
+    return null;
+  }
   const roomId = normalizeRoomId(input.roomId);
   const seatToken = input.seatToken.trim();
-  if (!storage || !roomId || !seatToken) {
+  if (!roomId || !seatToken) {
     return null;
   }
 
@@ -92,102 +117,137 @@ export function saveSeatSession(input: SaveSeatSessionInput): SeatSession | null
     savedAt: input.savedAt ?? Date.now(),
   };
 
-  try {
-    storage.setItem(seatStorageKey(roomId), JSON.stringify(session));
-    storage.setItem(LAST_ROOM_ID_KEY, roomId);
-    return session;
-  } catch {
-    return null;
+  const serialized = JSON.stringify(session);
+  const key = seatStorageKey(roomId);
+  const storage = getSafeStorage();
+  if (storage) {
+    try {
+      storage.setItem(key, serialized);
+      storage.setItem(LAST_ROOM_ID_KEY, roomId);
+      memorySeatSessions.set(roomId, session);
+      memoryLastRoomId = roomId;
+      return session;
+    } catch {
+      // Fall through to sessionStorage / in-memory fallback
+    }
   }
+
+  const sessionStore = getSafeSessionStorage();
+  if (sessionStore) {
+    try {
+      sessionStore.setItem(key, serialized);
+      sessionStore.setItem(LAST_ROOM_ID_KEY, roomId);
+    } catch {
+      // Ignore quota errors
+    }
+  }
+  memorySeatSessions.set(roomId, session);
+  memoryLastRoomId = roomId;
+  return session;
 }
 
 export function loadSeatSession(roomId: string): SeatSession | null {
-  const storage = getSafeStorage();
+  if (typeof window === "undefined") {
+    return null;
+  }
   const normalizedId = normalizeRoomId(roomId);
-  if (!storage || !normalizedId) {
+  if (!normalizedId) {
     return null;
   }
 
   const key = seatStorageKey(normalizedId);
-  let raw: string | null = null;
-  try {
-    raw = storage.getItem(key);
-  } catch {
-    return null;
-  }
-  if (!raw) {
-    return null;
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!isValidSeatSession(parsed)) {
-      storage.removeItem(key);
-      return null;
-    }
-    return {
-      ...parsed,
-      roomId: normalizeRoomId(parsed.roomId),
-    };
-  } catch {
+  const storages = [getSafeStorage(), getSafeSessionStorage()];
+  for (const storage of storages) {
+    if (!storage) continue;
+    let raw: string | null = null;
     try {
-      storage.removeItem(key);
+      raw = storage.getItem(key);
     } catch {
-      // Ignore storage cleanup errors
+      continue;
     }
-    return null;
+    if (!raw) continue;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!isValidSeatSession(parsed)) {
+        storage.removeItem(key);
+        continue;
+      }
+      return {
+        ...parsed,
+        roomId: normalizeRoomId(parsed.roomId),
+      };
+    } catch {
+      try {
+        storage.removeItem(key);
+      } catch {
+        // Ignore storage cleanup errors
+      }
+    }
   }
+  return memorySeatSessions.get(normalizedId) ?? null;
 }
 
 const ROOM_DRAFT_PREFIX = "hexscript.draft.";
 
 export function clearSeatSession(roomId: string): void {
-  const storage = getSafeStorage();
+  if (typeof window === "undefined") {
+    return;
+  }
   const normalizedId = normalizeRoomId(roomId);
-  if (!storage || !normalizedId) {
+  if (!normalizedId) {
     return;
   }
 
-  try {
-    storage.removeItem(seatStorageKey(normalizedId));
-    storage.removeItem(`${ROOM_DRAFT_PREFIX}${normalizedId}`);
-    const lastRoom = storage.getItem(LAST_ROOM_ID_KEY);
-    if (lastRoom && normalizeRoomId(lastRoom) === normalizedId) {
-      storage.removeItem(LAST_ROOM_ID_KEY);
+  memorySeatSessions.delete(normalizedId);
+  if (memoryLastRoomId === normalizedId) {
+    memoryLastRoomId = null;
+  }
+
+  for (const storage of [getSafeStorage(), getSafeSessionStorage()]) {
+    if (!storage) continue;
+    try {
+      storage.removeItem(seatStorageKey(normalizedId));
+      storage.removeItem(`${ROOM_DRAFT_PREFIX}${normalizedId}`);
+      const lastRoom = storage.getItem(LAST_ROOM_ID_KEY);
+      if (lastRoom && normalizeRoomId(lastRoom) === normalizedId) {
+        storage.removeItem(LAST_ROOM_ID_KEY);
+      }
+    } catch {
+      // Ignore storage errors
     }
-  } catch {
-    // Ignore storage errors
   }
 }
 
 export function loadLastRoomId(): string | null {
-  const storage = getSafeStorage();
-  if (!storage) {
+  if (typeof window === "undefined") {
     return null;
   }
-
-  try {
-    const raw = storage.getItem(LAST_ROOM_ID_KEY);
-    if (!raw) {
-      return null;
+  for (const storage of [getSafeStorage(), getSafeSessionStorage()]) {
+    if (!storage) continue;
+    try {
+      const raw = storage.getItem(LAST_ROOM_ID_KEY);
+      if (!raw) continue;
+      const normalized = normalizeRoomId(raw);
+      if (normalized) return normalized;
+    } catch {
+      // Ignore storage errors
     }
-    const normalized = normalizeRoomId(raw);
-    return normalized || null;
-  } catch {
-    return null;
   }
+  return memoryLastRoomId;
 }
 
 export function clearLastRoomId(): void {
-  const storage = getSafeStorage();
-  if (!storage) {
+  if (typeof window === "undefined") {
     return;
   }
-
-  try {
-    storage.removeItem(LAST_ROOM_ID_KEY);
-  } catch {
-    // Ignore storage errors
+  memoryLastRoomId = null;
+  for (const storage of [getSafeStorage(), getSafeSessionStorage()]) {
+    if (!storage) continue;
+    try {
+      storage.removeItem(LAST_ROOM_ID_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   }
 }
 

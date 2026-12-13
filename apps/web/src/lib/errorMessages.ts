@@ -8,7 +8,7 @@ export interface FormattedErrorBanner {
   severity: BannerSeverity;
 }
 
-const CODE_PREFIX_PATTERN = /^\s*\[[A-Z0-9_:-]+\]\s*/;
+const CODE_PREFIX_PATTERN = /^\s*(?:\[[A-Z0-9_:-]+\]|[A-Z][A-Z0-9_]{2,}:)\s*/;
 
 /**
  * Strips raw internal error codes (such as `[ROOM_EXPIRED]`) and translates
@@ -65,6 +65,49 @@ export function formatErrorBanner(
       message:
         cleanedMessage ||
         "Server room capacity reached. Join an open match or wait for a slot to open.",
+    };
+  }
+
+  if (code === "DISCONNECT_FORFEITED") {
+    return {
+      severity: "error",
+      message:
+        cleanedMessage ||
+        "You forfeited this match due to a disconnect timeout.",
+    };
+  }
+
+  if (code === "HTTP_502" || code === "HTTP_503" || code === "HTTP_504") {
+    return {
+      severity: "warning",
+      message:
+        "Game server is temporarily unavailable or restarting. Please try again in a moment.",
+    };
+  }
+
+  if (code === "TOO_MANY_REQUESTS" || code === "RATE_LIMITED" || code === "HTTP_429") {
+    return {
+      severity: "warning",
+      message:
+        cleanedMessage || "Too many requests — please wait a moment and try again.",
+    };
+  }
+
+  if (code === "SERVER_RESTARTING") {
+    return {
+      severity: "warning",
+      message:
+        cleanedMessage ||
+        "Game server is restarting. Please return to the lobby shortly.",
+    };
+  }
+
+  if (code === "NOT_CONNECTED" || code === "STOMP_TRANSIENT_ERROR") {
+    return {
+      severity: "warning",
+      message:
+        cleanedMessage ||
+        "Connection to the game server was interrupted. Attempting to reconnect...",
     };
   }
 

@@ -362,4 +362,16 @@ describe("createStompTransport", () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(client.publish).not.toHaveBeenCalled();
   });
+
+  it("classifies DISCONNECT_FORFEITED STOMP errors as fatal 403 without reconnect loop", async () => {
+    const { classifyStompFallbackError, FATAL_ROOM_ERROR_CODES } = await import(
+      "../stompClient"
+    );
+    const classified = classifyStompFallbackError(
+      "DISCONNECT_FORFEITED: You forfeited this match due to disconnect timeout."
+    );
+    expect(classified.status).toBe(403);
+    expect(classified.error).toBe("DISCONNECT_FORFEITED");
+    expect(FATAL_ROOM_ERROR_CODES.has(classified.error)).toBe(true);
+  });
 });

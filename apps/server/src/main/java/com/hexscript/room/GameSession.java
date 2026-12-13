@@ -118,7 +118,7 @@ public final class GameSession {
 
     private static final long UNCONNECTED_JOIN_GRACE_MS = 90_000L;
     static final int MAX_INSTANT_STEPS_PER_TICK = 1_000;
-    private static final long MAX_INSTANT_TICK_NANOS = 20_000_000L;
+    private static final long MAX_INSTANT_TICK_NANOS = 10_000_000L;
 
     private final ReentrantLock lock = new ReentrantLock();
     private final String roomId;

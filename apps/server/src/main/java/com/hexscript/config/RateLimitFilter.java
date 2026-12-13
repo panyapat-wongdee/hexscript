@@ -79,6 +79,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private final boolean enabled;
     private final boolean trustForwardedHeaders;
+    private final String clientIpHeader;
     private final Clock clock;
     private final OperationalMetrics metrics;
     private final Object bucketCapLock = new Object();
@@ -88,26 +89,38 @@ public class RateLimitFilter extends OncePerRequestFilter {
     public RateLimitFilter(
             @Value("${hexscript.rate-limit.enabled:true}") boolean enabled,
             @Value("${hexscript.rate-limit.trust-forwarded-headers:false}") boolean trustForwardedHeaders,
+            @Value("${hexscript.rate-limit.client-ip-header:}") String clientIpHeader,
             @Autowired(required = false) OperationalMetrics metrics
     ) {
-        this(enabled, trustForwardedHeaders, Clock.systemUTC(), metrics);
+        this(enabled, trustForwardedHeaders, clientIpHeader, Clock.systemUTC(), metrics);
     }
 
     public RateLimitFilter(boolean enabled) {
-        this(enabled, true, Clock.systemUTC(), null);
+        this(enabled, true, "", Clock.systemUTC(), null);
     }
 
     public RateLimitFilter(boolean enabled, Clock clock) {
-        this(enabled, true, clock, null);
+        this(enabled, true, "", clock, null);
     }
 
     public RateLimitFilter(boolean enabled, boolean trustForwardedHeaders, Clock clock) {
-        this(enabled, trustForwardedHeaders, clock, null);
+        this(enabled, trustForwardedHeaders, "", clock, null);
     }
 
     public RateLimitFilter(boolean enabled, boolean trustForwardedHeaders, Clock clock, OperationalMetrics metrics) {
+        this(enabled, trustForwardedHeaders, "", clock, metrics);
+    }
+
+    public RateLimitFilter(
+            boolean enabled,
+            boolean trustForwardedHeaders,
+            String clientIpHeader,
+            Clock clock,
+            OperationalMetrics metrics
+    ) {
         this.enabled = enabled;
         this.trustForwardedHeaders = trustForwardedHeaders;
+        this.clientIpHeader = clientIpHeader != null ? clientIpHeader.trim() : "";
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.metrics = metrics;
     }
@@ -135,7 +148,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         long nowMs = clock.millis();
-        String clientIp = resolveClientIp(request, trustForwardedHeaders);
+        String clientIp = ForwardedHeaderSupport.resolveClientIp(request, trustForwardedHeaders, clientIpHeader);
         String bucketKey = clientIp + ":" + rule.key();
         Bucket bucket = buckets.get(bucketKey);
         if (bucket == null) {
@@ -242,9 +255,5 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return new Rule("validate_plan", 60);
         }
         return null;
-    }
-
-    private static String resolveClientIp(HttpServletRequest request, boolean trustForwardedHeaders) {
-        return ForwardedHeaderSupport.resolveClientIp(request, trustForwardedHeaders);
     }
 }
