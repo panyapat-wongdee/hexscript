@@ -325,4 +325,40 @@ class PlanParserTest {
         String deepParens = "x = " + "(".repeat(40) + "1" + ")".repeat(40); // > MAX_AST_DEPTH (32)
         assertThrows(SyntaxError.class, () -> PlanParser.parse(deepParens));
     }
+
+    @Test
+    void reportsActionableErrorMessagesForTyposCommentsAndEof() {
+        List<SyntaxDiagnostic> slashComment = PlanParser.validate("// comment\ndone");
+        assertEquals(1, slashComment.size());
+        assertTrue(slashComment.get(0).message().contains("'#'"));
+
+        List<SyntaxDiagnostic> semicolon = PlanParser.validate("done;");
+        assertEquals(1, semicolon.size());
+        assertTrue(semicolon.get(0).message().contains("semicolons"));
+
+        List<SyntaxDiagnostic> decimal = PlanParser.validate("x = 1.5");
+        assertEquals(1, decimal.size());
+        assertTrue(decimal.get(0).message().contains("whole integers"));
+
+        List<SyntaxDiagnostic> movTypo = PlanParser.validate("mov up");
+        assertEquals(1, movTypo.size());
+        assertTrue(movTypo.get(0).message().contains("did you mean 'move'"));
+
+        List<SyntaxDiagnostic> dirTypo = PlanParser.validate("move uprigt");
+        assertEquals(1, dirTypo.size());
+        assertTrue(dirTypo.get(0).message().contains("did you mean 'upright'"));
+
+        List<SyntaxDiagnostic> eofInvest = PlanParser.validate("invest");
+        assertEquals(1, eofInvest.size());
+        assertTrue(eofInvest.get(0).message().contains("end of script"));
+        assertFalse(eofInvest.get(0).message().contains("<EOF>"));
+
+        List<SyntaxDiagnostic> unclosedBlock = PlanParser.validate("{\n  move up");
+        assertEquals(1, unclosedBlock.size());
+        assertTrue(unclosedBlock.get(0).message().contains("opened on line 1"));
+
+        List<SyntaxDiagnostic> absTwoArgs = PlanParser.validate("x = abs(1, 2)");
+        assertEquals(1, absTwoArgs.size());
+        assertTrue(absTwoArgs.get(0).message().contains("takes only 1 argument"));
+    }
 }

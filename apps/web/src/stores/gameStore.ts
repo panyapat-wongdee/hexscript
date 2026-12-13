@@ -6,7 +6,10 @@ import {
   validatePlan as defaultValidatePlan,
 } from "@/lib/api";
 import { getRuntimeEnv, type RuntimeEnv } from "@/lib/env";
-import { validateHexScript } from "@/lib/hexscriptValidator";
+import {
+  enrichDiagnosticsWithTokenSpans,
+  validateHexScript,
+} from "@/lib/hexscriptValidator";
 import { DEFAULT_STARTER_SCRIPT } from "@/lib/presets";
 import {
   clearRoomDraft,
@@ -848,9 +851,18 @@ export function createGameStore(deps: GameStoreDeps = {}) {
             set({ validating: false });
             return;
           }
+          const localWarnings = validateHexScript(targetScript).filter(
+            (d) => d.severity === "warning"
+          );
           set({
             validating: false,
-            liveDiagnostics: response.diagnostics,
+            liveDiagnostics:
+              response.diagnostics.length > 0
+                ? enrichDiagnosticsWithTokenSpans(
+                    targetScript,
+                    response.diagnostics
+                  )
+                : localWarnings,
           });
         } catch (err) {
           if (

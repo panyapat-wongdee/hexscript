@@ -569,6 +569,55 @@ describe("gameStore", () => {
     expect(store.getState().validating).toBe(false);
   });
 
+  it("validateDraftPlan preserves read-only built-in warnings when server passes and enriches server error spans", async () => {
+    const { factory } = createMockTransportFactory();
+    const validatePlan = vi
+      .fn()
+      .mockResolvedValueOnce({ valid: true, diagnostics: [] })
+      .mockResolvedValueOnce({
+        valid: false,
+        diagnostics: [{ line: 1, column: 6, message: "Invalid direction" }],
+      });
+
+    const store = createGameStore({
+      transportFactory: factory,
+      api: {
+        getRoom: vi.fn().mockResolvedValue(makeRoomSnapshot()),
+        validatePlan,
+      },
+      env: () => ({
+        apiUrl: "http://localhost:8080",
+        wsUrl: "ws://localhost:8080/ws",
+      }),
+    });
+
+    await store.getState().connectRoom("ROOM01", "tok-0");
+
+    store.getState().setDraftPlan("budget = 10");
+    await store.getState().validateDraftPlan();
+    expect(store.getState().liveDiagnostics).toMatchObject([
+      {
+        line: 1,
+        column: 1,
+        endColumn: 7,
+        severity: "warning",
+        message: expect.stringContaining("read-only built-in"),
+      },
+    ]);
+
+    store.getState().setDraftPlan("move north");
+    await store.getState().validateDraftPlan();
+    expect(store.getState().liveDiagnostics).toEqual([
+      {
+        line: 1,
+        column: 6,
+        endColumn: 11,
+        severity: "error",
+        message: "Invalid direction",
+      },
+    ]);
+  });
+
   it("publishes STOMP commands to exact destinations and sets errorBanner when disconnected", async () => {
     const { factory, created } = createMockTransportFactory();
     const store = createGameStore({

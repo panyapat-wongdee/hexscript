@@ -146,7 +146,7 @@ public final class PlanTokenizer {
                     col += 2;
                     continue;
                 }
-                throw new LexicalError(line, col, "Unexpected character: '&'");
+                throw new LexicalError(line, col, "Unexpected '&' — use '&&' for logical AND.");
             }
             if (c == '|') {
                 if (pos + 1 < len && source.charAt(pos + 1) == '|') {
@@ -155,7 +155,10 @@ public final class PlanTokenizer {
                     col += 2;
                     continue;
                 }
-                throw new LexicalError(line, col, "Unexpected character: '|'");
+                throw new LexicalError(line, col, "Unexpected '|' — use '||' for logical OR.");
+            }
+            if (c == '/' && pos + 1 < len && source.charAt(pos + 1) == '/') {
+                throw new LexicalError(line, col, "Unexpected '//' — comments in HexScript start with '#', not '//'.");
             }
 
             TokenType symbolType = SINGLE_CHAR_TOKENS.get(c);
@@ -190,7 +193,24 @@ public final class PlanTokenizer {
                 continue;
             }
 
-            throw new LexicalError(line, col, "Unexpected character: '" + c + "'");
+            if (c == ';') {
+                throw new LexicalError(line, col,
+                        "Unexpected ';' — HexScript does not use semicolons; put each statement on a new line or separate with spaces.");
+            }
+            if (c == '"' || c == '\'') {
+                throw new LexicalError(line, col,
+                        "Unexpected '" + c + "' — HexScript only supports integers and keywords (no strings).");
+            }
+            if (c == '.') {
+                throw new LexicalError(line, col,
+                        "Unexpected '.' — HexScript uses whole integers only (decimals are not supported).");
+            }
+            if (c == '_') {
+                throw new LexicalError(line, col,
+                        "Unexpected '_' — variable names must start with a letter (a–z, A–Z), e.g. 'tmp_1'.");
+            }
+
+            throw new LexicalError(line, col, "Unexpected character '" + c + "'.");
         }
 
         if (scanned.size() > MAX_TOKENS) {

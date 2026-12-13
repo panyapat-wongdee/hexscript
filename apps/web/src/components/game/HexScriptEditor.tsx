@@ -967,7 +967,7 @@ export function HexScriptEditor({
                 <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 <span>
                   {errorCount > 0 &&
-                    `${errorCount} ${errorCount === 1 ? "issue" : "issues"}`}
+                    `${errorCount} ${errorCount === 1 ? "syntax error" : "syntax errors"}`}
                   {errorCount > 0 && warningCount > 0 && " · "}
                   {warningCount > 0 &&
                     `${warningCount} ${warningCount === 1 ? "warning" : "warnings"}`}
@@ -1018,11 +1018,11 @@ export function HexScriptEditor({
           {diagnostics.length === 0 ? (
             <span
               data-testid="diagnostics-panel"
-              className="inline-flex items-center gap-1 text-[11px] text-emerald-400"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400"
               title="No syntax issues"
             >
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="sr-only">No syntax issues</span>
+              <span>No syntax issues</span>
             </span>
           ) : null}
 

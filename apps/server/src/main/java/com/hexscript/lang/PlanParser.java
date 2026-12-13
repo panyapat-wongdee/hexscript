@@ -23,6 +23,8 @@ import com.hexscript.lang.ast.WhileStmt;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * Recursive-descent parser for HexScript construction plans and expressions.
@@ -32,6 +34,20 @@ public final class PlanParser {
     private static final String EMPTY_PLAN_MESSAGE = "Construction plan cannot be empty";
     private static final int MAX_AST_DEPTH = 32;
     private static final int MAX_BINARY_CHAIN = 128;
+
+    private static final List<String> STATEMENT_KEYWORDS = List.of(
+            "move", "invest", "collect", "shoot", "relocate", "done", "log", "if", "while"
+    );
+
+    private static final List<String> DIRECTION_KEYWORDS = List.of(
+            "up", "upright", "downright", "down", "downleft", "upleft"
+    );
+
+    private static final Set<String> READONLY_BUILTINS = Set.of(
+            "rows", "cols", "currow", "curcol", "budget", "deposit", "int",
+            "maxdeposit", "random", "turn", "centerrow", "centercol",
+            "terrain", "owner", "centerdeposit", "ownedcount"
+    );
 
     private PlanParser() {
     }
@@ -66,7 +82,7 @@ public final class PlanParser {
         if (tkz.hasNext()) {
             Token extra = tkz.peek();
             throw new SyntaxError(extra.line(), extra.column(),
-                    "Unexpected token '" + formatToken(extra) + "'");
+                    "Unexpected token " + formatToken(extra) + ".");
         }
         return expr;
     }
@@ -92,27 +108,48 @@ public final class PlanParser {
             case DONE, RELOCATE, MOVE, INVEST, COLLECT, SHOOT -> parseAction(tkz, depth);
             case LOG -> parseLog(tkz, depth);
             case IDENTIFIER -> parseAssign(tkz, depth);
+            case EOF -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Unexpected end of script — expected a statement (e.g., move, invest, shoot, if, while, or variable assignment).");
+            case ASSIGN -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Unexpected '=' — reserved keywords and commands cannot be assigned a value.");
+            case ELSE -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Unexpected 'else' — must follow an 'if (...) then ...' statement.");
+            case THEN -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Unexpected 'then' — must follow an 'if (...)' condition.");
+            case RBRACE -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Unexpected '}' — no matching opening '{' block.");
+            case RPAREN -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Unexpected ')' — no matching opening '(' parenthesis.");
+            case UP, UP_RIGHT, DOWN_RIGHT, DOWN, DOWN_LEFT, UP_LEFT -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Unexpected direction '" + tok.lexeme() + "' at start of statement — use it after a command (e.g., 'move " + tok.lexeme() + "' or 'shoot " + tok.lexeme() + " 50').");
+            case OPPONENT, NEARBY, CANMOVE, MIN, MAX, ABS -> throw new SyntaxError(tok.line(), tok.column(),
+                    "'" + tok.lexeme() + "' is an expression, not a standalone statement — assign it to a variable (e.g., 'x = " + tok.lexeme() + "') or use it inside 'if (...)'.");
+            case NUMBER -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Unexpected number '" + tok.lexeme() + "' at start of statement — statements must begin with a command or variable assignment.");
             default -> throw new SyntaxError(tok.line(), tok.column(),
-                    "Unexpected token '" + formatToken(tok) + "', expected statement");
+                    "Unexpected token " + formatToken(tok) + " at start of statement — expected a command (move, invest, collect, shoot, relocate, done, log), control flow (if, while), or variable assignment.");
         };
     }
 
     private static BlockStmt parseBlock(PlanTokenizer tkz, int depth) throws SyntaxError {
-        expect(tkz, TokenType.LBRACE, "Expected '{'");
+        Token openBrace = expect(tkz, TokenType.LBRACE, "Expected '{'");
         List<Statement> statements = new ArrayList<>();
         while (tkz.hasNext() && !tkz.peek(TokenType.RBRACE)) {
             statements.add(parseStatement(tkz, depth + 1));
         }
-        expect(tkz, TokenType.RBRACE, "Expected '}' to close block");
+        expect(tkz, TokenType.RBRACE,
+                "Unclosed '{' opened on line " + openBrace.line() + " — expected '}' to close block");
         return new BlockStmt(statements);
     }
 
     private static IfStmt parseIf(PlanTokenizer tkz, int depth) throws SyntaxError {
         Token ifTok = expect(tkz, TokenType.IF, "Expected 'if'");
-        expect(tkz, TokenType.LPAREN, "Expected '(' after 'if'");
+        expect(tkz, TokenType.LPAREN,
+                "Expected '(' after 'if' to wrap the condition (example: if (budget > 50) then ...)");
         Expr condition = parseExpr(tkz, depth + 1);
-        expect(tkz, TokenType.RPAREN, "Expected ')' after 'if' condition");
-        expect(tkz, TokenType.THEN, "Expected 'then' after 'if' condition");
+        expect(tkz, TokenType.RPAREN, "Expected ')' to close 'if' condition");
+        expect(tkz, TokenType.THEN,
+                "Expected 'then' after 'if (...)' condition (example: if (budget > 50) then invest 20)");
         Statement thenBranch = parseStatement(tkz, depth + 1);
         Statement elseBranch = null;
         if (tkz.peek(TokenType.ELSE)) {
@@ -124,22 +161,47 @@ public final class PlanParser {
 
     private static WhileStmt parseWhile(PlanTokenizer tkz, int depth) throws SyntaxError {
         Token whileTok = expect(tkz, TokenType.WHILE, "Expected 'while'");
-        expect(tkz, TokenType.LPAREN, "Expected '(' after 'while'");
+        expect(tkz, TokenType.LPAREN,
+                "Expected '(' after 'while' to wrap the condition (example: while (deposit > 0) { ... })");
         Expr condition = parseExpr(tkz, depth + 1);
-        expect(tkz, TokenType.RPAREN, "Expected ')' after 'while' condition");
+        expect(tkz, TokenType.RPAREN, "Expected ')' to close 'while' condition");
         Statement body = parseStatement(tkz, depth + 1);
         return new WhileStmt(condition, body, whileTok.line());
     }
 
     private static AssignStmt parseAssign(PlanTokenizer tkz, int depth) throws SyntaxError {
         Token ident = expect(tkz, TokenType.IDENTIFIER, "Expected variable identifier");
-        expect(tkz, TokenType.ASSIGN, "Expected '=' after identifier '" + ident.lexeme() + "'");
+        if (!tkz.peek(TokenType.ASSIGN)) {
+            String suggestion = suggestClosestKeyword(ident.lexeme(), STATEMENT_KEYWORDS);
+            if (suggestion != null) {
+                throw new SyntaxError(ident.line(), ident.column(),
+                        "Unknown command '" + ident.lexeme() + "' — did you mean '" + suggestion
+                                + "'? (HexScript keywords are lowercase; or use '" + ident.lexeme()
+                                + " = <expr>' to assign a variable.)");
+            }
+            if (READONLY_BUILTINS.contains(ident.lexeme())) {
+                throw new SyntaxError(ident.line(), ident.column(),
+                        "'" + ident.lexeme()
+                                + "' is a read-only built-in variable, not a standalone statement — use it inside an expression (e.g., 'if ("
+                                + ident.lexeme() + " > 0) then ...').");
+            }
+            Token nextTok = tkz.peek();
+            throw new SyntaxError(nextTok.line(), nextTok.column(),
+                    "Expected '=' after variable '" + ident.lexeme() + "' to assign a value, found "
+                            + formatToken(nextTok) + " (example: " + ident.lexeme() + " = 10).");
+        }
+        tkz.consume();
         Expr value = parseExpr(tkz, depth + 1);
         return new AssignStmt(ident.lexeme(), value, ident.line());
     }
 
     private static Statement parseLog(PlanTokenizer tkz, int depth) throws SyntaxError {
         Token logTok = expect(tkz, TokenType.LOG, "Expected 'log'");
+        if (!tkz.hasNext()) {
+            Token eofTok = tkz.peek();
+            throw new SyntaxError(eofTok.line(), eofTok.column(),
+                    "Expected expression after 'log' (example: log budget), found end of script.");
+        }
         Expr value = parseExpr(tkz, depth + 1);
         return new LogStmt(value, logTok.line());
     }
@@ -154,40 +216,69 @@ public final class PlanParser {
                 if (tkz.peek(TokenType.LPAREN)) {
                     tkz.consume();
                     Expr dirExpr = parseExpr(tkz, depth + 1);
-                    expect(tkz, TokenType.RPAREN, "Expected ')' after move direction expression");
+                    expect(tkz, TokenType.RPAREN, "Expected ')' after move direction expression (1–6)");
                     yield new ActionStmt(PlanAction.Type.MOVE, null, dirExpr, null, line);
                 }
                 yield new ActionStmt(PlanAction.Type.MOVE, parseDirection(tkz), null, null, line);
             }
-            case INVEST -> new ActionStmt(PlanAction.Type.INVEST, null, null, parseExpr(tkz, depth + 1), line);
-            case COLLECT -> new ActionStmt(PlanAction.Type.COLLECT, null, null, parseExpr(tkz, depth + 1), line);
+            case INVEST -> {
+                if (!tkz.hasNext()) {
+                    Token eofTok = tkz.peek();
+                    throw new SyntaxError(eofTok.line(), eofTok.column(),
+                            "Expected amount expression after 'invest' (example: invest 50), found end of script.");
+                }
+                yield new ActionStmt(PlanAction.Type.INVEST, null, null, parseExpr(tkz, depth + 1), line);
+            }
+            case COLLECT -> {
+                if (!tkz.hasNext()) {
+                    Token eofTok = tkz.peek();
+                    throw new SyntaxError(eofTok.line(), eofTok.column(),
+                            "Expected amount expression after 'collect' (example: collect 50), found end of script.");
+                }
+                yield new ActionStmt(PlanAction.Type.COLLECT, null, null, parseExpr(tkz, depth + 1), line);
+            }
             case SHOOT -> {
                 if (tkz.peek(TokenType.LPAREN)) {
                     tkz.consume();
                     Expr dirExpr = parseExpr(tkz, depth + 1);
-                    expect(tkz, TokenType.COMMA, "Expected ',' after shoot direction expression");
+                    expect(tkz, TokenType.COMMA, "Expected ',' and power expression in 'shoot(dir, amount)'");
                     Expr amount = parseExpr(tkz, depth + 1);
-                    expect(tkz, TokenType.RPAREN, "Expected ')' after shoot arguments");
+                    expect(tkz, TokenType.RPAREN, "Expected ')' after 'shoot(dir, amount)' arguments");
                     yield new ActionStmt(PlanAction.Type.SHOOT, null, dirExpr, amount, line);
                 }
                 Direction dir = parseDirection(tkz);
+                if (!tkz.hasNext()) {
+                    Token eofTok = tkz.peek();
+                    throw new SyntaxError(eofTok.line(), eofTok.column(),
+                            "Expected shoot power expression after direction '" + dir.keyword()
+                                    + "' (example: shoot " + dir.keyword() + " 50), found end of script.");
+                }
                 Expr amount = parseExpr(tkz, depth + 1);
                 yield new ActionStmt(PlanAction.Type.SHOOT, dir, null, amount, line);
             }
             default -> throw new SyntaxError(action.line(), action.column(),
-                    "Unexpected action '" + formatToken(action) + "'");
+                    "Unexpected action " + formatToken(action));
         };
     }
 
     private static Direction parseDirection(PlanTokenizer tkz) throws SyntaxError {
         Token tok = tkz.peek();
-        return Direction.fromKeyword(tok.lexeme())
-                .map(dir -> {
-                    tkz.consume();
-                    return dir;
-                })
-                .orElseThrow(() -> new SyntaxError(tok.line(), tok.column(),
-                        "Expected direction, found '" + formatToken(tok) + "'"));
+        Direction resolved = Direction.fromKeyword(tok.lexeme()).orElse(null);
+        if (resolved != null) {
+            tkz.consume();
+            return resolved;
+        }
+        if (tok.type() == TokenType.IDENTIFIER) {
+            String suggestion = suggestClosestKeyword(tok.lexeme(), DIRECTION_KEYWORDS);
+            if (suggestion != null) {
+                throw new SyntaxError(tok.line(), tok.column(),
+                        "Expected direction (up, upright, downright, down, downleft, upleft) or '(1..6)', found '"
+                                + tok.lexeme() + "' — did you mean '" + suggestion + "'?");
+            }
+        }
+        throw new SyntaxError(tok.line(), tok.column(),
+                "Expected direction (up, upright, downright, down, downleft, upleft) or '(1..6)', found "
+                        + formatToken(tok) + ".");
     }
 
     private static Expr parseExpr(PlanTokenizer tkz, int depth) throws SyntaxError {
@@ -348,7 +439,7 @@ public final class PlanParser {
                     yield new NumberExpr(Integer.parseInt(tok.lexeme()));
                 } catch (NumberFormatException e) {
                     throw new SyntaxError(tok.line(), tok.column(),
-                            "Integer literal out of range: '" + tok.lexeme() + "'");
+                            "Integer literal '" + tok.lexeme() + "' overflow — maximum allowed integer is 2,147,483,647.");
                 }
             }
             case IDENTIFIER -> {
@@ -358,7 +449,7 @@ public final class PlanParser {
             case LPAREN -> {
                 tkz.consume();
                 Expr inner = parseExpr(tkz, depth + 1);
-                expect(tkz, TokenType.RPAREN, "Expected ')'");
+                expect(tkz, TokenType.RPAREN, "Expected ')' to close expression");
                 yield inner;
             }
             case OPPONENT -> {
@@ -370,7 +461,7 @@ public final class PlanParser {
                 if (tkz.peek(TokenType.LPAREN)) {
                     tkz.consume();
                     Expr dirExpr = parseExpr(tkz, depth + 1);
-                    expect(tkz, TokenType.RPAREN, "Expected ')' after nearby direction expression");
+                    expect(tkz, TokenType.RPAREN, "Expected ')' after nearby direction expression (1–6)");
                     yield InfoExpr.nearby(dirExpr);
                 }
                 yield InfoExpr.nearby(parseDirection(tkz));
@@ -380,7 +471,7 @@ public final class PlanParser {
                 if (tkz.peek(TokenType.LPAREN)) {
                     tkz.consume();
                     Expr dirExpr = parseExpr(tkz, depth + 1);
-                    expect(tkz, TokenType.RPAREN, "Expected ')' after canmove direction expression");
+                    expect(tkz, TokenType.RPAREN, "Expected ')' after canmove direction expression (1–6)");
                     yield InfoExpr.canMove(dirExpr);
                 }
                 yield InfoExpr.canMove(parseDirection(tkz));
@@ -389,9 +480,9 @@ public final class PlanParser {
                 Token fn = tkz.consume();
                 expect(tkz, TokenType.LPAREN, "Expected '(' after '" + fn.lexeme() + "'");
                 Expr first = parseExpr(tkz, depth + 1);
-                expect(tkz, TokenType.COMMA, "Expected ',' between arguments of '" + fn.lexeme() + "'");
+                expect(tkz, TokenType.COMMA, "Expected ',' and a second argument in '" + fn.lexeme() + "(a, b)'");
                 Expr second = parseExpr(tkz, depth + 1);
-                expect(tkz, TokenType.RPAREN, "Expected ')' after arguments of '" + fn.lexeme() + "'");
+                expect(tkz, TokenType.RPAREN, "Expected ')' after arguments of '" + fn.lexeme() + "(a, b)'");
                 yield new MathFuncExpr(
                         fn.type() == TokenType.MIN ? MathFuncExpr.Func.MIN : MathFuncExpr.Func.MAX,
                         first,
@@ -402,11 +493,28 @@ public final class PlanParser {
                 tkz.consume();
                 expect(tkz, TokenType.LPAREN, "Expected '(' after 'abs'");
                 Expr arg = parseExpr(tkz, depth + 1);
-                expect(tkz, TokenType.RPAREN, "Expected ')' after 'abs' argument");
+                if (tkz.peek(TokenType.COMMA)) {
+                    Token commaTok = tkz.peek();
+                    throw new SyntaxError(commaTok.line(), commaTok.column(),
+                            "'abs(x)' takes only 1 argument — expected ')', found ','.");
+                }
+                expect(tkz, TokenType.RPAREN, "Expected ')' after 'abs(x)' argument");
                 yield new MathFuncExpr(MathFuncExpr.Func.ABS, arg, null);
             }
+            case EOF -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Expected an expression (number, variable, or radar sensor), found end of script.");
+            case PLUS -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Unexpected '+' in expression — unary '+' is not supported; write the value directly (e.g. '1').");
+            case RPAREN -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Expected an expression before ')' (empty parentheses or missing operand).");
+            case RBRACE -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Expected an expression before '}'.");
+            case UP, UP_RIGHT, DOWN_RIGHT, DOWN, DOWN_LEFT, UP_LEFT -> throw new SyntaxError(tok.line(), tok.column(),
+                    "Direction '" + tok.lexeme() + "' cannot be used as a standalone value — use direction codes 1–6 or pass it to move/shoot/nearby/canmove.");
+            case IF, THEN, ELSE, WHILE, DONE, RELOCATE, MOVE, INVEST, COLLECT, SHOOT, LOG -> throw new SyntaxError(tok.line(), tok.column(),
+                    "'" + tok.lexeme() + "' is a statement keyword and cannot be used inside an expression.");
             default -> throw new SyntaxError(tok.line(), tok.column(),
-                    "Expected expression, found '" + formatToken(tok) + "'");
+                    "Expected an expression, found " + formatToken(tok) + ".");
         };
     }
 
@@ -429,12 +537,55 @@ public final class PlanParser {
         Token tok = tkz.peek();
         if (tok.type() != expected) {
             throw new SyntaxError(tok.line(), tok.column(),
-                    message + " (found '" + formatToken(tok) + "')");
+                    message + ", found " + formatToken(tok) + ".");
         }
         return tkz.consume();
     }
 
     private static String formatToken(Token tok) {
-        return tok.type() == TokenType.EOF ? "<EOF>" : tok.lexeme();
+        return tok.type() == TokenType.EOF ? "end of script" : "'" + tok.lexeme() + "'";
+    }
+
+    private static String suggestClosestKeyword(String input, List<String> candidates) {
+        String lower = input.toLowerCase(Locale.ROOT);
+        for (String candidate : candidates) {
+            if (candidate.equals(lower)) {
+                return candidate;
+            }
+        }
+        int maxDist = lower.length() <= 2 ? 1 : 2;
+        String best = null;
+        int bestDist = maxDist + 1;
+        for (String candidate : candidates) {
+            int dist = levenshteinDistance(lower, candidate);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    private static int levenshteinDistance(String a, String b) {
+        int m = a.length();
+        int n = b.length();
+        int[] dp = new int[n + 1];
+        for (int j = 0; j <= n; j++) {
+            dp[j] = j;
+        }
+        for (int i = 1; i <= m; i++) {
+            int prev = dp[0];
+            dp[0] = i;
+            for (int j = 1; j <= n; j++) {
+                int temp = dp[j];
+                if (a.charAt(i - 1) == b.charAt(j - 1)) {
+                    dp[j] = prev;
+                } else {
+                    dp[j] = 1 + Math.min(prev, Math.min(dp[j], dp[j - 1]));
+                }
+                prev = temp;
+            }
+        }
+        return dp[n];
     }
 }

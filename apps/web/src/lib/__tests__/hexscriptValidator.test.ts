@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { parseHexScript, validateHexScript } from "@/lib/hexscriptValidator";
+import {
+  enrichDiagnosticsWithTokenSpans,
+  parseHexScript,
+  validateHexScript,
+} from "@/lib/hexscriptValidator";
 
 describe("hexscriptValidator", () => {
   it("returns empty diagnostics for valid HexScript programs", () => {
@@ -32,7 +36,7 @@ describe("hexscriptValidator", () => {
   it("reports exact line and column for unexpected characters", () => {
     const diags = validateHexScript("x = 1\ny = x ~ 2\ndone");
     expect(diags).toMatchObject([
-      { line: 2, column: 7, message: "Unexpected character: '~'" },
+      { line: 2, column: 7, message: "Unexpected character '~'." },
     ]);
   });
 
@@ -79,7 +83,11 @@ describe("hexscriptValidator", () => {
 
   it("matches server PlanTokenizer identifier rules (rejects leading _, splits 10x)", () => {
     expect(validateHexScript("_tmp = 1")).toMatchObject([
-      { line: 1, column: 1, message: "Unexpected character: '_'" },
+      {
+        line: 1,
+        column: 1,
+        message: "Unexpected '_' — variable names must start with a letter (a–z, A–Z), e.g. 'tmp_1'.",
+      },
     ]);
     expect(validateHexScript("invest 10x = 5")).toEqual([]);
   });
@@ -187,5 +195,70 @@ describe("hexscriptValidator", () => {
     const over8193 = validateHexScript(exact8193);
     expect(over8193.length).toBeGreaterThan(0);
     expect(over8193[0].message).toContain("8192");
+  });
+
+  it("provides clear, actionable error messages for common mistakes, typos, and EOF", () => {
+    // EOF errors never contain empty '' quotes
+    const eofInvest = validateHexScript("invest");
+    expect(eofInvest[0].message).toContain("end of script");
+    expect(eofInvest[0].message).not.toContain("''");
+
+    const eofShoot = validateHexScript("shoot up");
+    expect(eofShoot[0].message).toContain("end of script");
+    expect(eofShoot[0].message).toContain("shoot up 50");
+
+    // Common foreign-language syntax hints
+    expect(validateHexScript("done;")[0].message).toContain("semicolons");
+    expect(validateHexScript("// comment\ndone")[0]).toMatchObject({
+      line: 1,
+      column: 1,
+      endColumn: 3,
+      message: expect.stringContaining("'#'"),
+    });
+    expect(validateHexScript("move up // inline")[0].message).toContain("'#'");
+    expect(validateHexScript('x = "up"')[0].message).toContain("no strings");
+    expect(validateHexScript("x = 1.5")[0].message).toContain("whole integers");
+    expect(validateHexScript("x = +1")[0].message).toContain("unary '+'");
+
+    // Typo and casing suggestions with full-word spans
+    const movTypo = validateHexScript("mov up");
+    expect(movTypo[0]).toMatchObject({
+      line: 1,
+      column: 1,
+      endColumn: 4,
+      message: expect.stringContaining("did you mean 'move'"),
+    });
+    expect(validateHexScript("Move up")[0].message).toContain("did you mean 'move'");
+    expect(validateHexScript("move UP")[0].message).toContain("did you mean 'up'");
+    expect(validateHexScript("move uprigt")[0]).toMatchObject({
+      line: 1,
+      column: 6,
+      endColumn: 12,
+      message: expect.stringContaining("did you mean 'upright'"),
+    });
+
+    // Misplaced keywords, unclosed block line numbers, and math arity
+    expect(validateHexScript("else done")[0].message).toContain("if (...) then");
+    expect(validateHexScript("up")[0].message).toContain("move up");
+    expect(validateHexScript("opponent")[0].message).toContain("not a standalone statement");
+    expect(validateHexScript("budget")[0].message).toContain("read-only built-in");
+    expect(validateHexScript("{\n  move up\n  invest 10")[0].message).toContain("opened on line 1");
+    expect(validateHexScript("x = abs(1, 2)")[0].message).toContain("takes only 1 argument");
+    expect(validateHexScript("x = min(1)")[0].message).toContain("second argument");
+  });
+
+  it("enriches server diagnostics with full token endColumn and default error severity", () => {
+    const enriched = enrichDiagnosticsWithTokenSpans("x = 1\nmove north", [
+      { line: 2, column: 6, message: "Expected direction" },
+    ]);
+    expect(enriched).toEqual([
+      {
+        line: 2,
+        column: 6,
+        endColumn: 11,
+        severity: "error",
+        message: "Expected direction",
+      },
+    ]);
   });
 });

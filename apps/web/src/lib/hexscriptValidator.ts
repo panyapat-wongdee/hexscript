@@ -101,13 +101,83 @@ export interface HexProgram {
 export class HexSyntaxError extends Error {
   readonly line: number;
   readonly column: number;
+  readonly endColumn?: number;
 
-  constructor(message: string, line: number, column: number) {
+  constructor(message: string, line: number, column: number, endColumn?: number) {
     super(message);
     this.name = "HexSyntaxError";
     this.line = line;
     this.column = column;
+    this.endColumn = endColumn;
   }
+}
+
+const STATEMENT_KEYWORDS = [
+  "move",
+  "invest",
+  "collect",
+  "shoot",
+  "relocate",
+  "done",
+  "log",
+  "if",
+  "while",
+] as const;
+
+const DIRECTION_KEYWORDS = [
+  "up",
+  "upright",
+  "downright",
+  "down",
+  "downleft",
+  "upleft",
+] as const;
+
+function formatTokenForError(token: HexToken): string {
+  return token.type === "EOF" ? "end of script" : `'${token.lexeme}'`;
+}
+
+function levenshteinDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      if (a[i - 1] === b[j - 1]) {
+        dp[j] = prev;
+      } else {
+        dp[j] = 1 + Math.min(prev, dp[j], dp[j - 1]);
+      }
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function suggestClosestKeyword(
+  input: string,
+  candidates: readonly string[]
+): string | null {
+  const lower = input.toLowerCase();
+  for (const candidate of candidates) {
+    if (candidate === lower) {
+      return candidate;
+    }
+  }
+  const maxDist = lower.length <= 2 ? 1 : 2;
+  let best: string | null = null;
+  let bestDist = maxDist + 1;
+  for (const candidate of candidates) {
+    const dist = levenshteinDistance(lower, candidate);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = candidate;
+    }
+  }
+  return best;
 }
 
 const KEYWORDS: Record<string, HexTokenType> = {
@@ -253,7 +323,11 @@ export function tokenizeHexScript(source: string): HexToken[] {
           index += 2;
           column += 2;
         } else {
-          throw new HexSyntaxError("Unexpected character: '&'", tokenLine, tokenCol);
+          throw new HexSyntaxError(
+            "Unexpected '&' — use '&&' for logical AND.",
+            tokenLine,
+            tokenCol
+          );
         }
         break;
       case "|":
@@ -262,7 +336,11 @@ export function tokenizeHexScript(source: string): HexToken[] {
           index += 2;
           column += 2;
         } else {
-          throw new HexSyntaxError("Unexpected character: '|'", tokenLine, tokenCol);
+          throw new HexSyntaxError(
+            "Unexpected '|' — use '||' for logical OR.",
+            tokenLine,
+            tokenCol
+          );
         }
         break;
       case ",":
@@ -286,6 +364,14 @@ export function tokenizeHexScript(source: string): HexToken[] {
         column++;
         break;
       case "/":
+        if (next === "/") {
+          throw new HexSyntaxError(
+            "Unexpected '//' — comments in HexScript start with '#', not '//'.",
+            tokenLine,
+            tokenCol,
+            tokenCol + 2
+          );
+        }
         tokens.push({ type: "SLASH", lexeme: "/", line: tokenLine, column: tokenCol });
         index++;
         column++;
@@ -348,7 +434,35 @@ export function tokenizeHexScript(source: string): HexToken[] {
             column: tokenCol,
           });
         } else {
-          throw new HexSyntaxError(`Unexpected character: '${ch}'`, tokenLine, tokenCol);
+          if (ch === ";") {
+            throw new HexSyntaxError(
+              "Unexpected ';' — HexScript does not use semicolons; put each statement on a new line or separate with spaces.",
+              tokenLine,
+              tokenCol
+            );
+          }
+          if (ch === "\"" || ch === "'") {
+            throw new HexSyntaxError(
+              `Unexpected '${ch}' — HexScript only supports integers and keywords (no strings).`,
+              tokenLine,
+              tokenCol
+            );
+          }
+          if (ch === ".") {
+            throw new HexSyntaxError(
+              "Unexpected '.' — HexScript uses whole integers only (decimals are not supported).",
+              tokenLine,
+              tokenCol
+            );
+          }
+          if (ch === "_") {
+            throw new HexSyntaxError(
+              "Unexpected '_' — variable names must start with a letter (a–z, A–Z), e.g. 'tmp_1'.",
+              tokenLine,
+              tokenCol
+            );
+          }
+          throw new HexSyntaxError(`Unexpected character '${ch}'.`, tokenLine, tokenCol);
         }
     }
     if (tokens.length > MAX_TOKENS) {
@@ -416,13 +530,85 @@ class HexParser {
         return this.parseCommandStatement(depth);
       case "LOG": {
         const logTok = this.advance();
+        if (this.peek().type === "EOF") {
+          const eofTok = this.peek();
+          throw new HexSyntaxError(
+            "Expected expression after 'log' (example: log budget), found end of script.",
+            eofTok.line,
+            eofTok.column
+          );
+        }
         return { type: "log", expr: this.parseExpression(depth + 1), line: logTok.line };
       }
       case "IDENTIFIER":
         return this.parseAssignmentStatement(depth);
+      case "EOF":
+        throw new HexSyntaxError(
+          "Unexpected end of script — expected a statement (e.g., move, invest, shoot, if, while, or variable assignment).",
+          token.line,
+          token.column
+        );
+      case "ASSIGN":
+        throw new HexSyntaxError(
+          "Unexpected '=' — reserved keywords and commands cannot be assigned a value.",
+          token.line,
+          token.column
+        );
+      case "ELSE":
+        throw new HexSyntaxError(
+          "Unexpected 'else' — must follow an 'if (...) then ...' statement.",
+          token.line,
+          token.column
+        );
+      case "THEN":
+        throw new HexSyntaxError(
+          "Unexpected 'then' — must follow an 'if (...)' condition.",
+          token.line,
+          token.column
+        );
+      case "RBRACE":
+        throw new HexSyntaxError(
+          "Unexpected '}' — no matching opening '{' block.",
+          token.line,
+          token.column
+        );
+      case "RPAREN":
+        throw new HexSyntaxError(
+          "Unexpected ')' — no matching opening '(' parenthesis.",
+          token.line,
+          token.column
+        );
+      case "UP":
+      case "UPRIGHT":
+      case "DOWNRIGHT":
+      case "DOWN":
+      case "DOWNLEFT":
+      case "UPLEFT":
+        throw new HexSyntaxError(
+          `Unexpected direction '${token.lexeme}' at start of statement — use it after a command (e.g., 'move ${token.lexeme}' or 'shoot ${token.lexeme} 50').`,
+          token.line,
+          token.column
+        );
+      case "OPPONENT":
+      case "NEARBY":
+      case "CANMOVE":
+      case "MIN":
+      case "MAX":
+      case "ABS":
+        throw new HexSyntaxError(
+          `'${token.lexeme}' is an expression, not a standalone statement — assign it to a variable (e.g., 'x = ${token.lexeme}') or use it inside 'if (...)'.`,
+          token.line,
+          token.column
+        );
+      case "NUMBER":
+        throw new HexSyntaxError(
+          `Unexpected number '${token.lexeme}' at start of statement — statements must begin with a command or variable assignment.`,
+          token.line,
+          token.column
+        );
       default:
         throw new HexSyntaxError(
-          `Unexpected token '${token.lexeme}' at start of statement`,
+          `Unexpected token ${formatTokenForError(token)} at start of statement — expected a command (move, invest, collect, shoot, relocate, done, log), control flow (if, while), or variable assignment.`,
           token.line,
           token.column
         );
@@ -430,21 +616,30 @@ class HexParser {
   }
 
   private parseBlockStatement(depth: number): HexStatement {
-    this.consume("LBRACE", "Expected '{'");
+    const openBrace = this.consume("LBRACE", "Expected '{'");
     const statements: HexStatement[] = [];
     while (this.peek().type !== "RBRACE" && this.peek().type !== "EOF") {
       statements.push(this.parseStatement(depth + 1));
     }
-    this.consume("RBRACE", "Expected '}' to close block");
+    this.consume(
+      "RBRACE",
+      `Unclosed '{' opened on line ${openBrace.line} — expected '}' to close block`
+    );
     return { type: "block", statements };
   }
 
   private parseIfStatement(depth: number): HexStatement {
     const ifToken = this.consume("IF", "Expected 'if'");
-    this.consume("LPAREN", "Expected '(' after 'if'");
+    this.consume(
+      "LPAREN",
+      "Expected '(' after 'if' to wrap the condition (example: if (budget > 50) then ...)"
+    );
     const condition = this.parseExpression(depth + 1);
-    this.consume("RPAREN", "Expected ')' after condition");
-    this.consume("THEN", "Expected 'then' after if condition");
+    this.consume("RPAREN", "Expected ')' to close 'if' condition");
+    this.consume(
+      "THEN",
+      "Expected 'then' after 'if (...)' condition (example: if (budget > 50) then invest 20)"
+    );
     const thenBranch = this.parseStatement(depth + 1);
     let elseBranch: HexStatement | undefined;
     if (this.peek().type === "ELSE") {
@@ -462,9 +657,12 @@ class HexParser {
 
   private parseWhileStatement(depth: number): HexStatement {
     const whileToken = this.consume("WHILE", "Expected 'while'");
-    this.consume("LPAREN", "Expected '(' after 'while'");
+    this.consume(
+      "LPAREN",
+      "Expected '(' after 'while' to wrap the condition (example: while (deposit > 0) { ... })"
+    );
     const condition = this.parseExpression(depth + 1);
-    this.consume("RPAREN", "Expected ')' after while condition");
+    this.consume("RPAREN", "Expected ')' to close 'while' condition");
     const body = this.parseStatement(depth + 1);
     return {
       type: "while",
@@ -485,7 +683,7 @@ class HexParser {
         if (this.peek().type === "LPAREN") {
           this.advance();
           const directionExpr = this.parseExpression(depth + 1);
-          this.consume("RPAREN", "Expected ')' after move direction expression");
+          this.consume("RPAREN", "Expected ')' after move direction expression (1–6)");
           return {
             type: "action",
             action: "MOVE",
@@ -500,6 +698,14 @@ class HexParser {
           line: token.line,
         };
       case "INVEST":
+        if (this.peek().type === "EOF") {
+          const eofTok = this.peek();
+          throw new HexSyntaxError(
+            "Expected amount expression after 'invest' (example: invest 50), found end of script.",
+            eofTok.line,
+            eofTok.column
+          );
+        }
         return {
           type: "action",
           action: "INVEST",
@@ -507,6 +713,14 @@ class HexParser {
           line: token.line,
         };
       case "COLLECT":
+        if (this.peek().type === "EOF") {
+          const eofTok = this.peek();
+          throw new HexSyntaxError(
+            "Expected amount expression after 'collect' (example: collect 50), found end of script.",
+            eofTok.line,
+            eofTok.column
+          );
+        }
         return {
           type: "action",
           action: "COLLECT",
@@ -517,9 +731,9 @@ class HexParser {
         if (this.peek().type === "LPAREN") {
           this.advance();
           const directionExpr = this.parseExpression(depth + 1);
-          this.consume("COMMA", "Expected ',' after shoot direction expression");
+          this.consume("COMMA", "Expected ',' and power expression in 'shoot(dir, amount)'");
           const expr = this.parseExpression(depth + 1);
-          this.consume("RPAREN", "Expected ')' after shoot arguments");
+          this.consume("RPAREN", "Expected ')' after 'shoot(dir, amount)' arguments");
           return {
             type: "action",
             action: "SHOOT",
@@ -529,6 +743,14 @@ class HexParser {
           };
         }
         const direction = this.parseDirection();
+        if (this.peek().type === "EOF") {
+          const eofTok = this.peek();
+          throw new HexSyntaxError(
+            `Expected shoot power expression after direction '${direction}' (example: shoot ${direction} 50), found end of script.`,
+            eofTok.line,
+            eofTok.column
+          );
+        }
         const expr = this.parseExpression(depth + 1);
         return {
           type: "action",
@@ -548,8 +770,33 @@ class HexParser {
   }
 
   private parseAssignmentStatement(depth: number): HexStatement {
-    const ident = this.consume("IDENTIFIER", "Expected identifier");
-    this.consume("ASSIGN", "Expected '=' after variable name");
+    const ident = this.consume("IDENTIFIER", "Expected variable name");
+    if (this.peek().type !== "ASSIGN") {
+      const suggestion = suggestClosestKeyword(ident.lexeme, STATEMENT_KEYWORDS);
+      if (suggestion) {
+        throw new HexSyntaxError(
+          `Unknown command '${ident.lexeme}' — did you mean '${suggestion}'? (HexScript keywords are lowercase; or use '${ident.lexeme} = <expr>' to assign a variable.)`,
+          ident.line,
+          ident.column,
+          ident.column + ident.lexeme.length
+        );
+      }
+      if (READONLY_BUILTINS.has(ident.lexeme)) {
+        throw new HexSyntaxError(
+          `'${ident.lexeme}' is a read-only built-in variable, not a standalone statement — use it inside an expression (e.g., 'if (${ident.lexeme} > 0) then ...').`,
+          ident.line,
+          ident.column,
+          ident.column + ident.lexeme.length
+        );
+      }
+      const nextTok = this.peek();
+      throw new HexSyntaxError(
+        `Expected '=' after variable '${ident.lexeme}' to assign a value, found ${formatTokenForError(nextTok)} (example: ${ident.lexeme} = 10).`,
+        nextTok.line,
+        nextTok.column
+      );
+    }
+    this.advance();
     const value = this.parseExpression(depth + 1);
     return {
       type: "assign",
@@ -715,7 +962,7 @@ class HexParser {
         const parsed = Number(token.lexeme);
         if (!Number.isSafeInteger(parsed) || parsed > MAX_INT_32) {
           throw new HexSyntaxError(
-            `Integer literal overflow: ${token.lexeme}`,
+            `Integer literal '${token.lexeme}' overflow — maximum allowed integer is 2,147,483,647.`,
             token.line,
             token.column
           );
@@ -733,7 +980,7 @@ class HexParser {
         if (this.peek().type === "LPAREN") {
           this.advance();
           const directionExpr = this.parseExpression(depth + 1);
-          this.consume("RPAREN", "Expected ')' after nearby direction expression");
+          this.consume("RPAREN", "Expected ')' after nearby direction expression (1–6)");
           return { type: "info", kind: "NEARBY", directionExpr };
         }
         return { type: "info", kind: "NEARBY", direction: this.parseDirection() };
@@ -742,7 +989,7 @@ class HexParser {
         if (this.peek().type === "LPAREN") {
           this.advance();
           const directionExpr = this.parseExpression(depth + 1);
-          this.consume("RPAREN", "Expected ')' after canmove direction expression");
+          this.consume("RPAREN", "Expected ')' after canmove direction expression (1–6)");
           return { type: "info", kind: "CANMOVE", directionExpr };
         }
         return { type: "info", kind: "CANMOVE", direction: this.parseDirection() };
@@ -751,9 +998,9 @@ class HexParser {
         const fn = this.advance();
         this.consume("LPAREN", `Expected '(' after '${fn.lexeme}'`);
         const first = this.parseExpression(depth + 1);
-        this.consume("COMMA", `Expected ',' between arguments of '${fn.lexeme}'`);
+        this.consume("COMMA", `Expected ',' and a second argument in '${fn.lexeme}(a, b)'`);
         const second = this.parseExpression(depth + 1);
-        this.consume("RPAREN", `Expected ')' after arguments of '${fn.lexeme}'`);
+        this.consume("RPAREN", `Expected ')' after arguments of '${fn.lexeme}(a, b)'`);
         return {
           type: "mathFunc",
           func: fn.type === "MIN" ? "MIN" : "MAX",
@@ -765,18 +1012,77 @@ class HexParser {
         this.advance();
         this.consume("LPAREN", "Expected '(' after 'abs'");
         const first = this.parseExpression(depth + 1);
-        this.consume("RPAREN", "Expected ')' after 'abs' argument");
+        if (this.peek().type === "COMMA") {
+          const commaTok = this.peek();
+          throw new HexSyntaxError(
+            "'abs(x)' takes only 1 argument — expected ')', found ','.",
+            commaTok.line,
+            commaTok.column
+          );
+        }
+        this.consume("RPAREN", "Expected ')' after 'abs(x)' argument");
         return { type: "mathFunc", func: "ABS", first };
       }
       case "LPAREN": {
         this.advance();
         const inner = this.parseExpression(depth + 1);
-        this.consume("RPAREN", "Expected ')' after expression");
+        this.consume("RPAREN", "Expected ')' to close expression");
         return inner;
       }
+      case "EOF":
+        throw new HexSyntaxError(
+          "Expected an expression (number, variable, or radar sensor), found end of script.",
+          token.line,
+          token.column
+        );
+      case "PLUS":
+        throw new HexSyntaxError(
+          "Unexpected '+' in expression — unary '+' is not supported; write the value directly (e.g. '1').",
+          token.line,
+          token.column
+        );
+      case "RPAREN":
+        throw new HexSyntaxError(
+          "Expected an expression before ')' (empty parentheses or missing operand).",
+          token.line,
+          token.column
+        );
+      case "RBRACE":
+        throw new HexSyntaxError(
+          "Expected an expression before '}'.",
+          token.line,
+          token.column
+        );
+      case "UP":
+      case "UPRIGHT":
+      case "DOWNRIGHT":
+      case "DOWN":
+      case "DOWNLEFT":
+      case "UPLEFT":
+        throw new HexSyntaxError(
+          `Direction '${token.lexeme}' cannot be used as a standalone value — use direction codes 1–6 or pass it to move/shoot/nearby/canmove.`,
+          token.line,
+          token.column
+        );
+      case "IF":
+      case "THEN":
+      case "ELSE":
+      case "WHILE":
+      case "DONE":
+      case "RELOCATE":
+      case "MOVE":
+      case "INVEST":
+      case "COLLECT":
+      case "SHOOT":
+      case "LOG":
+        throw new HexSyntaxError(
+          `'${token.lexeme}' is a statement keyword and cannot be used inside an expression.`,
+          token.line,
+          token.column
+        );
       default:
         throw new HexSyntaxError(
-          `Unexpected token in expression: '${token.lexeme}'`,
+          `Expected an expression, found ${formatTokenForError(token)}.`,
           token.line,
           token.column
         );
@@ -787,8 +1093,19 @@ class HexParser {
     const token = this.peek();
     const dir = DIRECTION_TOKENS[token.type];
     if (!dir) {
+      if (token.type === "IDENTIFIER") {
+        const suggestion = suggestClosestKeyword(token.lexeme, DIRECTION_KEYWORDS);
+        if (suggestion) {
+          throw new HexSyntaxError(
+            `Expected direction (up, upright, downright, down, downleft, upleft) or '(1..6)', found '${token.lexeme}' — did you mean '${suggestion}'?`,
+            token.line,
+            token.column,
+            token.column + token.lexeme.length
+          );
+        }
+      }
       throw new HexSyntaxError(
-        `Expected direction (up, upright, downright, down, downleft, upleft), found '${token.lexeme}'`,
+        `Expected direction (up, upright, downright, down, downleft, upleft) or '(1..6)', found ${formatTokenForError(token)}.`,
         token.line,
         token.column
       );
@@ -800,7 +1117,11 @@ class HexParser {
   private consume(expected: HexTokenType, errorMessage: string): HexToken {
     const token = this.peek();
     if (token.type !== expected) {
-      throw new HexSyntaxError(errorMessage, token.line, token.column);
+      const fullMessage =
+        errorMessage.endsWith(".") || errorMessage.includes("found ")
+          ? errorMessage
+          : `${errorMessage}, found ${formatTokenForError(token)}.`;
+      throw new HexSyntaxError(fullMessage, token.line, token.column);
     }
     return this.advance();
   }
@@ -828,7 +1149,6 @@ const READONLY_BUILTINS = new Set([
   "int",
   "maxdeposit",
   "random",
-  "opponent",
   "turn",
   "centerrow",
   "centercol",
@@ -837,6 +1157,46 @@ const READONLY_BUILTINS = new Set([
   "centerdeposit",
   "ownedcount",
 ]);
+
+function resolveTokenEndColumn(
+  tokens: HexToken[],
+  line: number,
+  column: number
+): number {
+  const match = tokens.find((t) => t.line === line && t.column === column);
+  if (match && match.lexeme.length > 0) {
+    return column + match.lexeme.length;
+  }
+  return column + 1;
+}
+
+export function enrichDiagnosticsWithTokenSpans(
+  source: string,
+  diagnostics: readonly SyntaxDiagnostic[]
+): SyntaxDiagnostic[] {
+  if (diagnostics.length === 0) {
+    return [];
+  }
+  let tokens: HexToken[] = [];
+  try {
+    tokens = tokenizeHexScript(source ?? "");
+  } catch {
+    tokens = [];
+  }
+  return diagnostics.map((diag) => {
+    const endColumn =
+      typeof diag.endColumn === "number" && Number.isFinite(diag.endColumn)
+        ? diag.endColumn
+        : tokens.length > 0
+          ? resolveTokenEndColumn(tokens, diag.line, diag.column)
+          : diag.column + 1;
+    return {
+      ...diag,
+      endColumn,
+      severity: diag.severity ?? "error",
+    };
+  });
+}
 
 export function parseHexScript(source: string): HexProgram {
   const tokens = tokenizeHexScript(source ?? "");
@@ -857,8 +1217,9 @@ export function validateHexScript(source: string): SyntaxDiagnostic[] {
       },
     ];
   }
+  let tokens: HexToken[] | null = null;
   try {
-    const tokens = tokenizeHexScript(normalized);
+    tokens = tokenizeHexScript(normalized);
     const parser = new HexParser(tokens);
     parser.parsePlan();
     const warnings: SyntaxDiagnostic[] = [];
@@ -878,18 +1239,9 @@ export function validateHexScript(source: string): SyntaxDiagnostic[] {
     return warnings;
   } catch (err) {
     if (err instanceof HexSyntaxError) {
-      let endColumn = err.column + 1;
-      try {
-        const tokens = tokenizeHexScript(source ?? "");
-        const match = tokens.find(
-          (t) => t.line === err.line && t.column === err.column
-        );
-        if (match && match.lexeme.length > 0) {
-          endColumn = err.column + match.lexeme.length;
-        }
-      } catch {
-        // Ignore tokenizer error when estimating endColumn.
-      }
+      const endColumn =
+        err.endColumn ??
+        (tokens ? resolveTokenEndColumn(tokens, err.line, err.column) : err.column + 1);
       return [
         {
           line: err.line,

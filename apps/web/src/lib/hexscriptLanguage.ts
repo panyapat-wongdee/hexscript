@@ -626,7 +626,9 @@ const MARKER_SEVERITY_ERROR = 8 as Monaco.MarkerSeverity;
  */
 export function toMonacoMarkers(
   diagnostics: readonly SyntaxDiagnostic[],
-  model: Pick<Monaco.editor.ITextModel, "getLineCount" | "getLineMaxColumn">
+  model: Pick<Monaco.editor.ITextModel, "getLineCount" | "getLineMaxColumn"> & {
+    getWordAtPosition?: Monaco.editor.ITextModel["getWordAtPosition"];
+  }
 ): Monaco.editor.IMarkerData[] {
   const lineCount = Math.max(1, model.getLineCount());
 
@@ -642,11 +644,24 @@ export function toMonacoMarkers(
       : 1;
     const startColumn = Math.min(Math.max(1, rawCol), maxCol);
     const defaultEnd = startColumn < maxCol ? startColumn + 1 : maxCol;
-    const endColumn =
+    let resolvedEndColumn = defaultEnd;
+    if (
       typeof diagnostic.endColumn === "number" &&
       Number.isFinite(diagnostic.endColumn)
-        ? Math.min(maxCol, Math.max(defaultEnd, Math.trunc(diagnostic.endColumn)))
-        : defaultEnd;
+    ) {
+      resolvedEndColumn = Math.min(
+        maxCol,
+        Math.max(defaultEnd, Math.trunc(diagnostic.endColumn))
+      );
+    } else if (typeof model.getWordAtPosition === "function") {
+      const word = model.getWordAtPosition({
+        lineNumber: startLineNumber,
+        column: startColumn,
+      });
+      if (word && word.startColumn === startColumn && word.endColumn > startColumn) {
+        resolvedEndColumn = Math.min(maxCol, word.endColumn);
+      }
+    }
 
     return {
       severity:
@@ -657,7 +672,7 @@ export function toMonacoMarkers(
       startLineNumber,
       startColumn,
       endLineNumber: startLineNumber,
-      endColumn,
+      endColumn: resolvedEndColumn,
       source: HEXSCRIPT_LANGUAGE_ID,
     };
   });
