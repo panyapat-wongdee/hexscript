@@ -76,7 +76,7 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
 
     const selectorBtn = screen.getByTestId("puzzle-mission-selector");
-    expect(selectorBtn).toHaveTextContent(/Mission 1 — First Expansion/i);
+    expect(selectorBtn).toHaveTextContent(/First Expansion/i);
     expect(screen.getByTestId("viewport-notice")).toBeInTheDocument();
 
     // Switch to Mission 2 and back to Mission 1 via Next/Prev buttons
@@ -237,7 +237,7 @@ describe("PuzzleWorkspace (/puzzles)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /next mission/i }));
     expect(screen.getByTestId("puzzle-mission-selector")).toHaveTextContent(
-      /Mission 2 — Compound Harvest/i
+      /Compound Harvest/i
     );
 
     fireEvent.click(screen.getByRole("tab", { name: /^ref$/i }));
@@ -246,6 +246,10 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     cleanup();
     render(<PuzzleMissionPicker />);
     expect(screen.getByTestId("puzzle-mission-picker")).toBeInTheDocument();
+    const m6Card = screen.getByTestId("puzzle-mission-card-mission-6-forward-base");
+    expect(m6Card).toHaveTextContent("relocate");
+    expect(m6Card.textContent).not.toContain("`");
+    expect(m6Card.querySelector("code")).toHaveTextContent("relocate");
     expect(
       screen.getByTestId("puzzle-mission-card-mission-1-first-expansion")
     ).toHaveAttribute("href", "/puzzles/mission-1-first-expansion");

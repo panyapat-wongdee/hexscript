@@ -743,7 +743,7 @@ export function HexScriptEditor({
         (currentExecutingLine !== null && currentExecutingLine > 0)) && (
         <div
           data-testid="variable-watch-panel"
-          className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-[var(--surface-panel)] px-2.5 py-1.5 text-xs"
+          className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border bg-[var(--surface-panel)] px-2.5 py-1.5 text-xs"
         >
           <Cpu className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
           {currentExecutingLine !== null && currentExecutingLine > 0 && (
@@ -759,16 +759,16 @@ export function HexScriptEditor({
             <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
               ${viewerTelemetry.budget !== null ? viewerTelemetry.budget.toLocaleString("en-US") : "-"}
               {viewerTelemetry.crewRow !== null && viewerTelemetry.crewCol !== null
-                ? ` · (${viewerTelemetry.crewRow},${viewerTelemetry.crewCol})`
+                ? ` · (${viewerTelemetry.crewRow}, ${viewerTelemetry.crewCol})`
                 : ""}
               {(viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit) !== undefined &&
               (viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit) !== null
-                ? ` · deposit ${viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit}`
+                ? ` · deposit ${(viewerTelemetry.crewDeposit ?? viewerTelemetry.centerDeposit)!.toLocaleString("en-US")}`
                 : ""}
               {viewerTelemetry.crewDeposit !== undefined &&
               viewerTelemetry.centerDeposit !== undefined &&
               viewerTelemetry.centerDeposit !== null
-                ? ` · center ${viewerTelemetry.centerDeposit}`
+                ? ` · center ${viewerTelemetry.centerDeposit.toLocaleString("en-US")}`
                 : ""}
             </span>
           )}
@@ -791,153 +791,158 @@ export function HexScriptEditor({
       {simulationPreview && (
         <div
           data-testid="dry-run-preview-panel"
-          className="max-h-48 shrink-0 space-y-1.5 overflow-y-auto border-t border-cyan-500/40 bg-cyan-950/20 px-2.5 py-2 text-xs"
+          className="flex max-h-48 shrink-0 flex-col overflow-hidden border-t border-cyan-500/40 bg-cyan-950/20 text-xs"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <FlaskConical className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
-              <span className="font-semibold text-cyan-300">Dry-Run</span>
-              <Badge variant="outline" className="h-5 px-1.5 font-mono text-[10px]">
-                T{simulationPreview.simulatedTurn}
-              </Badge>
+          <div className="shrink-0 space-y-1.5 px-2.5 pb-1.5 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <FlaskConical className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+                <span className="font-semibold text-cyan-300">Dry-Run</span>
+                <Badge variant="outline" className="h-5 px-1.5 font-mono text-[10px]">
+                  T{simulationPreview.simulatedTurn}
+                </Badge>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {onChangeRandomSeed && (
+                  <label className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                    <span>Seed</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={2147483647}
+                      aria-label="Simulation random seed"
+                      value={randomSeedValue}
+                      onChange={(e) => {
+                        const parsed = Number.parseInt(e.target.value, 10);
+                        const clamped = Number.isFinite(parsed)
+                          ? Math.max(0, Math.min(2_147_483_647, parsed))
+                          : 0;
+                        onChangeRandomSeed(clamped);
+                      }}
+                      className="h-6 w-14 rounded border border-input bg-[var(--surface-canvas)] px-1 font-mono text-[11px] tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  </label>
+                )}
+                {onSimulate && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={onSimulate}
+                    aria-label="Re-run simulation"
+                    title="Re-run dry-run simulation"
+                    className="h-6 w-6"
+                  >
+                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  </Button>
+                )}
+                {onClearSimulation && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={onClearSimulation}
+                    aria-label="Clear Preview"
+                    title="Clear simulation preview"
+                    className="h-6 w-6"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              {onChangeRandomSeed && (
-                <label className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
-                  <span>Seed</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={2147483647}
-                    aria-label="Simulation random seed"
-                    value={randomSeedValue}
-                    onChange={(e) => {
-                      const parsed = Number.parseInt(e.target.value, 10);
-                      const clamped = Number.isFinite(parsed)
-                        ? Math.max(0, Math.min(2_147_483_647, parsed))
-                        : 0;
-                      onChangeRandomSeed(clamped);
-                    }}
-                    className="h-6 w-14 rounded border border-input bg-[var(--surface-canvas)] px-1 font-mono text-[11px] tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                </label>
+
+            {simulationPreview.valid &&
+              !simulationPreview.revCostInsufficient &&
+              !simulationPreview.runtimeError && (
+                <>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground">
+                    <span>
+                      <strong className="text-foreground">
+                        {simulationPreview.startBudget.toLocaleString("en-US")} →{" "}
+                        {simulationPreview.endBudget.toLocaleString("en-US")}
+                      </strong>
+                    </span>
+                    <span>
+                      <strong className="text-foreground">
+                        ({simulationPreview.finalCoord.row},{" "}
+                        {simulationPreview.finalCoord.col})
+                      </strong>
+                    </span>
+                    {simulationPreview.revCostDeducted > 0 && (
+                      <span className="text-amber-300">
+                        -{simulationPreview.revCostDeducted}
+                      </span>
+                    )}
+                    <span>
+                      {simulationPreview.steps.length}{" "}
+                      {simulationPreview.steps.length === 1 ? "step" : "steps"}
+                    </span>
+                    {simulationPreview.steps.some(
+                      (s) => s.outcome === "UNCONFIRMED_FOG"
+                    ) && (
+                      <Badge
+                        variant="outline"
+                        className="h-5 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] text-amber-300"
+                      >
+                        Unconfirmed (Fog)
+                      </Badge>
+                    )}
+                  </div>
+                  {simulationPreview.stepLimitReached && (
+                    <p
+                      data-testid="sim-step-limit-warning"
+                      className="text-[11px] text-amber-300"
+                    >
+                      Step limit reached — simulation stopped early.
+                    </p>
+                  )}
+                </>
               )}
-              {onSimulate && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={onSimulate}
-                  aria-label="Re-run simulation"
-                  title="Re-run dry-run simulation"
-                  className="h-6 w-6"
-                >
-                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                </Button>
-              )}
-              {onClearSimulation && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={onClearSimulation}
-                  aria-label="Clear Preview"
-                  title="Clear simulation preview"
-                  className="h-6 w-6"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-              )}
-            </div>
           </div>
 
           {simulationPreview.revCostInsufficient ? (
-            <p className="text-amber-300">
+            <p className="px-2.5 pb-2 text-amber-300">
               Insufficient budget to cover revision cost before simulating.
             </p>
           ) : simulationPreview.runtimeError ? (
-            <p className="font-mono text-rose-300">
+            <p className="px-2.5 pb-2 font-mono text-rose-300">
               Runtime Error: {simulationPreview.runtimeError}
             </p>
           ) : !simulationPreview.valid ? (
-            <p className="text-rose-300">
+            <p className="px-2.5 pb-2 text-rose-300">
               Fix {simulationPreview.diagnostics.length} syntax issue(s) to simulate.
             </p>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground">
-                <span>
-                  <strong className="text-foreground">
-                    {simulationPreview.startBudget.toLocaleString("en-US")} →{" "}
-                    {simulationPreview.endBudget.toLocaleString("en-US")}
-                  </strong>
-                </span>
-                <span>
-                  <strong className="text-foreground">
-                    ({simulationPreview.finalCoord.row},{" "}
-                    {simulationPreview.finalCoord.col})
-                  </strong>
-                </span>
-                {simulationPreview.revCostDeducted > 0 && (
-                  <span className="text-amber-300">
-                    -{simulationPreview.revCostDeducted}
-                  </span>
-                )}
-                <span>
-                  {simulationPreview.steps.length}{" "}
-                  {simulationPreview.steps.length === 1 ? "step" : "steps"}
-                </span>
-                {simulationPreview.steps.some(
-                  (s) => s.outcome === "UNCONFIRMED_FOG"
-                ) && (
-                  <Badge
-                    variant="outline"
-                    className="h-5 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] text-amber-300"
+          ) : simulationPreview.steps.length > 0 ? (
+            <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2.5 pb-2">
+              {simulationPreview.steps.map((step) => (
+                <li key={`preview-step-${step.index}`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectSimStep?.(step);
+                      handleDiagnosticJump({
+                        line: step.line,
+                        column: 1,
+                        message: step.note,
+                      });
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left font-mono text-[11px] transition-colors hover:bg-cyan-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    Unconfirmed (Fog)
-                  </Badge>
-                )}
-              </div>
-              {simulationPreview.stepLimitReached && (
-                <p
-                  data-testid="sim-step-limit-warning"
-                  className="text-[11px] text-amber-300"
-                >
-                  Step limit reached — simulation stopped early.
-                </p>
-              )}
-              {simulationPreview.steps.length > 0 ? (
-                <ul className="max-h-24 space-y-0.5 overflow-y-auto">
-                  {simulationPreview.steps.map((step) => (
-                    <li key={`preview-step-${step.index}`}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectSimStep?.(step);
-                          handleDiagnosticJump({
-                            line: step.line,
-                            column: 1,
-                            message: step.note,
-                          });
-                        }}
-                        className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left font-mono text-[11px] transition-colors hover:bg-cyan-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <span className="truncate text-foreground">
-                          #{step.index} {step.note}
-                        </span>
-                        <span className="shrink-0 text-muted-foreground">
-                          L{step.line} · {step.budgetAfter}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-[11px] text-muted-foreground">
-                  No actions executed in this turn.
-                </p>
-              )}
-            </>
+                    <span className="truncate text-foreground">
+                      #{step.index} {step.note}
+                    </span>
+                    <span className="shrink-0 text-muted-foreground">
+                      L{step.line} · {step.budgetAfter}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-2.5 pb-2 text-[11px] text-muted-foreground">
+              No actions executed in this turn.
+            </p>
           )}
         </div>
       )}

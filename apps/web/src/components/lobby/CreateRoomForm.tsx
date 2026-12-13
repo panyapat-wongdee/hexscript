@@ -11,12 +11,14 @@ import {
   SlidersHorizontal,
   Swords,
   Users,
+  Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { createRoom, HexScriptApiError } from "@/lib/api";
+import { sanitizeUserErrorMessage } from "@/lib/errorMessages";
 import { maxCornerHexDistance } from "@/lib/hexGeometry";
 import { MAX_PLAYER_NAME_LENGTH, saveSeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
@@ -384,11 +386,17 @@ export interface CreateRoomFormProps {
   onCapacityReached?: () => void;
 }
 
+function formatEnumTitle(value: string): string {
+  return value ? value.charAt(0).toUpperCase() + value.slice(1).toLowerCase() : value;
+}
+
 function CollapsibleSection({
   open,
+  openMarginClass = "mt-3.5",
   children,
 }: {
   open: boolean;
+  openMarginClass?: string;
   children: ReactNode;
 }) {
   return (
@@ -396,8 +404,10 @@ function CollapsibleSection({
       aria-hidden={!open}
       inert={!open ? true : undefined}
       className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
-        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+        "grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out motion-reduce:transition-none",
+        open
+          ? `${openMarginClass} grid-rows-[1fr] opacity-100`
+          : "mt-0 grid-rows-[0fr] opacity-0"
       )}
     >
       <div className="min-h-0 overflow-hidden">{children}</div>
@@ -534,20 +544,16 @@ export function CreateRoomForm({
         if (error.code === "ROOM_CAPACITY_REACHED") {
           onCapacityReached?.();
         }
-        setErrorMessage(error.message);
-      } else if (error instanceof Error && error.name === "AbortError") {
-        setErrorMessage("Cancelled while waking up server.");
-      } else if (error instanceof Error) {
-        setErrorMessage(error.message);
-      } else {
-        setErrorMessage("Failed to create match room.");
       }
+      setErrorMessage(
+        sanitizeUserErrorMessage(error, "Failed to create match room.")
+      );
       setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-5">
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col">
       {lockedPlayerName === undefined && (
         <div className="space-y-2">
           <Label htmlFor="create-player-name">Player Name</Label>
@@ -563,7 +569,7 @@ export function CreateRoomForm({
         </div>
       )}
 
-      <div className="space-y-2">
+      <div className={cn("space-y-2", lockedPlayerName === undefined && "mt-3.5")}>
         <div className="flex items-center justify-between gap-2">
           <span id="match-archetype-label" className="text-sm font-medium leading-none">
             Match Archetype
@@ -604,7 +610,7 @@ export function CreateRoomForm({
         </div>
       </div>
 
-      <div className="space-y-2">
+      <div className="mt-3.5 space-y-2">
         <span id="match-mode-label" className="block text-sm font-medium leading-none">
           Match Mode
         </span>
@@ -681,12 +687,12 @@ export function CreateRoomForm({
         </div>
       </CollapsibleSection>
 
-      <div className="rounded-lg border border-border bg-[var(--surface-canvas)]">
+      <div className="mt-3.5 rounded-lg border border-border bg-[var(--surface-canvas)]">
         <button
           type="button"
           aria-expanded={showCustomize}
           onClick={() => setShowCustomize((prev) => !prev)}
-          className="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full items-center justify-between rounded-lg px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 text-primary" />
@@ -694,7 +700,7 @@ export function CreateRoomForm({
           </span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {enableTerrain ? "Terrain On" : "Standard"}
-            {mode === "ONE_PLAYER_BOT" ? ` · ${botPersonality}` : ""}
+            {mode === "ONE_PLAYER_BOT" ? ` · ${formatEnumTitle(botPersonality)}` : ""}
             {showCustomize ? (
               <ChevronUp className="h-4 w-4" />
             ) : (
@@ -703,7 +709,7 @@ export function CreateRoomForm({
           </span>
         </button>
 
-        <CollapsibleSection open={showCustomize}>
+        <CollapsibleSection open={showCustomize} openMarginClass="mt-0">
           <div className="space-y-3 border-t border-border/70 p-3.5">
             {mode === "ONE_PLAYER_BOT" && (
               <div className="space-y-1.5">
@@ -763,7 +769,7 @@ export function CreateRoomForm({
       </div>
 
       <CollapsibleSection open={mode === "ONE_PLAYER_BOT"}>
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
           <div className="space-y-0.5">
             <Label htmlFor="fog-of-war-switch">Fog of War (Practice)</Label>
             <p className="text-xs text-muted-foreground">
@@ -783,7 +789,7 @@ export function CreateRoomForm({
       </CollapsibleSection>
 
       <CollapsibleSection open={mode === "TWO_PLAYER_ONLINE"}>
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
           <div className="space-y-0.5">
             <Label htmlFor="allow-spectators-switch">Allow Spectators</Label>
             <p className="text-xs text-muted-foreground">
@@ -799,7 +805,7 @@ export function CreateRoomForm({
         </div>
       </CollapsibleSection>
 
-      <div className="space-y-3 rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
+      <div className="mt-3.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-0.5">
             <Label
@@ -824,7 +830,7 @@ export function CreateRoomForm({
           />
         </div>
 
-        <CollapsibleSection open={!unlimitedTimers}>
+        <CollapsibleSection open={!unlimitedTimers} openMarginClass="mt-3">
           <div className="grid grid-cols-2 gap-3 border-t border-border/70 pt-3">
             <div className="space-y-1.5">
               <Label htmlFor="config-init-plan-seconds">
@@ -854,15 +860,15 @@ export function CreateRoomForm({
         </CollapsibleSection>
       </div>
 
-      <div className="rounded-lg border border-border bg-[var(--surface-canvas)]">
+      <div className="mt-3.5 rounded-lg border border-border bg-[var(--surface-canvas)]">
         <button
           type="button"
           aria-expanded={showAdvanced}
           onClick={() => setShowAdvanced((prev) => !prev)}
-          className="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full items-center justify-between rounded-lg px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 text-primary" />
+            <Wrench className="h-4 w-4 text-primary" />
             Match Rules
           </span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -875,7 +881,7 @@ export function CreateRoomForm({
           </span>
         </button>
 
-        <CollapsibleSection open={showAdvanced}>
+        <CollapsibleSection open={showAdvanced} openMarginClass="mt-0">
           <div className="space-y-4 border-t border-border/70 p-3.5">
             <div className="space-y-2.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1069,7 +1075,7 @@ export function CreateRoomForm({
         <div
           role="status"
           data-testid="capacity-full-notice"
-          className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+          className="mt-3.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
         >
           Server room capacity reached ({activeCount ?? maxRooms}/{maxRooms}).
           Join an open match from the Room Browser or wait for cleanup.
@@ -1079,7 +1085,7 @@ export function CreateRoomForm({
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-md border border-destructive/50 bg-destructive/15 px-3 py-2 text-sm text-destructive-foreground"
+          className="mt-3.5 rounded-md border border-destructive/50 bg-destructive/15 px-3 py-2 text-sm text-destructive-foreground"
         >
           {errorMessage}
         </div>
@@ -1087,7 +1093,7 @@ export function CreateRoomForm({
 
       <Button
         type="submit"
-        className="w-full"
+        className="mt-4 w-full"
         size="lg"
         disabled={submitting || capacityFull}
       >

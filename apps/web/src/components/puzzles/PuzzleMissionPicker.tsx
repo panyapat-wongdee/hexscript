@@ -5,14 +5,17 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   EyeOff,
+  History,
   Mountain,
   Puzzle,
   Star,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { renderInlineCode } from "@/lib/inlineCode";
 import { loadPuzzleProgress, PUZZLE_MISSIONS, type PuzzleProgressMap } from "@/lib/puzzles";
 import { cn } from "@/lib/utils";
 
@@ -49,10 +52,19 @@ export function PuzzleMissionPicker() {
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
+              aria-label="HexScript Lobby"
+              title="HexScript Lobby"
+              className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              Back to Lobby
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon.svg"
+                alt=""
+                aria-hidden="true"
+                width={36}
+                height={36}
+                className="h-9 w-9 rounded-md border border-border bg-[var(--surface-panel)] p-0.5"
+              />
             </Link>
             <div>
               <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
@@ -65,7 +77,7 @@ export function PuzzleMissionPicker() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-2 rounded-md border border-border bg-[var(--surface-panel)] px-3 py-1.5 text-xs">
               <span className="font-mono font-semibold tabular-nums text-foreground" title="Missions solved">
                 {solvedCount}/{PUZZLE_MISSIONS.length}
@@ -77,6 +89,29 @@ export function PuzzleMissionPicker() {
                 {totalStars}/{maxStars}
               </span>
             </div>
+            <nav aria-label="Puzzle navigation" className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/replay"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                Replays
+              </Link>
+              <Link
+                href="/how-to-play"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                How to Play
+              </Link>
+              <Link
+                href="/"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back to Lobby
+              </Link>
+            </nav>
           </div>
         </header>
 
@@ -144,7 +179,7 @@ export function PuzzleMissionPicker() {
                     {mission.subtitle}
                   </p>
                   <p className="line-clamp-2 text-xs leading-relaxed text-foreground/85">
-                    {mission.objectiveSummary}
+                    {renderInlineCode(mission.objectiveSummary)}
                   </p>
                 </div>
 

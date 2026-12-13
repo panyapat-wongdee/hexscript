@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatErrorBanner } from "@/lib/errorMessages";
+import { formatErrorBanner, sanitizeUserErrorMessage } from "@/lib/errorMessages";
 
 describe("formatErrorBanner", () => {
   it("formats ROOM_EXPIRED during GAME_OVER as calm info without raw code", () => {
@@ -29,5 +29,33 @@ describe("formatErrorBanner", () => {
     });
     expect(result.severity).toBe("error");
     expect(result.message).toBe("Unexpected server timeout");
+  });
+});
+
+describe("sanitizeUserErrorMessage", () => {
+  it("handles AbortError, HexScriptApiError-shaped objects, raw [CODE] prefixes, and fallbacks", () => {
+    const abortErr = new Error("Aborted");
+    abortErr.name = "AbortError";
+    expect(sanitizeUserErrorMessage(abortErr, "Fallback")).toBe(
+      "Cancelled while waking up server."
+    );
+
+    expect(
+      sanitizeUserErrorMessage(
+        { code: "ROOM_EXPIRED", message: "[ROOM_EXPIRED] Room gone" },
+        "Fallback"
+      )
+    ).toBe("This room is no longer active.");
+
+    expect(
+      sanitizeUserErrorMessage(
+        new Error("[JOIN_FAILED] Room is full"),
+        "Fallback"
+      )
+    ).toBe("Room is full");
+
+    expect(sanitizeUserErrorMessage(null, "Fallback message")).toBe(
+      "Fallback message"
+    );
   });
 });

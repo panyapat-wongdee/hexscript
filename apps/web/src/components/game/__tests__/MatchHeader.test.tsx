@@ -178,4 +178,39 @@ describe("MatchHeader", () => {
     const showBtn = screen.getByRole("button", { name: /show ide/i });
     expect(showBtn).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("formats header turn counter using maxTurns when provided", () => {
+    const { rerender } = render(
+      <MatchHeader
+        roomId="MAXT1"
+        mode="ONE_PLAYER_BOT"
+        phase="REVISION"
+        realTurn={3}
+        totalTurn={6}
+        maxTurns={45}
+        unlimitedTimers={true}
+        phaseDeadlineEpochMs={null}
+        connectionStatus="connected"
+        onSyncRoom={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId("header-turn-counters")).toHaveTextContent("T3/45");
+
+    rerender(
+      <MatchHeader
+        roomId="MAXT1"
+        mode="ONE_PLAYER_BOT"
+        phase="REVISION"
+        realTurn={3}
+        totalTurn={6}
+        maxTurns={0}
+        unlimitedTimers={true}
+        phaseDeadlineEpochMs={null}
+        connectionStatus="connected"
+        onSyncRoom={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId("header-turn-counters")).toHaveTextContent("T3");
+    expect(screen.getByTestId("header-turn-counters")).not.toHaveTextContent("/");
+  });
 });

@@ -73,4 +73,55 @@ describe("PlayerHudCards", () => {
     fireEvent.click(screen.getByRole("button", { name: /\(2, 2\)/i }));
     expect(onFocusTile).toHaveBeenCalledWith({ row: 2, col: 2 });
   });
+
+  it("hides redundant botDifficulty badge when displayName already contains it and formats Title Case otherwise", () => {
+    const players: PlayerSummaryView[] = [
+      {
+        seatIndex: 0,
+        displayName: "HexBot (Expert)",
+        bot: true,
+        botDifficulty: "EXPERT",
+        joined: true,
+        submittedInitialPlan: true,
+        autoPlay: false,
+        defeated: false,
+        budget: 1000,
+        ownedRegionCount: 1,
+        cityCenterRow: 0,
+        cityCenterCol: 0,
+        crewRow: 0,
+        crewCol: 0,
+      },
+      {
+        seatIndex: 1,
+        displayName: "HexBot",
+        bot: true,
+        botDifficulty: "HARD",
+        joined: true,
+        submittedInitialPlan: true,
+        autoPlay: false,
+        defeated: false,
+        budget: 1000,
+        ownedRegionCount: 1,
+        cityCenterRow: 5,
+        cityCenterCol: 5,
+        crewRow: 5,
+        crewCol: 5,
+      },
+    ];
+
+    render(
+      <PlayerHudCards
+        players={players}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        phase="REVISION"
+      />
+    );
+
+    const seat0 = screen.getByTestId("player-hud-seat-0");
+    const seat1 = screen.getByTestId("player-hud-seat-1");
+    expect(seat0).not.toHaveTextContent("EXPERT");
+    expect(seat1).toHaveTextContent("Hard");
+  });
 });

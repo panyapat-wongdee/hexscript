@@ -32,12 +32,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import {
-  HexScriptApiError,
   fetchRooms,
   joinRoom,
   normalizeRoomId,
   spectateRoom,
 } from "@/lib/api";
+import { sanitizeUserErrorMessage } from "@/lib/errorMessages";
 import {
   MAX_PLAYER_NAME_LENGTH,
   loadPlayerName,
@@ -172,15 +172,9 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
 
       onJoined(session);
     } catch (err) {
-      if (err instanceof HexScriptApiError) {
-        setErrorMessage(err.message);
-      } else if (err instanceof Error && err.name === "AbortError") {
-        setErrorMessage("Cancelled while waking up server.");
-      } else if (err instanceof Error) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage("Unable to spectate this room.");
-      }
+      setErrorMessage(
+        sanitizeUserErrorMessage(err, "Unable to spectate this room.")
+      );
       setSpectating(false);
     } finally {
       if (wakeupAbortRef.current === controller) {
@@ -238,15 +232,9 @@ export function JoinRoomGate({ roomId, onJoined }: JoinRoomGateProps) {
 
       onJoined(session);
     } catch (err) {
-      if (err instanceof HexScriptApiError) {
-        setErrorMessage(err.message);
-      } else if (err instanceof Error && err.name === "AbortError") {
-        setErrorMessage("Cancelled while waking up server.");
-      } else if (err instanceof Error) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage("Unable to join this room.");
-      }
+      setErrorMessage(
+        sanitizeUserErrorMessage(err, "Unable to join this room.")
+      );
       setSubmitting(false);
     } finally {
       if (wakeupAbortRef.current === controller) {

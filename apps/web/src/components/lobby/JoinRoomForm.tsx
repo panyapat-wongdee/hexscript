@@ -6,7 +6,8 @@ import { Loader2, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { HexScriptApiError, joinRoom, normalizeRoomId } from "@/lib/api";
+import { joinRoom, normalizeRoomId } from "@/lib/api";
+import { sanitizeUserErrorMessage } from "@/lib/errorMessages";
 import { MAX_PLAYER_NAME_LENGTH, saveSeatSession } from "@/lib/storage";
 
 export interface JoinRoomFormProps {
@@ -66,15 +67,9 @@ export function JoinRoomForm({
 
       router.push(`/play/${joined.roomId}`);
     } catch (error) {
-      if (error instanceof HexScriptApiError) {
-        setErrorMessage(error.message);
-      } else if (error instanceof Error && error.name === "AbortError") {
-        setErrorMessage("Cancelled while waking up server.");
-      } else if (error instanceof Error) {
-        setErrorMessage(error.message);
-      } else {
-        setErrorMessage("Unable to join room.");
-      }
+      setErrorMessage(
+        sanitizeUserErrorMessage(error, "Unable to join room.")
+      );
       setSubmitting(false);
     }
   }

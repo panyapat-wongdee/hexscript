@@ -73,3 +73,35 @@ export function formatErrorBanner(
     message: cleanedMessage || "Something went wrong. Please try again.",
   };
 }
+
+/**
+ * Sanitizes an unknown thrown value (HexScriptApiError, Error, AbortError, or string)
+ * into a player-safe message without raw internal `[CODE]` prefixes.
+ */
+export function sanitizeUserErrorMessage(
+  error: unknown,
+  fallback: string
+): string {
+  if (error instanceof Error && error.name === "AbortError") {
+    return "Cancelled while waking up server.";
+  }
+  if (
+    error &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof (error as { message: unknown }).message === "string"
+  ) {
+    const code =
+      "code" in error && typeof (error as { code: unknown }).code === "string"
+        ? (error as { code: string }).code
+        : undefined;
+    const rawMsg = (error as { message: string }).message;
+    const formatted = formatErrorBanner({ code, message: rawMsg }).message;
+    return formatted || fallback;
+  }
+  if (typeof error === "string") {
+    const formatted = formatErrorBanner({ message: error }).message;
+    return formatted || fallback;
+  }
+  return fallback;
+}

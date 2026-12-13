@@ -36,6 +36,7 @@ import {
   quickPlay,
   spectateRoom,
 } from "@/lib/api";
+import { sanitizeUserErrorMessage } from "@/lib/errorMessages";
 import {
   MAX_PLAYER_NAME_LENGTH,
   clearSeatSession,
@@ -217,9 +218,7 @@ export function LobbyClient() {
       router.push(`/play/${res.roomId}`);
     } catch (err) {
       setQuickPlayError(
-        err instanceof HexScriptApiError || err instanceof Error
-          ? err.message
-          : "Quick Play failed. Please try again."
+        sanitizeUserErrorMessage(err, "Quick Play failed. Please try again.")
       );
     } finally {
       setJoiningQuickPlay(false);
@@ -358,15 +357,9 @@ export function LobbyClient() {
         }
         pruneStaleLocalSessions(data);
       } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-          setBrowserError("Cancelled while waking up server.");
-        } else {
-          setBrowserError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load active rooms."
-          );
-        }
+        setBrowserError(
+          sanitizeUserErrorMessage(err, "Unable to load active rooms.")
+        );
       } finally {
         setBrowserLoading(false);
       }
@@ -402,7 +395,7 @@ export function LobbyClient() {
           return;
         }
         setBrowserError(
-          err instanceof Error ? err.message : "Unable to load active rooms."
+          sanitizeUserErrorMessage(err, "Unable to load active rooms.")
         );
       })
       .finally(() => {
@@ -528,12 +521,7 @@ export function LobbyClient() {
       });
       router.push(`/play/${joined.roomId}`);
     } catch (err) {
-      const msg =
-        err instanceof Error && err.name === "AbortError"
-          ? "Cancelled while waking up server."
-          : err instanceof Error
-            ? err.message
-            : "Unable to join room.";
+      const msg = sanitizeUserErrorMessage(err, "Unable to join room.");
       if (fromCodeForm) {
         setJoinByCodeError(msg);
       } else {
@@ -561,13 +549,9 @@ export function LobbyClient() {
       });
       router.push(`/play/${spectated.roomId}`);
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        setBrowserError("Cancelled while waking up server.");
-      } else {
-        setBrowserError(
-          err instanceof Error ? err.message : "Unable to spectate room."
-        );
-      }
+      setBrowserError(
+        sanitizeUserErrorMessage(err, "Unable to spectate room.")
+      );
       setBusyRoomId(null);
     }
   }
@@ -587,11 +571,9 @@ export function LobbyClient() {
         clearSeatSession(session.roomId);
         setStorageVersion((prev) => prev + 1);
         await refreshRooms(false);
-      } else if (err instanceof Error && err.name === "AbortError") {
-        setBrowserError("Cancelled while waking up server.");
       } else {
         setBrowserError(
-          err instanceof Error ? err.message : "Unable to close room."
+          sanitizeUserErrorMessage(err, "Unable to close room.")
         );
       }
     } finally {
@@ -625,7 +607,7 @@ export function LobbyClient() {
       {nameModalOpen && (
         <div
           ref={nameModalDialogRef}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="change-name-title"

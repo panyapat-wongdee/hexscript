@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Code2,
@@ -16,6 +17,7 @@ import {
   PanelRightOpen,
   Pause,
   Play,
+  Puzzle,
   ScrollText,
   Share2,
   SkipBack,
@@ -33,6 +35,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { RangeSlider } from "@/components/ui/range-slider";
 import { ViewportNotice } from "@/components/ui/viewport-notice";
 import { fetchRoomReplay, HexScriptApiError } from "@/lib/api";
+import { sanitizeUserErrorMessage } from "@/lib/errorMessages";
 import { loadSeatSession } from "@/lib/storage";
 import {
   buildReplayFrameAtCursor,
@@ -63,6 +66,17 @@ const WIN_REASON_LABELS: Record<string, string> = {
 
 function formatWinReason(reason: string): string {
   return WIN_REASON_LABELS[reason] ?? reason;
+}
+
+function resolveReplayPlayerName(
+  replay: HexScriptReplayV1,
+  seatIndex: number
+): string {
+  return (
+    replay.players
+      .find((p) => p.seatIndex === seatIndex)
+      ?.displayName?.trim() || `Seat ${seatIndex + 1}`
+  );
 }
 
 function readStoredSplitPct(key: string, fallback: number): number {
@@ -200,7 +214,10 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         } catch (err) {
           if (!controller.signal.aborted) {
             if (err instanceof HexScriptApiError && err.status !== 404) {
-              setStatusMessage({ text: err.message, tone: "error" });
+              setStatusMessage({
+                text: sanitizeUserErrorMessage(err, "Failed to load replay."),
+                tone: "error",
+              });
             } else {
               setStatusMessage({
                 text: `Replay for room ${initialRoomId} is not in local history and has expired from server memory.`,
@@ -433,10 +450,19 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
             <div className="flex items-center gap-3">
               <Link
                 href="/"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
+                aria-label="HexScript Lobby"
+                title="HexScript Lobby"
+                className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                Back to Lobby
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/icon.svg"
+                  alt=""
+                  aria-hidden="true"
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 rounded-md border border-border bg-[var(--surface-panel)] p-0.5"
+                />
               </Link>
               <div>
                 <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
@@ -449,7 +475,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge
                 variant="outline"
                 className="font-mono text-xs tabular-nums text-muted-foreground"
@@ -464,6 +490,29 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 Import Replay JSON
               </Button>
+              <nav aria-label="Replay navigation" className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/puzzles"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <Puzzle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  Puzzles
+                </Link>
+                <Link
+                  href="/how-to-play"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  How to Play
+                </Link>
+                <Link
+                  href="/"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Back to Lobby
+                </Link>
+              </nav>
             </div>
           </header>
 
@@ -645,6 +694,28 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
       <div className="hidden h-dvh flex-col overflow-hidden bg-[var(--surface-canvas)] md:flex">
         <header className="sticky top-0 z-30 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-3">
           <div className="flex min-w-0 items-center gap-2">
+            <Link
+              href="/"
+              aria-label="Back to Lobby"
+              title="Back to Lobby"
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                "px-0"
+              )}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon.svg"
+                alt=""
+                aria-hidden="true"
+                width={18}
+                height={18}
+                className="h-4.5 w-4.5 shrink-0 rounded-xs"
+              />
+            </Link>
+
+            <span className="h-4 w-px bg-border" aria-hidden="true" />
+
             <Button
               type="button"
               variant="ghost"
@@ -673,9 +744,9 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               </span>
             </div>
 
-            {activeReplay?.winnerSeat != null && (
+            {activeReplay.winnerSeat != null && (
               <Badge variant="secondary" className="h-5 px-2 text-[10px]">
-                Winner: Seat {activeReplay.winnerSeat + 1}
+                Winner: {resolveReplayPlayerName(activeReplay, activeReplay.winnerSeat)}
               </Badge>
             )}
             {activeReplay?.winReason && (
@@ -811,190 +882,153 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               panelHidden ? "w-full" : "shrink-0"
             )}
           >
-            {activeReplay ? (
-              <>
-                <div className="relative min-h-0 flex-1 overflow-hidden">
-                  <HexBoard
-                    key={activeReplay.roomId}
-                    rows={activeReplay.config.rows}
-                    cols={activeReplay.config.cols}
+            <div className="relative min-h-0 flex-1 overflow-hidden">
+              <HexBoard
+                key={activeReplay.roomId}
+                rows={activeReplay.config.rows}
+                cols={activeReplay.config.cols}
+                tiles={frame.tiles}
+                players={frame.players}
+                viewerSeat={-1}
+                activeSeatIndex={
+                  cursor > 0
+                    ? (activeReplay.events[cursor - 1]?.seatIndex ?? 0)
+                    : 0
+                }
+                selectedTile={selectedTile}
+                onSelectTile={setSelectedTile}
+                highlightedTile={highlightedCoord}
+                floatingBottomLeft={
+                  <TileInspector
+                    variant="floating"
+                    selectedTile={selectedTile}
                     tiles={frame.tiles}
                     players={frame.players}
                     viewerSeat={-1}
-                    activeSeatIndex={
-                      cursor > 0
-                        ? (activeReplay.events[cursor - 1]?.seatIndex ?? 0)
-                        : 0
-                    }
-                    selectedTile={selectedTile}
-                    onSelectTile={setSelectedTile}
-                    highlightedTile={highlightedCoord}
-                    floatingBottomLeft={
-                      <TileInspector
-                        variant="floating"
-                        selectedTile={selectedTile}
-                        tiles={frame.tiles}
-                        players={frame.players}
-                        viewerSeat={-1}
-                        onClose={() => setSelectedTile(null)}
-                      />
-                    }
+                    onClose={() => setSelectedTile(null)}
                   />
-                </div>
+                }
+              />
+            </div>
 
-                <div className="flex h-12 shrink-0 items-center gap-3 border-t border-border bg-[var(--surface-panel)] px-3">
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => {
-                        setPlaying(false);
-                        setCursor(0);
-                      }}
-                      aria-label="Jump to start"
-                      title="Jump to start"
-                    >
-                      <SkipBack className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => {
-                        setPlaying(false);
-                        setCursor((c) => Math.max(0, c - 1));
-                      }}
-                      aria-label="Step back"
-                      title="Step back (←)"
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                    <Button
-                      variant="default"
-                      size="icon-sm"
-                      disabled={activeReplay.events.length === 0}
-                      aria-label={playing ? "Pause" : "Play"}
-                      title={playing ? "Pause (Space)" : "Play (Space)"}
-                      onClick={() => {
-                        if (activeReplay.events.length === 0) return;
-                        if (!playing && cursor >= activeReplay.events.length) {
-                          setCursor(0);
-                        }
-                        setPlaying((p) => !p);
-                      }}
-                    >
-                      {playing ? (
-                        <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => {
-                        setPlaying(false);
-                        setCursor((c) =>
-                          Math.min(activeReplay.events.length, c + 1)
-                        );
-                      }}
-                      aria-label="Step forward"
-                      title="Step forward (→)"
-                    >
-                      <ChevronRight
-                        className="h-3.5 w-3.5"
-                        aria-hidden="true"
-                      />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => {
-                        setPlaying(false);
-                        setCursor(activeReplay.events.length);
-                      }}
-                      aria-label="Jump to end"
-                      title="Jump to end"
-                    >
-                      <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  </div>
-
-                  <RangeSlider
-                    min={0}
-                    max={activeReplay.events.length}
-                    value={cursor}
-                    aria-label="Replay timeline"
-                    aria-valuetext={`Event ${cursor} of ${activeReplay.events.length}`}
-                    onChange={(e) => {
-                      setPlaying(false);
-                      setCursor(Number(e.target.value));
-                    }}
-                    className="h-2 flex-1"
+            <div className="flex h-12 shrink-0 items-center gap-3 border-t border-border bg-[var(--surface-panel)] px-3">
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => {
+                    setPlaying(false);
+                    setCursor(0);
+                  }}
+                  aria-label="Jump to start"
+                  title="Jump to start"
+                >
+                  <SkipBack className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => {
+                    setPlaying(false);
+                    setCursor((c) => Math.max(0, c - 1));
+                  }}
+                  aria-label="Step back"
+                  title="Step back (←)"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="default"
+                  size="icon-sm"
+                  disabled={activeReplay.events.length === 0}
+                  aria-label={playing ? "Pause" : "Play"}
+                  title={playing ? "Pause (Space)" : "Play (Space)"}
+                  onClick={() => {
+                    if (activeReplay.events.length === 0) return;
+                    if (!playing && cursor >= activeReplay.events.length) {
+                      setCursor(0);
+                    }
+                    setPlaying((p) => !p);
+                  }}
+                >
+                  {playing ? (
+                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => {
+                    setPlaying(false);
+                    setCursor((c) =>
+                      Math.min(activeReplay.events.length, c + 1)
+                    );
+                  }}
+                  aria-label="Step forward"
+                  title="Step forward (→)"
+                >
+                  <ChevronRight
+                    className="h-3.5 w-3.5"
+                    aria-hidden="true"
                   />
-
-                  <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                    {cursor}/{activeReplay.events.length}
-                  </span>
-
-                  <div
-                    className="inline-flex items-center gap-0.5 rounded border border-border bg-[var(--surface-canvas)] p-0.5"
-                    role="group"
-                    aria-label="Playback speed"
-                  >
-                    {(["X1", "X2", "X4"] as const).map((sp) => (
-                      <Button
-                        key={sp}
-                        type="button"
-                        variant={speed === sp ? "default" : "ghost"}
-                        size="toolbar"
-                        aria-pressed={speed === sp}
-                        aria-label={sp}
-                        className={cn(
-                          "h-6 px-2 font-mono text-[11px] tabular-nums",
-                          speed !== sp && "text-muted-foreground"
-                        )}
-                        onClick={() => setSpeed(sp)}
-                      >
-                        {sp === "X1" ? "1×" : sp === "X2" ? "2×" : "4×"}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-1 items-center justify-center p-6">
-                <div className="w-full max-w-sm space-y-4 rounded-lg border border-border bg-[var(--surface-panel)] p-6 text-center">
-                  <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-md border border-border bg-[var(--surface-elevated)] text-primary">
-                    <History className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-foreground">
-                      No Match Replay Loaded
-                    </p>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      Finish a match to cache it locally, or import an exported HexScript replay JSON file.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                      Import Replay JSON
-                    </Button>
-                    <Link
-                      href="/"
-                      className={buttonVariants({ variant: "outline", size: "sm" })}
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                      Back to Lobby
-                    </Link>
-                  </div>
-                </div>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => {
+                    setPlaying(false);
+                    setCursor(activeReplay.events.length);
+                  }}
+                  aria-label="Jump to end"
+                  title="Jump to end"
+                >
+                  <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
               </div>
-            )}
+
+              <RangeSlider
+                min={0}
+                max={activeReplay.events.length}
+                value={cursor}
+                aria-label="Replay timeline"
+                aria-valuetext={`Event ${cursor} of ${activeReplay.events.length}`}
+                onChange={(e) => {
+                  setPlaying(false);
+                  setCursor(Number(e.target.value));
+                }}
+                className="h-2 flex-1"
+              />
+
+              <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                {cursor}/{activeReplay.events.length}
+              </span>
+
+              <div
+                className="inline-flex items-center gap-0.5 rounded border border-border bg-[var(--surface-canvas)] p-0.5"
+                role="group"
+                aria-label="Playback speed"
+              >
+                {(["X1", "X2", "X4"] as const).map((sp) => (
+                  <Button
+                    key={sp}
+                    type="button"
+                    variant={speed === sp ? "default" : "ghost"}
+                    size="toolbar"
+                    aria-pressed={speed === sp}
+                    aria-label={sp}
+                    className={cn(
+                      "h-6 px-2 font-mono text-[11px] tabular-nums",
+                      speed !== sp && "text-muted-foreground"
+                    )}
+                    onClick={() => setSpeed(sp)}
+                  >
+                    {sp === "X1" ? "1×" : sp === "X2" ? "2×" : "4×"}
+                  </Button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {!panelHidden && (
@@ -1074,19 +1108,31 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
               >
                 {Object.entries(activeReplay.finalPlans).map(
-                  ([seatKey, script]) => (
-                    <div
-                      key={seatKey}
-                      className="rounded-md border border-border bg-[var(--surface-canvas)] p-2.5"
-                    >
-                      <div className="mb-1.5 text-xs font-semibold text-muted-foreground">
-                        Seat {Number(seatKey) + 1} Final Script
+                  ([seatKey, script]) => {
+                    const seatIndex = Number(seatKey);
+                    const seatNum = seatIndex + 1;
+                    const playerName = resolveReplayPlayerName(
+                      activeReplay,
+                      seatIndex
+                    );
+                    const heading =
+                      playerName === `Seat ${seatNum}`
+                        ? `Seat ${seatNum} Final Script`
+                        : `${playerName} (Seat ${seatNum}) · Final Script`;
+                    return (
+                      <div
+                        key={seatKey}
+                        className="rounded-md border border-border bg-[var(--surface-canvas)] p-2.5"
+                      >
+                        <div className="mb-1.5 text-xs font-semibold text-muted-foreground">
+                          {heading}
+                        </div>
+                        <pre className="overflow-auto whitespace-pre-wrap font-mono text-[11px] text-foreground">
+                          {script || "(empty)"}
+                        </pre>
                       </div>
-                      <pre className="overflow-auto whitespace-pre-wrap font-mono text-[11px] text-foreground">
-                        {script || "(empty)"}
-                      </pre>
-                    </div>
-                  )
+                    );
+                  }
                 )}
               </div>
             )}

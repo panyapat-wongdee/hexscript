@@ -7,7 +7,9 @@ import {
   Compass,
   EyeOff,
   GitBranch,
+  History,
   ImageIcon,
+  Puzzle,
   Radar,
   Target,
 } from "lucide-react";
@@ -194,35 +196,50 @@ export default function HowToPlayPage() {
       <main id="main-content" className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
         <header className="flex flex-col gap-4 border-b border-border/80 pb-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/icon.svg"
-              alt=""
-              aria-hidden="true"
-              width={24}
-              height={24}
-              className="h-6 w-6 shrink-0 rounded-md"
-            />
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">
+            <Link
+              href="/"
+              aria-label="HexScript Lobby"
+              title="HexScript Lobby"
+              className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon.svg"
+                alt=""
+                aria-hidden="true"
+                width={36}
+                height={36}
+                className="h-9 w-9 rounded-md border border-border bg-[var(--surface-panel)] p-0.5"
+              />
+            </Link>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
               How to Play HexScript
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <nav aria-label="Guide navigation" className="flex flex-wrap items-center gap-2">
             <Link
               href="/puzzles"
-              className={cn(buttonVariants({ variant: "outline" }))}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
             >
+              <Puzzle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               Puzzles
             </Link>
             <Link
-              href="/"
-              className={cn(buttonVariants({ variant: "outline" }))}
+              href="/replay"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
             >
-              <ArrowLeft className="h-4 w-4" />
+              <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              Replays
+            </Link>
+            <Link
+              href="/"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Back to Lobby
             </Link>
-          </div>
+          </nav>
         </header>
 
         <div className="grid gap-8 lg:grid-cols-[240px_1fr] lg:items-start">
@@ -307,7 +324,7 @@ export default function HowToPlayPage() {
 
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 {MATCH_PHASES.map((item, idx) => (
-                  <Card key={item.phase} className="bg-card/85">
+                  <Card key={item.phase} className="border-border bg-[var(--surface-panel)] shadow-none">
                     <CardHeader className="pb-2">
                       <div className="flex items-center justify-between">
                         <Badge
@@ -342,7 +359,7 @@ export default function HowToPlayPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 text-xs text-muted-foreground md:grid-cols-3">
-                  <div className="space-y-1 rounded-lg border border-border bg-background/60 p-3">
+                  <div className="space-y-1 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
                     <p className="font-semibold text-foreground">
                       1P vs Bot (Open Map or Fog Practice)
                     </p>
@@ -352,7 +369,7 @@ export default function HowToPlayPage() {
                       toggle to rehearse 2P scouting solo.
                     </p>
                   </div>
-                  <div className="space-y-1 rounded-lg border border-border bg-background/60 p-3">
+                  <div className="space-y-1 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
                     <p className="font-semibold text-foreground">
                       2P Online Vision
                     </p>
@@ -365,7 +382,7 @@ export default function HowToPlayPage() {
                       viewing while keeping scripts private until Game Over.
                     </p>
                   </div>
-                  <div className="space-y-1 rounded-lg border border-border bg-background/60 p-3">
+                  <div className="space-y-1 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
                     <p className="font-semibold text-foreground">
                       Hidden Rival Info
                     </p>
@@ -403,7 +420,7 @@ export default function HowToPlayPage() {
                     {DIRECTIONS.map((dir) => (
                       <div
                         key={dir.keyword}
-                        className="flex flex-col gap-1 rounded-md border border-border bg-background/60 px-3 py-2 text-xs"
+                        className="flex flex-col gap-1 rounded-md border border-border bg-[var(--surface-canvas)] px-3 py-2 text-xs"
                       >
                         <code className="font-mono font-semibold text-primary">
                           {dir.keyword}
@@ -467,7 +484,7 @@ export default function HowToPlayPage() {
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
-                <Card className="min-w-0 bg-card/85">
+                <Card className="min-w-0 border-border bg-[var(--surface-panel)] shadow-none">
                   <CardHeader>
                     <CardTitle as="h3" className="text-base">
                       Grammar &amp; Control Flow
@@ -517,7 +534,7 @@ Assignment     := Identifier "=" Expr`}
                   </CardContent>
                 </Card>
 
-                <Card className="min-w-0 bg-card/85">
+                <Card className="min-w-0 border-border bg-[var(--surface-panel)] shadow-none">
                   <CardHeader>
                     <CardTitle as="h3" className="text-base">
                       Operators &amp; Precedence (High → Low)
@@ -570,7 +587,7 @@ Assignment     := Identifier "=" Expr`}
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
-                <Card className="min-w-0 bg-card/85">
+                <Card className="min-w-0 border-border bg-[var(--surface-panel)] shadow-none">
                   <CardHeader>
                     <CardTitle as="h3" className="flex items-center gap-2 text-base">
                       <BookOpen className="h-4 w-4 text-primary" />
@@ -584,7 +601,7 @@ Assignment     := Identifier "=" Expr`}
                     {BUILTIN_VARS.map((variable) => (
                       <div
                         key={variable.name}
-                        className="rounded-md border border-border bg-background/60 p-2.5"
+                        className="rounded-md border border-border bg-[var(--surface-canvas)] p-2.5"
                       >
                         <code className="font-mono text-xs font-semibold text-primary">
                           {variable.name}
@@ -597,7 +614,7 @@ Assignment     := Identifier "=" Expr`}
                   </CardContent>
                 </Card>
 
-                <Card className="min-w-0 bg-card/85">
+                <Card className="min-w-0 border-border bg-[var(--surface-panel)] shadow-none">
                   <CardHeader>
                     <CardTitle as="h3" className="flex items-center gap-2 text-base">
                       <Radar className="h-4 w-4 text-primary" />
@@ -609,7 +626,7 @@ Assignment     := Identifier "=" Expr`}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="min-w-0 space-y-4 text-xs">
-                    <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
+                    <div className="space-y-1.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
                       <code className="font-mono font-semibold text-primary">
                         canmove &lt;dir&gt; · canmove(&lt;expr&gt;)
                       </code>
@@ -637,7 +654,7 @@ Assignment     := Identifier "=" Expr`}
                       </p>
                     </div>
 
-                    <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
+                    <div className="space-y-1.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
                       <strong className="font-semibold text-foreground">
                         Math Helpers: <code>min(a, b)</code> ·{" "}
                         <code>max(a, b)</code> · <code>abs(a)</code>
@@ -660,7 +677,7 @@ Assignment     := Identifier "=" Expr`}
                       </p>
                     </div>
 
-                    <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
+                    <div className="space-y-1.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
                       <code className="font-mono font-semibold text-primary">
                         opponent
                       </code>
@@ -674,7 +691,7 @@ Assignment     := Identifier "=" Expr`}
                       </p>
                     </div>
 
-                    <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
+                    <div className="space-y-1.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
                       <code className="font-mono font-semibold text-primary">
                         nearby &lt;dir&gt; · nearby(&lt;expr&gt;)
                       </code>

@@ -422,7 +422,7 @@ describe("PlayWorkspace", () => {
       "Revise"
     );
     expect(screen.getByTestId("header-turn-counters")).toHaveTextContent(
-      "T3/6"
+      "T3/45"
     );
     expect(screen.getByTestId("header-timer-unlimited")).toHaveAttribute(
       "aria-label",
@@ -449,7 +449,7 @@ describe("PlayWorkspace", () => {
     expect(seat0Card).toHaveTextContent("(2, 3)");
 
     const seat1Card = screen.getByTestId("player-hud-seat-1");
-    expect(seat1Card).toHaveTextContent("NORMAL");
+    expect(seat1Card).toHaveTextContent("Normal");
 
     // Re-sync button
     await user.click(

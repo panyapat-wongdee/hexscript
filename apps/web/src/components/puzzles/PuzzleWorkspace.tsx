@@ -38,6 +38,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ViewportNotice } from "@/components/ui/viewport-notice";
 import type { HexCoord } from "@/lib/hexGeometry";
 import { validateHexScript } from "@/lib/hexscriptValidator";
+import { renderInlineCode } from "@/lib/inlineCode";
 import { getSfxVolume, playSfxCue, resumeSfxContext, setSfxVolume } from "@/lib/sound";
 import { loadSfxMuted, saveSfxMuted } from "@/lib/storage";
 import {
@@ -414,6 +415,12 @@ export function PuzzleWorkspace({
     const nextMission = PUZZLE_MISSIONS[nextIndex];
     setAutoRunning(false);
     setMissionIndex(nextIndex);
+    if (
+      typeof window !== "undefined" &&
+      window.location.pathname.startsWith("/puzzles/")
+    ) {
+      window.history.replaceState(null, "", `/puzzles/${nextMission.id}`);
+    }
     const fresh = createPuzzleSession(nextMission);
     sessionRef.current = fresh;
     setSession(fresh);
@@ -653,7 +660,7 @@ export function PuzzleWorkspace({
                 M{missionIndex + 1}/{PUZZLE_MISSIONS.length}
               </span>
               <span className="max-w-[14rem] truncate text-foreground">
-                {mission.title}
+                {mission.title.replace(/^Mission \d+\s+—\s+/, "")}
               </span>
             </div>
 
@@ -728,7 +735,7 @@ export function PuzzleWorkspace({
                   <p className="mb-1.5 font-semibold text-amber-300">Mission Hints</p>
                   <ul className="list-disc space-y-1 pl-4">
                     {mission.hints.map((hint, idx) => (
-                      <li key={idx}>{hint}</li>
+                      <li key={idx}>{renderInlineCode(hint)}</li>
                     ))}
                   </ul>
                 </div>
@@ -815,18 +822,20 @@ export function PuzzleWorkspace({
           >
             <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-3 text-xs">
               <span className="min-w-0 truncate text-foreground">
-                {mission.objectiveSummary}
+                {renderInlineCode(mission.objectiveSummary)}
               </span>
               <div className="flex shrink-0 items-center gap-2.5 font-mono text-[11px] tabular-nums text-muted-foreground">
                 {viewerPlayer && (
                   <>
                     <span className="inline-flex items-center gap-1 text-foreground">
                       <Coins className="h-3 w-3 text-amber-400" aria-hidden="true" />
-                      {viewerPlayer.budget}
+                      {viewerPlayer.budget !== null
+                        ? viewerPlayer.budget.toLocaleString("en-US")
+                        : "—"}
                     </span>
                     {viewerPlayer.crewRow !== null && viewerPlayer.crewCol !== null && (
                       <span>
-                        ({viewerPlayer.crewRow},{viewerPlayer.crewCol})
+                        ({viewerPlayer.crewRow}, {viewerPlayer.crewCol})
                       </span>
                     )}
                   </>

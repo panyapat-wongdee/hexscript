@@ -1801,7 +1801,7 @@ export function HexBoard({
       />
 
       {floatingBottomLeft && (
-        <div className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex items-start">
+        <div className="pointer-events-none absolute left-2.5 right-2.5 top-10 z-20 flex items-start">
           <div className="pointer-events-auto max-w-full">
             {floatingBottomLeft}
           </div>

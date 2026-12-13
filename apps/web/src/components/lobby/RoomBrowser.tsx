@@ -254,10 +254,10 @@ export function RoomBrowser({
   }
 
   return (
-    <Card className="flex h-full min-h-[560px] flex-col border-border bg-[var(--surface-panel)] shadow-none">
+    <Card className="flex h-full min-h-[500px] flex-col border-border bg-[var(--surface-panel)] shadow-none">
       <CardHeader className="pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
             <CardTitle className="flex items-center gap-2">
               <Server className="h-4 w-4 text-primary" />
               Active Rooms
@@ -267,7 +267,7 @@ export function RoomBrowser({
             </CardDescription>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Badge
               variant={isFull ? "destructive" : "outline"}
               data-testid="room-capacity-badge"
@@ -324,11 +324,12 @@ export function RoomBrowser({
                 placeholder="Enter room code (e.g. A7K9P2)"
                 maxLength={16}
                 autoComplete="off"
-                className="h-8 pl-8 font-mono text-xs uppercase tracking-wider"
+                className="h-8 pl-8 font-mono text-xs uppercase tracking-wider placeholder:normal-case placeholder:tracking-normal"
               />
             </div>
             <Button
               type="submit"
+              variant={roomCodeInput.trim() ? "default" : "secondary"}
               size="sm"
               disabled={Boolean(busyRoomId)}
               className="h-8 shrink-0 gap-1.5 px-3"
@@ -432,7 +433,10 @@ export function RoomBrowser({
                         {room.mode === "ONE_PLAYER_BOT" ? (
                           <>
                             <Bot className="h-3 w-3 text-primary" aria-hidden="true" />
-                            1P vs Bot{room.botDifficulty ? ` (${room.botDifficulty})` : ""}
+                            1P vs Bot
+                            {room.botDifficulty
+                              ? ` (${room.botDifficulty.charAt(0).toUpperCase()}${room.botDifficulty.slice(1).toLowerCase()})`
+                              : ""}
                           </>
                         ) : (
                           <>

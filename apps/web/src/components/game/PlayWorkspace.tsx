@@ -650,6 +650,7 @@ function RoomContent({
           spectatorCount={room.spectatorCount ?? 0}
           realTurn={room.realTurn}
           totalTurn={room.totalTurn}
+          maxTurns={room.config.maxTurns}
           unlimitedTimers={room.unlimitedTimers}
           phaseDeadlineEpochMs={room.phaseDeadlineEpochMs}
           evictionDeadlineEpochMs={room.evictionDeadlineEpochMs ?? null}

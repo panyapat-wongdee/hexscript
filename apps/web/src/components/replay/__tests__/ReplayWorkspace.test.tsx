@@ -122,7 +122,7 @@ describe("ReplayWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /step back/i }));
     expect(screen.getByText("0/2")).toBeInTheDocument();
 
-    expect(screen.getByText(/winner: seat 1/i)).toBeInTheDocument();
+    expect(screen.getByText(/winner: alice/i)).toBeInTheDocument();
     expect(screen.getByTestId("viewport-notice")).toBeInTheDocument();
     expect(screen.queryByText(/tile inspector/i)).not.toBeInTheDocument();
 
@@ -230,7 +230,7 @@ describe("ReplayWorkspace", () => {
     expect(scriptsTab).toHaveAttribute("aria-selected", "false");
     fireEvent.click(scriptsTab);
     expect(scriptsTab).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText(/seat 1 final script/i)).toBeInTheDocument();
+    expect(screen.getByText(/alice \(seat 1\) · final script/i)).toBeInTheDocument();
   });
 
   it("guards missing navigator.clipboard and surfaces API error messages on replay fetch failure", async () => {

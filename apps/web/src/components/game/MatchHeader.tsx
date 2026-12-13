@@ -54,6 +54,7 @@ export interface MatchHeaderProps {
   spectatorCount?: number;
   realTurn: number;
   totalTurn: number;
+  maxTurns?: number;
   unlimitedTimers: boolean;
   phaseDeadlineEpochMs: number | null;
   evictionDeadlineEpochMs?: number | null;
@@ -202,6 +203,7 @@ export function MatchHeader({
   spectatorCount = 0,
   realTurn,
   totalTurn,
+  maxTurns,
   unlimitedTimers,
   phaseDeadlineEpochMs,
   evictionDeadlineEpochMs = null,
@@ -442,12 +444,22 @@ export function MatchHeader({
 
       <div className="flex items-center gap-1.5">
         <div
-          className="inline-flex h-6 items-center gap-1 rounded border border-border/80 bg-[var(--surface-elevated)] px-2 font-mono text-xs tabular-nums"
+          className="inline-flex h-6 items-center rounded border border-border/80 bg-[var(--surface-elevated)] px-2 font-mono text-xs tabular-nums"
           data-testid="header-turn-counters"
-          title={`Real Turn ${realTurn} · Total Turn ${totalTurn}`}
+          title={
+            maxTurns !== undefined
+              ? maxTurns > 0
+                ? `Round ${realTurn} of ${maxTurns} · Action turn ${totalTurn}`
+                : `Round ${realTurn} (Unlimited) · Action turn ${totalTurn}`
+              : `Round ${realTurn} · Action turn ${totalTurn}`
+          }
         >
           <span className="font-semibold text-foreground">T{realTurn}</span>
-          <span className="text-muted-foreground">/{totalTurn}</span>
+          {maxTurns === undefined ? (
+            <span className="text-muted-foreground">/{totalTurn}</span>
+          ) : maxTurns > 0 ? (
+            <span className="text-muted-foreground">/{maxTurns}</span>
+          ) : null}
         </div>
 
         {hasTimedCountdown && phaseDeadlineEpochMs !== null ? (

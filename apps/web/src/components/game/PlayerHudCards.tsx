@@ -154,11 +154,16 @@ export function PlayerHudCards({
                       You
                     </span>
                   )}
-                  {player.bot && player.botDifficulty && (
-                    <span className="hidden shrink-0 rounded bg-[var(--surface-elevated)] px-1 font-mono text-[10px] text-muted-foreground xl:inline">
-                      {player.botDifficulty}
-                    </span>
-                  )}
+                  {player.bot &&
+                    player.botDifficulty &&
+                    !displayName
+                      .toLowerCase()
+                      .includes(player.botDifficulty.toLowerCase()) && (
+                      <span className="hidden shrink-0 rounded bg-[var(--surface-elevated)] px-1 font-mono text-[10px] text-muted-foreground xl:inline">
+                        {player.botDifficulty.charAt(0).toUpperCase() +
+                          player.botDifficulty.slice(1).toLowerCase()}
+                      </span>
+                    )}
                 </div>
 
                 {player.joined && (
