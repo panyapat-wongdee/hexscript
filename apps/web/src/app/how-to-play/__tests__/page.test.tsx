@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import HowToPlayPage from "@/app/how-to-play/page";
+import { EXAMPLE_PLAN } from "@/components/how-to-play/guideData";
+import { validateHexScript } from "@/lib/hexscriptValidator";
 
 describe("HowToPlayPage", () => {
   it("renders lifecycle phases, Fog-of-War rules, and Back to Lobby link", () => {
@@ -30,12 +32,21 @@ describe("HowToPlayPage", () => {
       "EXECUTING",
       "GAME_OVER",
     ]) {
-      expect(screen.getByText(phase)).toBeInTheDocument();
+      expect(screen.getAllByText(phase).length).toBeGreaterThanOrEqual(1);
     }
 
     expect(
       screen.getByText(/fog-of-war & privacy rules/i)
     ).toBeInTheDocument();
+
+    // New inline SVG diagrams & balance rules
+    expect(screen.getByTestId("guide-diagram-lifecycle")).toBeInTheDocument();
+    expect(screen.getByTestId("guide-diagram-compass")).toBeInTheDocument();
+    expect(screen.getByTestId("guide-diagram-terrain")).toBeInTheDocument();
+    expect(screen.getByTestId("guide-diagram-radar")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /try puzzle mission 1/i })
+    ).toHaveAttribute("href", "/puzzles/mission-1-first-expansion");
   });
 
   it("documents HexScript actions, radar expressions, built-in variables, and exponent operator", () => {
@@ -83,9 +94,19 @@ describe("HowToPlayPage", () => {
     expect(text).toContain("next power-of-10 upper bound");
     expect(text).toContain("GOLD_VEIN");
     expect(text).toContain("OBSTACLE");
+    expect(text).toContain("FORTRESS");
+    expect(text).toContain("WATCHTOWER");
+    expect(text).toContain("RUIN");
     expect(text).toContain("Fog of War (Practice)");
+    expect(text).toContain("maxActionsPerTurn");
+    expect(text).toContain("secondPlayerBudgetBonusPct");
+    expect(text).toContain("City Crew resets to your City Center");
+    expect(text).toContain("Owned Regions → Total Assets → Center Deposit");
     expect(text).not.toContain("1-based");
     expect(text).not.toContain("6-digit");
+
+    // Starter script in guideData must pass HexScript v2 validator with 0 issues
+    expect(validateHexScript(EXAMPLE_PLAN)).toEqual([]);
   });
 
   it("renders interactive HexScript walkthrough cards with zero legacy UPBEAT screenshots", () => {
@@ -103,7 +124,9 @@ describe("HowToPlayPage", () => {
 
     // Next button advances to Step 5 (Live Execution & Action Feed)
     fireEvent.click(screen.getByRole("button", { name: /next walkthrough step/i }));
-    expect(screen.getByTestId("walkthrough-diagram-execution")).toBeInTheDocument();
+    const execDiagram = screen.getByTestId("walkthrough-diagram-execution");
+    expect(execDiagram).toBeInTheDocument();
+    expect(execDiagram).toHaveTextContent("Executing · Turn 4");
 
     // Verify Step 2 presets/domination, Step 3 semicolon-free syntax, and Step 4 Radius 3 Watchtower
     fireEvent.click(screen.getByRole("button", { name: /Match Rules/i }));
@@ -115,10 +138,13 @@ describe("HowToPlayPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Monaco IDE/i }));
     const editorDiagram = screen.getByTestId("walkthrough-diagram-editor");
     expect(editorDiagram.textContent).not.toContain(";");
+    expect(editorDiagram).toHaveTextContent("End Budget 1,948");
 
     fireEvent.click(screen.getByRole("button", { name: /Tactical Hex Board/i }));
     const boardDiagram = screen.getByTestId("walkthrough-diagram-board");
     expect(boardDiagram).toHaveTextContent("R3 VIS");
+    expect(boardDiagram).toHaveTextContent("½ DMG");
+    expect(boardDiagram).toHaveTextContent("+500");
     expect(boardDiagram.textContent).not.toContain("+1 Vis");
     expect(boardDiagram.textContent).not.toContain("+1 VIS");
   });

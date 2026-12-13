@@ -78,7 +78,7 @@ const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
     title: "Tactical Hex Board & Terrain",
     subtitle: "Master City Centers, Gold Veins, Watchtowers, Ruins, Obstacles & Fog",
     caption:
-      "Your City Crew moves across an offset hex grid. Hold Gold Veins for 2× compound interest, capture Watchtowers for Radius 3 vision, and claim Ruins for bounties.",
+      "Your City Crew moves across an offset hex grid. Hold Gold Veins for 2× compound interest, defend Fortresses (½ shoot dmg), capture Watchtowers for Radius 3 vision, and claim Ruins (+500).",
     highlights: [
       "City Center (Crown) must stay above deposit 0 — losing it means instant defeat",
       "Watchtowers expand Fog vision radius; Mountains block movement and radar rays",
@@ -266,7 +266,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
             </code>
           </pre>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 font-mono text-[11px] text-emerald-300">
-            <span>Dry-Run Preview: 2 steps · End Budget 9,948</span>
+            <span>Dry-Run Preview: 2 steps · End Budget 1,948</span>
             <Badge variant="outline" className="border-emerald-400/50 text-[10px] text-emerald-200">
               0 syntax issues
             </Badge>
@@ -281,21 +281,22 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
           data-testid="walkthrough-diagram-board"
         >
           <svg
-            viewBox="0 0 360 150"
-            className="h-36 w-full max-w-md"
+            viewBox="0 0 420 160"
+            className="h-36 w-full max-w-lg"
             role="img"
-            aria-label="HexScript tactical hex board diagram showing City Center, Gold Vein, Watchtower, Ancient Ruin, Mountain Obstacle, and Fog of War"
+            aria-label="HexScript tactical hex board diagram showing City Center, Gold Vein, Fortress, Watchtower, Ancient Ruin, Mountain Obstacle, and Fog of War"
           >
             {/* Row 0/1 offset hex cluster */}
             {[
-              { cx: 58, cy: 48, fill: "#064e3b", stroke: "#34d399", label: "CC", sub: "240" },
-              { cx: 112, cy: 78, fill: "#451a03", stroke: "#f59e0b", label: "GOLD", sub: "2x" },
-              { cx: 166, cy: 48, fill: "#083344", stroke: "#67e8f9", label: "TOWER", sub: "R3 VIS" },
-              { cx: 220, cy: 78, fill: "#3b0764", stroke: "#d8b4fe", label: "RUIN", sub: "+B$" },
-              { cx: 274, cy: 48, fill: "#1e293b", stroke: "#64748b", label: "MTN", sub: "BLOCK" },
-              { cx: 312, cy: 108, fill: "#070a0f", stroke: "#334155", label: "FOG", sub: "???" },
+              { cx: 48, cy: 48, fill: "#064e3b", stroke: "#34d399", label: "CC", sub: "400" },
+              { cx: 102, cy: 78, fill: "#451a03", stroke: "#f59e0b", label: "GOLD", sub: "2x" },
+              { cx: 156, cy: 48, fill: "#172554", stroke: "#38bdf8", label: "FORT", sub: "½ DMG" },
+              { cx: 210, cy: 78, fill: "#083344", stroke: "#67e8f9", label: "TOWER", sub: "R3 VIS" },
+              { cx: 264, cy: 48, fill: "#3b0764", stroke: "#d8b4fe", label: "RUIN", sub: "+500" },
+              { cx: 318, cy: 78, fill: "#1e293b", stroke: "#64748b", label: "MTN", sub: "BLOCK" },
+              { cx: 372, cy: 48, fill: "#070a0f", stroke: "#334155", label: "FOG", sub: "???" },
             ].map((hex) => {
-              const r = 28;
+              const r = 27;
               const pts = Array.from({ length: 6 }, (_, i) => {
                 const angle = (Math.PI / 180) * (60 * i);
                 return `${(hex.cx + r * Math.cos(angle)).toFixed(1)},${(hex.cy + r * Math.sin(angle)).toFixed(1)}`;
@@ -313,7 +314,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
                     y={hex.cy - 2}
                     textAnchor="middle"
                     fill="#f8fafc"
-                    fontSize="9"
+                    fontSize="8.5"
                     fontWeight="700"
                     fontFamily="monospace"
                   >
@@ -324,7 +325,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
                     y={hex.cy + 11}
                     textAnchor="middle"
                     fill={hex.stroke}
-                    fontSize="8"
+                    fontSize="7.5"
                     fontFamily="monospace"
                   >
                     {hex.sub}
@@ -334,27 +335,30 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
             })}
             {/* Movement preview arrow from CC to GOLD */}
             <line
-              x1="78"
+              x1="68"
               y1="58"
-              x2="94"
+              x2="84"
               y2="68"
               stroke="#38bdf8"
               strokeWidth="2.5"
               strokeDasharray="3 2"
             />
           </svg>
-          <div className="flex flex-wrap justify-center gap-2 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap justify-center gap-2.5 text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1 text-emerald-300">
               <Crown className="h-3 w-3" /> City Center
             </span>
             <span className="inline-flex items-center gap-1 text-amber-300">
               <Sparkles className="h-3 w-3" /> Gold Vein (2×)
             </span>
+            <span className="inline-flex items-center gap-1 text-sky-300">
+              Fortress (½ Dmg)
+            </span>
             <span className="inline-flex items-center gap-1 text-cyan-300">
               Watchtower (Radius 3)
             </span>
             <span className="inline-flex items-center gap-1 text-purple-300">
-              Ruin Bounty
+              Ruin (+500)
             </span>
             <span className="inline-flex items-center gap-1 text-slate-400">
               <Mountain className="h-3 w-3" /> Obstacle
@@ -375,7 +379,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
           <div className="flex items-center justify-between border-b border-border/60 pb-2 text-xs">
             <span className="flex items-center gap-1.5 font-semibold text-emerald-300">
               <Play className="h-3.5 w-3.5" />
-              Exec · T4
+              Executing · Turn 4
             </span>
             <div className="flex items-center gap-1 font-mono text-[10px]">
               <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">1×</span>
@@ -416,7 +420,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
             </span>
             <Badge variant="outline" className="border-cyan-500/40 font-mono text-[10px] text-cyan-300">
               <Film className="mr-1 h-3 w-3" />
-              Saved to /replay
+              Saved to /replay/&lt;id&gt;
             </Badge>
           </div>
           <div className="grid gap-2 sm:grid-cols-2 font-mono text-[11px]">
