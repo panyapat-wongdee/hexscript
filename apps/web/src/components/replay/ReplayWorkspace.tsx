@@ -1204,7 +1204,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 {
                   id: "log",
                   label: "Log",
-                  badge: visibleEvents.length,
+                  badge: cursor,
                   icon: <ScrollText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />,
                 },
                 {
@@ -1225,6 +1225,11 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 aria-labelledby="replay-tab-log"
                 className="flex min-h-0 flex-1 flex-col overflow-hidden"
               >
+                {cursor > MAX_REPLAY_FEED_EVENTS && (
+                  <div className="shrink-0 border-b border-border/70 bg-secondary/40 px-3 py-1 font-mono text-[11px] text-muted-foreground">
+                    Showing latest {MAX_REPLAY_FEED_EVENTS} of {cursor} events
+                  </div>
+                )}
                 <ActionFeed
                   borderless={true}
                   events={visibleEvents}

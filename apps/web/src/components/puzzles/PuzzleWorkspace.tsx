@@ -104,6 +104,26 @@ export interface PuzzleWorkspaceProps {
   skipLocalMonacoBootstrap?: boolean;
 }
 
+function subscribeDesktopOrTablet(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const mq = window.matchMedia("(min-width: 768px)");
+  mq.addEventListener("change", onStoreChange);
+  return () => mq.removeEventListener("change", onStoreChange);
+}
+
+function getDesktopOrTabletSnapshot(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return true;
+  }
+  return window.matchMedia("(min-width: 768px)").matches;
+}
+
+function getDesktopOrTabletServerSnapshot(): boolean {
+  return false;
+}
+
 export function PuzzleWorkspace({
   initialMissionId,
   skipLocalMonacoBootstrap = false,
@@ -566,22 +586,14 @@ export function PuzzleWorkspace({
   };
 
   const dragCleanupRef = useRef<(() => void) | null>(null);
-  const [isDesktopOrTablet, setIsDesktopOrTablet] = useState<boolean>(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return true;
-    }
-    return window.matchMedia("(min-width: 768px)").matches;
-  });
+  const isDesktopOrTablet = useSyncExternalStore(
+    subscribeDesktopOrTablet,
+    getDesktopOrTabletSnapshot,
+    getDesktopOrTabletServerSnapshot
+  );
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const mq = window.matchMedia("(min-width: 768px)");
-    const onChange = (e: MediaQueryListEvent) => setIsDesktopOrTablet(e.matches);
-    mq.addEventListener("change", onChange);
     return () => {
-      mq.removeEventListener("change", onChange);
       dragCleanupRef.current?.();
       dragCleanupRef.current = null;
     };
@@ -1039,73 +1051,75 @@ export function PuzzleWorkspace({
                 aria-labelledby="puzzle-tab-code"
                 className="flex min-h-0 flex-1 flex-col overflow-hidden"
               >
-                <HexScriptEditor
-                  value={draftPlan}
-                  onChange={(next) => {
-                    setDraftPlan(next);
-                    setSimulationPreview(null);
-                    setValidationNotice(null);
-                  }}
-                  diagnostics={diagnostics}
-                  phase={
-                    roomView.phase === "GAME_OVER"
-                      ? "INIT_PLANNING"
-                      : roomView.phase
-                  }
-                  revCost={0}
-                  isDirty={
-                    session.phase !== "INIT_PLANNING" &&
-                    draftPlan !== session.seats[0]?.planSource
-                  }
-                  canSubmit={!hasSyntaxErrors}
-                  validating={false}
-                  onValidate={handleCheckSyntax}
-                  onSubmitPlan={handleRunInstant}
-                  hideSubmitButton={true}
-                  skipLocalMonacoBootstrap={skipLocalMonacoBootstrap || !isDesktopOrTablet}
-                  myVariables={roomView.myVariables}
-                  currentExecutingLine={roomView.currentExecutingLine}
-                  onSimulate={handleSimulate}
-                  simulationPreview={simulationPreview}
-                  onClearSimulation={() => setSimulationPreview(null)}
-                  onSelectSimStep={(step) => setSelectedTile(step.to)}
-                  randomSeedValue={simSeed}
-                  onChangeRandomSeed={(nextSeed) => {
-                    setSimSeed(nextSeed);
-                    if (simulationPreview !== null && roomView) {
-                      const simRoom =
-                        session.phase === "GAME_OVER"
-                          ? toRoomViewResponse(createPuzzleSession(mission))
-                          : roomView;
-                      setSimulationPreview(
-                        simulateTurnPreview({
-                          room: simRoom,
-                          script: draftPlan,
-                          isDirtyDraft:
-                            session.phase === "GAME_OVER"
-                              ? true
-                              : draftPlan !== (session.seats[0]?.planSource ?? ""),
-                          randomSeedValue: nextSeed,
-                        })
-                      );
+                {isDesktopOrTablet && (
+                  <HexScriptEditor
+                    value={draftPlan}
+                    onChange={(next) => {
+                      setDraftPlan(next);
+                      setSimulationPreview(null);
+                      setValidationNotice(null);
+                    }}
+                    diagnostics={diagnostics}
+                    phase={
+                      roomView.phase === "GAME_OVER"
+                        ? "INIT_PLANNING"
+                        : roomView.phase
                     }
-                  }}
-                  fillHeight={true}
-                  hideCheatSheetButton={true}
-                  expanded={editorExpanded}
-                  onToggleExpand={() => setEditorExpanded((prev) => !prev)}
-                  viewerTelemetry={
-                    viewerPlayer
-                      ? {
-                          budget: viewerPlayer.budget,
-                          crewRow: viewerPlayer.crewRow,
-                          crewCol: viewerPlayer.crewCol,
-                          crewDeposit: crewTile?.deposit ?? null,
-                          centerDeposit: centerTile?.deposit ?? null,
-                        }
-                      : undefined
-                  }
-                />
+                    revCost={0}
+                    isDirty={
+                      session.phase !== "INIT_PLANNING" &&
+                      draftPlan !== session.seats[0]?.planSource
+                    }
+                    canSubmit={!hasSyntaxErrors}
+                    validating={false}
+                    onValidate={handleCheckSyntax}
+                    onSubmitPlan={handleRunInstant}
+                    hideSubmitButton={true}
+                    skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
+                    myVariables={roomView.myVariables}
+                    currentExecutingLine={roomView.currentExecutingLine}
+                    onSimulate={handleSimulate}
+                    simulationPreview={simulationPreview}
+                    onClearSimulation={() => setSimulationPreview(null)}
+                    onSelectSimStep={(step) => setSelectedTile(step.to)}
+                    randomSeedValue={simSeed}
+                    onChangeRandomSeed={(nextSeed) => {
+                      setSimSeed(nextSeed);
+                      if (simulationPreview !== null && roomView) {
+                        const simRoom =
+                          session.phase === "GAME_OVER"
+                            ? toRoomViewResponse(createPuzzleSession(mission))
+                            : roomView;
+                        setSimulationPreview(
+                          simulateTurnPreview({
+                            room: simRoom,
+                            script: draftPlan,
+                            isDirtyDraft:
+                              session.phase === "GAME_OVER"
+                                ? true
+                                : draftPlan !== (session.seats[0]?.planSource ?? ""),
+                            randomSeedValue: nextSeed,
+                          })
+                        );
+                      }
+                    }}
+                    fillHeight={true}
+                    hideCheatSheetButton={true}
+                    expanded={editorExpanded}
+                    onToggleExpand={() => setEditorExpanded((prev) => !prev)}
+                    viewerTelemetry={
+                      viewerPlayer
+                        ? {
+                            budget: viewerPlayer.budget,
+                            crewRow: viewerPlayer.crewRow,
+                            crewCol: viewerPlayer.crewCol,
+                            crewDeposit: crewTile?.deposit ?? null,
+                            centerDeposit: centerTile?.deposit ?? null,
+                          }
+                        : undefined
+                    }
+                  />
+                )}
               </div>
             )}
 

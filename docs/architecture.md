@@ -135,7 +135,7 @@ stateDiagram-v2
 
 ## 4. Container Packaging & Cloud Deployment
 
-- **Backend Container (`apps/server/Dockerfile`):** Multi-stage build compiling and extracting the Spring Boot JAR via `-Djarmode=tools` on `eclipse-temurin:25-jdk-alpine`, pre-generating an AppCDS archive (`app.jsa`) on `eclipse-temurin:25-jre-alpine`, and running as non-root `hexscript` with Render-tuned `$JAVA_OPTS` (`SerialGC`, `MaxRAMPercentage=65.0`, `TieredStopAtLevel=1`, `-Xss256k`), `server.port=${PORT:8080}`, and `wget` healthcheck against `/api/health`.
+- **Backend Container (`apps/server/Dockerfile`):** Multi-stage build compiling and extracting the Spring Boot JAR via `-Djarmode=tools` on `eclipse-temurin:25-jdk-alpine`, pre-generating an AppCDS archive (`app.jsa`) on `eclipse-temurin:25-jre-alpine`, and running as non-root `hexscript` with Render-tuned `$JAVA_OPTS` (`-XX:+UseCompressedOops`, `SerialGC`, `MaxRAMPercentage=50.0`, `MaxMetaspaceSize=96m`, `ReservedCodeCacheSize=48m`, `TieredStopAtLevel=1`, `-Xss256k`), `server.port=${PORT:8080}`, and `wget` healthcheck against `/api/health`.
 - **Frontend Container (`apps/web/Dockerfile`):** Multi-stage `node:24-alpine` build packaging Next.js `output: "standalone"` (`next.config.ts`) under non-root `nextjs` with build-time `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, and `NEXT_PUBLIC_SITE_URL`.
 - **Compose & CI (`docker-compose.yml`, `.github/workflows/ci.yml`):** Orchestrates `server` (`:8080`) + `web` (`:3000`) with `service_healthy` gating and runs automated live smoke tests in GitHub Actions (`docker-ci`). See [deployment guide](deployment.md) and [operational runbook](runbook.md).
 

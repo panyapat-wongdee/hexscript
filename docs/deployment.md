@@ -42,7 +42,7 @@ Follow this exact order for a clean first production deploy:
 3. **Pair Backend CORS:** In Render → **Environment**, set `CORS_ALLOWED_ORIGINS=https://<your-vercel-domain>` (exact origin, **no trailing slash**) and save to redeploy `hexscript-server`.
 4. **Post-Deploy Smoke Test:**
    - `GET https://<your-service>.onrender.com/api/health` returns `{"status":"UP","service":"hexscript-server","version":"1.0.0","activeRooms":0}`.
-   - Open `https://<your-vercel-domain>`, click **Play Solo vs Bot**, verify Monaco loads with zero browser console/CSP errors, submit a turn, and confirm STOMP live playback completes.
+   - Open `https://<your-vercel-domain>`, click **Launch Match**, verify Monaco loads with zero browser console/CSP errors, submit a turn, and confirm STOMP live playback completes.
    - Open a second browser/incognito tab, create & join a **2P Online** room, and confirm real-time WebSocket turn sync.
 
 ---

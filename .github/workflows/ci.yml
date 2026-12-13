@@ -107,6 +107,8 @@ jobs:
     name: Docker Compose Build & Container Smoke Test
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: hexscript
     permissions:
       contents: read
       security-events: write
@@ -204,8 +206,6 @@ jobs:
           exit-code: "1"
 
       - name: Start stack and wait for healthy containers
-        env:
-          COMPOSE_PROJECT_NAME: hexscript
         run: docker compose up -d --no-build --wait --wait-timeout 120
 
       - name: Run live container smoke tests
@@ -314,14 +314,10 @@ jobs:
 
       - name: Dump container logs on failure
         if: failure()
-        env:
-          COMPOSE_PROJECT_NAME: hexscript
         run: docker compose logs --tail=100
 
       - name: Tear down Docker Compose stack
         if: always()
-        env:
-          COMPOSE_PROJECT_NAME: hexscript
         run: docker compose down -v
 
   repo-hygiene:

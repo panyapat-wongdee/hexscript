@@ -36,7 +36,7 @@ Every HTTP response includes an `X-Request-Id` header echoed from the SLF4J MDC 
 - **Symptoms:** Container exits with code `137` or JVM logs `Terminating due to java.lang.OutOfMemoryError` (`-XX:+ExitOnOutOfMemoryError`).
 - **Triage:**
   1. Check `activeRooms` and WS connection metrics in recent logs (`HEXSCRIPT_LOG_FORMAT=ecs` on Cloud Run / Render).
-  2. Verify `HEXSCRIPT_MAX_ROOMS` (default `5`), `JAVA_OPTS` (`-XX:MaxRAMPercentage=65.0` or `-Xmx512m`), and container memory limit (`512m` Docker/Render, `1Gi` Cloud Run).
+  2. Verify `HEXSCRIPT_MAX_ROOMS` (default `5`), `JAVA_OPTS` (`-XX:MaxRAMPercentage=50.0` or `-Xmx512m`), and container memory limit (`512m` Docker/Render, `1Gi` Cloud Run).
 - **Mitigation:**
   - Lower `HEXSCRIPT_MAX_ROOMS` temporarily or raise container memory limit.
   - On Docker Compose VPS, `restart: unless-stopped` brings the JVM back automatically; inspect `docker compose logs --tail=200 server`.

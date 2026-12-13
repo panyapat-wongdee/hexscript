@@ -185,6 +185,7 @@ describe("storage helpers", () => {
     expect(saved?.roomId).toBe("ERR1");
     expect(loadSeatSession("ERR1")?.seatToken).toBe("tok");
     expect(loadLastRoomId()).toBe("ERR1");
+    expect(listSavedRooms().map((s) => s.roomId)).toContain("ERR1");
     expect(getItemSpy).toHaveBeenCalled();
     expect(setItemSpy).toHaveBeenCalled();
 

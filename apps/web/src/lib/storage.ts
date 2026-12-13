@@ -124,11 +124,22 @@ export function saveSeatSession(input: SaveSeatSessionInput): SeatSession | null
     try {
       storage.setItem(key, serialized);
       storage.setItem(LAST_ROOM_ID_KEY, roomId);
-      memorySeatSessions.set(roomId, session);
-      memoryLastRoomId = roomId;
+      memorySeatSessions.delete(roomId);
+      if (memoryLastRoomId === roomId) {
+        memoryLastRoomId = null;
+      }
       return session;
     } catch {
-      // Fall through to sessionStorage / in-memory fallback
+      // Remove stale localStorage entries so fallback session is not shadowed
+      try {
+        storage.removeItem(key);
+        const staleLast = storage.getItem(LAST_ROOM_ID_KEY);
+        if (staleLast && normalizeRoomId(staleLast) === roomId) {
+          storage.removeItem(LAST_ROOM_ID_KEY);
+        }
+      } catch {
+        // Ignore cleanup errors
+      }
     }
   }
 
@@ -146,6 +157,36 @@ export function saveSeatSession(input: SaveSeatSessionInput): SeatSession | null
   return session;
 }
 
+function readSeatFromStorage(storage: Storage, key: string): SeatSession | null {
+  let raw: string | null = null;
+  try {
+    raw = storage.getItem(key);
+  } catch {
+    return null;
+  }
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isValidSeatSession(parsed)) {
+      storage.removeItem(key);
+      return null;
+    }
+    return {
+      ...parsed,
+      roomId: normalizeRoomId(parsed.roomId),
+    };
+  } catch {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Ignore storage cleanup errors
+    }
+    return null;
+  }
+}
+
 export function loadSeatSession(roomId: string): SeatSession | null {
   if (typeof window === "undefined") {
     return null;
@@ -156,35 +197,24 @@ export function loadSeatSession(roomId: string): SeatSession | null {
   }
 
   const key = seatStorageKey(normalizedId);
-  const storages = [getSafeStorage(), getSafeSessionStorage()];
-  for (const storage of storages) {
+  const candidates: SeatSession[] = [];
+  for (const storage of [getSafeStorage(), getSafeSessionStorage()]) {
     if (!storage) continue;
-    let raw: string | null = null;
-    try {
-      raw = storage.getItem(key);
-    } catch {
-      continue;
-    }
-    if (!raw) continue;
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (!isValidSeatSession(parsed)) {
-        storage.removeItem(key);
-        continue;
-      }
-      return {
-        ...parsed,
-        roomId: normalizeRoomId(parsed.roomId),
-      };
-    } catch {
-      try {
-        storage.removeItem(key);
-      } catch {
-        // Ignore storage cleanup errors
-      }
+    const found = readSeatFromStorage(storage, key);
+    if (found) {
+      candidates.push(found);
     }
   }
-  return memorySeatSessions.get(normalizedId) ?? null;
+  const mem = memorySeatSessions.get(normalizedId);
+  if (mem) {
+    candidates.push(mem);
+  }
+  if (candidates.length === 0) {
+    return null;
+  }
+  return candidates.reduce((best, cur) =>
+    cur.savedAt > best.savedAt ? cur : best
+  );
 }
 
 const ROOM_DRAFT_PREFIX = "hexscript.draft.";
@@ -222,18 +252,34 @@ export function loadLastRoomId(): string | null {
   if (typeof window === "undefined") {
     return null;
   }
+  let bestRoomId: string | null = null;
+  let bestSavedAt = -1;
+
   for (const storage of [getSafeStorage(), getSafeSessionStorage()]) {
     if (!storage) continue;
     try {
       const raw = storage.getItem(LAST_ROOM_ID_KEY);
       if (!raw) continue;
       const normalized = normalizeRoomId(raw);
-      if (normalized) return normalized;
+      if (!normalized) continue;
+      const session = readSeatFromStorage(storage, seatStorageKey(normalized));
+      const savedAt = session?.savedAt ?? 0;
+      if (bestRoomId === null || savedAt > bestSavedAt) {
+        bestRoomId = normalized;
+        bestSavedAt = savedAt;
+      }
     } catch {
       // Ignore storage errors
     }
   }
-  return memoryLastRoomId;
+
+  if (memoryLastRoomId) {
+    const memSavedAt = memorySeatSessions.get(memoryLastRoomId)?.savedAt ?? 0;
+    if (bestRoomId === null || memSavedAt > bestSavedAt) {
+      bestRoomId = memoryLastRoomId;
+    }
+  }
+  return bestRoomId;
 }
 
 export function clearLastRoomId(): void {
@@ -265,21 +311,28 @@ export function loadLastSeatSession(): SeatSession | null {
 }
 
 export function listSavedRooms(): SeatSession[] {
-  const storage = getSafeStorage();
-  if (!storage) {
+  if (typeof window === "undefined") {
     return [];
   }
 
-  const roomIds: string[] = [];
-  try {
-    for (let i = 0; i < storage.length; i += 1) {
-      const key = storage.key(i);
-      if (key && key.startsWith(SEAT_STORAGE_PREFIX)) {
-        roomIds.push(key.slice(SEAT_STORAGE_PREFIX.length));
+  const roomIds = new Set<string>(memorySeatSessions.keys());
+  for (const storage of [getSafeStorage(), getSafeSessionStorage()]) {
+    if (!storage) continue;
+    try {
+      for (let i = 0; i < storage.length; i += 1) {
+        const key = storage.key(i);
+        if (key && key.startsWith(SEAT_STORAGE_PREFIX)) {
+          const normalized = normalizeRoomId(
+            key.slice(SEAT_STORAGE_PREFIX.length)
+          );
+          if (normalized) {
+            roomIds.add(normalized);
+          }
+        }
       }
+    } catch {
+      // Ignore storage enumeration errors
     }
-  } catch {
-    return [];
   }
 
   const sessions: SeatSession[] = [];

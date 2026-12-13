@@ -235,6 +235,26 @@ interface RoomContentProps {
   onSubmitPlan: () => void;
 }
 
+function subscribeDesktopOrTablet(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const mq = window.matchMedia("(min-width: 768px)");
+  mq.addEventListener("change", onStoreChange);
+  return () => mq.removeEventListener("change", onStoreChange);
+}
+
+function getDesktopOrTabletSnapshot(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return true;
+  }
+  return window.matchMedia("(min-width: 768px)").matches;
+}
+
+function getDesktopOrTabletServerSnapshot(): boolean {
+  return false;
+}
+
 function RoomContent({
   room,
   seatToken,
@@ -597,22 +617,14 @@ function RoomContent({
   ]);
 
   const dragCleanupRef = useRef<(() => void) | null>(null);
-  const [isDesktopOrTablet, setIsDesktopOrTablet] = useState<boolean>(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return true;
-    }
-    return window.matchMedia("(min-width: 768px)").matches;
-  });
+  const isDesktopOrTablet = useSyncExternalStore(
+    subscribeDesktopOrTablet,
+    getDesktopOrTabletSnapshot,
+    getDesktopOrTabletServerSnapshot
+  );
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const mq = window.matchMedia("(min-width: 768px)");
-    const onChange = (e: MediaQueryListEvent) => setIsDesktopOrTablet(e.matches);
-    mq.addEventListener("change", onChange);
     return () => {
-      mq.removeEventListener("change", onChange);
       dragCleanupRef.current?.();
       dragCleanupRef.current = null;
     };
@@ -958,46 +970,48 @@ function RoomContent({
                 aria-labelledby="cockpit-tab-code"
                 className="flex min-h-0 flex-1 flex-col overflow-hidden"
               >
-                <HexScriptEditor
-                  value={draftPlan}
-                  onChange={onChangeDraft}
-                  diagnostics={editorDiagnostics}
-                  phase={room.phase}
-                  revCost={room.config.revCost}
-                  isDirty={isDirty}
-                  canSubmit={canSubmitPlan}
-                  submitting={submittingPlan}
-                  validating={validating}
-                  onValidate={onValidateDraft}
-                  onSubmitPlan={onSubmitPlan}
-                  skipLocalMonacoBootstrap={skipLocalMonacoBootstrap || !isDesktopOrTablet}
-                  myVariables={room.myVariables}
-                  currentExecutingLine={room.currentExecutingLine}
-                  autoPlay={viewerPlayer?.autoPlay ?? false}
-                  onPauseAutoPlay={() => onSetAutoPlay(false)}
-                  onSimulate={handleSimulate}
-                  simulationPreview={activeSimulationPreview}
-                  onClearSimulation={() => setSimulationState(null)}
-                  onSelectSimStep={(step) => onFocusTile(step.to)}
-                  randomSeedValue={simRandomSeed}
-                  onChangeRandomSeed={handleChangeSimRandomSeed}
-                  recentScriptError={recentScriptError}
-                  fillHeight={true}
-                  hideCheatSheetButton={true}
-                  expanded={editorExpanded}
-                  onToggleExpand={() => setEditorExpanded((prev) => !prev)}
-                  viewerTelemetry={
-                    viewerPlayer
-                      ? {
-                          budget: viewerPlayer.budget,
-                          crewRow: viewerPlayer.crewRow,
-                          crewCol: viewerPlayer.crewCol,
-                          crewDeposit: crewTile?.deposit ?? null,
-                          centerDeposit: centerTile?.deposit ?? null,
-                        }
-                      : undefined
-                  }
-                />
+                {isDesktopOrTablet && (
+                  <HexScriptEditor
+                    value={draftPlan}
+                    onChange={onChangeDraft}
+                    diagnostics={editorDiagnostics}
+                    phase={room.phase}
+                    revCost={room.config.revCost}
+                    isDirty={isDirty}
+                    canSubmit={canSubmitPlan}
+                    submitting={submittingPlan}
+                    validating={validating}
+                    onValidate={onValidateDraft}
+                    onSubmitPlan={onSubmitPlan}
+                    skipLocalMonacoBootstrap={skipLocalMonacoBootstrap}
+                    myVariables={room.myVariables}
+                    currentExecutingLine={room.currentExecutingLine}
+                    autoPlay={viewerPlayer?.autoPlay ?? false}
+                    onPauseAutoPlay={() => onSetAutoPlay(false)}
+                    onSimulate={handleSimulate}
+                    simulationPreview={activeSimulationPreview}
+                    onClearSimulation={() => setSimulationState(null)}
+                    onSelectSimStep={(step) => onFocusTile(step.to)}
+                    randomSeedValue={simRandomSeed}
+                    onChangeRandomSeed={handleChangeSimRandomSeed}
+                    recentScriptError={recentScriptError}
+                    fillHeight={true}
+                    hideCheatSheetButton={true}
+                    expanded={editorExpanded}
+                    onToggleExpand={() => setEditorExpanded((prev) => !prev)}
+                    viewerTelemetry={
+                      viewerPlayer
+                        ? {
+                            budget: viewerPlayer.budget,
+                            crewRow: viewerPlayer.crewRow,
+                            crewCol: viewerPlayer.crewCol,
+                            crewDeposit: crewTile?.deposit ?? null,
+                            centerDeposit: centerTile?.deposit ?? null,
+                          }
+                        : undefined
+                    }
+                  />
+                )}
               </div>
             )}
 
