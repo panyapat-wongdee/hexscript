@@ -5,11 +5,12 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Code2,
+  Crown,
   Download,
+  Film,
   History,
   PanelRightClose,
   PanelRightOpen,
@@ -110,7 +111,6 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     tone: "info" | "success" | "error";
   } | null>(null);
   const [rightTab, setRightTab] = useState<"log" | "scripts">("log");
-  const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
   const [panelHidden, setPanelHidden] = useState(false);
   const [leftPanePctOverride, setLeftPanePctOverride] = useState<number | null>(null);
   const leftPanePct =
@@ -128,7 +128,6 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     });
   };
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
-  const historyMenuRef = useRef<HTMLDivElement | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -210,9 +209,6 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
             }
           }
         }
-      } else if (loaded[0]) {
-        setActiveReplay(loaded[0]);
-        setCursor(0);
       }
     })();
     return () => {
@@ -237,28 +233,6 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
-
-  useEffect(() => {
-    if (!historyMenuOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setHistoryMenuOpen(false);
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if (
-        historyMenuRef.current &&
-        e.target instanceof Node &&
-        !historyMenuRef.current.contains(e.target)
-      ) {
-        setHistoryMenuOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [historyMenuOpen]);
 
   useEffect(() => {
     if (!activeReplay) return;
@@ -338,21 +312,21 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
       : null;
   }, [activeReplay, cursor]);
 
-  function handleExportJson() {
-    if (!activeReplay) return;
-    const blob = new Blob([JSON.stringify(activeReplay, null, 2)], {
+  function handleExportJson(target: HexScriptReplayV1 | null = activeReplay) {
+    if (!target) return;
+    const blob = new Blob([JSON.stringify(target, null, 2)], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `hexscript-replay-${activeReplay.roomId}.json`;
+    a.download = `hexscript-replay-${target.roomId}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
 
-  async function handleCopyShareLink() {
-    if (!activeReplay) return;
+  async function handleCopyShareLink(target: HexScriptReplayV1 | null = activeReplay) {
+    if (!target) return;
     if (
       typeof navigator === "undefined" ||
       typeof navigator.clipboard?.writeText !== "function"
@@ -364,7 +338,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
       return;
     }
     try {
-      const hash = await encodeReplayToHashAsync(activeReplay);
+      const hash = await encodeReplayToHashAsync(target);
       const url = `${window.location.origin}/replay${hash}`;
       await navigator.clipboard.writeText(url);
       setStatusMessage({
@@ -432,6 +406,236 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   const effectiveRightTab =
     rightTab === "scripts" && !hasFinalPlans ? "log" : rightTab;
 
+  function openReplay(item: HexScriptReplayV1) {
+    setActiveReplay(item);
+    setCursor(0);
+    setPlaying(false);
+    setSelectedTile(null);
+    setRightTab("log");
+  }
+
+  if (!activeReplay) {
+    return (
+      <div className="min-h-dvh bg-[var(--surface-canvas)]">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json"
+          className="sr-only"
+          onChange={handleImportFile}
+        />
+        <main
+          id="main-content"
+          className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6"
+          data-testid="replay-library"
+        >
+          <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+            <div className="flex items-center gap-3">
+              <Link
+                href="/"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back to Lobby
+              </Link>
+              <div>
+                <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                  <Film className="h-5 w-5 text-primary" aria-hidden="true" />
+                  Match Replay Theater
+                </h1>
+                <p className="text-xs text-muted-foreground">
+                  Review saved matches turn by turn, inspect final scripts, or import exported JSON replays.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Badge
+                variant="outline"
+                className="font-mono text-xs tabular-nums text-muted-foreground"
+              >
+                {history.length}/20 saved
+              </Badge>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                Import Replay JSON
+              </Button>
+            </div>
+          </header>
+
+          {statusMessage && (
+            <div
+              className={cn(
+                "flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs",
+                statusMessage.tone === "error"
+                  ? "border-destructive/50 bg-destructive/15 text-destructive-foreground"
+                  : statusMessage.tone === "success"
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                    : "border-border bg-[var(--surface-panel)] text-muted-foreground"
+              )}
+            >
+              <span role="status" aria-live="polite">
+                {statusMessage.text}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="h-6 w-6 shrink-0"
+                aria-label="Dismiss status message"
+                onClick={() => setStatusMessage(null)}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+
+          {history.length === 0 ? (
+            <div className="flex min-h-[360px] flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-border bg-[var(--surface-panel)] p-8 text-center">
+              <div className="flex h-11 w-11 items-center justify-center rounded-md border border-border bg-[var(--surface-elevated)] text-primary">
+                <History className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="max-w-sm space-y-1">
+                <p className="text-sm font-semibold text-foreground">
+                  No Match Replays Saved Yet
+                </p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Complete a match against the Bot or another player to cache its replay locally, or import an exported JSON replay.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  Import Replay JSON
+                </Button>
+                <Link
+                  href="/"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Back to Lobby
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {history.map((item) => {
+                const itemKey = getReplayStorageKey(item);
+                const winnerName =
+                  item.winnerSeat != null
+                    ? item.players.find((p) => p.seatIndex === item.winnerSeat)
+                        ?.displayName?.trim() || `Seat ${item.winnerSeat + 1}`
+                    : null;
+                return (
+                  <div
+                    key={itemKey}
+                    data-testid={`replay-card-${item.roomId}`}
+                    className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-[var(--surface-panel)] p-4"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge
+                            variant="outline"
+                            className="font-mono text-xs tracking-wider"
+                          >
+                            {item.roomId}
+                          </Badge>
+                          <Badge variant="secondary" className="text-[11px]">
+                            {item.mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"}
+                          </Badge>
+                          {item.truncated && (
+                            <Badge
+                              variant="outline"
+                              className="border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-200"
+                            >
+                              Truncated
+                            </Badge>
+                          )}
+                        </div>
+                        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {item.config.rows}×{item.config.cols} · {item.events.length} events
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        {winnerName && (
+                          <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                            <Crown className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                            {winnerName}
+                          </span>
+                        )}
+                        {item.winReason && (
+                          <span>· {formatWinReason(item.winReason)}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => handleExportJson(item)}
+                          aria-label={`Export ${item.roomId} JSON`}
+                          title="Export JSON"
+                        >
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => void handleCopyShareLink(item)}
+                          aria-label={`Copy share link for ${item.roomId}`}
+                          title="Copy Share Link"
+                        >
+                          <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-muted-foreground hover:text-rose-300"
+                          onClick={() => {
+                            const next = deleteMatchReplay(itemKey);
+                            setHistory(next);
+                          }}
+                          aria-label={`Delete replay ${item.roomId}`}
+                          title="Delete replay"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => openReplay(item)}
+                      >
+                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                        Watch Replay
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <main id="main-content" className="bg-[var(--surface-canvas)]">
       <h1 className="sr-only">Match Replay Theater</h1>
@@ -441,130 +645,32 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
       <div className="hidden h-dvh flex-col overflow-hidden bg-[var(--surface-canvas)] md:flex">
         <header className="sticky top-0 z-30 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-3">
           <div className="flex min-w-0 items-center gap-2">
-            <Link
-              href="/"
-              aria-label="Back to Lobby"
-              title="Back to Lobby"
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon-sm" }),
-                "px-0"
-              )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="toolbar"
+              className="gap-1 px-2 text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                setPlaying(false);
+                setActiveReplay(null);
+              }}
+              aria-label="All Replays"
+              title="Back to Replay Library"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/icon.svg"
-                alt=""
-                aria-hidden="true"
-                width={18}
-                height={18}
-                className="h-4.5 w-4.5 shrink-0 rounded-xs"
-              />
-              <ArrowLeft className="sr-only" aria-hidden="true" />
-            </Link>
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Replays
+            </Button>
 
             <span className="h-4 w-px bg-border" aria-hidden="true" />
 
-            <div ref={historyMenuRef} className="relative">
-              <Button
-                type="button"
-                variant="outline"
-                size="toolbar"
-                data-testid="replay-history-selector"
-                aria-expanded={historyMenuOpen}
-                aria-haspopup="listbox"
-                onClick={() => setHistoryMenuOpen((prev) => !prev)}
-                className="gap-1.5 border-border/80 bg-[var(--surface-elevated)] px-2.5 font-medium"
-              >
-                <span className="font-mono text-foreground">
-                  {activeReplay ? activeReplay.roomId : "Select Replay"}
-                </span>
-                {activeReplay && (
-                  <span className="text-muted-foreground">
-                    · {activeReplay.mode === "ONE_PLAYER_BOT" ? "1P" : "2P"}
-                  </span>
-                )}
-                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                  ({history.length}/20)
-                </span>
-                <ChevronDown
-                  className="h-3.5 w-3.5 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </Button>
-
-              {historyMenuOpen && (
-                <div
-                  role="listbox"
-                  aria-label="Local Match History"
-                  className="absolute left-0 top-full z-40 mt-1.5 max-h-[65dvh] w-72 space-y-1 overflow-y-auto rounded-md border border-border bg-[var(--surface-panel)] p-1.5 shadow-2xl"
-                >
-                  {history.length === 0 ? (
-                    <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-                      No cached replays yet. Finish a match or import a JSON file.
-                    </p>
-                  ) : (
-                    history.map((item) => {
-                      const itemKey = getReplayStorageKey(item);
-                      const isSelected =
-                        activeReplay !== null &&
-                        getReplayStorageKey(activeReplay) === itemKey;
-                      return (
-                        <div
-                          key={itemKey}
-                          className={cn(
-                            "flex items-center justify-between gap-1 rounded px-2 py-1.5 text-xs",
-                            isSelected
-                              ? "bg-primary/15 text-foreground"
-                              : "hover:bg-[var(--surface-elevated)]"
-                          )}
-                        >
-                          <button
-                            type="button"
-                            className="flex-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            onClick={() => {
-                              setActiveReplay(item);
-                              setCursor(0);
-                              setPlaying(false);
-                              setSelectedTile(null);
-                              setRightTab("log");
-                              setHistoryMenuOpen(false);
-                            }}
-                          >
-                            <div className="font-mono font-semibold">
-                              {item.roomId}
-                            </div>
-                            <div className="text-[11px] tabular-nums text-muted-foreground">
-                              {item.mode === "ONE_PLAYER_BOT"
-                                ? "1P vs Bot"
-                                : "2P Online"}{" "}
-                              · {item.events.length} events
-                            </div>
-                          </button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="shrink-0"
-                            aria-label={`Delete replay ${item.roomId}`}
-                            onClick={() => {
-                              const next = deleteMatchReplay(itemKey);
-                              setHistory(next);
-                              if (isSelected) {
-                                setActiveReplay(next[0] ?? null);
-                                setCursor(0);
-                                setPlaying(false);
-                                setSelectedTile(null);
-                                setRightTab("log");
-                              }
-                            }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              )}
+            <div
+              data-testid="replay-history-selector"
+              className="inline-flex h-7 items-center gap-1.5 rounded border border-border/80 bg-[var(--surface-elevated)] px-2.5 text-xs font-medium"
+            >
+              <span className="font-mono text-foreground">{activeReplay.roomId}</span>
+              <span className="text-muted-foreground">
+                · {activeReplay.mode === "ONE_PLAYER_BOT" ? "1P" : "2P"}
+              </span>
             </div>
 
             {activeReplay?.winnerSeat != null && (
@@ -610,7 +716,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  onClick={handleExportJson}
+                  onClick={() => handleExportJson(activeReplay)}
                   aria-label="Export JSON"
                   title="Export JSON"
                 >
@@ -619,7 +725,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  onClick={handleCopyShareLink}
+                  onClick={() => void handleCopyShareLink(activeReplay)}
                   aria-label="Copy Share Link"
                   title="Copy Share Link"
                 >

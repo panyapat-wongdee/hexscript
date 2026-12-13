@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   Bot,
   Clock,
   Eye,
+  KeyRound,
   Loader2,
   LogIn,
   RefreshCw,
@@ -15,7 +16,6 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import {
   Card,
   CardContent,
@@ -25,9 +25,15 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { normalizeRoomId } from "@/lib/api";
+import { formatRemainingMs, useTickNow } from "@/lib/countdown";
 import { MAX_PLAYER_NAME_LENGTH, type SeatSession } from "@/lib/storage";
 import { cn } from "@/lib/utils";
-import type { RoomBrowserResponse, RoomSummaryItem } from "@/types/hexscript";
+import type {
+  RoomBrowserResponse,
+  RoomSummaryItem,
+  TurnPhase,
+} from "@/types/hexscript";
 
 export interface RoomBrowserProps {
   browser: RoomBrowserResponse | null;
@@ -39,10 +45,48 @@ export interface RoomBrowserProps {
   defaultPlayerName: string;
   hideCallsignOverride?: boolean;
   clockOffsetMs?: number;
+  initialJoinCode?: string;
+  joinError?: string | null;
+  onClearJoinError?: () => void;
   onRefresh: () => void;
   onJoinRoom: (roomId: string, playerName: string) => void;
+  onJoinByCode?: (roomId: string, playerName: string) => void;
   onCloseRoom: (session: SeatSession) => void;
   onSpectateRoom?: (roomId: string, viewerName: string) => void;
+}
+
+function getPhaseDisplay(phase: TurnPhase): {
+  label: string;
+  dotClass: string;
+  badgeClass: string;
+} {
+  switch (phase) {
+    case "LOBBY":
+      return {
+        label: "Waiting",
+        dotClass: "bg-emerald-400",
+        badgeClass: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
+      };
+    case "INIT_PLANNING":
+    case "REVISION":
+      return {
+        label: "Planning",
+        dotClass: "bg-sky-400",
+        badgeClass: "border-sky-500/40 bg-sky-500/10 text-sky-300",
+      };
+    case "EXECUTING":
+      return {
+        label: "In Match",
+        dotClass: "bg-amber-400",
+        badgeClass: "border-amber-500/40 bg-amber-500/10 text-amber-200",
+      };
+    case "GAME_OVER":
+      return {
+        label: "Finished",
+        dotClass: "bg-slate-400",
+        badgeClass: "border-border bg-[var(--surface-elevated)] text-muted-foreground",
+      };
+  }
 }
 
 function renderRoomAction(
@@ -61,7 +105,7 @@ function renderRoomAction(
       savedSession.seatIndex === 0 ||
       (room.mode === "ONE_PLAYER_BOT" && savedSession.seatIndex >= 0);
     return (
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Link
           href={`/play/${room.roomId}`}
           aria-label={`Resume ${room.roomId}`}
@@ -74,6 +118,7 @@ function renderRoomAction(
             type="button"
             variant="outline"
             size="icon-sm"
+            className="text-muted-foreground hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300"
             disabled={isBusy}
             aria-label={`Close ${room.roomId}`}
             title="Close Room"
@@ -122,51 +167,38 @@ function renderRoomAction(
 
   if (canSpectate && onSpectateRoom) {
     return (
-      <div className="flex flex-wrap items-center gap-2">
-        {room.phase === "GAME_OVER" && (
-          <Badge variant="outline" className="text-muted-foreground">
-            Finished — closing soon
-          </Badge>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={isBusy || (room.spectatorCount ?? 0) >= 3}
+        aria-label={`Spectate ${room.roomId}`}
+        onClick={() => onSpectateRoom(room.roomId, defaultPlayerName)}
+      >
+        {isBusy ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Eye className="h-3.5 w-3.5" />
         )}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isBusy || (room.spectatorCount ?? 0) >= 3}
-          aria-label={`Spectate ${room.roomId}`}
-          onClick={() => onSpectateRoom(room.roomId, defaultPlayerName)}
-        >
-          {isBusy ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Eye className="h-3.5 w-3.5" />
-          )}
-          {(room.spectatorCount ?? 0) >= 3 ? "Full (3/3)" : "Spectate"}
-        </Button>
-      </div>
+        {(room.spectatorCount ?? 0) >= 3 ? "Full (3/3)" : "Spectate"}
+      </Button>
     );
   }
 
   if (room.phase === "GAME_OVER") {
     return (
-      <Badge variant="outline" className="text-muted-foreground">
-        Finished — closing soon
-      </Badge>
+      <span className="text-xs text-muted-foreground">Closing soon</span>
     );
   }
 
   if (room.mode === "ONE_PLAYER_BOT") {
     return (
-      <Badge variant="outline" className="text-muted-foreground">
-        Bot Match (Full)
-      </Badge>
+      <span className="text-xs text-muted-foreground">Solo Match</span>
     );
   }
 
   return (
-    <Badge variant="outline" className="text-muted-foreground">
-      In Progress
-    </Badge>
+    <span className="text-xs text-muted-foreground">In Progress</span>
   );
 }
 
@@ -180,15 +212,23 @@ export function RoomBrowser({
   defaultPlayerName,
   hideCallsignOverride = false,
   clockOffsetMs = 0,
+  initialJoinCode = "",
+  joinError = null,
+  onClearJoinError,
   onRefresh,
   onJoinRoom,
+  onJoinByCode,
   onCloseRoom,
   onSpectateRoom,
 }: RoomBrowserProps) {
   const [customCallsign, setCustomCallsign] = useState<string | null>(null);
+  const [roomCodeInput, setRoomCodeInput] = useState(() =>
+    normalizeRoomId(initialJoinCode)
+  );
+  const [joinCodeError, setJoinCodeError] = useState<string | null>(null);
   const joinCallsign = customCallsign ?? (defaultPlayerName || "Commander 2");
   const activeCount = browser?.activeCount ?? 0;
-  const maxRooms = browser?.maxRooms ?? 3;
+  const maxRooms = browser?.maxRooms ?? 5;
   const rooms = browser?.rooms ?? [];
   const isFull = browser !== null && activeCount >= maxRooms;
   const hasEvictionCountdown = rooms.some(
@@ -196,8 +236,25 @@ export function RoomBrowser({
   );
   const nowMs = useTickNow(hasEvictionCountdown, clockOffsetMs);
 
+  function handleJoinCodeSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setJoinCodeError(null);
+    onClearJoinError?.();
+    const normalizedId = normalizeRoomId(roomCodeInput);
+    if (!normalizedId) {
+      setJoinCodeError("Please enter a valid Room ID.");
+      return;
+    }
+    const callsign = joinCallsign.trim() || defaultPlayerName || "Commander 2";
+    if (onJoinByCode) {
+      onJoinByCode(normalizedId, callsign);
+    } else {
+      onJoinRoom(normalizedId, callsign);
+    }
+  }
+
   return (
-    <Card className="border-border bg-[var(--surface-panel)] shadow-none">
+    <Card className="flex h-full min-h-[560px] flex-col border-border bg-[var(--surface-panel)] shadow-none">
       <CardHeader className="pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
@@ -206,7 +263,7 @@ export function RoomBrowser({
               Active Rooms
             </CardTitle>
             <CardDescription>
-              Join an open 2P match or jump back into your game.
+              Join by room code, jump into an open seat, or resume your match.
             </CardDescription>
           </div>
 
@@ -214,7 +271,7 @@ export function RoomBrowser({
             <Badge
               variant={isFull ? "destructive" : "outline"}
               data-testid="room-capacity-badge"
-              className="font-mono tabular-nums text-xs"
+              className="font-mono text-xs tabular-nums"
             >
               <span className="sr-only">
                 Active Rooms: {activeCount} / {maxRooms}
@@ -240,7 +297,57 @@ export function RoomBrowser({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="flex flex-1 flex-col gap-4">
+        <form
+          onSubmit={handleJoinCodeSubmit}
+          noValidate
+          className="space-y-2 rounded-lg border border-border bg-[var(--surface-canvas)] p-3"
+        >
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Label htmlFor="join-room-id" className="sr-only">
+                Room ID
+              </Label>
+              <KeyRound
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                id="join-room-id"
+                name="roomId"
+                value={roomCodeInput}
+                onChange={(e) => {
+                  setRoomCodeInput(e.target.value.toUpperCase());
+                  if (joinCodeError) setJoinCodeError(null);
+                  if (joinError) onClearJoinError?.();
+                }}
+                placeholder="Enter room code (e.g. A7K9P2)"
+                maxLength={16}
+                autoComplete="off"
+                className="h-8 pl-8 font-mono text-xs uppercase tracking-wider"
+              />
+            </div>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={Boolean(busyRoomId)}
+              className="h-8 shrink-0 gap-1.5 px-3"
+            >
+              {busyRoomId && busyRoomId === normalizeRoomId(roomCodeInput) ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <LogIn className="h-3.5 w-3.5" />
+              )}
+              Join Match
+            </Button>
+          </div>
+          {(joinCodeError || joinError) && (
+            <p role="alert" className="text-xs text-rose-300">
+              {joinCodeError ?? joinError}
+            </p>
+          )}
+        </form>
+
         {!hideCallsignOverride && (
           <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-[var(--surface-canvas)] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
             <Label
@@ -282,49 +389,58 @@ export function RoomBrowser({
           </div>
         )}
 
-        {!loading && !error && !waking && rooms.length === 0 && (
-          <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-            No active rooms right now. Create a match to claim Slot 1.
+        {!loading && !error && !waking && rooms.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-[var(--surface-canvas)]/50 px-4 py-10 text-center">
+            <Server className="h-6 w-6 text-muted-foreground/60" aria-hidden="true" />
+            <p className="text-sm font-medium text-foreground">
+              No Active Rooms
+            </p>
+            <p className="max-w-xs text-xs text-muted-foreground">
+              Launch a new match on the right or enter a friend&apos;s room code above to join.
+            </p>
           </div>
-        )}
-
-        {rooms.length > 0 && (
-          <div className="space-y-2.5">
+        ) : (
+          <div className="flex flex-1 flex-col gap-2.5">
             {rooms.map((room) => {
               const savedSession = savedSessions[room.roomId];
+              const phaseMeta = getPhaseDisplay(room.phase);
               return (
                 <div
                   key={room.roomId}
                   data-testid={`room-browser-row-${room.roomId}`}
-                  className="flex flex-col gap-3 rounded-lg border border-border/80 bg-[var(--surface-canvas)] p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2.5 rounded-lg border border-border/80 bg-[var(--surface-canvas)] p-3.5 transition-colors hover:border-border sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge
                         variant="outline"
-                        className="font-mono tracking-wider"
+                        className="font-mono font-semibold tracking-wider"
                       >
                         {room.roomId}
                       </Badge>
-                      <Badge variant="secondary" className="gap-1">
+                      <Badge
+                        variant="outline"
+                        className={cn("gap-1.5 text-[11px]", phaseMeta.badgeClass)}
+                      >
+                        <span
+                          className={cn("h-1.5 w-1.5 rounded-full", phaseMeta.dotClass)}
+                          aria-hidden="true"
+                        />
+                        {phaseMeta.label}
+                      </Badge>
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                         {room.mode === "ONE_PLAYER_BOT" ? (
                           <>
-                            <Bot className="h-3 w-3" />
-                            1P vs Bot
-                            {room.botDifficulty
-                              ? ` (${room.botDifficulty})`
-                              : ""}
+                            <Bot className="h-3 w-3 text-primary" aria-hidden="true" />
+                            1P vs Bot{room.botDifficulty ? ` (${room.botDifficulty})` : ""}
                           </>
                         ) : (
                           <>
-                            <Users className="h-3 w-3" />
+                            <Users className="h-3 w-3 text-primary" aria-hidden="true" />
                             2P Online
                           </>
                         )}
-                      </Badge>
-                      <Badge variant="outline" className="font-mono text-[11px]">
-                        {room.phase}
-                      </Badge>
+                      </span>
                       {(room.spectatorCount ?? 0) > 0 && (
                         <Badge
                           variant="outline"
@@ -337,7 +453,7 @@ export function RoomBrowser({
                       {room.evictionDeadlineEpochMs != null && (
                         <Badge
                           variant="outline"
-                          className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono tabular-nums text-[11px] text-amber-200"
+                          className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono text-[11px] tabular-nums text-amber-200"
                         >
                           <Clock className="h-3 w-3" />
                           {room.evictionDeadlineEpochMs - nowMs <= 0
@@ -349,7 +465,7 @@ export function RoomBrowser({
                       )}
                     </div>
 
-                    <p className="truncate tabular-nums text-xs text-muted-foreground">
+                    <p className="truncate text-xs tabular-nums text-muted-foreground">
                       <span className="font-medium text-foreground">
                         {room.hostName ?? "Player 1"}
                       </span>
@@ -357,11 +473,11 @@ export function RoomBrowser({
                       <span className="font-medium text-foreground">
                         {room.guestName ?? "Open Seat"}
                       </span>
-                      {" • "}
+                      {" · "}
                       {room.joinedPlayers}/{room.maxPlayers} seats
-                      {" • "}
-                      {room.rows}x{room.cols}
-                      {" • "}
+                      {" · "}
+                      {room.rows}×{room.cols}
+                      {" · "}
                       Turn {room.realTurn}
                     </p>
                   </div>
@@ -383,7 +499,7 @@ export function RoomBrowser({
           </div>
         )}
 
-        <p className="flex items-center gap-1.5 border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
+        <p className="mt-auto flex items-center gap-1.5 border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
           <Clock className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span>
             Finished rooms close in 1 min · Idle rooms close 10 min after host inactivity (max {maxRooms}).

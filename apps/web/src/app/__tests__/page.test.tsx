@@ -89,11 +89,12 @@ describe("HomePage", () => {
       screen.getByRole("link", { name: /puzzles/i })
     ).toHaveAttribute("href", "/puzzles");
     expect(
-      screen.getByRole("tab", { name: /create room/i })
+      screen.getByRole("heading", { name: /active rooms/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: /join room/i })
+      screen.getByRole("heading", { name: /create match/i })
     ).toBeInTheDocument();
+    expect(screen.getByLabelText(/room id/i)).toBeInTheDocument();
     expect(
       screen.queryByLabelText(/key capabilities/i)
     ).not.toBeInTheDocument();
@@ -107,10 +108,10 @@ describe("HomePage", () => {
       "Commander One"
     );
     expect(
-      screen.getByRole("tab", { name: /create room/i })
+      screen.getByRole("heading", { name: /active rooms/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: /join room/i })
+      screen.getByRole("heading", { name: /create match/i })
     ).toBeInTheDocument();
   });
 });

@@ -10,6 +10,7 @@ import {
   Copy,
   Crown,
   Eye,
+  Film,
   Loader2,
   LogIn,
   RotateCcw,
@@ -644,54 +645,61 @@ export function GameOverOverlay({
   const isEvictionUrgent =
     evictionRemainingMs !== null && evictionRemainingMs < 20_000;
 
+  const isDraw = winnerSeat === null;
+  const isVictory = !isSpectator && winnerSeat === viewerSeat;
+  const ResultIcon = isVictory || isSpectator || isDraw ? Trophy : ShieldAlert;
+  const resultIconColor = isVictory
+    ? "text-emerald-400"
+    : isDraw || isSpectator
+      ? "text-amber-400"
+      : "text-rose-400";
+
   if (dismissed) {
     return (
       <div
         className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-[var(--surface-panel)] px-3 py-1.5 text-xs"
         data-testid="game-over-collapsed"
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <ResultIcon className={cn("h-3.5 w-3.5 shrink-0", resultIconColor)} aria-hidden="true" />
+          <span className="truncate font-semibold text-foreground">
             {headline}
-            {winnerName ? ` — Winner: ${winnerName}` : ""}
           </span>
-          <Badge
-            variant="outline"
-            className={cn(
-              "font-mono text-xs tabular-nums",
-              isEvictionUrgent
-                ? "border-amber-500/60 bg-amber-500/15 text-amber-200"
-                : "text-muted-foreground"
-            )}
-          >
-            {evictionRemainingMs !== null
-              ? `Closes in ${formatRemainingMs(evictionRemainingMs)}`
-              : "Auto-closes in 1m"}
-          </Badge>
+          {winnerName && (
+            <Badge
+              variant="secondary"
+              className="h-5 gap-1 px-1.5 text-[10px] font-medium"
+            >
+              <Crown className="h-2.5 w-2.5 text-amber-400" aria-hidden="true" />
+              {winnerName}
+            </Badge>
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={onRestore}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button type="button" size="toolbar" variant="outline" onClick={onRestore}>
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             Show Summary
           </Button>
           {roomId && !forfeitedByDisconnect && (
             <Link
               href={`/replay?roomId=${encodeURIComponent(roomId)}`}
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              className={cn(buttonVariants({ variant: "outline", size: "toolbar" }))}
             >
+              <Film className="h-3.5 w-3.5" aria-hidden="true" />
               Watch Replay
             </Link>
           )}
           {!isSpectator && !forfeitedByDisconnect && onRematch && (
             <Button
               type="button"
-              size="sm"
+              size="toolbar"
               disabled={rematching || closingRoom || selfRematchReady}
               onClick={onRematch}
             >
               {rematching ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               {rematchLabel}
             </Button>
@@ -699,30 +707,29 @@ export function GameOverOverlay({
           {!isSpectator && onCloseRoom && (
             <Button
               type="button"
-              size="sm"
+              size="toolbar"
               variant="outline"
+              className="border-rose-500/40 text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
               disabled={closingRoom || rematching}
               onClick={onCloseRoom}
             >
               {closingRoom ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               Close Room
             </Button>
           )}
-          <Link
-            href="/"
-            className={cn(
-              buttonVariants({
-                variant: !isSpectator && onRematch ? "outline" : "default",
-                size: "sm",
-              })
-            )}
-          >
-            Play Again / New Match
-          </Link>
+          {isSpectator && (
+            <Link
+              href="/"
+              className={cn(buttonVariants({ variant: "outline", size: "toolbar" }))}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Lobby
+            </Link>
+          )}
         </div>
       </div>
     );
@@ -731,6 +738,18 @@ export function GameOverOverlay({
   const statRows = postMatchStats?.players ?? [];
   const hasRevealedPlans =
     revealedPlans !== null && Object.keys(revealedPlans).length > 0;
+  const winReasonText =
+    winReason === "CITY_CENTER_DESTROYED"
+      ? "City Center Destroyed"
+      : winReason === "TERRITORY_CONTROL"
+        ? "Territory Control"
+        : winReason === "TURN_LIMIT"
+          ? "Turn Limit"
+          : winReason === "SURRENDER"
+            ? "Opponent Resigned"
+            : winReason === "DISCONNECT_FORFEIT"
+              ? "Disconnect Forfeit"
+              : null;
 
   return (
     <div
@@ -747,7 +766,7 @@ export function GameOverOverlay({
         aria-modal="true"
         aria-labelledby="game-over-modal-title"
         className={cn(
-          "w-full max-w-2xl max-h-[90dvh] overflow-y-auto border bg-[var(--surface-panel)] shadow-2xl",
+          "flex w-full max-w-2xl max-h-[90dvh] flex-col overflow-hidden border bg-[var(--surface-panel)] shadow-2xl",
           isSpectator
             ? "border-sky-500/50"
             : winnerSeat === viewerSeat
@@ -758,104 +777,247 @@ export function GameOverOverlay({
         )}
         data-testid="game-over-overlay"
       >
-        <CardContent className="space-y-4 p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-2">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <div
+              className={cn(
+                "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md border",
+                isVictory
+                  ? "border-emerald-500/40 bg-emerald-500/15"
+                  : isDraw || isSpectator
+                    ? "border-amber-500/40 bg-amber-500/15"
+                    : "border-rose-500/40 bg-rose-500/15"
+              )}
+            >
+              <ResultIcon className={cn("h-4.5 w-4.5", resultIconColor)} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <Trophy
-                  className={cn(
-                    "h-5 w-5",
-                    winnerSeat === viewerSeat ? "text-emerald-400" : "text-amber-400"
-                  )}
-                />
-                <h2 id="game-over-modal-title" className="text-lg font-bold text-foreground">
+                <h2 id="game-over-modal-title" className="text-base font-bold text-foreground sm:text-lg">
                   {headline}
                 </h2>
                 {winnerName && (
-                  <Badge variant="secondary" className="font-medium">
+                  <Badge variant="secondary" className="gap-1 font-medium">
+                    <Crown className="h-3 w-3 text-amber-400" aria-hidden="true" />
                     Winner: {winnerName}
                   </Badge>
                 )}
-                <Badge
-                  variant="outline"
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                {winReasonText && <span>{winReasonText}</span>}
+                {winReasonText && <span aria-hidden="true">·</span>}
+                <span
                   className={cn(
-                    "font-mono text-xs tabular-nums",
-                    isEvictionUrgent
-                      ? "border-amber-500/60 bg-amber-500/15 text-amber-200"
-                      : "text-muted-foreground"
+                    "font-mono tabular-nums",
+                    isEvictionUrgent ? "text-amber-300" : "text-muted-foreground"
                   )}
                 >
                   {evictionRemainingMs !== null
                     ? `Closes in ${formatRemainingMs(evictionRemainingMs)}`
                     : "Auto-closes in 1m"}
-                </Badge>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                {orderedPlayers.map((player) => (
-                  <span
-                    key={player.seatIndex}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background/70 px-2.5 py-1"
-                  >
-                    <Crown className="h-3.5 w-3.5 text-primary" />
-                    <span className="font-medium text-foreground">
-                      {player.displayName?.trim() || `Seat ${player.seatIndex + 1}`}
-                    </span>
-                    <span className="font-mono text-muted-foreground">
-                      {player.ownedRegionCount !== null ? player.ownedRegionCount : "?"} regions
-                    </span>
-                  </span>
-                ))}
+                </span>
               </div>
             </div>
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-              onClick={onDismiss}
-              aria-label="Close summary"
-              title="Close summary"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </Button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+            onClick={onDismiss}
+            aria-label="Close summary"
+            title="Close summary"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          <div
+            className="grid gap-3 md:grid-cols-2"
+            data-testid={statRows.length > 0 ? "post-match-stats" : undefined}
+          >
+            {orderedPlayers.map((player) => {
+              const name =
+                player.displayName?.trim() || `Seat ${player.seatIndex + 1}`;
+              const isWinner = winnerSeat === player.seatIndex;
+              const stat = statRows.find((s) => s.seatIndex === player.seatIndex);
+              return (
+                <div
+                  key={player.seatIndex}
+                  className={cn(
+                    "rounded-lg border p-3.5 text-xs",
+                    isWinner
+                      ? "border-emerald-500/45 bg-emerald-500/5"
+                      : "border-border bg-[var(--surface-canvas)]"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <Crown
+                        className={cn(
+                          "h-3.5 w-3.5 shrink-0",
+                          isWinner ? "text-amber-400" : "text-muted-foreground"
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate font-semibold text-foreground">
+                        {name}
+                      </span>
+                      {isWinner && (
+                        <Badge
+                          variant="outline"
+                          className="h-4 border-emerald-500/50 bg-emerald-500/15 px-1.5 text-[10px] text-emerald-300"
+                        >
+                          Winner
+                        </Badge>
+                      )}
+                    </div>
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {player.ownedRegionCount !== null ? player.ownedRegionCount : "?"} regions
+                    </span>
+                  </div>
+
+                  {stat && (
+                    <div className="mt-2.5 grid grid-cols-3 gap-x-2 gap-y-2 text-[11px] tabular-nums">
+                      <div>
+                        <span className="block text-muted-foreground">Shots</span>
+                        <span className="font-mono font-medium text-foreground">
+                          {stat.shotsFired}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-muted-foreground">Damage</span>
+                        <span className="font-mono font-medium text-foreground">
+                          {stat.totalDamageDealt.toLocaleString("en-US")}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-muted-foreground">Peak Terr</span>
+                        <span className="font-mono font-medium text-foreground">
+                          {stat.peakOwnedRegions}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-muted-foreground">Invested</span>
+                        <span className="font-mono font-medium text-foreground">
+                          {stat.totalInvested.toLocaleString("en-US")}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-muted-foreground">Collected</span>
+                        <span className="font-mono font-medium text-foreground">
+                          {stat.totalCollected.toLocaleString("en-US")}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-muted-foreground">Peak Budget</span>
+                        <span className="font-mono font-medium text-foreground">
+                          {stat.peakBudget.toLocaleString("en-US")}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {showScripts && revealedPlans && (
+            <div
+              className="grid gap-3 border-t border-border/70 pt-3 md:grid-cols-2"
+              data-testid="revealed-plans-panel"
+            >
+              {orderedPlayers.map((player) => {
+                const source =
+                  revealedPlans[String(player.seatIndex)] ?? "";
+                const name =
+                  player.displayName?.trim() || `Seat ${player.seatIndex + 1}`;
+                return (
+                  <div
+                    key={player.seatIndex}
+                    className="flex flex-col gap-1.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-foreground">
+                        {name} Script
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="toolbar"
+                        className="gap-1 px-2"
+                        onClick={() =>
+                          void handleCopyScript(player.seatIndex, source)
+                        }
+                      >
+                        {copiedSeat === player.seatIndex ? (
+                          <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        {copiedSeat === player.seatIndex ? "Copied" : "Copy"}
+                      </Button>
+                    </div>
+                    <pre className="max-h-48 overflow-auto rounded-md border border-border/60 bg-[var(--surface-panel)] p-2.5 font-mono text-xs leading-relaxed text-slate-200">
+                      <code>{source || "(empty script)"}</code>
+                    </pre>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-[var(--surface-canvas)]/70 px-5 py-3">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="toolbar"
               onClick={onDismiss}
             >
-              <X className="h-3.5 w-3.5" />
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               Inspect Board
             </Button>
             {hasRevealedPlans && (
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="toolbar"
                 onClick={() => setShowScripts((prev) => !prev)}
                 aria-expanded={showScripts}
               >
-                <Code2 className="h-3.5 w-3.5" />
+                <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
                 {showScripts ? "Hide Scripts" : "Reveal Scripts"}
               </Button>
             )}
+            {roomId && !forfeitedByDisconnect && (
+              <Link
+                href={`/replay?roomId=${encodeURIComponent(roomId)}`}
+                className={cn(buttonVariants({ variant: "outline", size: "toolbar" }))}
+              >
+                <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                Watch Replay
+              </Link>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
             {!isSpectator && onCloseRoom && (
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="toolbar"
+                className="border-rose-500/40 text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
                 disabled={closingRoom || rematching}
                 onClick={onCloseRoom}
               >
                 {closingRoom ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 ) : (
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 Close Room
               </Button>
@@ -870,6 +1032,7 @@ export function GameOverOverlay({
                     setBotDifficulty(e.target.value as BotDifficulty)
                   }
                   disabled={continuingVsBot || closingRoom}
+                  className="h-7 text-xs"
                 >
                   <option value="EASY">Easy</option>
                   <option value="NORMAL">Normal</option>
@@ -878,14 +1041,14 @@ export function GameOverOverlay({
                 </Select>
                 <Button
                   type="button"
-                  size="sm"
+                  size="toolbar"
                   disabled={continuingVsBot || closingRoom}
                   onClick={() => onContinueVsBot(botDifficulty)}
                 >
                   {continuingVsBot ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Bot className="h-3.5 w-3.5" />
+                    <Bot className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
                   Continue vs Bot
                 </Button>
@@ -894,150 +1057,29 @@ export function GameOverOverlay({
             {!isSpectator && !forfeitedByDisconnect && onRematch && (
               <Button
                 type="button"
-                size="sm"
+                size="toolbar"
                 disabled={rematching || closingRoom || selfRematchReady}
                 onClick={onRematch}
               >
                 {rematching ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 ) : (
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 {rematchLabel}
               </Button>
             )}
-            {roomId && !forfeitedByDisconnect && (
+            {(isSpectator || (!onCloseRoom && !onRematch)) && (
               <Link
-                href={`/replay?roomId=${encodeURIComponent(roomId)}`}
-                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                href="/"
+                className={cn(buttonVariants({ variant: "default", size: "toolbar" }))}
               >
-                Watch Replay
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back to Lobby
               </Link>
             )}
-            <Link
-              href="/"
-              className={cn(
-                buttonVariants({
-                  variant: !isSpectator && onRematch ? "outline" : "default",
-                  size: "sm",
-                })
-              )}
-            >
-              Play Again / New Match
-            </Link>
           </div>
-
-        {statRows.length > 0 && (
-          <div
-            className="grid gap-2.5 border-t border-border/70 pt-3 md:grid-cols-2"
-            data-testid="post-match-stats"
-          >
-            {statRows.map((stat) => {
-              const player = orderedPlayers.find(
-                (p) => p.seatIndex === stat.seatIndex
-              );
-              const name =
-                player?.displayName?.trim() || `Seat ${stat.seatIndex + 1}`;
-              return (
-                <div
-                  key={stat.seatIndex}
-                  className="rounded-lg border border-border/80 bg-background/60 p-3 text-xs"
-                >
-                  <div className="mb-2 flex items-center justify-between font-semibold text-foreground">
-                    <span>{name}</span>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      Seat {stat.seatIndex + 1}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
-                    <div>
-                      <span className="text-muted-foreground">Shots: </span>
-                      <span className="font-mono text-foreground">
-                        {stat.shotsFired}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Damage: </span>
-                      <span className="font-mono text-foreground">
-                        {stat.totalDamageDealt.toLocaleString("en-US")}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Peak Terr: </span>
-                      <span className="font-mono text-foreground">
-                        {stat.peakOwnedRegions}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Invested: </span>
-                      <span className="font-mono text-foreground">
-                        {stat.totalInvested.toLocaleString("en-US")}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Collected: </span>
-                      <span className="font-mono text-foreground">
-                        {stat.totalCollected.toLocaleString("en-US")}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Peak Budget: </span>
-                      <span className="font-mono text-foreground">
-                        {stat.peakBudget.toLocaleString("en-US")}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {showScripts && revealedPlans && (
-          <div
-            className="grid gap-3 border-t border-border/70 pt-3 md:grid-cols-2"
-            data-testid="revealed-plans-panel"
-          >
-            {orderedPlayers.map((player) => {
-              const source =
-                revealedPlans[String(player.seatIndex)] ?? "";
-              const name =
-                player.displayName?.trim() || `Seat ${player.seatIndex + 1}`;
-              return (
-                <div
-                  key={player.seatIndex}
-                  className="flex flex-col gap-1.5 rounded-lg border border-border/80 bg-background/80 p-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-foreground">
-                      {name} Script
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 gap-1 px-2 text-xs"
-                      onClick={() =>
-                        void handleCopyScript(player.seatIndex, source)
-                      }
-                    >
-                      {copiedSeat === player.seatIndex ? (
-                        <Check className="h-3 w-3 text-emerald-400" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                      {copiedSeat === player.seatIndex ? "Copied" : "Copy"}
-                    </Button>
-                  </div>
-                  <pre className="max-h-48 overflow-auto rounded-md border border-border/60 bg-background/80 p-2.5 font-mono text-xs leading-relaxed text-slate-200">
-                    <code>{source || "(empty script)"}</code>
-                  </pre>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        </CardContent>
+        </div>
       </Card>
     </div>
   );

@@ -67,27 +67,27 @@ Instead of clicking unit moves manually each turn, players author **Construction
   <img src="docs/assets/screenshot-arena.png" alt="HexScript Live Tactical Arena with 14x14 HexBoard, special terrain, Player HUD cards, and Monaco HexScript IDE highlighting the executing line" width="100%">
 </p>
 
-### Lobby, Puzzle Missions, Replay Theater & Mobile Responsive View
+### Lobby, Puzzle Missions, Replay Theater & Tablet Cockpit
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/assets/screenshot-lobby.png" alt="HexScript Lobby with hero mark, 1-click Play Solo vs Bot, and navigation" width="100%"><br>
-      <sub><strong>Arena Lobby &amp; Onboarding</strong> — 1-click Guest Solo, Quick Play (2P), and Room Browser</sub>
+      <img src="docs/assets/screenshot-lobby.png" alt="HexScript Lobby with Active Rooms, Join by Room Code, Quick Play (2P), and Create Match configurator" width="100%"><br>
+      <sub><strong>Command Deck Lobby</strong> — Active Rooms (<code>/5</code>), Join by Code, Quick Play (2P) &amp; Match Configurator</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/assets/screenshot-puzzles.png" alt="HexScript Puzzle Missions sandbox with 10 tactical missions and Monaco IDE" width="100%"><br>
+      <img src="docs/assets/screenshot-puzzles.png" alt="HexScript Puzzle Missions picker showing 10 tactical missions with star ratings and progress bar" width="100%"><br>
       <sub><strong>Puzzle Missions (<code>/puzzles</code>)</strong> — 10 offline client-side tactical missions with 3-star par</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/assets/screenshot-replay.png" alt="HexScript Match Replay Theater with timeline scrubber and Action Feed" width="100%"><br>
-      <sub><strong>Match Replay Theater (<code>/replay</code>)</strong> — Turn-by-turn scrubbing, JSON export &amp; URL-hash sharing</sub>
+      <img src="docs/assets/screenshot-replay.png" alt="HexScript Match Replay Theater with timeline scrubber and dense terminal Action Feed" width="100%"><br>
+      <sub><strong>Match Replay Theater (<code>/replay</code>)</strong> — Replay library, turn-by-turn scrubbing, JSON export &amp; URL-hash sharing</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/assets/screenshot-mobile.png" alt="HexScript Mobile Tactical Arena at 390x844 with compact HUD, auto-zoomed HexBoard, and Board/Code/Intel tabs" width="240"><br>
-      <sub><strong>Mobile Arena (<code>390×844</code>)</strong> — Compact HUD strip, auto-zoomed board &amp; <code>Board | Code | Intel</code> tabs</sub>
+      <img src="docs/assets/screenshot-tablet.png" alt="HexScript Tablet Tactical IDE Cockpit at 1024x768 with split-pane HexBoard and Monaco IDE" width="100%"><br>
+      <sub><strong>Tablet Cockpit (<code>1024×768</code>)</strong> — Split-pane Tactical Grid &amp; Monaco IDE optimized for Tablet &amp; Laptop+</sub>
     </td>
   </tr>
 </table>

@@ -24,6 +24,7 @@ import {
   Lock,
   Maximize2,
   Minimize2,
+  RefreshCw,
   Send,
   ShieldCheck,
   Trash2,
@@ -821,6 +822,19 @@ export function HexScriptEditor({
                   />
                 </label>
               )}
+              {onSimulate && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={onSimulate}
+                  aria-label="Re-run simulation"
+                  title="Re-run dry-run simulation"
+                  className="h-6 w-6"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                </Button>
+              )}
               {onClearSimulation && (
                 <Button
                   type="button"
@@ -1028,8 +1042,18 @@ export function HexScriptEditor({
               className="h-8 w-8"
               aria-label="Simulate"
               aria-pressed={Boolean(simulationPreview)}
-              title={simulationPreview ? "Re-run dry-run simulation" : "Dry-run simulation"}
-              onClick={onSimulate}
+              title={
+                simulationPreview && onClearSimulation
+                  ? "Hide dry-run preview"
+                  : "Dry-run simulation"
+              }
+              onClick={() => {
+                if (simulationPreview && onClearSimulation) {
+                  onClearSimulation();
+                } else {
+                  onSimulate();
+                }
+              }}
               disabled={effectiveReadOnly || phase === "LOBBY" || phase === "EXECUTING"}
             >
               <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />

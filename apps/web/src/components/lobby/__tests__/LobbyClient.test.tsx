@@ -87,11 +87,12 @@ describe("LobbyClient", () => {
       "Commander"
     );
     expect(
-      screen.getByRole("tab", { name: /create room/i })
+      screen.getByRole("heading", { name: /active rooms/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: /join room/i })
+      screen.getByRole("heading", { name: /create match/i })
     ).toBeInTheDocument();
+    expect(screen.getByLabelText(/room id/i)).toBeInTheDocument();
 
     // Open Change Name modal, verify blank validation, and update callsign
     await user.click(screen.getByRole("button", { name: /change name/i }));
@@ -349,7 +350,6 @@ describe("LobbyClient", () => {
 
     render(<LobbyClient />);
 
-    await user.click(screen.getByRole("tab", { name: /join room/i }));
     await user.type(screen.getByLabelText(/room id/i), " ab12cd ");
 
     await user.click(screen.getByRole("button", { name: /join match/i }));
@@ -373,15 +373,11 @@ describe("LobbyClient", () => {
     expect(mockPush).toHaveBeenCalledWith("/play/AB12CD");
   });
 
-  it("auto-selects Join Room tab and prefills code when ?join=CODE is in the URL", () => {
+  it("prefills Room ID in Active Rooms when ?join=CODE is in the URL", () => {
     window.history.replaceState({}, "", "/?join=xyz987");
 
     render(<LobbyClient />);
 
-    expect(screen.getByRole("tab", { name: /join room/i })).toHaveAttribute(
-      "aria-selected",
-      "true"
-    );
     expect(screen.getByLabelText(/room id/i)).toHaveValue("XYZ987");
   });
 
@@ -431,14 +427,11 @@ describe("LobbyClient", () => {
       );
     });
 
-    await user.click(screen.getByRole("tab", { name: /join room/i }));
     await user.type(screen.getByLabelText(/room id/i), "NOTFOUND");
     await user.click(screen.getByRole("button", { name: /join match/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "Room NOTFOUND not found"
-      );
+      expect(screen.getByText("Room NOTFOUND not found")).toBeInTheDocument();
     });
   });
 
@@ -768,16 +761,6 @@ describe("LobbyClient", () => {
     await waitFor(() => {
       expect(screen.queryByText(/resume recent match/i)).not.toBeInTheDocument();
     });
-
-    // Keyboard ArrowRight switches tablist between Create Room and Join Room
-    const createTab = screen.getByRole("tab", { name: /create room/i });
-    const joinTab = screen.getByRole("tab", { name: /join room/i });
-    expect(createTab).toHaveAttribute("tabIndex", "0");
-    expect(joinTab).toHaveAttribute("tabIndex", "-1");
-    createTab.focus();
-    fireEvent.keyDown(createTab, { key: "ArrowRight" });
-    expect(joinTab).toHaveAttribute("aria-selected", "true");
-    expect(document.activeElement).toBe(joinTab);
 
     // Open Change Name modal, verify focus trap & restoration on Escape
     const changeBtn = screen.getByRole("button", { name: /change name/i });

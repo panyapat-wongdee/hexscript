@@ -10,6 +10,7 @@ test.describe("HexScript Puzzles, Replay & Error Recovery E2E", () => {
     // 1. Solve Mission 1 on /puzzles and verify persistence across reload
     await page.goto("/puzzles", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: /puzzle missions/i })).toBeVisible();
+    await page.getByTestId("puzzle-mission-card-mission-1-first-expansion").click();
     const monacoLines = page.locator(".monaco-editor .view-lines").first();
     await expect(monacoLines).toBeVisible({ timeout: 20_000 });
     await monacoLines.click();
@@ -74,6 +75,9 @@ test.describe("HexScript Puzzles, Replay & Error Recovery E2E", () => {
       window.localStorage.setItem("hexscript.replays.v1", JSON.stringify([sample]));
     });
     await page.reload({ waitUntil: "domcontentloaded" });
+    const replayCard = page.getByTestId("replay-card-E2EREP1");
+    await expect(replayCard).toBeVisible({ timeout: 10_000 });
+    await replayCard.getByRole("button", { name: /watch replay/i }).click();
     await expect(page.getByText("E2EREP1").first()).toBeVisible({ timeout: 10_000 });
     const scrubber = page.getByRole("slider", { name: /replay timeline/i });
     await scrubber.fill("1");

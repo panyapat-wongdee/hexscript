@@ -12,7 +12,7 @@ services:
       - key: CORS_ALLOWED_ORIGINS
         sync: false
       - key: HEXSCRIPT_MAX_ROOMS
-        value: "3"
+        value: "5"
       - key: HEXSCRIPT_IDLE_TTL_MS
         value: "600000"
       - key: HEXSCRIPT_FINISHED_TTL_MS

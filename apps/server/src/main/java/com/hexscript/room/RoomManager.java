@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class RoomManager {
 
     private static final Logger log = LoggerFactory.getLogger(RoomManager.class);
-    public static final int DEFAULT_MAX_ACTIVE_ROOMS = 3;
+    public static final int DEFAULT_MAX_ACTIVE_ROOMS = 5;
 
     private static final String ROOM_ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private static final int ROOM_ID_LENGTH = 6;

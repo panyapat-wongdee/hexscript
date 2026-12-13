@@ -53,6 +53,7 @@ test.describe("HexScript Browser E2E Smoke Suite", () => {
 
     await page.goto("/puzzles", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: /puzzle missions/i })).toBeVisible();
+    await page.getByTestId("puzzle-mission-card-mission-1-first-expansion").click();
     await expect(page.getByTestId("hex-board-scroll-container")).toBeVisible();
     await page.getByRole("button", { name: /simulate/i }).click();
 

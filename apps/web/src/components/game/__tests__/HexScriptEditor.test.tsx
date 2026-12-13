@@ -558,8 +558,12 @@ describe("HexScriptEditor", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: /^simulate$/i }));
+    await user.click(screen.getByRole("button", { name: /^re-run simulation$/i }));
     expect(onSimulate).toHaveBeenCalledTimes(1);
+
+    // Clicking Simulate while preview is active toggles/clears the preview
+    await user.click(screen.getByRole("button", { name: /^simulate$/i }));
+    expect(onClearSimulation).toHaveBeenCalledTimes(1);
 
     const panel = screen.getByTestId("dry-run-preview-panel");
     expect(panel).toHaveTextContent(/1,000\s*→\s*949/);
@@ -569,7 +573,7 @@ describe("HexScriptEditor", () => {
     expect(onSelectSimStep).toHaveBeenCalledWith(preview.steps[0]);
 
     await user.click(screen.getByRole("button", { name: /clear preview/i }));
-    expect(onClearSimulation).toHaveBeenCalledTimes(1);
+    expect(onClearSimulation).toHaveBeenCalledTimes(2);
   });
 
   it("includes Safe Expand snippet and validates all Cheat Sheet snippets cleanly", async () => {

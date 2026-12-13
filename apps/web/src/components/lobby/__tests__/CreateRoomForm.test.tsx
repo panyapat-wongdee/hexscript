@@ -43,6 +43,8 @@ describe("CreateRoomForm terrain and fog toggles", () => {
   it("exposes 1P Fog of War and Map Terrain switches and submits them in config", async () => {
     render(<CreateRoomForm playerName="Commander" />);
 
+    fireEvent.click(screen.getByRole("button", { name: /customize match/i }));
+
     const fogSwitch = screen.getByRole("switch", {
       name: /fog of war \(practice\)/i,
     });
@@ -94,6 +96,7 @@ describe("CreateRoomForm terrain and fog toggles", () => {
     render(<CreateRoomForm playerName="Commander" />);
     expect(screen.queryByText("Custom")).toBeNull();
 
+    fireEvent.click(screen.getByRole("button", { name: /customize match/i }));
     fireEvent.click(
       screen.getByRole("switch", {
         name: /map terrain \(gold veins, obstacles/i,
@@ -196,6 +199,7 @@ describe("CreateRoomForm terrain and fog toggles", () => {
 
   it("associates role=group containers via aria-labelledby and gives Bot Personality focus-visible ring", () => {
     render(<CreateRoomForm playerName="Commander" />);
+    fireEvent.click(screen.getByRole("button", { name: /customize match/i }));
     const difficultyGroup = screen.getByRole("group", { name: /bot difficulty/i });
     const personalityGroup = screen.getByRole("group", { name: /bot personality/i });
     expect(difficultyGroup).toHaveAttribute("aria-labelledby", "bot-difficulty-label");

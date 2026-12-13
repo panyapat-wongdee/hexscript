@@ -115,6 +115,9 @@ describe("sound synthesizer", () => {
     expect(sound.getSfxVolume()).toBe(0.5);
     expect(() => sound.playTurnReady(false)).not.toThrow();
     expect(() => sound.playUrgentTick(false)).not.toThrow();
+    expect(() => sound.playSfxCue("blocked", false)).not.toThrow();
+    expect(() => sound.playSfxCue("planSubmit", false)).not.toThrow();
+    expect(() => sound.playSfxCue("emote", false)).not.toThrow();
   });
 
   it("defers scheduling tones until suspended AudioContext.resume resolves to running", async () => {

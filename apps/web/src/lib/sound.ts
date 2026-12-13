@@ -4,6 +4,9 @@ export type SfxCue =
   | "collect"
   | "shoot"
   | "relocate"
+  | "blocked"
+  | "planSubmit"
+  | "emote"
   | "error"
   | "victory"
   | "defeat"
@@ -127,6 +130,50 @@ function scheduleTone(
   osc.stop(endAt);
 }
 
+function scheduleNoiseBurst(
+  ctx: AudioContext,
+  durationSec: number,
+  cutoffHz: number,
+  peakGain = 0.045,
+  delaySec = 0
+): void {
+  const volume = getSfxVolume();
+  if (
+    volume <= 0 ||
+    typeof ctx.createBuffer !== "function" ||
+    typeof ctx.createBufferSource !== "function" ||
+    typeof ctx.createBiquadFilter !== "function"
+  ) {
+    return;
+  }
+  const sampleRate = ctx.sampleRate || 44100;
+  const frameCount = Math.max(1, Math.floor(sampleRate * durationSec));
+  const buffer = ctx.createBuffer(1, frameCount, sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < frameCount; i += 1) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / frameCount);
+  }
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(cutoffHz, ctx.currentTime + delaySec);
+
+  const gain = ctx.createGain();
+  const startAt = ctx.currentTime + delaySec;
+  const endAt = startAt + durationSec;
+  gain.gain.setValueAtTime(Math.max(0.001, peakGain * volume), startAt);
+  gain.gain.exponentialRampToValueAtTime(0.001, endAt);
+
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  source.start(startAt);
+  source.stop(endAt);
+}
+
 /**
  * Plays a crisp procedural Web Audio sound effect cue, silently no-oping when muted or unsupported.
  */
@@ -169,38 +216,72 @@ export function playSfxCue(cue: SfxCue, muted: boolean): void {
 function dispatchSfxCue(ctx: AudioContext, cue: SfxCue) {
   switch (cue) {
     case "move":
-      scheduleTone(ctx, "sine", 240, 320, 0.07, 0, 0.04);
+      // Single tactile hex-step thump
+      scheduleTone(ctx, "sine", 220, 310, 0.065, 0, 0.042);
       break;
     case "invest":
-      scheduleTone(ctx, "triangle", 440, 660, 0.12, 0, 0.055);
+      // Warm ascending fifth chime (C5 -> G5)
+      scheduleTone(ctx, "triangle", 523, 523, 0.08, 0, 0.045);
+      scheduleTone(ctx, "sine", 784, 784, 0.12, 0.055, 0.05);
       break;
     case "collect":
-      scheduleTone(ctx, "sine", 587, 880, 0.14, 0, 0.055);
+      // Bright crystalline coin pickup (E5 -> B5 -> E6)
+      scheduleTone(ctx, "sine", 659, 659, 0.06, 0, 0.045);
+      scheduleTone(ctx, "sine", 988, 988, 0.07, 0.045, 0.05);
+      scheduleTone(ctx, "triangle", 1319, 1319, 0.11, 0.09, 0.045);
       break;
     case "shoot":
-      scheduleTone(ctx, "sawtooth", 340, 95, 0.16, 0, 0.07);
+      // Punchy plasma/artillery pulse + filtered burst
+      scheduleTone(ctx, "sawtooth", 360, 75, 0.15, 0, 0.065);
+      scheduleTone(ctx, "triangle", 180, 55, 0.16, 0, 0.055);
+      scheduleNoiseBurst(ctx, 0.11, 1400, 0.045, 0);
       break;
     case "relocate":
-      scheduleTone(ctx, "sine", 330, 520, 0.15, 0, 0.055);
-      scheduleTone(ctx, "sine", 520, 740, 0.14, 0.08, 0.05);
+      // Sci-fi teleport shimmer
+      scheduleTone(ctx, "sine", 330, 523, 0.13, 0, 0.045);
+      scheduleTone(ctx, "triangle", 523, 784, 0.14, 0.06, 0.045);
+      scheduleTone(ctx, "sine", 784, 1046, 0.14, 0.12, 0.04);
+      break;
+    case "blocked":
+      // Muted double-thud for blocked move or skipped shot
+      scheduleTone(ctx, "triangle", 155, 95, 0.07, 0, 0.045);
+      scheduleTone(ctx, "triangle", 125, 80, 0.09, 0.07, 0.04);
+      break;
+    case "planSubmit":
+      // Crisp 2-note confirmation chime
+      scheduleTone(ctx, "sine", 440, 440, 0.06, 0, 0.045);
+      scheduleTone(ctx, "triangle", 659, 659, 0.1, 0.055, 0.05);
+      break;
+    case "emote":
+      // Light playful pop-chime
+      scheduleTone(ctx, "sine", 587, 880, 0.08, 0, 0.04);
+      scheduleTone(ctx, "sine", 880, 1046, 0.09, 0.06, 0.035);
       break;
     case "error":
-      scheduleTone(ctx, "square", 210, 140, 0.16, 0, 0.045);
+      // Descending dissonant double-buzz
+      scheduleTone(ctx, "square", 230, 175, 0.1, 0, 0.04);
+      scheduleTone(ctx, "square", 175, 120, 0.14, 0.09, 0.04);
       break;
     case "victory":
-      scheduleTone(ctx, "triangle", 523, 523, 0.11, 0, 0.06);
-      scheduleTone(ctx, "triangle", 659, 659, 0.11, 0.09, 0.06);
-      scheduleTone(ctx, "triangle", 784, 1046, 0.22, 0.18, 0.07);
+      // Triumphant major-7th arpeggio
+      scheduleTone(ctx, "triangle", 523, 523, 0.1, 0, 0.055);
+      scheduleTone(ctx, "triangle", 659, 659, 0.1, 0.08, 0.055);
+      scheduleTone(ctx, "triangle", 784, 784, 0.1, 0.16, 0.06);
+      scheduleTone(ctx, "sine", 988, 1046, 0.22, 0.24, 0.065);
       break;
     case "defeat":
-      scheduleTone(ctx, "sawtooth", 280, 190, 0.16, 0, 0.055);
-      scheduleTone(ctx, "sawtooth", 190, 110, 0.24, 0.14, 0.055);
+      // Somber descending minor triad
+      scheduleTone(ctx, "sawtooth", 330, 294, 0.14, 0, 0.045);
+      scheduleTone(ctx, "sawtooth", 262, 220, 0.16, 0.12, 0.045);
+      scheduleTone(ctx, "triangle", 196, 131, 0.24, 0.24, 0.05);
       break;
     case "turnReady":
+      // Warm single radar ping
       scheduleTone(ctx, "sine", 523, 784, 0.14, 0, 0.05);
       break;
     case "urgentTick":
-      scheduleTone(ctx, "triangle", 880, 660, 0.06, 0, 0.035);
+      // Crisp high tick
+      scheduleTone(ctx, "triangle", 980, 740, 0.055, 0, 0.035);
       break;
   }
 }

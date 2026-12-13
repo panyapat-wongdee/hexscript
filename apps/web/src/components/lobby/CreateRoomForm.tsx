@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   Bot,
@@ -384,12 +384,33 @@ export interface CreateRoomFormProps {
   onCapacityReached?: () => void;
 }
 
+function CollapsibleSection({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      aria-hidden={!open}
+      inert={!open ? true : undefined}
+      className={cn(
+        "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
 export function CreateRoomForm({
   playerName: lockedPlayerName,
   runWithWakeup,
   capacityFull = false,
   activeCount,
-  maxRooms = 3,
+  maxRooms = 5,
   onCapacityReached,
 }: CreateRoomFormProps = {}) {
   const router = useRouter();
@@ -623,7 +644,7 @@ export function CreateRoomForm({
         </div>
       </div>
 
-      {mode === "ONE_PLAYER_BOT" && (
+      <CollapsibleSection open={mode === "ONE_PLAYER_BOT"}>
         <div className="space-y-2">
           <span id="bot-difficulty-label" className="block text-sm font-medium leading-none">
             Bot Difficulty
@@ -646,7 +667,7 @@ export function CreateRoomForm({
                     "flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     selected
                       ? "border-primary bg-primary/15 text-foreground"
-                      : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                      : "border-border bg-[var(--surface-canvas)] text-muted-foreground hover:text-foreground"
                   )}
                 >
                   <span className="text-xs font-semibold">{option.label}</span>
@@ -658,14 +679,14 @@ export function CreateRoomForm({
             })}
           </div>
         </div>
-      )}
+      </CollapsibleSection>
 
       <div className="rounded-lg border border-border bg-[var(--surface-canvas)]">
         <button
           type="button"
           aria-expanded={showCustomize}
           onClick={() => setShowCustomize((prev) => !prev)}
-          className="flex w-full items-center justify-between px-3.5 py-2.5 text-sm font-medium text-foreground hover:bg-secondary/40 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 text-primary" />
@@ -682,69 +703,66 @@ export function CreateRoomForm({
           </span>
         </button>
 
-        <div
-          className={cn(
-            "space-y-3 border-t border-border/70 p-3.5",
-            !showCustomize && "hidden"
-          )}
-        >
-          {mode === "ONE_PLAYER_BOT" && (
-            <div className="space-y-1.5">
-              <span id="bot-personality-label" className="block text-sm font-medium leading-none">
-                Bot Personality
-              </span>
-              <div
-                id="bot-personality"
-                role="group"
-                aria-labelledby="bot-personality-label"
-                className="flex flex-wrap gap-1.5"
-              >
-                {BOT_PERSONALITIES.map((option) => {
-                  const selected = botPersonality === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setBotPersonality(option.value)}
-                      className={cn(
-                        "rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        selected
-                          ? "border-primary bg-primary/15 text-foreground"
-                          : "border-border bg-[var(--surface-canvas)] text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
+        <CollapsibleSection open={showCustomize}>
+          <div className="space-y-3 border-t border-border/70 p-3.5">
+            {mode === "ONE_PLAYER_BOT" && (
+              <div className="space-y-1.5">
+                <span id="bot-personality-label" className="block text-sm font-medium leading-none">
+                  Bot Personality
+                </span>
+                <div
+                  id="bot-personality"
+                  role="group"
+                  aria-labelledby="bot-personality-label"
+                  className="flex flex-wrap gap-1.5"
+                >
+                  {BOT_PERSONALITIES.map((option) => {
+                    const selected = botPersonality === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setBotPersonality(option.value)}
+                        className={cn(
+                          "rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          selected
+                            ? "border-primary bg-primary/15 text-foreground"
+                            : "border-border bg-[var(--surface-canvas)] text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-[var(--surface-panel)] p-3">
-            <div className="space-y-0.5">
-              <Label htmlFor="enable-terrain-switch">
-                Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower &amp; Ruins)
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                Adds symmetric Gold Veins, impassable Obstacles, Fortresses, Watchtowers, and Ruins.
-              </p>
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-[var(--surface-panel)] p-3">
+              <div className="space-y-0.5">
+                <Label htmlFor="enable-terrain-switch">
+                  Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower &amp; Ruins)
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Adds symmetric Gold Veins, impassable Obstacles, Fortresses, Watchtowers, and Ruins.
+                </p>
+              </div>
+              <Switch
+                id="enable-terrain-switch"
+                aria-label="Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower & Ruins)"
+                checked={enableTerrain}
+                onCheckedChange={(checked) => {
+                  setArchetype("custom");
+                  setEnableTerrain(checked);
+                }}
+              />
             </div>
-            <Switch
-              id="enable-terrain-switch"
-              aria-label="Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower & Ruins)"
-              checked={enableTerrain}
-              onCheckedChange={(checked) => {
-                setArchetype("custom");
-                setEnableTerrain(checked);
-              }}
-            />
           </div>
-        </div>
+        </CollapsibleSection>
       </div>
 
-      {mode === "ONE_PLAYER_BOT" && (
+      <CollapsibleSection open={mode === "ONE_PLAYER_BOT"}>
         <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
           <div className="space-y-0.5">
             <Label htmlFor="fog-of-war-switch">Fog of War (Practice)</Label>
@@ -762,10 +780,10 @@ export function CreateRoomForm({
             }}
           />
         </div>
-      )}
+      </CollapsibleSection>
 
-      {mode === "TWO_PLAYER_ONLINE" && (
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 p-3.5">
+      <CollapsibleSection open={mode === "TWO_PLAYER_ONLINE"}>
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
           <div className="space-y-0.5">
             <Label htmlFor="allow-spectators-switch">Allow Spectators</Label>
             <p className="text-xs text-muted-foreground">
@@ -779,9 +797,9 @@ export function CreateRoomForm({
             onCheckedChange={setAllowSpectators}
           />
         </div>
-      )}
+      </CollapsibleSection>
 
-      <div className="rounded-lg border border-border bg-background/40 p-3.5 space-y-3">
+      <div className="space-y-3 rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-0.5">
             <Label
@@ -806,8 +824,8 @@ export function CreateRoomForm({
           />
         </div>
 
-        {!unlimitedTimers && (
-          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border/70">
+        <CollapsibleSection open={!unlimitedTimers}>
+          <div className="grid grid-cols-2 gap-3 border-t border-border/70 pt-3">
             <div className="space-y-1.5">
               <Label htmlFor="config-init-plan-seconds">
                 Initial Plan (sec)
@@ -833,7 +851,7 @@ export function CreateRoomForm({
               />
             </div>
           </div>
-        )}
+        </CollapsibleSection>
       </div>
 
       <div className="rounded-lg border border-border bg-[var(--surface-canvas)]">
@@ -841,14 +859,14 @@ export function CreateRoomForm({
           type="button"
           aria-expanded={showAdvanced}
           onClick={() => setShowAdvanced((prev) => !prev)}
-          className="flex w-full items-center justify-between px-3.5 py-2.5 text-sm font-medium text-foreground hover:bg-secondary/40 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 text-primary" />
             Match Rules
           </span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {numericConfig.rows}x{numericConfig.cols} grid
+            {numericConfig.rows}×{numericConfig.cols} grid
             {showAdvanced ? (
               <ChevronUp className="h-4 w-4" />
             ) : (
@@ -857,171 +875,194 @@ export function CreateRoomForm({
           </span>
         </button>
 
-        {showAdvanced && (
-          <div className="grid grid-cols-1 gap-3 border-t border-border/70 p-3.5 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="config-rows">Rows (4-30)</Label>
-              <Input
-                id="config-rows"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minGridSize}
-                max={GAME_CONFIG_LIMITS.maxGridSize}
-                value={numericConfig.rows}
-                onChange={(e) => updateField("rows", e.target.value)}
-              />
+        <CollapsibleSection open={showAdvanced}>
+          <div className="space-y-4 border-t border-border/70 p-3.5">
+            <div className="space-y-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Grid &amp; Spawns
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-rows">Rows (4-30)</Label>
+                  <Input
+                    id="config-rows"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minGridSize}
+                    max={GAME_CONFIG_LIMITS.maxGridSize}
+                    value={numericConfig.rows}
+                    onChange={(e) => updateField("rows", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-cols">Columns (4-30)</Label>
+                  <Input
+                    id="config-cols"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minGridSize}
+                    max={GAME_CONFIG_LIMITS.maxGridSize}
+                    value={numericConfig.cols}
+                    onChange={(e) => updateField("cols", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-min-spawn-distance">
+                    {maxSpawnDistance !== undefined
+                      ? `Min Spawn Distance (1-${maxSpawnDistance})`
+                      : "Min Spawn Distance"}
+                  </Label>
+                  <Input
+                    id="config-min-spawn-distance"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minSpawnDistance}
+                    max={maxSpawnDistance}
+                    value={numericConfig.minSpawnDistance}
+                    onChange={(e) =>
+                      updateField("minSpawnDistance", e.target.value)
+                    }
+                  />
+                </div>
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-cols">Columns (4-30)</Label>
-              <Input
-                id="config-cols"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minGridSize}
-                max={GAME_CONFIG_LIMITS.maxGridSize}
-                value={numericConfig.cols}
-                onChange={(e) => updateField("cols", e.target.value)}
-              />
+
+            <div className="space-y-2.5 border-t border-border/60 pt-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Economy
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-init-budget">Initial Budget</Label>
+                  <Input
+                    id="config-init-budget"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minInitBudget}
+                    value={numericConfig.initBudget}
+                    onChange={(e) => updateField("initBudget", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-init-center-deposit">
+                    Initial Center Deposit
+                  </Label>
+                  <Input
+                    id="config-init-center-deposit"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minInitCenterDeposit}
+                    value={numericConfig.initCenterDeposit}
+                    onChange={(e) =>
+                      updateField("initCenterDeposit", e.target.value)
+                    }
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-rev-cost">Revision Cost</Label>
+                  <Input
+                    id="config-rev-cost"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minRevCost}
+                    value={numericConfig.revCost}
+                    onChange={(e) => updateField("revCost", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-max-deposit">Max Deposit</Label>
+                  <Input
+                    id="config-max-deposit"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minInitCenterDeposit}
+                    value={numericConfig.maxDeposit}
+                    onChange={(e) => updateField("maxDeposit", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-interest-pct">Interest (%)</Label>
+                  <Input
+                    id="config-interest-pct"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minInterestPct}
+                    value={numericConfig.interestPct}
+                    onChange={(e) => updateField("interestPct", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-p2-bonus">
+                    2nd-Player Budget Bonus (%)
+                  </Label>
+                  <Input
+                    id="config-p2-bonus"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minSecondPlayerBonusPct}
+                    max={GAME_CONFIG_LIMITS.maxSecondPlayerBonusPct}
+                    value={numericConfig.secondPlayerBudgetBonusPct}
+                    onChange={(e) =>
+                      updateField("secondPlayerBudgetBonusPct", e.target.value)
+                    }
+                  />
+                </div>
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-init-budget">Initial Budget</Label>
-              <Input
-                id="config-init-budget"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minInitBudget}
-                value={numericConfig.initBudget}
-                onChange={(e) => updateField("initBudget", e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-init-center-deposit">
-                Initial Center Deposit
-              </Label>
-              <Input
-                id="config-init-center-deposit"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minInitCenterDeposit}
-                value={numericConfig.initCenterDeposit}
-                onChange={(e) =>
-                  updateField("initCenterDeposit", e.target.value)
-                }
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-rev-cost">Revision Cost</Label>
-              <Input
-                id="config-rev-cost"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minRevCost}
-                value={numericConfig.revCost}
-                onChange={(e) => updateField("revCost", e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-max-deposit">Max Deposit</Label>
-              <Input
-                id="config-max-deposit"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minInitCenterDeposit}
-                value={numericConfig.maxDeposit}
-                onChange={(e) => updateField("maxDeposit", e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-interest-pct">Interest (%)</Label>
-              <Input
-                id="config-interest-pct"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minInterestPct}
-                value={numericConfig.interestPct}
-                onChange={(e) => updateField("interestPct", e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-max-statements">
-                Max Statements / Turn
-              </Label>
-              <Input
-                id="config-max-statements"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minStatementsPerTurn}
-                max={GAME_CONFIG_LIMITS.maxStatementsPerTurn}
-                value={numericConfig.maxStatementsPerTurn}
-                onChange={(e) =>
-                  updateField("maxStatementsPerTurn", e.target.value)
-                }
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-min-spawn-distance">
-                {maxSpawnDistance !== undefined
-                  ? `Min Spawn Distance (1-${maxSpawnDistance})`
-                  : "Min Spawn Distance"}
-              </Label>
-              <Input
-                id="config-min-spawn-distance"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minSpawnDistance}
-                max={maxSpawnDistance}
-                value={numericConfig.minSpawnDistance}
-                onChange={(e) =>
-                  updateField("minSpawnDistance", e.target.value)
-                }
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-max-turns">
-                Max Turns (0 = Unlimited)
-              </Label>
-              <Input
-                id="config-max-turns"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minMaxTurns}
-                value={numericConfig.maxTurns}
-                onChange={(e) => updateField("maxTurns", e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-territory-win">
-                Territory Win % (0 = Off, {GAME_CONFIG_LIMITS.minTerritoryWinPercent}–{GAME_CONFIG_LIMITS.maxTerritoryWinPercent})
-              </Label>
-              <Input
-                id="config-territory-win"
-                type="number"
-                min={0}
-                max={GAME_CONFIG_LIMITS.maxTerritoryWinPercent}
-                value={numericConfig.territoryWinPercent}
-                onChange={(e) => updateField("territoryWinPercent", e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-max-actions">
-                Max Actions / Turn (0 = Unlimited)
-              </Label>
-              <Input
-                id="config-max-actions"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minActionsPerTurn}
-                max={GAME_CONFIG_LIMITS.maxActionsPerTurn}
-                value={numericConfig.maxActionsPerTurn}
-                onChange={(e) => updateField("maxActionsPerTurn", e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="config-p2-bonus">
-                2nd-Player Budget Bonus (%)
-              </Label>
-              <Input
-                id="config-p2-bonus"
-                type="number"
-                min={GAME_CONFIG_LIMITS.minSecondPlayerBonusPct}
-                max={GAME_CONFIG_LIMITS.maxSecondPlayerBonusPct}
-                value={numericConfig.secondPlayerBudgetBonusPct}
-                onChange={(e) =>
-                  updateField("secondPlayerBudgetBonusPct", e.target.value)
-                }
-              />
+
+            <div className="space-y-2.5 border-t border-border/60 pt-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Limits &amp; Victory
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-max-statements">
+                    Max Statements / Turn
+                  </Label>
+                  <Input
+                    id="config-max-statements"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minStatementsPerTurn}
+                    max={GAME_CONFIG_LIMITS.maxStatementsPerTurn}
+                    value={numericConfig.maxStatementsPerTurn}
+                    onChange={(e) =>
+                      updateField("maxStatementsPerTurn", e.target.value)
+                    }
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-max-turns">
+                    Max Turns (0 = Unlimited)
+                  </Label>
+                  <Input
+                    id="config-max-turns"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minMaxTurns}
+                    value={numericConfig.maxTurns}
+                    onChange={(e) => updateField("maxTurns", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-territory-win">
+                    Territory Win % (0 = Off, {GAME_CONFIG_LIMITS.minTerritoryWinPercent}–{GAME_CONFIG_LIMITS.maxTerritoryWinPercent})
+                  </Label>
+                  <Input
+                    id="config-territory-win"
+                    type="number"
+                    min={0}
+                    max={GAME_CONFIG_LIMITS.maxTerritoryWinPercent}
+                    value={numericConfig.territoryWinPercent}
+                    onChange={(e) => updateField("territoryWinPercent", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="config-max-actions">
+                    Max Actions / Turn (0 = Unlimited)
+                  </Label>
+                  <Input
+                    id="config-max-actions"
+                    type="number"
+                    min={GAME_CONFIG_LIMITS.minActionsPerTurn}
+                    max={GAME_CONFIG_LIMITS.maxActionsPerTurn}
+                    value={numericConfig.maxActionsPerTurn}
+                    onChange={(e) => updateField("maxActionsPerTurn", e.target.value)}
+                  />
+                </div>
+              </div>
             </div>
           </div>
-        )}
+        </CollapsibleSection>
       </div>
 
       {capacityFull && (

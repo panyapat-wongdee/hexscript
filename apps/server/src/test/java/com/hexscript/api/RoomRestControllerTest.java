@@ -376,7 +376,20 @@ class RoomRestControllerTest {
                         .content(objectMapper.writeValueAsString(new JoinRoomRequest("FullGuest"))))
                 .andExpect(status().isOk());
 
-        // 4th room hits 409 ROOM_CAPACITY_REACHED
+        // 4th and 5th rooms succeed within default 5-room capacity
+        mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                GameMode.ONE_PLAYER_BOT, "SoloTwo", BotDifficulty.NORMAL, null, true))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/rooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateRoomRequest(
+                                GameMode.ONE_PLAYER_BOT, "SoloThree", BotDifficulty.NORMAL, null, true))))
+                .andExpect(status().isCreated());
+
+        // 6th room hits 409 ROOM_CAPACITY_REACHED
         mockMvc.perform(post("/api/rooms")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
@@ -384,12 +397,12 @@ class RoomRestControllerTest {
                 .andExpect(jsonPath("$.status", is(409)))
                 .andExpect(jsonPath("$.error", is("ROOM_CAPACITY_REACHED")));
 
-        // Public browser returns 3/3 rooms sorted with LOBBY first, zero seatTokens
+        // Public browser returns 5/5 rooms sorted with LOBBY first, zero seatTokens
         String browserBody = mockMvc.perform(get("/api/rooms"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.activeCount", is(3)))
-                .andExpect(jsonPath("$.maxRooms", is(3)))
-                .andExpect(jsonPath("$.rooms", hasSize(3)))
+                .andExpect(jsonPath("$.activeCount", is(5)))
+                .andExpect(jsonPath("$.maxRooms", is(5)))
+                .andExpect(jsonPath("$.rooms", hasSize(5)))
                 .andExpect(jsonPath("$.rooms[0].roomId", is(r2.roomId())))
                 .andExpect(jsonPath("$.rooms[0].phase", is("LOBBY")))
                 .andExpect(jsonPath("$.rooms[0].joinedPlayers", is(1)))

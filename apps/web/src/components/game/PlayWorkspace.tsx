@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, BookOpen, Code2, Eye, Loader2, RefreshCw, ScrollText, WifiOff, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, Code2, Eye, Info, Loader2, RefreshCw, ScrollText, WifiOff, X } from "lucide-react";
 import type { StoreApi, UseBoundStore } from "zustand";
 import { ActionFeed } from "@/components/game/ActionFeed";
 import { CockpitTabs } from "@/components/game/CockpitTabs";
@@ -35,6 +35,7 @@ import {
   rematchRoom,
   resignRoom,
 } from "@/lib/api";
+import { formatErrorBanner } from "@/lib/errorMessages";
 import {
   getSfxVolume,
   playSfxCue,
@@ -681,47 +682,61 @@ function RoomContent({
           }}
         />
 
-        {errorBanner && (
-          <div
-            role="alert"
-            data-testid="workspace-error-banner"
-            className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/60 bg-destructive/15 px-3 py-1.5 text-xs text-destructive-foreground"
-          >
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-              <span>
-                {errorBanner.code && (
-                  <span className="mr-1.5 font-mono font-semibold uppercase text-rose-300">
-                    [{errorBanner.code}]
-                  </span>
+        {errorBanner && (() => {
+          const formatted = formatErrorBanner(errorBanner, { phase: room.phase });
+          return (
+            <div
+              role={formatted.severity === "info" ? "status" : "alert"}
+              data-testid="workspace-error-banner"
+              className={cn(
+                "flex shrink-0 items-center justify-between gap-3 border-b px-3 py-1.5 text-xs",
+                formatted.severity === "info"
+                  ? "border-border bg-[var(--surface-panel)] text-muted-foreground"
+                  : formatted.severity === "warning"
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-100"
+                    : "border-destructive/60 bg-destructive/15 text-destructive-foreground"
+              )}
+            >
+              <div className="flex items-center gap-2">
+                {formatted.severity === "info" ? (
+                  <Info className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                ) : (
+                  <AlertTriangle
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0",
+                      formatted.severity === "warning"
+                        ? "text-amber-400"
+                        : "text-rose-400"
+                    )}
+                  />
                 )}
-                {errorBanner.message}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {fatalSessionError && onResetInvalidSession && (
+                <span>{formatted.message}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {fatalSessionError && onResetInvalidSession && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="toolbar"
+                    className="px-2"
+                    onClick={onResetInvalidSession}
+                  >
+                    Clear Local Seat &amp; Rejoin
+                  </Button>
+                )}
                 <Button
                   type="button"
-                  variant="outline"
-                  size="toolbar"
-                  className="px-2"
-                  onClick={onResetInvalidSession}
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={onClearError}
+                  aria-label="Dismiss error"
                 >
-                  Clear Local Seat &amp; Rejoin
+                  <X className="h-3.5 w-3.5" />
                 </Button>
-              )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={onClearError}
-                aria-label="Dismiss error"
-              >
-                <X className="h-3.5 w-3.5" />
-              </Button>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {room.phase === "LOBBY" && (
           <div className="shrink-0 border-b border-border bg-[var(--surface-panel)] px-3 py-2">
@@ -1116,6 +1131,11 @@ export function PlayWorkspace({
   const selectedTile = store((state) => state.selectedTile);
   const highlightedTile = store((state) => state.highlightedTile);
   const activeEmote = store((state) => state.activeEmote);
+  useEffect(() => {
+    if (activeEmote) {
+      playSfxCue("emote", sfxMutedRef.current);
+    }
+  }, [activeEmote]);
 
   const connectRoom = store((state) => state.connectRoom);
   const reconnectRoom = store((state) => state.reconnectRoom);
@@ -1292,9 +1312,7 @@ export function PlayWorkspace({
         }
         const skippedAction = isSkippedOrNonDamagingAction(ev);
         if (ev.type === "SHOOT") {
-          if (!skippedAction) {
-            pickCue("shoot", 5);
-          }
+          pickCue(skippedAction ? "blocked" : "shoot", skippedAction ? 1 : 5);
         } else if (ev.type === "INVEST") {
           if (!skippedAction) {
             pickCue("invest", 2);
@@ -1306,9 +1324,7 @@ export function PlayWorkspace({
         } else if (ev.type === "RELOCATE") {
           pickCue("relocate", 4);
         } else if (ev.type === "MOVE") {
-          if (!skippedAction) {
-            pickCue("move", 1);
-          }
+          pickCue(skippedAction ? "blocked" : "move", 1);
         } else if (ev.type === "DEFEAT") {
           pickCue("defeat", 7);
         } else if (ev.type === "SCRIPT_ERROR") {
@@ -1711,34 +1727,48 @@ export function PlayWorkspace({
             </Badge>
           </div>
 
-          {errorBanner && (
-            <div
-              role="alert"
-              data-testid="workspace-error-banner"
-              className="flex items-start justify-between gap-3 rounded-lg border border-destructive/60 bg-destructive/15 px-4 py-3 text-sm text-destructive-foreground"
-            >
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                <div>
-                  {errorBanner.code && (
-                    <span className="mr-2 font-mono text-xs font-semibold uppercase text-rose-300">
-                      [{errorBanner.code}]
-                    </span>
-                  )}
-                  <span>{errorBanner.message}</span>
-                </div>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={clearError}
-                aria-label="Dismiss error"
+          {errorBanner && (() => {
+            const formatted = formatErrorBanner(errorBanner);
+            return (
+              <div
+                role={formatted.severity === "info" ? "status" : "alert"}
+                data-testid="workspace-error-banner"
+                className={cn(
+                  "flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm",
+                  formatted.severity === "info"
+                    ? "border-border bg-[var(--surface-panel)] text-muted-foreground"
+                    : formatted.severity === "warning"
+                      ? "border-amber-500/40 bg-amber-500/10 text-amber-100"
+                      : "border-destructive/60 bg-destructive/15 text-destructive-foreground"
+                )}
               >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
+                <div className="flex items-start gap-2.5">
+                  {formatted.severity === "info" ? (
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+                  ) : (
+                    <AlertTriangle
+                      className={cn(
+                        "mt-0.5 h-4 w-4 shrink-0",
+                        formatted.severity === "warning"
+                          ? "text-amber-400"
+                          : "text-rose-400"
+                      )}
+                    />
+                  )}
+                  <span>{formatted.message}</span>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={clearError}
+                  aria-label="Dismiss error"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            );
+          })()}
 
           <Card className="border-border bg-[var(--surface-panel)] shadow-none">
             <CardContent
@@ -1884,7 +1914,10 @@ export function PlayWorkspace({
         onStepPlayback={stepPlayback}
         onChangeDraft={setDraftPlan}
         onValidateDraft={() => void validateDraftPlan()}
-        onSubmitPlan={submitPlan}
+        onSubmitPlan={() => {
+          playSfxCue("planSubmit", sfxMutedRef.current);
+          submitPlan();
+        }}
       />
       <ServerWakeupOverlay
         open={wakingUp}

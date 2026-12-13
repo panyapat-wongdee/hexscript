@@ -335,14 +335,20 @@ class RoomManagerTest {
         CreateRoomResponse r3 = manager.createRoom(new CreateRoomRequest(
                 GameMode.TWO_PLAYER_ONLINE, "ActiveHost", null, GameConfig.defaults(), true));
         manager.joinRoom(r3.roomId(), "ActiveGuest");
+        clock.advanceMillis(100L);
+        manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "BotHost2", BotDifficulty.NORMAL, GameConfig.defaults(), true));
+        clock.advanceMillis(100L);
+        manager.createRoom(new CreateRoomRequest(
+                GameMode.ONE_PLAYER_BOT, "BotHost3", BotDifficulty.NORMAL, GameConfig.defaults(), true));
 
         assertThrows(RoomCapacityException.class, () -> manager.createRoom(new CreateRoomRequest(
                 GameMode.ONE_PLAYER_BOT, "Overflow", BotDifficulty.EASY, GameConfig.defaults(), true)));
 
         // listRoomSummaries sorts waiting LOBBY first, then active matches, then GAME_OVER
         RoomBrowserResponse browser = manager.listRoomSummaries();
-        assertEquals(3, browser.activeCount());
-        assertEquals(3, browser.maxRooms());
+        assertEquals(5, browser.activeCount());
+        assertEquals(5, browser.maxRooms());
         assertEquals(r2.roomId(), browser.rooms().get(0).roomId());
         assertEquals(TurnPhase.LOBBY, browser.rooms().get(0).phase());
 
@@ -354,7 +360,7 @@ class RoomManagerTest {
 
         CreateRoomResponse r4 = manager.createRoom(new CreateRoomRequest(
                 GameMode.ONE_PLAYER_BOT, "Replacement", BotDifficulty.HARD, GameConfig.defaults(), true));
-        assertEquals(3, manager.activeSessions().size());
+        assertEquals(5, manager.activeSessions().size());
 
         // Advancing clock past 10m idle lets createRoom auto-evict expired slots immediately even between scheduler ticks
         clock.advanceMillis(600_000L);

@@ -12,16 +12,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowRight,
-  BookOpen,
-  History,
-  Pencil,
-  Puzzle,
-  Trash2,
-  User,
-  X,
-} from "lucide-react";
+import { Swords, BookOpen, History, Pencil, Puzzle, Trash2, User, X, ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -33,9 +24,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreateRoomForm } from "@/components/lobby/CreateRoomForm";
-import { JoinRoomForm } from "@/components/lobby/JoinRoomForm";
 import { RoomBrowser } from "@/components/lobby/RoomBrowser";
 import { ServerWakeupOverlay } from "@/components/lobby/ServerWakeupOverlay";
 import {
@@ -187,7 +176,6 @@ function LobbyHeader({
 export function LobbyClient() {
   const router = useRouter();
   const isClient = useIsClient();
-  const [selectedTab, setSelectedTab] = useState<string | null>(null);
   const [storageVersion, setStorageVersion] = useState(0);
 
   const [nameModalOpen, setNameModalOpen] = useState(false);
@@ -200,6 +188,7 @@ export function LobbyClient() {
   const [browserWaking, setBrowserWaking] = useState(false);
   const [browserError, setBrowserError] = useState<string | null>(null);
   const [busyRoomId, setBusyRoomId] = useState<string | null>(null);
+  const [joinByCodeError, setJoinByCodeError] = useState<string | null>(null);
   const [hasServerResponded, setHasServerResponded] = useState(false);
   const [isPageVisible, setIsPageVisible] = useState<boolean>(() =>
     typeof document === "undefined"
@@ -242,7 +231,6 @@ export function LobbyClient() {
   const wasNameModalOpenRef = useRef(false);
 
   const initialJoinCode = isClient ? readJoinCodeFromUrl() : "";
-  const activeTab = selectedTab ?? (initialJoinCode ? "join" : "create");
 
   const savedPlayerName =
     isClient && storageVersion >= 0 ? loadPlayerName() : null;
@@ -515,9 +503,17 @@ export function LobbyClient() {
     setStorageVersion((prev) => prev + 1);
   }
 
-  async function handleJoinFromBrowser(roomId: string, name: string) {
+  async function handleJoinFromBrowser(
+    roomId: string,
+    name: string,
+    fromCodeForm = false
+  ) {
     setBusyRoomId(roomId);
-    setBrowserError(null);
+    if (fromCodeForm) {
+      setJoinByCodeError(null);
+    } else {
+      setBrowserError(null);
+    }
     const trimmedName = name.trim() || "Commander 2";
     try {
       const joined = await runWithWakeupModal((signal) =>
@@ -532,12 +528,16 @@ export function LobbyClient() {
       });
       router.push(`/play/${joined.roomId}`);
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        setBrowserError("Cancelled while waking up server.");
+      const msg =
+        err instanceof Error && err.name === "AbortError"
+          ? "Cancelled while waking up server."
+          : err instanceof Error
+            ? err.message
+            : "Unable to join room.";
+      if (fromCodeForm) {
+        setJoinByCodeError(msg);
       } else {
-        setBrowserError(
-          err instanceof Error ? err.message : "Unable to join room."
-        );
+        setBrowserError(msg);
       }
       setBusyRoomId(null);
     }
@@ -781,38 +781,10 @@ export function LobbyClient() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-        <div className="rounded-lg border border-border bg-[var(--surface-panel)] p-5 lg:col-span-6">
-          <Tabs value={activeTab} onValueChange={setSelectedTab}>
-            <TabsList className="w-full">
-              <TabsTrigger value="create">Create Room</TabsTrigger>
-              <TabsTrigger value="join">Join Room</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="create" className="pt-3">
-              <CreateRoomForm
-                playerName={playerName}
-                runWithWakeup={runWithWakeupModal}
-                capacityFull={capacityFull}
-                activeCount={browser?.activeCount}
-                maxRooms={browser?.maxRooms}
-                onCapacityReached={() => void refreshRooms(false)}
-              />
-            </TabsContent>
-
-            <TabsContent value="join" className="pt-3">
-              <JoinRoomForm
-                key={initialJoinCode || "manual"}
-                initialRoomId={initialJoinCode}
-                playerName={playerName}
-                runWithWakeup={runWithWakeupModal}
-              />
-            </TabsContent>
-          </Tabs>
-        </div>
-
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-stretch">
         <div className="lg:col-span-6">
           <RoomBrowser
+            key={initialJoinCode || "browser"}
             browser={browser}
             loading={browserLoading}
             waking={browserWaking}
@@ -822,9 +794,15 @@ export function LobbyClient() {
             defaultPlayerName={playerName}
             hideCallsignOverride={Boolean(playerName)}
             clockOffsetMs={clockOffsetMs}
+            initialJoinCode={initialJoinCode}
+            joinError={joinByCodeError}
+            onClearJoinError={() => setJoinByCodeError(null)}
             onRefresh={() => void refreshRooms(true)}
             onJoinRoom={(roomId, name) =>
-              void handleJoinFromBrowser(roomId, name)
+              void handleJoinFromBrowser(roomId, name, false)
+            }
+            onJoinByCode={(roomId, name) =>
+              void handleJoinFromBrowser(roomId, name, true)
             }
             onCloseRoom={(session) => void handleCloseFromBrowser(session)}
             onSpectateRoom={(roomId, name) =>
@@ -832,6 +810,28 @@ export function LobbyClient() {
             }
           />
         </div>
+
+        <Card className="flex h-full flex-col border-border bg-[var(--surface-panel)] shadow-none lg:col-span-6">
+          <CardHeader className="pb-4">
+            <CardTitle className="flex items-center gap-2">
+              <Swords className="h-4 w-4 text-primary" />
+              Create Match
+            </CardTitle>
+            <CardDescription>
+              Configure a solo bot duel or host an online 2-player room.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex-1">
+            <CreateRoomForm
+              playerName={playerName}
+              runWithWakeup={runWithWakeupModal}
+              capacityFull={capacityFull}
+              activeCount={browser?.activeCount}
+              maxRooms={browser?.maxRooms ?? 5}
+              onCapacityReached={() => void refreshRooms(false)}
+            />
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

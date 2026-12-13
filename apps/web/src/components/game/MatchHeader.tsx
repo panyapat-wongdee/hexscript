@@ -636,6 +636,15 @@ export function MatchHeader({
         )}
 
         {!isSpectator &&
+          ((onResign &&
+            (phase === "INIT_PLANNING" ||
+              phase === "EXECUTING" ||
+              phase === "REVISION")) ||
+            onCloseRoom) && (
+            <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+          )}
+
+        {!isSpectator &&
           onResign &&
           (phase === "INIT_PLANNING" ||
             phase === "EXECUTING" ||
@@ -643,11 +652,12 @@ export function MatchHeader({
             <div ref={resignMenuRef} className="relative">
               <Button
                 type="button"
-                variant={confirmingResign ? "destructive" : "ghost"}
+                variant={confirmingResign ? "secondary" : "ghost"}
                 size="icon-sm"
                 className={cn(
-                  !confirmingResign &&
-                    "text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
+                  confirmingResign
+                    ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-500/50"
+                    : "text-amber-400/90 hover:bg-amber-500/15 hover:text-amber-300"
                 )}
                 aria-label="Resign"
                 aria-expanded={confirmingResign}
@@ -666,13 +676,16 @@ export function MatchHeader({
                 <div
                   role="group"
                   aria-label="Confirm resign"
-                  className="absolute right-0 top-full z-40 mt-1.5 flex items-center gap-1 rounded-md border border-border bg-[var(--surface-panel)] p-2 shadow-xl"
+                  className="absolute right-0 top-full z-40 mt-1.5 flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-[var(--surface-panel)] p-2 shadow-xl"
                 >
+                  <span className="whitespace-nowrap px-1 text-[11px] font-medium text-amber-200">
+                    Resign this match?
+                  </span>
                   <Button
                     type="button"
-                    variant="destructive"
+                    variant="secondary"
                     size="toolbar"
-                    className="gap-1 px-2"
+                    className="gap-1 bg-amber-500/20 px-2 text-amber-100 hover:bg-amber-500/30"
                     onClick={() => {
                       setConfirmingResignKey(null);
                       onResign();
@@ -704,7 +717,8 @@ export function MatchHeader({
               variant={confirmingClose ? "destructive" : "ghost"}
               size="icon-sm"
               className={cn(
-                !confirmingClose && "text-muted-foreground hover:text-foreground"
+                !confirmingClose &&
+                  "text-rose-400/85 hover:bg-rose-500/15 hover:text-rose-300"
               )}
               onClick={() => {
                 setConfirmingResignKey(null);
@@ -727,8 +741,11 @@ export function MatchHeader({
               <div
                 role="group"
                 aria-label="Confirm close room"
-                className="absolute right-0 top-full z-40 mt-1.5 flex items-center gap-1 rounded-md border border-border bg-[var(--surface-panel)] p-2 shadow-xl"
+                className="absolute right-0 top-full z-40 mt-1.5 flex items-center gap-1.5 rounded-md border border-rose-500/40 bg-[var(--surface-panel)] p-2 shadow-xl"
               >
+                <span className="whitespace-nowrap px-1 text-[11px] font-medium text-rose-200">
+                  Close room for everyone?
+                </span>
                 <Button
                   type="button"
                   variant="destructive"

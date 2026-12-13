@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PuzzleMissionPicker } from "@/components/puzzles/PuzzleMissionPicker";
 import { PuzzleWorkspace } from "@/components/puzzles/PuzzleWorkspace";
 
 vi.mock("@monaco-editor/react", () => ({
@@ -78,32 +79,18 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     expect(selectorBtn).toHaveTextContent(/Mission 1 — First Expansion/i);
     expect(screen.getByTestId("viewport-notice")).toBeInTheDocument();
 
-    // Open mission selector popover
-    fireEvent.click(selectorBtn);
-    expect(
-      screen.getByRole("option", { name: /Mission 1 — First Expansion/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("option", { name: /Mission 5 — Tactical Duel/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("option", { name: /Mission 10 — Grandmaster Gauntlet/i })
-    ).toBeInTheDocument();
-
-    // Toggle hint popover
-    fireEvent.click(screen.getByRole("button", { name: /show hint/i }));
-    expect(screen.getByTestId("puzzle-hints-panel")).toBeInTheDocument();
-
-    // Switch to Mission 2 and back to Mission 1 via selector popover
-    fireEvent.click(
-      screen.getByRole("option", { name: /Mission 2 — Compound Harvest/i })
-    );
+    // Switch to Mission 2 and back to Mission 1 via Next/Prev buttons
+    fireEvent.click(screen.getByRole("button", { name: /next mission/i }));
     expect(screen.getByTestId("puzzle-mission-selector")).toHaveTextContent(
       "M2/10"
     );
-    fireEvent.click(screen.getByTestId("puzzle-mission-selector"));
-    fireEvent.click(
-      screen.getByRole("option", { name: /Mission 1 — First Expansion/i })
+    fireEvent.click(screen.getByRole("button", { name: /previous mission/i }));
+    expect(screen.getByTestId("puzzle-mission-selector")).toHaveTextContent(
+      "M1/10"
+    );
+    expect(screen.getByRole("link", { name: /all missions/i })).toHaveAttribute(
+      "href",
+      "/puzzles"
     );
 
     // Click Load Outline and then enter Mission 1 full solution and Run Instant
@@ -188,9 +175,8 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     ).toBeInTheDocument();
 
     // A11y checks
-    expect(screen.getByTestId("puzzle-mission-selector")).toHaveAttribute(
-      "aria-expanded",
-      "false"
+    expect(screen.getByTestId("puzzle-mission-selector")).toHaveTextContent(
+      "M1/10"
     );
     const hintBtn = screen.getByRole("button", { name: /show hint/i });
     expect(hintBtn).toHaveAttribute("aria-expanded", "false");
@@ -240,23 +226,32 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     expect(screen.getByRole("button", { name: /pause/i })).toBeInTheDocument();
   });
 
-  it("opens mission selector popover, closes on Escape, and switches Right Pane Code/Log/Ref tabs", () => {
+  it("navigates missions via Next/Prev, closes Hints on Escape, and renders PuzzleMissionPicker", () => {
     render(<PuzzleWorkspace skipLocalMonacoBootstrap={true} />);
 
-    const selector = screen.getByTestId("puzzle-mission-selector");
-    fireEvent.click(selector);
-    expect(selector).toHaveAttribute("aria-expanded", "true");
+    const hintBtn = screen.getByRole("button", { name: /show hint/i });
+    fireEvent.click(hintBtn);
+    expect(screen.getByTestId("puzzle-hints-panel")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(selector).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("puzzle-hints-panel")).not.toBeInTheDocument();
 
-    fireEvent.click(selector);
-    fireEvent.click(
-      screen.getByRole("option", { name: /Mission 2 — Compound Harvest/i })
+    fireEvent.click(screen.getByRole("button", { name: /next mission/i }));
+    expect(screen.getByTestId("puzzle-mission-selector")).toHaveTextContent(
+      /Mission 2 — Compound Harvest/i
     );
-    expect(selector).toHaveTextContent(/Mission 2 — Compound Harvest/i);
 
     fireEvent.click(screen.getByRole("tab", { name: /^ref$/i }));
     expect(screen.getByTestId("hexscript-cheat-sheet")).toBeInTheDocument();
+
+    cleanup();
+    render(<PuzzleMissionPicker />);
+    expect(screen.getByTestId("puzzle-mission-picker")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("puzzle-mission-card-mission-1-first-expansion")
+    ).toHaveAttribute("href", "/puzzles/mission-1-first-expansion");
+    expect(
+      screen.getByTestId("puzzle-mission-card-mission-10-grandmaster-gauntlet")
+    ).toHaveAttribute("href", "/puzzles/mission-10-grandmaster-gauntlet");
   });
 
   it("does not hijack Space key when a button or hex tile has focus", () => {

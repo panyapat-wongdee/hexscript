@@ -775,7 +775,7 @@ describe("PlayWorkspace", () => {
     expect(overlay).toHaveTextContent("3 regions");
     expect(overlay).toHaveTextContent("2 regions");
     expect(
-      screen.getByRole("link", { name: /play again \/ new match/i })
+      screen.getByRole("link", { name: /back to lobby/i })
     ).toHaveAttribute("href", "/");
 
     fireEvent.click(screen.getByRole("button", { name: /inspect board/i }));
@@ -792,9 +792,9 @@ describe("PlayWorkspace", () => {
       />
     );
 
-    expect(screen.getByTestId("game-over-collapsed")).toHaveTextContent(
-      "Victory! — Winner: Commander 1"
-    );
+    const collapsed = screen.getByTestId("game-over-collapsed");
+    expect(collapsed).toHaveTextContent("Victory!");
+    expect(collapsed).toHaveTextContent("Commander 1");
     fireEvent.click(screen.getByRole("button", { name: /show summary/i }));
     expect(onRestore).toHaveBeenCalledTimes(1);
   });
@@ -2000,7 +2000,8 @@ describe("PlayWorkspace", () => {
       );
 
       await waitFor(() => {
-        expect(createOscillator).toHaveBeenCalledTimes(1);
+        // Only the highest-priority "shoot" cue (2 layered oscillators) plays, not move + invest + shoot (5)
+        expect(createOscillator).toHaveBeenCalledTimes(2);
       });
     } finally {
       vi.unstubAllGlobals();

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ReplayWorkspace } from "@/components/replay/ReplayWorkspace";
 import { REPLAY_STORAGE_KEY, saveMatchReplay, type HexScriptReplayV1 } from "@/lib/replay";
@@ -103,7 +103,7 @@ describe("ReplayWorkspace", () => {
   });
 
   it("loads cached replay at cursor 0, resets cursor when playing from end, and rejects malformed JSON imports", async () => {
-    render(<ReplayWorkspace />);
+    render(<ReplayWorkspace initialRoomId="RPLAY9" />);
 
     await waitFor(() => {
       expect(screen.getByText("0/2")).toBeInTheDocument();
@@ -135,7 +135,7 @@ describe("ReplayWorkspace", () => {
     expect(screen.getByText(/invalid replay json file/i)).toBeInTheDocument();
   });
 
-  it("allows selecting another cached replay in history popover without re-fetching initialRoomId", async () => {
+  it("allows selecting another cached replay via Replay Library without re-fetching initialRoomId", async () => {
     const second = { ...makeReplay(), roomId: "OTHER2", recordedAtEpochMs: 2_000 };
     saveMatchReplay(second);
 
@@ -143,9 +143,10 @@ describe("ReplayWorkspace", () => {
     const selector = await screen.findByTestId("replay-history-selector");
     expect(selector).toHaveTextContent("RPLAY9");
 
-    fireEvent.click(selector);
-    const otherBtn = screen.getByRole("button", { name: /^OTHER2\b/i });
-    fireEvent.click(otherBtn);
+    fireEvent.click(screen.getByRole("button", { name: /all replays/i }));
+    const library = await screen.findByTestId("replay-library");
+    const otherCard = within(library).getByTestId("replay-card-OTHER2");
+    fireEvent.click(within(otherCard).getByRole("button", { name: /watch replay/i }));
     await waitFor(() => {
       expect(screen.getByTestId("replay-history-selector")).toHaveTextContent("OTHER2");
     });
@@ -153,7 +154,7 @@ describe("ReplayWorkspace", () => {
 
   it("exposes aria-pressed on speed buttons and ignores Space key when focused on a button", async () => {
     saveMatchReplay(makeReplay());
-    render(<ReplayWorkspace />);
+    render(<ReplayWorkspace initialRoomId="RPLAY9" />);
 
     const x1Btn = await screen.findByRole("button", { name: "X1" });
     const x2Btn = screen.getByRole("button", { name: "X2" });
@@ -179,9 +180,9 @@ describe("ReplayWorkspace", () => {
     };
     saveMatchReplay(emptyReplay);
     saveMatchReplay(biggerReplay);
-    render(<ReplayWorkspace />);
+    render(<ReplayWorkspace initialRoomId="BIG01" />);
 
-    // BIG01 is newest -> select a tile, start playing, then scrub range input
+    // BIG01 is open -> select a tile, start playing, then scrub range input
     const tile55 = await screen.findByRole("button", { name: /Hex row 5, col 5/i });
     fireEvent.click(tile55);
     expect(screen.getByTestId("floating-tile-pill")).toHaveTextContent("(5, 5)");
@@ -194,9 +195,10 @@ describe("ReplayWorkspace", () => {
     fireEvent.change(scrubber, { target: { value: "1" } });
     expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
 
-    // Switch to EMPTY0 (4x4, 0 events): selectedTile resets and Play is disabled
-    fireEvent.click(screen.getByTestId("replay-history-selector"));
-    fireEvent.click(screen.getByRole("button", { name: /^EMPTY0\b/i }));
+    // Switch to EMPTY0 (4x4, 0 events) via Replay Library: selectedTile resets and Play is disabled
+    fireEvent.click(screen.getByRole("button", { name: /all replays/i }));
+    const emptyCard = screen.getByTestId("replay-card-EMPTY0");
+    fireEvent.click(within(emptyCard).getByRole("button", { name: /watch replay/i }));
     expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
     expect(screen.queryByTestId("floating-tile-pill")).not.toBeInTheDocument();
 
@@ -207,7 +209,7 @@ describe("ReplayWorkspace", () => {
 
   it("rejects oversized (>2MB) replay JSON import and formats winReason labels", async () => {
     saveMatchReplay({ ...makeReplay(), winReason: "CITY_CENTER_DESTROYED" });
-    render(<ReplayWorkspace />);
+    render(<ReplayWorkspace initialRoomId="RPLAY9" />);
 
     expect(await screen.findByText("City Center Destroyed")).toBeInTheDocument();
 
@@ -236,7 +238,7 @@ describe("ReplayWorkspace", () => {
     const prevClipboard = navigator.clipboard;
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     try {
-      render(<ReplayWorkspace />);
+      render(<ReplayWorkspace initialRoomId="RPLAY9" />);
       const copyBtn = await screen.findByRole("button", { name: /share link/i });
       fireEvent.click(copyBtn);
       expect(await screen.findByText(/clipboard is unavailable/i)).toBeInTheDocument();
@@ -248,7 +250,7 @@ describe("ReplayWorkspace", () => {
   it("ignores ArrowRight/Space on SVG hex role=button tiles and loads #replay2= on hashchange", async () => {
     const r = makeReplay();
     saveMatchReplay(r);
-    render(<ReplayWorkspace />);
+    render(<ReplayWorkspace initialRoomId="RPLAY9" />);
 
     const tile00 = await screen.findByRole("button", { name: /Hex row 0, col 0/i });
     tile00.focus();
@@ -270,15 +272,16 @@ describe("ReplayWorkspace", () => {
 
   it("displays truncated notice badge only when replay.truncated is true", async () => {
     saveMatchReplay({ ...makeReplay(), roomId: "TRUNC1", truncated: true, recordedAtEpochMs: 5_000 });
-    render(<ReplayWorkspace />);
+    render(<ReplayWorkspace initialRoomId="TRUNC1" />);
 
     expect(await screen.findByTestId("replay-truncated-badge")).toHaveTextContent(
       /truncated/i
     );
 
-    // Switch back to older non-truncated replay (omits truncated field)
-    fireEvent.click(screen.getByTestId("replay-history-selector"));
-    fireEvent.click(screen.getByRole("button", { name: /^RPLAY9\b/i }));
+    // Switch back to older non-truncated replay via Replay Library
+    fireEvent.click(screen.getByRole("button", { name: /all replays/i }));
+    const oldCard = screen.getByTestId("replay-card-RPLAY9");
+    fireEvent.click(within(oldCard).getByRole("button", { name: /watch replay/i }));
     await waitFor(() => {
       expect(screen.queryByTestId("replay-truncated-badge")).not.toBeInTheDocument();
     });

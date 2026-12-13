@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PuzzleWorkspace } from "@/components/puzzles/PuzzleWorkspace";
+import { PuzzleMissionPicker } from "@/components/puzzles/PuzzleMissionPicker";
 
 export const metadata: Metadata = {
   title: "Puzzle Missions",
@@ -10,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function PuzzlesPage() {
-  return <PuzzleWorkspace />;
+  return <PuzzleMissionPicker />;
 }

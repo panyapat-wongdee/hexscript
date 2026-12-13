@@ -12,8 +12,8 @@ import {
 import {
   ArrowLeft,
   BookOpen,
-  CheckCircle2,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Code2,
   Coins,
   Lightbulb,
@@ -102,22 +102,27 @@ function useIsClient(): boolean {
 }
 
 export interface PuzzleWorkspaceProps {
+  initialMissionId?: string;
   skipLocalMonacoBootstrap?: boolean;
 }
 
 export function PuzzleWorkspace({
+  initialMissionId,
   skipLocalMonacoBootstrap = false,
 }: PuzzleWorkspaceProps = {}) {
   const isClient = useIsClient();
-  const [missionIndex, setMissionIndex] = useState(0);
+  const resolvedStartIndex = initialMissionId
+    ? Math.max(0, PUZZLE_MISSIONS.findIndex((m) => m.id === initialMissionId))
+    : 0;
+  const [missionIndex, setMissionIndex] = useState(resolvedStartIndex);
   const mission: PuzzleMission = PUZZLE_MISSIONS[missionIndex];
 
   const [session, setSession] = useState<PuzzleSession>(() =>
-    createPuzzleSession(PUZZLE_MISSIONS[0])
+    createPuzzleSession(PUZZLE_MISSIONS[resolvedStartIndex])
   );
   const sessionRef = useRef<PuzzleSession>(session);
   const [draftPlan, setDraftPlan] = useState<string>(
-    PUZZLE_MISSIONS[0].solutionOutline
+    PUZZLE_MISSIONS[resolvedStartIndex].solutionOutline
   );
   const [selectedTile, setSelectedTile] = useState<HexCoord | null>(null);
   const [highlightedTile, setHighlightedTile] = useState<HexCoord | null>(null);
@@ -157,8 +162,6 @@ export function PuzzleWorkspace({
   };
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
-  const [missionMenuOpen, setMissionMenuOpen] = useState(false);
-  const missionMenuRef = useRef<HTMLDivElement | null>(null);
   const hintMenuRef = useRef<HTMLDivElement | null>(null);
 
   const sfxMutedRef = useRef(sfxMuted);
@@ -185,12 +188,11 @@ export function PuzzleWorkspace({
   }, []);
 
   useEffect(() => {
-    if (!missionMenuOpen && !showHints) {
+    if (!showHints) {
       return;
     }
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setMissionMenuOpen(false);
         setShowHints(false);
       }
     };
@@ -198,14 +200,7 @@ export function PuzzleWorkspace({
       if (!(event.target instanceof Node)) {
         return;
       }
-      if (
-        missionMenuOpen &&
-        missionMenuRef.current &&
-        !missionMenuRef.current.contains(event.target)
-      ) {
-        setMissionMenuOpen(false);
-      }
-      if (showHints && hintMenuRef.current && !hintMenuRef.current.contains(event.target)) {
+      if (hintMenuRef.current && !hintMenuRef.current.contains(event.target)) {
         setShowHints(false);
       }
     };
@@ -215,7 +210,7 @@ export function PuzzleWorkspace({
       window.removeEventListener("keydown", handleKey);
       window.removeEventListener("pointerdown", handlePointer);
     };
-  }, [missionMenuOpen, showHints]);
+  }, [showHints]);
 
   const progress: PuzzleProgressMap = useMemo(() => {
     void progressVersion;
@@ -258,11 +253,11 @@ export function PuzzleWorkspace({
         const skipped = /\bskipped\b|blocked|missed off-grid|^Shot neutral tile\b/i.test(
           ev.message
         );
-        if (ev.type === "SHOOT" && !skipped) pickCue("shoot", 5);
+        if (ev.type === "SHOOT") pickCue(skipped ? "blocked" : "shoot", skipped ? 1 : 5);
         else if (ev.type === "INVEST" && !skipped) pickCue("invest", 2);
         else if (ev.type === "COLLECT" && !skipped) pickCue("collect", 3);
         else if (ev.type === "RELOCATE") pickCue("relocate", 4);
-        else if (ev.type === "MOVE" && !skipped) pickCue("move", 1);
+        else if (ev.type === "MOVE") pickCue(skipped ? "blocked" : "move", 1);
         else if (ev.type === "SCRIPT_ERROR") pickCue("error", 6);
         else if (ev.type === "VICTORY") pickCue("victory", 7);
         else if (ev.type === "DEFEAT") pickCue("defeat", 7);
@@ -428,7 +423,6 @@ export function PuzzleWorkspace({
     setSimulationPreview(null);
     setValidationNotice(null);
     setShowHints(false);
-    setMissionMenuOpen(false);
   }
 
   function handleReset() {
@@ -636,73 +630,56 @@ export function PuzzleWorkspace({
 
             <span className="h-4 w-px bg-border" aria-hidden="true" />
 
-            <div ref={missionMenuRef} className="relative">
+            <Link
+              href="/puzzles"
+              aria-label="All Missions"
+              title="All Missions"
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "toolbar" }),
+                "gap-1 px-2 text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Missions
+            </Link>
+
+            <span className="h-4 w-px bg-border" aria-hidden="true" />
+
+            <div
+              data-testid="puzzle-mission-selector"
+              className="inline-flex h-7 items-center gap-1.5 rounded border border-border/80 bg-[var(--surface-elevated)] px-2.5 text-xs font-medium"
+            >
+              <span className="font-mono text-primary">
+                M{missionIndex + 1}/{PUZZLE_MISSIONS.length}
+              </span>
+              <span className="max-w-[14rem] truncate text-foreground">
+                {mission.title}
+              </span>
+            </div>
+
+            <div className="inline-flex items-center gap-0.5">
               <Button
                 type="button"
-                variant="outline"
-                size="toolbar"
-                data-testid="puzzle-mission-selector"
-                aria-haspopup="listbox"
-                aria-expanded={missionMenuOpen}
-                onClick={() => setMissionMenuOpen((prev) => !prev)}
-                className="gap-1.5 border-border/80 bg-[var(--surface-elevated)] px-2.5 font-medium"
+                variant="ghost"
+                size="icon-sm"
+                disabled={missionIndex <= 0}
+                onClick={() => selectMission(missionIndex - 1)}
+                aria-label="Previous mission"
+                title="Previous mission"
               >
-                <span className="font-mono text-primary">
-                  M{missionIndex + 1}/{PUZZLE_MISSIONS.length}
-                </span>
-                <span className="max-w-[14rem] truncate text-foreground">
-                  {mission.title}
-                </span>
-                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
-
-              {missionMenuOpen && (
-                <div
-                  role="listbox"
-                  aria-label="Puzzle missions"
-                  className="absolute left-0 top-full z-40 mt-1.5 max-h-[70dvh] w-80 space-y-1 overflow-y-auto rounded-md border border-border bg-[var(--surface-panel)] p-1.5 shadow-2xl"
-                >
-                  {PUZZLE_MISSIONS.map((item, idx) => {
-                    const entry = progress[item.id];
-                    const active = idx === missionIndex;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        onClick={() => selectMission(idx)}
-                        className={cn(
-                          "flex w-full flex-col gap-0.5 rounded px-2.5 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          active
-                            ? "bg-primary/15 text-foreground"
-                            : "text-muted-foreground hover:bg-[var(--surface-elevated)] hover:text-foreground"
-                        )}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-foreground">
-                            {item.title}
-                          </span>
-                          {entry?.solved && (
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
-                          )}
-                        </div>
-                        <span className="text-[11px] text-muted-foreground">
-                          {item.subtitle}
-                        </span>
-                        {entry?.solved && (
-                          <span className="font-mono text-[10px] text-emerald-400">
-                            Best: {entry.bestTurns} {entry.bestTurns === 1 ? "turn" : "turns"}
-                            {entry.stars
-                              ? ` · ${"★".repeat(entry.stars)}${"☆".repeat(3 - entry.stars)}`
-                              : ""}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={missionIndex >= PUZZLE_MISSIONS.length - 1}
+                onClick={() => selectMission(missionIndex + 1)}
+                aria-label="Next mission"
+                title="Next mission"
+              >
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
             </div>
 
             <Badge

@@ -109,7 +109,7 @@ describe("RoomBrowser", () => {
     );
 
     // Finished room without local seat shows closing soon label
-    expect(screen.getByText(/finished — closing soon/i)).toBeInTheDocument();
+    expect(screen.getByText(/closing soon/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /refresh rooms/i }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
