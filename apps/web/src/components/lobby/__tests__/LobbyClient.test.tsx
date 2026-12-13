@@ -100,13 +100,13 @@ describe("LobbyClient", () => {
     expect(dialog).toBeInTheDocument();
     const modalInput = within(dialog).getByLabelText(/player name/i);
     await user.clear(modalInput);
-    await user.click(within(dialog).getByRole("button", { name: /save name/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^save$/i }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
       /player name cannot be empty/i
     );
 
     await user.type(modalInput, "Commander Alice");
-    await user.click(within(dialog).getByRole("button", { name: /save name/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^save$/i }));
 
     expect(loadPlayerName()).toBe("Commander Alice");
     expect(screen.getByTestId("active-player-name")).toHaveTextContent(
@@ -768,7 +768,7 @@ describe("LobbyClient", () => {
     const dialog = screen.getByRole("dialog", { name: /change player name/i });
     expect(dialog).toBeInTheDocument();
 
-    const saveBtn = screen.getByRole("button", { name: /save name/i });
+    const saveBtn = screen.getByRole("button", { name: /^save$/i });
     saveBtn.focus();
     fireEvent.keyDown(dialog, { key: "Tab" });
     expect(dialog.contains(document.activeElement)).toBe(true);

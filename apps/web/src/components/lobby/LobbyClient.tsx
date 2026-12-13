@@ -679,7 +679,7 @@ export function LobbyClient() {
                   >
                     Cancel
                   </Button>
-                  <Button type="submit">Save Name</Button>
+                  <Button type="submit">Save</Button>
                 </div>
               </form>
             </CardContent>
