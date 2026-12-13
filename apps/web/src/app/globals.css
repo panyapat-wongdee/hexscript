@@ -93,6 +93,13 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
 
+  code,
+  pre,
+  .font-mono {
+    font-variant-ligatures: none;
+    font-feature-settings: "liga" 0, "calt" 0;
+  }
+
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;

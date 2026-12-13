@@ -169,21 +169,48 @@ const BUILTIN_VARS = [
   { name: "ownedcount", desc: "Total number of tiles you currently own." },
 ] as const;
 
-const OPERATOR_PRECEDENCE = [
-  { level: "1 (Highest)", ops: "( Expr ) · min(a, b) · max(a, b) · abs(a)", notes: "Parentheses and math helpers" },
-  { level: "2", ops: "^", notes: "Power / exponent (right-to-left)" },
-  { level: "3", ops: "!  -", notes: "Logical NOT (1 if <= 0, else 0) and unary negation (-x)" },
+const OPERATOR_PRECEDENCE: readonly {
+  level: string;
+  tag?: string;
+  ops: readonly string[];
+  notes: string;
+}[] = [
+  {
+    level: "1",
+    tag: "Highest",
+    ops: ["( Expr )", "min(a, b)", "max(a, b)", "abs(a)"],
+    notes: "Parentheses and math helpers",
+  },
+  { level: "2", ops: ["^"], notes: "Power / exponent (right-to-left)" },
+  {
+    level: "3",
+    ops: ["!", "-"],
+    notes: "Logical NOT (1 if <= 0, else 0) and unary negation (-x)",
+  },
   {
     level: "4",
-    ops: "*  /  %",
+    ops: ["*", "/", "%"],
     notes: "Multiply, integer divide, remainder (left-to-right)",
   },
-  { level: "5", ops: "+  -", notes: "Add, subtract (left-to-right)" },
-  { level: "6", ops: "<  <=  >  >=", notes: "Relational comparisons (1 or 0)" },
-  { level: "7", ops: "==  !=", notes: "Equality comparisons (1 or 0)" },
-  { level: "8", ops: "&&", notes: "Short-circuit logical AND" },
-  { level: "9 (Lowest)", ops: "||", notes: "Short-circuit logical OR" },
-] as const;
+  { level: "5", ops: ["+", "-"], notes: "Add, subtract (left-to-right)" },
+  {
+    level: "6",
+    ops: ["<", "<=", ">", ">="],
+    notes: "Relational comparisons (1 or 0)",
+  },
+  {
+    level: "7",
+    ops: ["==", "!="],
+    notes: "Equality comparisons (1 or 0)",
+  },
+  { level: "8", ops: ["&&"], notes: "Short-circuit logical AND" },
+  {
+    level: "9",
+    tag: "Lowest",
+    ops: ["||"],
+    notes: "Short-circuit logical OR",
+  },
+];
 
 const GRAMMAR_SPEC = `Plan           := Statement+
 Statement      := Block | IfStatement | WhileStatement | Command
@@ -640,13 +667,27 @@ export default function HowToPlayPage() {
                         <tbody className="divide-y divide-border/60">
                           {OPERATOR_PRECEDENCE.map((row) => (
                             <tr key={row.level}>
-                              <td className="py-2.5 pr-3 font-medium text-foreground">
-                                {row.level}
+                              <td className="whitespace-nowrap py-2.5 pr-3 align-top font-medium text-foreground">
+                                <span>{row.level}</span>
+                                {row.tag && (
+                                  <span className="block text-[10px] font-normal text-muted-foreground">
+                                    ({row.tag})
+                                  </span>
+                                )}
                               </td>
-                              <td className="py-2.5 pr-3 font-mono text-primary">
-                                {row.ops}
+                              <td className="py-2.5 pr-3 align-top">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {row.ops.map((op) => (
+                                    <code
+                                      key={op}
+                                      className="whitespace-nowrap rounded border border-border/70 bg-[var(--surface-canvas)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-primary"
+                                    >
+                                      {op}
+                                    </code>
+                                  ))}
+                                </div>
                               </td>
-                              <td className="py-2.5 text-muted-foreground">
+                              <td className="py-2.5 align-top text-muted-foreground">
                                 {row.notes}
                               </td>
                             </tr>
@@ -706,10 +747,17 @@ export default function HowToPlayPage() {
                           Math Helpers
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className="space-y-1.5 text-xs text-muted-foreground">
-                        <p className="font-mono text-primary">
-                          min(a, b) · max(a, b) · abs(a)
-                        </p>
+                      <CardContent className="space-y-2 text-xs text-muted-foreground">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {["min(a, b)", "max(a, b)", "abs(a)"].map((fn) => (
+                            <code
+                              key={fn}
+                              className="whitespace-nowrap rounded border border-border/70 bg-[var(--surface-canvas)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-primary"
+                            >
+                              {fn}
+                            </code>
+                          ))}
+                        </div>
                         <p className="leading-relaxed">
                           32-bit signed integer helpers for capping investment
                           amounts, clamping values, or measuring deltas.
@@ -749,9 +797,14 @@ export default function HowToPlayPage() {
                     <RadarEncodingDiagram />
 
                     <div className="space-y-1.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
-                      <code className="font-mono font-semibold text-primary">
-                        canmove &lt;dir&gt; · canmove(&lt;expr&gt;)
-                      </code>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <code className="whitespace-nowrap rounded border border-border/70 bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                          canmove &lt;dir&gt;
+                        </code>
+                        <code className="whitespace-nowrap rounded border border-border/70 bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                          canmove(&lt;expr&gt;)
+                        </code>
+                      </div>
                       <p className="leading-relaxed text-muted-foreground">
                         Returns <code>1</code> if the adjacent hex in{" "}
                         <code>&lt;dir&gt;</code> is in-bounds, not an{" "}
@@ -775,9 +828,14 @@ export default function HowToPlayPage() {
                     </div>
 
                     <div className="space-y-1.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
-                      <code className="font-mono font-semibold text-primary">
-                        nearby &lt;dir&gt; · nearby(&lt;expr&gt;)
-                      </code>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <code className="whitespace-nowrap rounded border border-border/70 bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                          nearby &lt;dir&gt;
+                        </code>
+                        <code className="whitespace-nowrap rounded border border-border/70 bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                          nearby(&lt;expr&gt;)
+                        </code>
+                      </div>
                       <p className="leading-relaxed text-muted-foreground">
                         Checks the closest enemy tile along{" "}
                         <code>&lt;dir&gt;</code> (when Fog of War is enabled,

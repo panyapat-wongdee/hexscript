@@ -132,6 +132,9 @@ describe("RoomOverlays (GameOverOverlay)", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(dialog).toHaveAttribute("data-testid", "game-over-overlay");
+    expect(screen.getByRole("group", { name: "Match review actions" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Match decision actions" })).toBeInTheDocument();
+    expect(screen.getByTestId("game-over-actions-divider")).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onDismiss).toHaveBeenCalledTimes(1);

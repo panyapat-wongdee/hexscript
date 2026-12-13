@@ -957,8 +957,12 @@ export function GameOverOverlay({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-[var(--surface-canvas)]/70 px-5 py-3.5">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-col gap-3 border-t border-border bg-[var(--surface-canvas)]/70 px-5 py-3.5 md:flex-row md:items-center md:justify-between">
+          <div
+            role="group"
+            aria-label="Match review actions"
+            className="flex flex-wrap items-center gap-2"
+          >
             <Button
               type="button"
               variant="outline"
@@ -993,7 +997,17 @@ export function GameOverOverlay({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            aria-hidden="true"
+            data-testid="game-over-actions-divider"
+            className="h-px w-full bg-border md:h-6 md:w-px md:shrink-0"
+          />
+
+          <div
+            role="group"
+            aria-label="Match decision actions"
+            className="flex flex-wrap items-center gap-2"
+          >
             {!isSpectator && onCloseRoom && (
               <Button
                 type="button"
