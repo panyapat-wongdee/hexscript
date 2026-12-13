@@ -470,6 +470,7 @@ export function WaitingOpponentBanner({
               type="button"
               size="sm"
               variant="secondary"
+              className="border border-primary/45 bg-primary/15 text-foreground shadow-sm hover:border-primary hover:bg-primary hover:text-primary-foreground"
               disabled={convertingToBot}
               onClick={() => onConvertToBot(selectedBotDifficulty)}
             >

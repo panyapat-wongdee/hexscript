@@ -659,7 +659,7 @@ export default function HowToPlayPage() {
                       <table className="w-full text-left text-xs">
                         <thead>
                           <tr className="border-b border-border text-muted-foreground">
-                            <th scope="col" className="py-2 pr-3 font-medium">Priority</th>
+                            <th scope="col" className="py-2 pr-3 text-center font-medium">Priority</th>
                             <th scope="col" className="py-2 pr-3 font-medium">Operators</th>
                             <th scope="col" className="py-2 font-medium">Notes</th>
                           </tr>
@@ -667,7 +667,7 @@ export default function HowToPlayPage() {
                         <tbody className="divide-y divide-border/60">
                           {OPERATOR_PRECEDENCE.map((row) => (
                             <tr key={row.level}>
-                              <td className="whitespace-nowrap py-2.5 pr-3 align-top font-medium text-foreground">
+                              <td className="whitespace-nowrap py-2.5 pr-3 text-center align-top font-medium text-foreground">
                                 <span>{row.level}</span>
                                 {row.tag && (
                                   <span className="block text-[10px] font-normal text-muted-foreground">
