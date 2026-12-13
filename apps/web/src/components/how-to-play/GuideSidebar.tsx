@@ -87,7 +87,7 @@ export function GuideSidebar({ sections }: GuideSidebarProps) {
     <aside className="sticky top-0 z-20 min-w-0 lg:top-8 lg:self-start">
       <nav
         aria-label="Guide sections"
-        className="rounded-xl border border-border/80 bg-card/95 p-3 shadow-sm lg:p-4"
+        className="rounded-lg border border-border bg-[var(--surface-panel)] p-3 lg:p-4"
       >
         <div className="mb-2 space-y-1.5 lg:mb-3 lg:space-y-2">
           <div className="flex items-center justify-between text-xs">

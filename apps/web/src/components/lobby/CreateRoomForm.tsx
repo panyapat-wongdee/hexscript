@@ -570,7 +570,7 @@ export function CreateRoomForm({
                   "flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   selected
                     ? "border-primary bg-primary/15 text-foreground"
-                    : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                    : "border-border bg-[var(--surface-canvas)] text-muted-foreground hover:text-foreground"
                 )}
               >
                 <span className="text-xs font-semibold">{preset.label}</span>
@@ -599,8 +599,8 @@ export function CreateRoomForm({
             className={cn(
               "flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               mode === "ONE_PLAYER_BOT"
-                ? "border-primary bg-primary/15 text-foreground shadow-xs"
-                : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                ? "border-primary bg-primary/15 text-foreground"
+                : "border-border bg-[var(--surface-canvas)] text-muted-foreground hover:text-foreground"
             )}
           >
             <Bot className="h-4 w-4 text-primary" />
@@ -613,8 +613,8 @@ export function CreateRoomForm({
             className={cn(
               "flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               mode === "TWO_PLAYER_ONLINE"
-                ? "border-primary bg-primary/15 text-foreground shadow-xs"
-                : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                ? "border-primary bg-primary/15 text-foreground"
+                : "border-border bg-[var(--surface-canvas)] text-muted-foreground hover:text-foreground"
             )}
           >
             <Users className="h-4 w-4 text-primary" />
@@ -660,7 +660,7 @@ export function CreateRoomForm({
         </div>
       )}
 
-      <div className="rounded-lg border border-border bg-background/40">
+      <div className="rounded-lg border border-border bg-[var(--surface-canvas)]">
         <button
           type="button"
           aria-expanded={showCustomize}
@@ -711,7 +711,7 @@ export function CreateRoomForm({
                         "rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         selected
                           ? "border-primary bg-primary/15 text-foreground"
-                          : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                          : "border-border bg-[var(--surface-canvas)] text-muted-foreground hover:text-foreground"
                       )}
                     >
                       {option.label}
@@ -722,7 +722,7 @@ export function CreateRoomForm({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-background/40 p-3">
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-[var(--surface-panel)] p-3">
             <div className="space-y-0.5">
               <Label htmlFor="enable-terrain-switch">
                 Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower &amp; Ruins)
@@ -745,7 +745,7 @@ export function CreateRoomForm({
       </div>
 
       {mode === "ONE_PLAYER_BOT" && (
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 p-3.5">
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
           <div className="space-y-0.5">
             <Label htmlFor="fog-of-war-switch">Fog of War (Practice)</Label>
             <p className="text-xs text-muted-foreground">
@@ -836,7 +836,7 @@ export function CreateRoomForm({
         )}
       </div>
 
-      <div className="rounded-lg border border-border bg-background/40">
+      <div className="rounded-lg border border-border bg-[var(--surface-canvas)]">
         <button
           type="button"
           aria-expanded={showAdvanced}

@@ -73,8 +73,7 @@ function renderRoomAction(
           <Button
             type="button"
             variant="outline"
-            size="icon"
-            className="h-8 w-8"
+            size="icon-sm"
             disabled={isBusy}
             aria-label={`Close ${room.roomId}`}
             title="Close Room"
@@ -227,8 +226,7 @@ export function RoomBrowser({
             <Button
               type="button"
               variant="outline"
-              size="icon"
-              className="h-8 w-8"
+              size="icon-sm"
               disabled={loading}
               aria-label="Refresh rooms"
               title="Refresh rooms"
@@ -244,7 +242,7 @@ export function RoomBrowser({
 
       <CardContent className="space-y-4">
         {!hideCallsignOverride && (
-          <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-[var(--surface-canvas)] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
             <Label
               htmlFor="room-browser-callsign"
               className="text-xs font-medium text-muted-foreground"
@@ -298,7 +296,7 @@ export function RoomBrowser({
                 <div
                   key={room.roomId}
                   data-testid={`room-browser-row-${room.roomId}`}
-                  className="flex flex-col gap-3 rounded-lg border border-border/80 bg-background/60 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-lg border border-border/80 bg-[var(--surface-canvas)] p-3.5 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">

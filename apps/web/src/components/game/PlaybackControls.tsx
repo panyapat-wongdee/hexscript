@@ -185,8 +185,8 @@ export function PlaybackControls({
             {onRevisePlan && (
               <Button
                 type="button"
-                size="sm"
-                className="h-7 px-2.5 text-xs tabular-nums"
+                size="toolbar"
+                className="tabular-nums"
                 onClick={() => {
                   setConfirmingDirtyRun(false);
                   onRevisePlan();
@@ -197,9 +197,9 @@ export function PlaybackControls({
             )}
             <Button
               type="button"
-              size="sm"
+              size="toolbar"
               variant="outline"
-              className="h-7 border-amber-500/50 px-2 text-xs text-amber-100 hover:bg-amber-500/20"
+              className="border-amber-500/50 px-2 text-amber-100 hover:bg-amber-500/20"
               onClick={() => {
                 setConfirmingDirtyRun(false);
                 onExecuteTurn();
@@ -209,9 +209,9 @@ export function PlaybackControls({
             </Button>
             <Button
               type="button"
-              size="sm"
+              size="toolbar"
               variant="ghost"
-              className="h-7 px-2 text-xs text-amber-200"
+              className="px-2 text-amber-200"
               onClick={() => setConfirmingDirtyRun(false)}
             >
               Cancel
@@ -302,7 +302,7 @@ export function PlaybackControls({
               <Button
                 key={option.value}
                 type="button"
-                size="sm"
+                size="toolbar"
                 variant={isSelected ? "default" : "ghost"}
                 disabled={!playbackAllowed}
                 aria-pressed={isSelected}

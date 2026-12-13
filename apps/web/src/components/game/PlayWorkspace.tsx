@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, BookOpen, Code2, Eye, Loader2, PanelRightClose, RefreshCw, ScrollText, WifiOff, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, Code2, Eye, Loader2, RefreshCw, ScrollText, WifiOff, X } from "lucide-react";
 import type { StoreApi, UseBoundStore } from "zustand";
 import { ActionFeed } from "@/components/game/ActionFeed";
 import { CockpitTabs } from "@/components/game/CockpitTabs";
@@ -146,6 +146,29 @@ export interface PlayWorkspaceProps {
   onRoomClosed?: () => void;
 }
 
+function readStoredSplitPct(key: string, fallback: number): number {
+  try {
+    const saved = window.localStorage?.getItem(key);
+    if (saved) {
+      const parsed = Number.parseInt(saved, 10);
+      if (Number.isFinite(parsed)) {
+        return Math.min(75, Math.max(35, parsed));
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return fallback;
+}
+
+function writeStoredSplitPct(key: string, pct: number): void {
+  try {
+    window.localStorage?.setItem(key, String(pct));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const emptySubscribe = () => () => {};
 
 function useIsClient(): boolean {
@@ -276,8 +299,24 @@ function RoomContent({
     room.viewerSeat < 0 ? "log" : "code"
   );
   const [editorExpanded, setEditorExpanded] = useState(false);
+  const isClient = useIsClient();
   const [ideHidden, setIdeHidden] = useState(false);
-  const [leftPanePct, setLeftPanePct] = useState(58);
+  const [leftPanePctOverride, setLeftPanePctOverride] = useState<number | null>(null);
+  const leftPanePct =
+    leftPanePctOverride ??
+    (isClient ? readStoredSplitPct("hexscript.cockpit.splitPct", 58) : 58);
+  const setLeftPanePct = (nextOrUpdater: number | ((prev: number) => number)) => {
+    setLeftPanePctOverride((prev) => {
+      const current =
+        prev ?? (isClient ? readStoredSplitPct("hexscript.cockpit.splitPct", 58) : 58);
+      const next =
+        typeof nextOrUpdater === "function" ? nextOrUpdater(current) : nextOrUpdater;
+      const clamped = Math.min(75, Math.max(35, next));
+      writeStoredSplitPct("hexscript.cockpit.splitPct", clamped);
+      return clamped;
+    });
+  };
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const [spaceDirtyGuardOpen, setSpaceDirtyGuardOpen] = useState(false);
   const isSpaceDirtyEligible =
@@ -568,6 +607,7 @@ function RoomContent({
     if (rect.width <= 0) {
       return;
     }
+    setIsDraggingSplit(true);
     const updateFromClientX = (clientX: number) => {
       const pct = ((clientX - rect.left) / rect.width) * 100;
       const clamped = Math.min(75, Math.max(35, Math.round(pct)));
@@ -577,6 +617,7 @@ function RoomContent({
       updateFromClientX(moveEvent.clientX);
     };
     const onPointerUp = () => {
+      setIsDraggingSplit(false);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
     };
@@ -662,8 +703,8 @@ function RoomContent({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
-                  className="h-7 px-2 text-xs"
+                  size="toolbar"
+                  className="px-2"
                   onClick={onResetInvalidSession}
                 >
                   Clear Local Seat &amp; Rejoin
@@ -734,7 +775,8 @@ function RoomContent({
                 : undefined
             }
             className={cn(
-              "flex min-w-0 flex-col transition-[width] duration-150",
+              "flex min-w-0 flex-col",
+              !isDraggingSplit && "transition-[width] duration-150",
               ideHidden
                 ? "w-full"
                 : editorExpanded
@@ -864,22 +906,6 @@ function RoomContent({
               }))}
               activeTab={effectiveRightTab}
               onSelectTab={(id) => setRightTab(id)}
-              rightSlot={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="text-muted-foreground hover:text-foreground"
-                  aria-label="Hide IDE panel"
-                  title="Hide IDE panel (Full Grid)"
-                  onClick={() => {
-                    setEditorExpanded(false);
-                    setIdeHidden(true);
-                  }}
-                >
-                  <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-              }
             />
 
             {effectiveRightTab === "code" && !isSpectator && (
@@ -1714,7 +1740,7 @@ export function PlayWorkspace({
             </div>
           )}
 
-          <Card className="border-border bg-card/90">
+          <Card className="border-border bg-[var(--surface-panel)] shadow-none">
             <CardContent
               role="status"
               className="flex flex-col items-center gap-4 p-8 text-center"

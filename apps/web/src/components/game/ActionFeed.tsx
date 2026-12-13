@@ -116,8 +116,7 @@ export function ActionFeed({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             aria-label={copiedLog ? "Log copied" : "Copy log"}
             title={copiedLog ? "Copied" : "Copy action log"}
             onClick={() => {
@@ -154,10 +153,10 @@ export function ActionFeed({
           <Button
             key={tab}
             type="button"
-            size="sm"
+            size="toolbar"
             variant={filter === tab ? "default" : "ghost"}
             className={cn(
-              "h-7 px-2 text-xs",
+              "px-2",
               filter !== tab && "border border-border/60"
             )}
             aria-pressed={filter === tab}

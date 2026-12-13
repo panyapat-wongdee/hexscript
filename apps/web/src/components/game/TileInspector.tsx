@@ -208,7 +208,7 @@ export function TileInspector({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             className="h-6 w-6"
             onClick={handleCopyCoord}
             aria-label="Copy coordinates"
@@ -270,7 +270,7 @@ export function TileInspector({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             className="h-6 w-6 text-muted-foreground hover:text-foreground"
             onClick={onClose}
             aria-label="Close tile inspector"

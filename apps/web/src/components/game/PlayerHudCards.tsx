@@ -114,7 +114,7 @@ export function PlayerHudCards({
               data-testid={`player-hud-seat-${player.seatIndex}`}
               data-active-turn={isActiveTurn ? "true" : "false"}
               className={cn(
-                "flex min-w-0 flex-col justify-between gap-1 rounded-md border px-2.5 py-1.5 text-xs transition-colors",
+                "@container flex min-w-0 flex-col justify-between gap-1 rounded-md border px-2.5 py-1.5 text-xs transition-colors",
                 isActiveTurn
                   ? "border-primary/50 bg-primary/10 ring-1 ring-primary/30"
                   : "border-border/60 bg-[var(--surface-elevated)]/40",
@@ -314,7 +314,7 @@ export function PlayerHudCards({
                           col: player.cityCenterCol!,
                         })
                       }
-                      className="inline-flex items-center gap-0.5 rounded px-1 text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="hidden items-center gap-0.5 rounded px-1 text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @[220px]:inline-flex"
                       title="Focus City Center on board"
                     >
                       <MapPin className="h-3 w-3" aria-hidden="true" />
@@ -322,7 +322,7 @@ export function PlayerHudCards({
                     </button>
                   ) : centerLabel ? (
                     <span
-                      className="inline-flex items-center gap-0.5 text-muted-foreground"
+                      className="hidden items-center gap-0.5 text-muted-foreground @[220px]:inline-flex"
                       title="City Center coordinates"
                     >
                       <MapPin className="h-3 w-3" aria-hidden="true" />

@@ -79,6 +79,111 @@ function readJoinCodeFromUrl(): string {
   return param ? normalizeRoomId(param) : "";
 }
 
+interface LobbyHeaderProps {
+  playerName: string;
+  hydrated: boolean;
+  joiningQuickPlay?: boolean;
+  changeNameTriggerRef?: React.RefObject<HTMLButtonElement | null>;
+  onOpenNameModal?: () => void;
+  onQuickPlay?: () => void;
+}
+
+function LobbyHeader({
+  playerName,
+  hydrated,
+  joiningQuickPlay = false,
+  changeNameTriggerRef,
+  onOpenNameModal,
+  onQuickPlay,
+}: LobbyHeaderProps) {
+  return (
+    <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+      <div className="flex items-center gap-3">
+        <Image
+          src="/icon.svg"
+          alt="HexScript logo"
+          width={36}
+          height={36}
+          priority
+          className="rounded-md border border-border bg-[var(--surface-panel)] p-0.5"
+        />
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            HexScript
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            Programmable Hex Strategy
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-1.5 rounded-md border border-border bg-[var(--surface-panel)] py-0.5 pl-2.5 pr-1 text-xs">
+          <User className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <span
+            className="font-medium text-foreground"
+            data-testid={hydrated ? "active-player-name" : undefined}
+          >
+            {playerName}
+          </span>
+          {hydrated ? (
+            <Button
+              ref={changeNameTriggerRef}
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={onOpenNameModal}
+              aria-label="Change Name"
+              title="Change callsign"
+            >
+              <Pencil className="h-3 w-3" aria-hidden="true" />
+            </Button>
+          ) : (
+            <span className="inline-flex h-7 w-7 items-center justify-center text-muted-foreground">
+              <Pencil className="h-3 w-3" aria-hidden="true" />
+            </span>
+          )}
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          onClick={onQuickPlay}
+          disabled={!hydrated || joiningQuickPlay}
+        >
+          {joiningQuickPlay ? "Matching..." : "Quick Play (2P)"}
+        </Button>
+        <nav
+          aria-label="Main navigation"
+          className="flex flex-wrap items-center gap-2"
+        >
+          <Link
+            href="/puzzles"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            <Puzzle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            Puzzles
+          </Link>
+          <Link
+            href="/replay"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            Replays
+          </Link>
+          <Link
+            href="/how-to-play"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            How to Play
+          </Link>
+        </nav>
+      </div>
+    </header>
+  );
+}
+
 export function LobbyClient() {
   const router = useRouter();
   const isClient = useIsClient();
@@ -497,61 +602,7 @@ export function LobbyClient() {
   if (!isClient) {
     return (
       <div className="space-y-6">
-        <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-          <div className="flex items-center gap-3">
-            <Image
-              src="/icon.svg"
-              alt="HexScript logo"
-              width={36}
-              height={36}
-              priority
-              className="rounded-md border border-border bg-[var(--surface-panel)] p-0.5"
-            />
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                HexScript
-              </h1>
-              <p className="text-xs text-muted-foreground">
-                Programmable Hex Strategy
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1.5 rounded-md border border-border bg-[var(--surface-panel)] py-0.5 pl-2.5 pr-1 text-xs">
-              <User className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span className="font-medium text-foreground">Commander</span>
-              <span className="inline-flex h-7 w-7 items-center justify-center text-muted-foreground">
-                <Pencil className="h-3 w-3" aria-hidden="true" />
-              </span>
-            </div>
-            <Button type="button" size="sm" disabled>
-              Quick Play (2P)
-            </Button>
-            <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/puzzles"
-                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-              >
-                <Puzzle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                Puzzles
-              </Link>
-              <Link
-                href="/replay"
-                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-              >
-                <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                Replays
-              </Link>
-              <Link
-                href="/how-to-play"
-                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-              >
-                <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                How to Play
-              </Link>
-            </nav>
-          </div>
-        </header>
+        <LobbyHeader playerName="Commander" hydrated={false} />
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="h-72 animate-pulse motion-reduce:animate-none rounded-lg border border-border bg-[var(--surface-panel)] lg:col-span-6" />
           <div className="h-72 animate-pulse motion-reduce:animate-none rounded-lg border border-border bg-[var(--surface-panel)] lg:col-span-6" />
@@ -648,84 +699,14 @@ export function LobbyClient() {
         </div>
       )}
 
-      <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-        <div className="flex items-center gap-3">
-          <Image
-            src="/icon.svg"
-            alt="HexScript logo"
-            width={36}
-            height={36}
-            priority
-            className="rounded-md border border-border bg-[var(--surface-panel)] p-0.5"
-          />
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-              HexScript
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Programmable Hex Strategy
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1.5 rounded-md border border-border bg-[var(--surface-panel)] py-0.5 pl-2.5 pr-1 text-xs">
-            <User className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span
-              className="font-medium text-foreground"
-              data-testid="active-player-name"
-            >
-              {playerName}
-            </span>
-            <Button
-              ref={changeNameTriggerRef}
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-foreground"
-              onClick={handleOpenNameModal}
-              aria-label="Change Name"
-              title="Change callsign"
-            >
-              <Pencil className="h-3 w-3" aria-hidden="true" />
-            </Button>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => void handleQuickPlay()}
-            disabled={joiningQuickPlay}
-          >
-            {joiningQuickPlay ? "Matching..." : "Quick Play (2P)"}
-          </Button>
-          <nav
-            aria-label="Main navigation"
-            className="flex flex-wrap items-center gap-2"
-          >
-            <Link
-              href="/puzzles"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            >
-              <Puzzle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              Puzzles
-            </Link>
-            <Link
-              href="/replay"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            >
-              <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              Replays
-            </Link>
-            <Link
-              href="/how-to-play"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            >
-              <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              How to Play
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <LobbyHeader
+        playerName={playerName}
+        hydrated={true}
+        joiningQuickPlay={joiningQuickPlay}
+        changeNameTriggerRef={changeNameTriggerRef}
+        onOpenNameModal={handleOpenNameModal}
+        onQuickPlay={() => void handleQuickPlay()}
+      />
 
       {quickPlayError && (
         <div
@@ -781,8 +762,8 @@ export function LobbyClient() {
             <Button
               type="button"
               variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-foreground"
               onClick={handleClearRecent}
               aria-label="Clear saved match"
               title="Clear saved match"

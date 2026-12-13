@@ -1666,7 +1666,7 @@ export function HexBoard({
                         cx={toPt.cx}
                         cy={toPt.cy - 10}
                         r={8}
-                        fill="#090d14"
+                        fill="#070a0f"
                         stroke={strokeColor}
                         strokeWidth={1.5}
                       />
@@ -1801,8 +1801,10 @@ export function HexBoard({
       />
 
       {floatingBottomLeft && (
-        <div className="pointer-events-auto absolute bottom-3 left-3 z-20 max-w-[calc(100%-22rem)]">
-          {floatingBottomLeft}
+        <div className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex items-start">
+          <div className="pointer-events-auto max-w-full">
+            {floatingBottomLeft}
+          </div>
         </div>
       )}
 
@@ -1972,8 +1974,7 @@ export function HexBoard({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            size="icon-sm"
             onClick={handleFitHeight}
             aria-label="Fit Height"
             title="Fit grid height to viewport"

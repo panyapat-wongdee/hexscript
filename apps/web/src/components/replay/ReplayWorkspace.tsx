@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -10,6 +10,9 @@ import {
   ChevronRight,
   Code2,
   Download,
+  History,
+  PanelRightClose,
+  PanelRightOpen,
   Pause,
   Play,
   ScrollText,
@@ -61,7 +64,41 @@ function formatWinReason(reason: string): string {
   return WIN_REASON_LABELS[reason] ?? reason;
 }
 
+function readStoredSplitPct(key: string, fallback: number): number {
+  try {
+    const saved = window.localStorage?.getItem(key);
+    if (saved) {
+      const parsed = Number.parseInt(saved, 10);
+      if (Number.isFinite(parsed)) {
+        return Math.min(75, Math.max(35, parsed));
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return fallback;
+}
+
+function writeStoredSplitPct(key: string, pct: number): void {
+  try {
+    window.localStorage?.setItem(key, String(pct));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const emptySubscribe = () => () => {};
+
+function useIsClient(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
+
 export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | null }) {
+  const isClient = useIsClient();
   const [history, setHistory] = useState<HexScriptReplayV1[]>([]);
   const [activeReplay, setActiveReplay] = useState<HexScriptReplayV1 | null>(null);
   const [cursor, setCursor] = useState<number>(0);
@@ -74,7 +111,51 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
   } | null>(null);
   const [rightTab, setRightTab] = useState<"log" | "scripts">("log");
   const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
+  const [panelHidden, setPanelHidden] = useState(false);
+  const [leftPanePctOverride, setLeftPanePctOverride] = useState<number | null>(null);
+  const leftPanePct =
+    leftPanePctOverride ??
+    (isClient ? readStoredSplitPct("hexscript.replay.splitPct", 62) : 62);
+  const setLeftPanePct = (nextOrUpdater: number | ((prev: number) => number)) => {
+    setLeftPanePctOverride((prev) => {
+      const current =
+        prev ?? (isClient ? readStoredSplitPct("hexscript.replay.splitPct", 62) : 62);
+      const next =
+        typeof nextOrUpdater === "function" ? nextOrUpdater(current) : nextOrUpdater;
+      const clamped = Math.min(75, Math.max(35, next));
+      writeStoredSplitPct("hexscript.replay.splitPct", clamped);
+      return clamped;
+    });
+  };
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const historyMenuRef = useRef<HTMLDivElement | null>(null);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSplitPointerDown = (
+    event: React.PointerEvent<HTMLDivElement>
+  ) => {
+    const container = splitContainerRef.current;
+    if (!container) return;
+    event.preventDefault();
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    setIsDraggingSplit(true);
+    const updateFromClientX = (clientX: number) => {
+      const pct = ((clientX - rect.left) / rect.width) * 100;
+      setLeftPanePct(Math.min(75, Math.max(35, Math.round(pct))));
+    };
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      updateFromClientX(moveEvent.clientX);
+    };
+    const onPointerUp = () => {
+      setIsDraggingSplit(false);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -387,12 +468,12 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="toolbar"
                 data-testid="replay-history-selector"
                 aria-expanded={historyMenuOpen}
                 aria-haspopup="listbox"
                 onClick={() => setHistoryMenuOpen((prev) => !prev)}
-                className="h-7 gap-1.5 border-border/80 bg-[var(--surface-elevated)] px-2.5 text-xs font-medium"
+                className="gap-1.5 border-border/80 bg-[var(--surface-elevated)] px-2.5 font-medium"
               >
                 <span className="font-mono text-foreground">
                   {activeReplay ? activeReplay.roomId : "Select Replay"}
@@ -461,8 +542,8 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                           </button>
                           <Button
                             variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 shrink-0"
+                            size="icon-sm"
+                            className="shrink-0"
                             aria-label={`Delete replay ${item.roomId}`}
                             onClick={() => {
                               const next = deleteMatchReplay(itemKey);
@@ -510,13 +591,14 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
 
           <div className="flex items-center gap-1">
             <label
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-border/80 bg-[var(--surface-elevated)] hover:bg-accent focus-within:ring-2 focus-within:ring-ring"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-border/80 bg-[var(--surface-elevated)] hover:bg-accent focus-within:ring-2 focus-within:ring-ring [@media(pointer:coarse)]:min-h-8 [@media(pointer:coarse)]:min-w-8"
               title="Import Replay JSON"
               aria-label="Import JSON"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="sr-only">Import JSON</span>
               <input
+                ref={fileInputRef}
                 type="file"
                 accept="application/json"
                 className="sr-only"
@@ -545,6 +627,25 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 </Button>
               </>
             )}
+            <Button
+              type="button"
+              variant={panelHidden ? "secondary" : "ghost"}
+              size={panelHidden ? "toolbar" : "icon-sm"}
+              className={panelHidden ? "gap-1 px-2" : undefined}
+              aria-label={panelHidden ? "Show Inspector" : "Hide Inspector"}
+              aria-pressed={panelHidden}
+              title={panelHidden ? "Show log & scripts panel" : "Hide log & scripts panel (Full Grid)"}
+              onClick={() => setPanelHidden((prev) => !prev)}
+            >
+              {panelHidden ? (
+                <>
+                  <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  Show Panel
+                </>
+              ) : (
+                <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </Button>
           </div>
         </header>
 
@@ -565,7 +666,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               className="h-6 w-6 shrink-0"
               aria-label="Dismiss status message"
               onClick={() => setStatusMessage(null)}
@@ -592,8 +693,18 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
             </div>
           )}
 
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div className="flex min-w-0 flex-1 flex-col border-r border-border">
+        <div
+          ref={splitContainerRef}
+          className="flex min-h-0 flex-1 overflow-hidden"
+        >
+          <div
+            style={!panelHidden ? { width: `${leftPanePct}%` } : undefined}
+            className={cn(
+              "flex min-w-0 flex-col",
+              !isDraggingSplit && "transition-[width] duration-150",
+              panelHidden ? "w-full" : "shrink-0"
+            )}
+          >
             {activeReplay ? (
               <>
                 <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -729,7 +840,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                         key={sp}
                         type="button"
                         variant={speed === sp ? "default" : "ghost"}
-                        size="sm"
+                        size="toolbar"
                         aria-pressed={speed === sp}
                         aria-label={sp}
                         className={cn(
@@ -745,13 +856,72 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                 </div>
               </>
             ) : (
-              <div className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
-                Select or import a replay to inspect.
+              <div className="flex flex-1 items-center justify-center p-6">
+                <div className="w-full max-w-sm space-y-4 rounded-lg border border-border bg-[var(--surface-panel)] p-6 text-center">
+                  <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-md border border-border bg-[var(--surface-elevated)] text-primary">
+                    <History className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-foreground">
+                      No Match Replay Loaded
+                    </p>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Finish a match to cache it locally, or import an exported HexScript replay JSON file.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      Import Replay JSON
+                    </Button>
+                    <Link
+                      href="/"
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      Back to Lobby
+                    </Link>
+                  </div>
+                </div>
               </div>
             )}
           </div>
 
-          <div className="flex w-[320px] shrink-0 flex-col bg-[var(--surface-panel)] lg:w-[380px]">
+          {!panelHidden && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize workspace panes"
+              aria-valuemin={35}
+              aria-valuemax={75}
+              aria-valuenow={leftPanePct}
+              tabIndex={0}
+              title="Drag to resize · Double-click to reset"
+              onPointerDown={handleSplitPointerDown}
+              onDoubleClick={() => setLeftPanePct(62)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  setLeftPanePct((p) => Math.max(35, p - 3));
+                } else if (e.key === "ArrowRight") {
+                  e.preventDefault();
+                  setLeftPanePct((p) => Math.min(75, p + 3));
+                }
+              }}
+              className="w-1 shrink-0 cursor-col-resize bg-border/80 transition-colors hover:bg-primary/60 focus-visible:bg-primary focus-visible:outline-none"
+            />
+          )}
+
+          <div
+            className={cn(
+              "flex min-w-0 flex-1 flex-col bg-[var(--surface-panel)]",
+              panelHidden && "hidden"
+            )}
+          >
             <CockpitTabs
               ariaLabel="Replay tools"
               idPrefix="replay"

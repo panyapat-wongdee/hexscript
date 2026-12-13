@@ -293,7 +293,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
               { cx: 166, cy: 48, fill: "#083344", stroke: "#67e8f9", label: "TOWER", sub: "R3 VIS" },
               { cx: 220, cy: 78, fill: "#3b0764", stroke: "#d8b4fe", label: "RUIN", sub: "+B$" },
               { cx: 274, cy: 48, fill: "#1e293b", stroke: "#64748b", label: "MTN", sub: "BLOCK" },
-              { cx: 312, cy: 108, fill: "#090d14", stroke: "#334155", label: "FOG", sub: "???" },
+              { cx: 312, cy: 108, fill: "#070a0f", stroke: "#334155", label: "FOG", sub: "???" },
             ].map((hex) => {
               const r = 28;
               const pts = Array.from({ length: 6 }, (_, i) => {
@@ -395,7 +395,7 @@ function StepPreviewDiagram({ stepId }: { stepId: string }) {
               <span className="text-emerald-200">INVEST → Invested 80 at (3, 3)</span>
               <Badge variant="outline" className="border-emerald-400/40 text-[10px] text-emerald-300">(3, 3)</Badge>
             </div>
-            <div className="flex items-center justify-between rounded border border-border/60 bg-card/40 px-2.5 py-1.5">
+            <div className="flex items-center justify-between rounded border border-border/60 bg-[var(--surface-panel)] px-2.5 py-1.5">
               <span className="text-muted-foreground">HIDDEN → Opponent acted in fog of war</span>
               <Badge variant="outline" className="text-[10px]">Fog</Badge>
             </div>

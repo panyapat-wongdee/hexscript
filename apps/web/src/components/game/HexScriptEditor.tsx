@@ -635,8 +635,8 @@ export function HexScriptEditor({
           />
           <Button
             type="submit"
-            size="sm"
-            className="h-7 px-2.5 text-xs"
+            size="toolbar"
+            className="px-2.5"
             disabled={!saveScriptName.trim()}
           >
             Save
@@ -661,7 +661,7 @@ export function HexScriptEditor({
           <span className="truncate">Auto-Play active — pause to revise edits.</span>
           <Button
             type="button"
-            size="sm"
+            size="toolbar"
             variant="outline"
             onClick={onPauseAutoPlay}
             className="h-6 shrink-0 border-amber-500/40 bg-[var(--surface-elevated)] px-2 text-[11px] text-amber-100 hover:bg-amber-500/20"
@@ -825,7 +825,7 @@ export function HexScriptEditor({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
+                  size="icon-sm"
                   onClick={onClearSimulation}
                   aria-label="Clear Preview"
                   title="Clear simulation preview"
@@ -1023,11 +1023,12 @@ export function HexScriptEditor({
           {onSimulate && (
             <Button
               type="button"
-              variant="outline"
+              variant={simulationPreview ? "default" : "outline"}
               size="icon-sm"
               className="h-8 w-8"
               aria-label="Simulate"
-              title="Dry-run simulation"
+              aria-pressed={Boolean(simulationPreview)}
+              title={simulationPreview ? "Re-run dry-run simulation" : "Dry-run simulation"}
               onClick={onSimulate}
               disabled={effectiveReadOnly || phase === "LOBBY" || phase === "EXECUTING"}
             >
@@ -1056,11 +1057,11 @@ export function HexScriptEditor({
             <Button
               type="button"
               variant={phase === "REVISION" && !isDirty ? "outline" : "default"}
-              size="sm"
-              className="h-8 gap-1.5 px-3 text-xs font-semibold"
+              size="toolbar"
+              className="h-8 gap-1.5 px-3 font-semibold"
               onClick={onSubmitPlan}
               disabled={submitDisabled}
-              title={lockNote ?? undefined}
+              title={lockNote ?? (canSubmit ? `${submitLabel} (Ctrl+Enter)` : undefined)}
             >
               <Send className="h-3.5 w-3.5" aria-hidden="true" />
               {submitLabel}

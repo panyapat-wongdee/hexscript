@@ -131,14 +131,14 @@ export const HEXSCRIPT_THEME_DATA: Monaco.editor.IStandaloneThemeData = {
     { token: "identifier", foreground: "e2e8f0" },
   ],
   colors: {
-    "editor.background": "#090d14",
+    "editor.background": "#070a0f",
     "editor.foreground": "#f4f6fb",
-    "editor.lineHighlightBackground": "#111827",
+    "editor.lineHighlightBackground": "#151b24",
     "editorLineNumber.foreground": "#7c8fa8",
     "editorLineNumber.activeForeground": "#2dd4bf",
     "editorCursor.foreground": "#2dd4bf",
     "editor.selectionBackground": "#134e4a99",
-    "editorGutter.background": "#090d14",
+    "editorGutter.background": "#070a0f",
   },
 };
 

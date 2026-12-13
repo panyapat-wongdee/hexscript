@@ -68,6 +68,29 @@ const SPEED_INTERVAL_MS: Record<Exclude<PlaybackSpeed, "INSTANT">, number> = {
   X4: 95,
 };
 
+function readStoredSplitPct(key: string, fallback: number): number {
+  try {
+    const saved = window.localStorage?.getItem(key);
+    if (saved) {
+      const parsed = Number.parseInt(saved, 10);
+      if (Number.isFinite(parsed)) {
+        return Math.min(75, Math.max(35, parsed));
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return fallback;
+}
+
+function writeStoredSplitPct(key: string, pct: number): void {
+  try {
+    window.localStorage?.setItem(key, String(pct));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const emptySubscribe = () => () => {};
 
 function useIsClient(): boolean {
@@ -117,7 +140,22 @@ export function PuzzleWorkspace({
   const [progressVersion, setProgressVersion] = useState(0);
   const [rightTab, setRightTab] = useState<"code" | "log" | "ref">("code");
   const [editorExpanded, setEditorExpanded] = useState(false);
-  const [leftPanePct, setLeftPanePct] = useState(58);
+  const [leftPanePctOverride, setLeftPanePctOverride] = useState<number | null>(null);
+  const leftPanePct =
+    leftPanePctOverride ??
+    (isClient ? readStoredSplitPct("hexscript.cockpit.splitPct", 58) : 58);
+  const setLeftPanePct = (nextOrUpdater: number | ((prev: number) => number)) => {
+    setLeftPanePctOverride((prev) => {
+      const current =
+        prev ?? (isClient ? readStoredSplitPct("hexscript.cockpit.splitPct", 58) : 58);
+      const next =
+        typeof nextOrUpdater === "function" ? nextOrUpdater(current) : nextOrUpdater;
+      const clamped = Math.min(75, Math.max(35, next));
+      writeStoredSplitPct("hexscript.cockpit.splitPct", clamped);
+      return clamped;
+    });
+  };
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const [missionMenuOpen, setMissionMenuOpen] = useState(false);
   const missionMenuRef = useRef<HTMLDivElement | null>(null);
@@ -549,6 +587,7 @@ export function PuzzleWorkspace({
     if (rect.width <= 0) {
       return;
     }
+    setIsDraggingSplit(true);
     const updateFromClientX = (clientX: number) => {
       const pct = ((clientX - rect.left) / rect.width) * 100;
       setLeftPanePct(Math.min(75, Math.max(35, Math.round(pct))));
@@ -557,6 +596,7 @@ export function PuzzleWorkspace({
       updateFromClientX(moveEvent.clientX);
     };
     const onPointerUp = () => {
+      setIsDraggingSplit(false);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
     };
@@ -600,12 +640,12 @@ export function PuzzleWorkspace({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="toolbar"
                 data-testid="puzzle-mission-selector"
                 aria-haspopup="listbox"
                 aria-expanded={missionMenuOpen}
                 onClick={() => setMissionMenuOpen((prev) => !prev)}
-                className="h-7 gap-1.5 border-border/80 bg-[var(--surface-elevated)] px-2.5 text-xs font-medium"
+                className="gap-1.5 border-border/80 bg-[var(--surface-elevated)] px-2.5 font-medium"
               >
                 <span className="font-mono text-primary">
                   M{missionIndex + 1}/{PUZZLE_MISSIONS.length}
@@ -675,23 +715,6 @@ export function PuzzleWorkspace({
           </div>
 
           <div className="flex items-center gap-1.5">
-            <Badge
-              variant="outline"
-              className="h-6 border-border/80 bg-[var(--surface-elevated)] px-2 font-mono text-xs tabular-nums"
-            >
-              Turn {session.realTurn}/{mission.maxTurns}
-            </Badge>
-            <Badge
-              variant="outline"
-              className="h-6 gap-1 border-border/80 bg-[var(--surface-elevated)] px-2 font-mono text-xs tabular-nums"
-              title="Current puzzle budget"
-            >
-              <Coins className="h-3 w-3 text-amber-400" aria-hidden="true" />
-              {viewerPlayer?.budget ?? 0}
-            </Badge>
-
-            <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
-
             <Button
               type="button"
               variant="ghost"
@@ -779,8 +802,8 @@ export function PuzzleWorkspace({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
-                className="h-7 px-2.5 text-xs"
+                size="toolbar"
+                className="px-2.5"
                 onClick={handleReset}
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
@@ -790,8 +813,8 @@ export function PuzzleWorkspace({
                 missionIndex < PUZZLE_MISSIONS.length - 1 && (
                   <Button
                     type="button"
-                    size="sm"
-                    className="h-7 px-2.5 text-xs"
+                    size="toolbar"
+                    className="px-2.5"
                     onClick={() => selectMission(missionIndex + 1)}
                   >
                     Next Mission
@@ -808,7 +831,8 @@ export function PuzzleWorkspace({
           <div
             style={!editorExpanded ? { width: `${leftPanePct}%` } : undefined}
             className={cn(
-              "flex min-w-0 flex-col transition-[width] duration-150",
+              "flex min-w-0 flex-col",
+              !isDraggingSplit && "transition-[width] duration-150",
               editorExpanded ? "w-[35%]" : "shrink-0"
             )}
           >
@@ -928,7 +952,7 @@ export function PuzzleWorkspace({
                     key={opt}
                     type="button"
                     variant={speed === opt ? "default" : "ghost"}
-                    size="sm"
+                    size="toolbar"
                     aria-pressed={speed === opt}
                     aria-label={opt}
                     className={cn(

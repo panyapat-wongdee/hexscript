@@ -239,6 +239,8 @@ export function MatchHeader({
     null
   );
   const emoteMenuRef = useRef<HTMLDivElement | null>(null);
+  const resignMenuRef = useRef<HTMLDivElement | null>(null);
+  const closeMenuRef = useRef<HTMLDivElement | null>(null);
 
   const hasTimedCountdown =
     !unlimitedTimers &&
@@ -308,20 +310,36 @@ export function MatchHeader({
     mode === "TWO_PLAYER_ONLINE" && !isSpectator && Boolean(onSendEmote);
 
   useEffect(() => {
-    if (!emoteOpen) {
+    if (!emoteOpen && !confirmingResign && !confirmingClose) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setEmoteOpen(false);
+        setConfirmingResignKey(null);
+        setConfirmingCloseKey(null);
       }
     };
     const onPointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) {
         return;
       }
-      if (emoteMenuRef.current && !emoteMenuRef.current.contains(event.target)) {
+      if (emoteOpen && emoteMenuRef.current && !emoteMenuRef.current.contains(event.target)) {
         setEmoteOpen(false);
+      }
+      if (
+        confirmingResign &&
+        resignMenuRef.current &&
+        !resignMenuRef.current.contains(event.target)
+      ) {
+        setConfirmingResignKey(null);
+      }
+      if (
+        confirmingClose &&
+        closeMenuRef.current &&
+        !closeMenuRef.current.contains(event.target)
+      ) {
+        setConfirmingCloseKey(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -330,7 +348,7 @@ export function MatchHeader({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [emoteOpen]);
+  }, [emoteOpen, confirmingResign, confirmingClose]);
 
   return (
     <header
@@ -490,8 +508,8 @@ export function MatchHeader({
             <Button
               type="button"
               variant="outline"
-              size="sm"
-              className="h-7 gap-1 px-2 text-xs"
+              size="toolbar"
+              className="gap-1 px-2"
               onClick={onReconnect}
               aria-label="Reconnect"
               title="Reconnect"
@@ -540,8 +558,8 @@ export function MatchHeader({
                     key={preset.emote}
                     type="button"
                     variant="outline"
-                    size="sm"
-                    className="h-7 flex-1 px-2 text-[11px]"
+                    size="toolbar"
+                    className="flex-1 px-2 text-[11px]"
                     disabled={emoteCooldownActive}
                     aria-label={`Emote ${preset.emote}`}
                     onClick={() => {
@@ -621,93 +639,82 @@ export function MatchHeader({
           onResign &&
           (phase === "INIT_PLANNING" ||
             phase === "EXECUTING" ||
-            phase === "REVISION") &&
-          (confirmingResign ? (
-            <div className="flex items-center gap-1">
+            phase === "REVISION") && (
+            <div ref={resignMenuRef} className="relative">
               <Button
                 type="button"
-                variant="destructive"
-                size="sm"
-                className="h-7 gap-1 px-2 text-xs"
-                onClick={() => {
-                  setConfirmingResignKey(null);
-                  onResign();
-                }}
-                disabled={resigning}
-              >
-                {resigning && <Loader2 className="h-3 w-3 animate-spin" />}
-                Confirm Resign
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={() => setConfirmingResignKey(null)}
-                disabled={resigning}
-              >
-                Cancel
-              </Button>
-            </div>
-          ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
-              aria-label="Resign"
-              title="Resign match"
-              onClick={() => {
-                setConfirmingCloseKey(null);
-                setConfirmingResignKey(resignContextKey);
-              }}
-              disabled={resigning}
-            >
-              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          ))}
-
-        {!isSpectator &&
-          onCloseRoom &&
-          (confirmingClose ? (
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                className="h-7 gap-1 px-2 text-xs"
+                variant={confirmingResign ? "destructive" : "ghost"}
+                size="icon-sm"
+                className={cn(
+                  !confirmingResign &&
+                    "text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
+                )}
+                aria-label="Resign"
+                aria-expanded={confirmingResign}
+                title="Resign match"
                 onClick={() => {
                   setConfirmingCloseKey(null);
-                  onCloseRoom();
+                  setConfirmingResignKey(
+                    confirmingResign ? null : resignContextKey
+                  );
                 }}
-                disabled={closingRoom}
+                disabled={resigning}
               >
-                {closingRoom && <Loader2 className="h-3 w-3 animate-spin" />}
-                Confirm Close
+                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={() => setConfirmingCloseKey(null)}
-                disabled={closingRoom}
-              >
-                Cancel
-              </Button>
+              {confirmingResign && (
+                <div
+                  role="group"
+                  aria-label="Confirm resign"
+                  className="absolute right-0 top-full z-40 mt-1.5 flex items-center gap-1 rounded-md border border-border bg-[var(--surface-panel)] p-2 shadow-xl"
+                >
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="toolbar"
+                    className="gap-1 px-2"
+                    onClick={() => {
+                      setConfirmingResignKey(null);
+                      onResign();
+                    }}
+                    disabled={resigning}
+                  >
+                    {resigning && <Loader2 className="h-3 w-3 animate-spin" />}
+                    Confirm Resign
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="toolbar"
+                    className="px-2"
+                    onClick={() => setConfirmingResignKey(null)}
+                    disabled={resigning}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              )}
             </div>
-          ) : (
+          )}
+
+        {!isSpectator && onCloseRoom && (
+          <div ref={closeMenuRef} className="relative">
             <Button
               type="button"
-              variant="ghost"
+              variant={confirmingClose ? "destructive" : "ghost"}
               size="icon-sm"
-              className="text-muted-foreground hover:text-foreground"
+              className={cn(
+                !confirmingClose && "text-muted-foreground hover:text-foreground"
+              )}
               onClick={() => {
                 setConfirmingResignKey(null);
-                setConfirmingCloseKey(resignContextKey);
+                setConfirmingCloseKey(
+                  confirmingClose ? null : resignContextKey
+                );
               }}
               disabled={closingRoom}
               aria-label="Close room"
+              aria-expanded={confirmingClose}
               title="Close room immediately"
             >
               {closingRoom ? (
@@ -716,7 +723,40 @@ export function MatchHeader({
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               )}
             </Button>
-          ))}
+            {confirmingClose && (
+              <div
+                role="group"
+                aria-label="Confirm close room"
+                className="absolute right-0 top-full z-40 mt-1.5 flex items-center gap-1 rounded-md border border-border bg-[var(--surface-panel)] p-2 shadow-xl"
+              >
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="toolbar"
+                  className="gap-1 px-2"
+                  onClick={() => {
+                    setConfirmingCloseKey(null);
+                    onCloseRoom();
+                  }}
+                  disabled={closingRoom}
+                >
+                  {closingRoom && <Loader2 className="h-3 w-3 animate-spin" />}
+                  Confirm Close
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="toolbar"
+                  className="px-2"
+                  onClick={() => setConfirmingCloseKey(null)}
+                  disabled={closingRoom}
+                >
+                  Cancel
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </header>
   );
