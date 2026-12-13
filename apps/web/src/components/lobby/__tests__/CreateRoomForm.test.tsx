@@ -49,7 +49,7 @@ describe("CreateRoomForm terrain and fog toggles", () => {
       name: /fog of war \(practice\)/i,
     });
     const terrainSwitch = screen.getByRole("switch", {
-      name: /map terrain \(gold veins, obstacles/i,
+      name: /^map terrain$/i,
     });
 
     expect(fogSwitch).toHaveAttribute("aria-checked", "false");
@@ -71,7 +71,7 @@ describe("CreateRoomForm terrain and fog toggles", () => {
     ).toBeNull();
     expect(
       screen.getByRole("switch", {
-        name: /map terrain \(gold veins, obstacles/i,
+        name: /^map terrain$/i,
       })
     ).toBeInTheDocument();
 
@@ -99,7 +99,7 @@ describe("CreateRoomForm terrain and fog toggles", () => {
     fireEvent.click(screen.getByRole("button", { name: /customize match/i }));
     fireEvent.click(
       screen.getByRole("switch", {
-        name: /map terrain \(gold veins, obstacles/i,
+        name: /^map terrain$/i,
       })
     );
     expect(screen.getByText("Custom")).toBeInTheDocument();

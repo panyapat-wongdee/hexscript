@@ -390,118 +390,131 @@ export function RoomBrowser({
           </div>
         )}
 
-        {!loading && !error && !waking && rooms.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-[var(--surface-canvas)]/50 px-4 py-10 text-center">
-            <Server className="h-6 w-6 text-muted-foreground/60" aria-hidden="true" />
-            <p className="text-sm font-medium text-foreground">
-              No Active Rooms
-            </p>
-            <p className="max-w-xs text-xs text-muted-foreground">
-              Launch a new match on the right or enter a friend&apos;s room code above to join.
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-1 flex-col gap-2.5">
-            {rooms.map((room) => {
-              const savedSession = savedSessions[room.roomId];
-              const phaseMeta = getPhaseDisplay(room.phase);
-              return (
-                <div
-                  key={room.roomId}
-                  data-testid={`room-browser-row-${room.roomId}`}
-                  className="flex flex-col gap-2.5 rounded-lg border border-border/80 bg-[var(--surface-canvas)] p-3.5 transition-colors hover:border-border sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge
-                        variant="outline"
-                        className="font-mono font-semibold tracking-wider"
-                      >
-                        {room.roomId}
-                      </Badge>
-                      <Badge
-                        variant="outline"
-                        className={cn("gap-1.5 text-[11px]", phaseMeta.badgeClass)}
-                      >
-                        <span
-                          className={cn("h-1.5 w-1.5 rounded-full", phaseMeta.dotClass)}
-                          aria-hidden="true"
-                        />
-                        {phaseMeta.label}
-                      </Badge>
-                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                        {room.mode === "ONE_PLAYER_BOT" ? (
-                          <>
-                            <Bot className="h-3 w-3 text-primary" aria-hidden="true" />
-                            1P vs Bot
-                            {room.botDifficulty
-                              ? ` (${room.botDifficulty.charAt(0).toUpperCase()}${room.botDifficulty.slice(1).toLowerCase()})`
-                              : ""}
-                          </>
-                        ) : (
-                          <>
-                            <Users className="h-3 w-3 text-primary" aria-hidden="true" />
-                            2P Online
-                          </>
+        <div className="flex items-center gap-3" aria-hidden="true">
+          <span className="h-px flex-1 bg-border/80" />
+          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Open &amp; Live Rooms
+          </span>
+          <span className="h-px flex-1 bg-border/80" />
+        </div>
+
+        <div
+          data-testid="room-browser-list"
+          className="flex flex-1 flex-col overflow-hidden rounded-lg border border-border bg-[var(--surface-canvas)]"
+        >
+          {!loading && !error && !waking && rooms.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-10 text-center">
+              <Server className="h-6 w-6 text-muted-foreground/60" aria-hidden="true" />
+              <p className="text-sm font-medium text-foreground">
+                No Active Rooms
+              </p>
+              <p className="max-w-xs text-xs text-muted-foreground">
+                Launch a new match on the right or enter a friend&apos;s room code above to join.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-border/70">
+              {rooms.map((room) => {
+                const savedSession = savedSessions[room.roomId];
+                const phaseMeta = getPhaseDisplay(room.phase);
+                return (
+                  <div
+                    key={room.roomId}
+                    data-testid={`room-browser-row-${room.roomId}`}
+                    className="flex flex-col gap-2.5 px-3.5 py-3 transition-colors hover:bg-[var(--surface-elevated)]/60 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                          variant="outline"
+                          className="font-mono font-semibold tracking-wider"
+                        >
+                          {room.roomId}
+                        </Badge>
+                        <Badge
+                          variant="outline"
+                          className={cn("gap-1.5 text-[11px]", phaseMeta.badgeClass)}
+                        >
+                          <span
+                            className={cn("h-1.5 w-1.5 rounded-full", phaseMeta.dotClass)}
+                            aria-hidden="true"
+                          />
+                          {phaseMeta.label}
+                        </Badge>
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                          {room.mode === "ONE_PLAYER_BOT" ? (
+                            <>
+                              <Bot className="h-3 w-3 text-primary" aria-hidden="true" />
+                              1P vs Bot
+                              {room.botDifficulty
+                                ? ` (${room.botDifficulty.charAt(0).toUpperCase()}${room.botDifficulty.slice(1).toLowerCase()})`
+                                : ""}
+                            </>
+                          ) : (
+                            <>
+                              <Users className="h-3 w-3 text-primary" aria-hidden="true" />
+                              2P Online
+                            </>
+                          )}
+                        </span>
+                        {(room.spectatorCount ?? 0) > 0 && (
+                          <Badge
+                            variant="outline"
+                            className="gap-1 border-sky-500/40 bg-sky-500/10 text-[11px] text-sky-300"
+                          >
+                            <Eye className="h-3 w-3" />
+                            {room.spectatorCount} watching
+                          </Badge>
                         )}
-                      </span>
-                      {(room.spectatorCount ?? 0) > 0 && (
-                        <Badge
-                          variant="outline"
-                          className="gap-1 border-sky-500/40 bg-sky-500/10 text-[11px] text-sky-300"
-                        >
-                          <Eye className="h-3 w-3" />
-                          {room.spectatorCount} watching
-                        </Badge>
-                      )}
-                      {room.evictionDeadlineEpochMs != null && (
-                        <Badge
-                          variant="outline"
-                          className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono text-[11px] tabular-nums text-amber-200"
-                        >
-                          <Clock className="h-3 w-3" />
-                          {room.evictionDeadlineEpochMs - nowMs <= 0
-                            ? "Closing..."
-                            : `Closes in ${formatRemainingMs(
-                                room.evictionDeadlineEpochMs - nowMs
-                              )}`}
-                        </Badge>
-                      )}
+                        {room.evictionDeadlineEpochMs != null && (
+                          <Badge
+                            variant="outline"
+                            className="gap-1 border-amber-500/50 bg-amber-500/15 font-mono text-[11px] tabular-nums text-amber-200"
+                          >
+                            <Clock className="h-3 w-3" />
+                            {room.evictionDeadlineEpochMs - nowMs <= 0
+                              ? "Closing..."
+                              : `Closes in ${formatRemainingMs(
+                                  room.evictionDeadlineEpochMs - nowMs
+                                )}`}
+                          </Badge>
+                        )}
+                      </div>
+
+                      <p className="truncate text-xs tabular-nums text-muted-foreground">
+                        <span className="font-medium text-foreground">
+                          {room.hostName ?? "Player 1"}
+                        </span>
+                        {" vs "}
+                        <span className="font-medium text-foreground">
+                          {room.guestName ?? "Open Seat"}
+                        </span>
+                        {" · "}
+                        {room.joinedPlayers}/{room.maxPlayers} seats
+                        {" · "}
+                        {room.rows}×{room.cols}
+                        {" · "}
+                        Turn {room.realTurn}
+                      </p>
                     </div>
 
-                    <p className="truncate text-xs tabular-nums text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        {room.hostName ?? "Player 1"}
-                      </span>
-                      {" vs "}
-                      <span className="font-medium text-foreground">
-                        {room.guestName ?? "Open Seat"}
-                      </span>
-                      {" · "}
-                      {room.joinedPlayers}/{room.maxPlayers} seats
-                      {" · "}
-                      {room.rows}×{room.cols}
-                      {" · "}
-                      Turn {room.realTurn}
-                    </p>
+                    <div className="shrink-0">
+                      {renderRoomAction(
+                        room,
+                        savedSession,
+                        busyRoomId,
+                        joinCallsign.trim() || defaultPlayerName || "Commander 2",
+                        onJoinRoom,
+                        onCloseRoom,
+                        onSpectateRoom
+                      )}
+                    </div>
                   </div>
-
-                  <div className="shrink-0">
-                    {renderRoomAction(
-                      room,
-                      savedSession,
-                      busyRoomId,
-                      joinCallsign.trim() || defaultPlayerName || "Commander 2",
-                      onJoinRoom,
-                      onCloseRoom,
-                      onSpectateRoom
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         <p className="mt-auto flex items-center gap-1.5 border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
           <Clock className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />

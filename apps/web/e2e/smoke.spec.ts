@@ -35,7 +35,7 @@ test.describe("HexScript Browser E2E Smoke Suite", () => {
       await expect(
         page
           .getByTestId("header-turn-counters")
-          .filter({ hasText: /T[2-9]|T\d{2}/ })
+          .filter({ hasText: /Turn [2-9]|Turn \d{2}/ })
           .or(page.getByTestId("game-over-overlay"))
           .first()
       ).toBeVisible({ timeout: 20_000 });

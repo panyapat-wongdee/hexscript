@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { ReplayWorkspace } from "@/components/replay/ReplayWorkspace";
 
 export const metadata: Metadata = {
@@ -16,6 +17,10 @@ export default async function ReplayPage({
   searchParams: Promise<{ roomId?: string }>;
 }) {
   const params = await searchParams;
+  const legacyRoomId = params.roomId?.trim().toUpperCase();
+  if (legacyRoomId) {
+    redirect(`/replay/${encodeURIComponent(legacyRoomId)}`);
+  }
   return (
     <Suspense
       fallback={

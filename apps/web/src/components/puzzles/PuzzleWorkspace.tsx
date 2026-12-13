@@ -33,7 +33,6 @@ import { HexScriptCheatSheet } from "@/components/game/HexScriptCheatSheet";
 import { HexScriptEditor } from "@/components/game/HexScriptEditor";
 import { TileInspector } from "@/components/game/TileInspector";
 import { VolumePopover } from "@/components/game/VolumePopover";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ViewportNotice } from "@/components/ui/viewport-notice";
 import type { HexCoord } from "@/lib/hexGeometry";
@@ -50,11 +49,9 @@ import {
   type PuzzleSession,
 } from "@/lib/puzzleEngine";
 import {
-  loadPuzzleProgress,
   PUZZLE_MISSIONS,
   savePuzzleCompletion,
   type PuzzleMission,
-  type PuzzleProgressMap,
 } from "@/lib/puzzles";
 import {
   simulateTurnPreview,
@@ -143,7 +140,6 @@ export function PuzzleWorkspace({
   const sfxVolume = sfxVolumeOverride ?? (isClient ? getSfxVolume() : 0.7);
   const [followAction, setFollowAction] = useState(true);
   const [vfxEffects, setVfxEffects] = useState<BoardVfxEffect[]>([]);
-  const [progressVersion, setProgressVersion] = useState(0);
   const [rightTab, setRightTab] = useState<"code" | "log" | "ref">("code");
   const [editorExpanded, setEditorExpanded] = useState(false);
   const [leftPanePctOverride, setLeftPanePctOverride] = useState<number | null>(null);
@@ -212,11 +208,6 @@ export function PuzzleWorkspace({
       window.removeEventListener("pointerdown", handlePointer);
     };
   }, [showHints]);
-
-  const progress: PuzzleProgressMap = useMemo(() => {
-    void progressVersion;
-    return isClient ? loadPuzzleProgress() : {};
-  }, [isClient, progressVersion]);
 
   const roomView = useMemo(() => toRoomViewResponse(session), [session]);
   const diagnostics = useMemo(
@@ -315,7 +306,6 @@ export function PuzzleWorkspace({
       if (next.outcome === "VICTORY") {
         const turnsUsed = Math.max(1, next.realTurn);
         savePuzzleCompletion(mission.id, turnsUsed);
-        setProgressVersion((v) => v + 1);
         setAutoRunning(false);
       } else if (next.outcome === "FAILED") {
         setAutoRunning(false);
@@ -547,7 +537,6 @@ export function PuzzleWorkspace({
     setSimulationPreview(preview);
   }
 
-  const solvedCount = PUZZLE_MISSIONS.filter((m) => progress[m.id]?.solved).length;
   const viewerPlayer = roomView.players[0];
   const crewTile =
     viewerPlayer && viewerPlayer.crewRow !== null && viewerPlayer.crewCol !== null
@@ -654,48 +643,41 @@ export function PuzzleWorkspace({
 
             <div
               data-testid="puzzle-mission-selector"
-              className="inline-flex h-7 items-center gap-1.5 rounded border border-border/80 bg-[var(--surface-elevated)] px-2.5 text-xs font-medium"
+              className="inline-flex min-w-0 items-center gap-2"
             >
-              <span className="font-mono text-primary">
-                M{missionIndex + 1}/{PUZZLE_MISSIONS.length}
-              </span>
-              <span className="max-w-[14rem] truncate text-foreground">
+              <div className="inline-flex h-7 shrink-0 items-center rounded border border-border/80 bg-[var(--surface-elevated)] p-0.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="h-6 w-6"
+                  disabled={missionIndex <= 0}
+                  onClick={() => selectMission(missionIndex - 1)}
+                  aria-label="Previous mission"
+                  title="Previous mission"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+                <span className="w-[6rem] text-center font-mono text-[11px] font-semibold tabular-nums text-primary">
+                  Mission {missionIndex + 1} / {PUZZLE_MISSIONS.length}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="h-6 w-6"
+                  disabled={missionIndex >= PUZZLE_MISSIONS.length - 1}
+                  onClick={() => selectMission(missionIndex + 1)}
+                  aria-label="Next mission"
+                  title="Next mission"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </div>
+              <span className="truncate text-xs font-medium text-foreground">
                 {mission.title.replace(/^Mission \d+\s+—\s+/, "")}
               </span>
             </div>
-
-            <div className="inline-flex items-center gap-0.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                disabled={missionIndex <= 0}
-                onClick={() => selectMission(missionIndex - 1)}
-                aria-label="Previous mission"
-                title="Previous mission"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                disabled={missionIndex >= PUZZLE_MISSIONS.length - 1}
-                onClick={() => selectMission(missionIndex + 1)}
-                aria-label="Next mission"
-                title="Next mission"
-              >
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-            </div>
-
-            <Badge
-              variant="outline"
-              className="h-5 px-1.5 font-mono text-[10px] tabular-nums text-muted-foreground"
-              title="Missions solved"
-            >
-              {solvedCount}/{PUZZLE_MISSIONS.length}
-            </Badge>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -841,7 +823,7 @@ export function PuzzleWorkspace({
                   </>
                 )}
                 <span>
-                  T{session.realTurn}/{mission.maxTurns}
+                  Turn {session.realTurn}/{mission.maxTurns}
                 </span>
               </div>
             </div>

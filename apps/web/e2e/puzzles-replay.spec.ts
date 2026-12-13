@@ -20,6 +20,8 @@ test.describe("HexScript Puzzles, Replay & Error Recovery E2E", () => {
     await expect(page.getByTestId("puzzle-outcome-banner")).toContainText(/solved|victory/i, {
       timeout: 15_000,
     });
+    await page.getByRole("link", { name: /all missions/i }).click();
+    await page.waitForURL("/puzzles", { timeout: 10_000 });
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTitle("Missions solved")).toHaveText("1/10", { timeout: 10_000 });
 

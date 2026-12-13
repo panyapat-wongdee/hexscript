@@ -39,7 +39,6 @@ export function PuzzleMissionPicker() {
     0
   );
   const maxStars = PUZZLE_MISSIONS.length * 3;
-  const progressPct = Math.round((solvedCount / PUZZLE_MISSIONS.length) * 100);
 
   return (
     <div className="min-h-dvh bg-[var(--surface-canvas)]">
@@ -115,15 +114,6 @@ export function PuzzleMissionPicker() {
           </div>
         </header>
 
-        <div className="space-y-1.5">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-panel)]">
-            <div
-              className="h-full rounded-full bg-primary transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        </div>
-
         <div className="grid gap-4 md:grid-cols-2">
           {PUZZLE_MISSIONS.map((mission, idx) => {
             const entry = progress[mission.id];
@@ -144,33 +134,41 @@ export function PuzzleMissionPicker() {
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <Badge
                         variant="outline"
-                        className="shrink-0 font-mono text-[11px] text-primary"
+                        className="shrink-0 border-primary/40 bg-primary/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-primary"
                       >
                         M{idx + 1}
                       </Badge>
-                      <h2 className="truncate text-sm font-semibold text-foreground group-hover:text-primary">
+                      <h2 className="truncate text-base font-semibold text-foreground group-hover:text-primary">
                         {mission.title.replace(/^Mission \d+\s+—\s+/, "")}
                       </h2>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-2">
                       {solved && (
                         <CheckCircle2
-                          className="h-4 w-4 text-emerald-400"
+                          className="h-4.5 w-4.5 text-emerald-400"
                           aria-label="Solved"
                         />
                       )}
                       <span
-                        className="font-mono text-xs tracking-wider text-amber-400"
+                        className="inline-flex items-center gap-0.5"
                         aria-label={`${stars} of 3 stars`}
                       >
-                        {"★".repeat(stars)}
-                        <span className="text-muted-foreground/40">
-                          {"☆".repeat(3 - stars)}
-                        </span>
+                        {[0, 1, 2].map((starIdx) => (
+                          <Star
+                            key={starIdx}
+                            className={cn(
+                              "h-4.5 w-4.5",
+                              starIdx < stars
+                                ? "fill-amber-400 text-amber-400"
+                                : "text-muted-foreground/35"
+                            )}
+                            aria-hidden="true"
+                          />
+                        ))}
                       </span>
                     </div>
                   </div>
@@ -183,30 +181,30 @@ export function PuzzleMissionPicker() {
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-[11px]">
-                  <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
                     {mission.fogOfWar && (
-                      <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
-                        <EyeOff className="h-2.5 w-2.5" aria-hidden="true" />
+                      <Badge variant="outline" className="h-6 gap-1.5 px-2.5 text-xs font-medium">
+                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
                         Fog
                       </Badge>
                     )}
                     {mission.specialTiles.length > 0 && (
-                      <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
-                        <Mountain className="h-2.5 w-2.5" aria-hidden="true" />
+                      <Badge variant="outline" className="h-6 gap-1.5 px-2.5 text-xs font-medium">
+                        <Mountain className="h-3.5 w-3.5" aria-hidden="true" />
                         Terrain
                       </Badge>
                     )}
                     {solved && entry?.bestTurns !== undefined && (
-                      <span className="font-mono text-emerald-400">
+                      <span className="font-mono text-xs text-emerald-400">
                         Best: {entry.bestTurns} {entry.bestTurns === 1 ? "turn" : "turns"}
                       </span>
                     )}
                   </div>
 
-                  <span className="inline-flex items-center gap-1 font-medium text-primary">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
                     {solved ? "Replay" : "Start"}
-                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                   </span>
                 </div>
               </Link>

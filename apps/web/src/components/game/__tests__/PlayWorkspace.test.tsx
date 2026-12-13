@@ -417,12 +417,12 @@ describe("PlayWorkspace", () => {
 
     expect(await screen.findByTestId("play-workspace")).toBeInTheDocument();
     expect(screen.getByTestId("header-room-code")).toHaveTextContent("AB12CD");
-    expect(screen.getByText("1P")).toBeInTheDocument();
+    expect(screen.getByText("1P vs Bot")).toBeInTheDocument();
     expect(screen.getByTestId("header-phase-badge")).toHaveTextContent(
-      "Revise"
+      "Revision"
     );
     expect(screen.getByTestId("header-turn-counters")).toHaveTextContent(
-      "T3/45"
+      "Turn 3/45"
     );
     expect(screen.getByTestId("header-timer-unlimited")).toHaveAttribute(
       "aria-label",
@@ -1553,7 +1553,7 @@ describe("PlayWorkspace", () => {
     await user.click(screen.getByRole("button", { name: /rematch \(keep room\)/i }));
     await waitFor(() => {
       expect(mockRematchRoom).toHaveBeenCalledWith("OVER99", "tok-over-0");
-      expect(screen.getByTestId("header-phase-badge")).toHaveTextContent("Init");
+      expect(screen.getByTestId("header-phase-badge")).toHaveTextContent("Initial Plan");
     });
 
     unmount();
@@ -2320,7 +2320,7 @@ describe("PlayWorkspace", () => {
       />
     );
 
-    expect(await screen.findByTestId("header-phase-badge")).toHaveTextContent("Init");
+    expect(await screen.findByTestId("header-phase-badge")).toHaveTextContent("Initial Plan");
     expect(screen.getByTestId("player-hud-cards")).toHaveTextContent("250");
 
     // Switch to Log tab & filter ActionFeed by Combat

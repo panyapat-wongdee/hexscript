@@ -122,6 +122,7 @@ describe("ReplayWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /step back/i }));
     expect(screen.getByText("0/2")).toBeInTheDocument();
 
+    expect(screen.getByTestId("replay-history-selector")).toHaveTextContent("1P vs Bot");
     expect(screen.getByText(/winner: alice/i)).toBeInTheDocument();
     expect(screen.getByTestId("viewport-notice")).toBeInTheDocument();
     expect(screen.queryByText(/tile inspector/i)).not.toBeInTheDocument();
@@ -150,6 +151,41 @@ describe("ReplayWorkspace", () => {
     await waitFor(() => {
       expect(screen.getByTestId("replay-history-selector")).toHaveTextContent("OTHER2");
     });
+    expect(window.location.pathname).toBe("/replay/OTHER2");
+
+    fireEvent.click(screen.getByRole("button", { name: /all replays/i }));
+    expect(await screen.findByTestId("replay-library")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/replay");
+  });
+
+  it("paginates Saved Replays at 10 per page and clamps page after deletion", async () => {
+    window.localStorage.removeItem(REPLAY_STORAGE_KEY);
+    for (let i = 1; i <= 12; i++) {
+      saveMatchReplay({
+        ...makeReplay(),
+        roomId: `PAG${String(i).padStart(2, "0")}`,
+        recordedAtEpochMs: i * 1_000,
+      });
+    }
+
+    render(<ReplayWorkspace />);
+    expect(await screen.findByTestId("replay-card-PAG12")).toBeInTheDocument();
+    expect(screen.getByTestId("replay-card-PAG03")).toBeInTheDocument();
+    expect(screen.queryByTestId("replay-card-PAG02")).not.toBeInTheDocument();
+    expect(screen.getByTestId("replay-pagination")).toHaveTextContent("Showing 1–10 of 12 replays");
+    expect(screen.getByTestId("replay-pagination")).toHaveTextContent("Page 1 / 2");
+
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    expect(await screen.findByTestId("replay-card-PAG02")).toBeInTheDocument();
+    expect(screen.getByTestId("replay-card-PAG01")).toBeInTheDocument();
+    expect(screen.queryByTestId("replay-card-PAG12")).not.toBeInTheDocument();
+    expect(screen.getByTestId("replay-pagination")).toHaveTextContent("Page 2 / 2");
+
+    // Delete both items on page 2 -> clamps back to page 1 with no pagination bar
+    fireEvent.click(screen.getByRole("button", { name: /delete replay pag02/i }));
+    fireEvent.click(screen.getByRole("button", { name: /delete replay pag01/i }));
+    expect(await screen.findByTestId("replay-card-PAG12")).toBeInTheDocument();
+    expect(screen.queryByTestId("replay-pagination")).not.toBeInTheDocument();
   });
 
   it("exposes aria-pressed on speed buttons and ignores Space key when focused on a button", async () => {

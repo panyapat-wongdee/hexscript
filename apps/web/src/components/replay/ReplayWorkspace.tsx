@@ -50,6 +50,8 @@ import {
 } from "@/lib/replay";
 import { cn } from "@/lib/utils";
 
+const REPLAYS_PER_PAGE = 10;
+
 const SPEED_DELAY_MS: Record<"X1" | "X2" | "X4", number> = {
   X1: 350,
   X2: 175,
@@ -115,7 +117,9 @@ function useIsClient(): boolean {
 export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | null }) {
   const isClient = useIsClient();
   const [history, setHistory] = useState<HexScriptReplayV1[]>([]);
+  const [page, setPage] = useState(1);
   const [activeReplay, setActiveReplay] = useState<HexScriptReplayV1 | null>(null);
+  const historyRef = useRef<HexScriptReplayV1[]>([]);
   const [cursor, setCursor] = useState<number>(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<"X1" | "X2" | "X4">("X1");
@@ -232,6 +236,45 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
       controller.abort();
     };
   }, [initialRoomId]);
+
+  useEffect(() => {
+    historyRef.current = history;
+  }, [history]);
+
+  useEffect(() => {
+    function handlePopState() {
+      if (typeof window === "undefined") return;
+      const path = window.location.pathname;
+      if (path === "/replay" || path === "/replay/") {
+        if (!window.location.hash) {
+          setPlaying(false);
+          setActiveReplay(null);
+        }
+        return;
+      }
+      const match = /^\/replay\/([^/]+)$/.exec(path);
+      if (match) {
+        let code = match[1];
+        try {
+          code = decodeURIComponent(code);
+        } catch {
+          // keep raw
+        }
+        const normalized = code.trim().toUpperCase();
+        const found =
+          historyRef.current.find((r) => r.roomId.toUpperCase() === normalized) ?? null;
+        if (found) {
+          setPlaying(false);
+          setActiveReplay(found);
+          setCursor(0);
+          setSelectedTile(null);
+          setRightTab("log");
+        }
+      }
+    }
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   useEffect(() => {
     function handleHashChange() {
@@ -403,6 +446,16 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
         setPlaying(false);
         setSelectedTile(null);
         setRightTab("log");
+        if (typeof window !== "undefined") {
+          const targetPath = `/replay/${encodeURIComponent(parsed.roomId)}`;
+          if (window.location.pathname !== targetPath) {
+            try {
+              window.history.pushState(null, "", targetPath);
+            } catch {
+              // ignore history errors
+            }
+          }
+        }
         setStatusMessage({
           text: `Imported replay ${parsed.roomId}`,
           tone: "success",
@@ -429,9 +482,42 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
     setPlaying(false);
     setSelectedTile(null);
     setRightTab("log");
+    if (typeof window !== "undefined") {
+      const targetPath = `/replay/${encodeURIComponent(item.roomId)}`;
+      if (window.location.pathname !== targetPath) {
+        try {
+          window.history.pushState(null, "", targetPath);
+        } catch {
+          // ignore history errors
+        }
+      }
+    }
   }
 
+  function returnToLibrary() {
+    setPlaying(false);
+    setActiveReplay(null);
+    if (typeof window !== "undefined") {
+      if (window.location.pathname !== "/replay" || window.location.hash) {
+        try {
+          window.history.pushState(null, "", "/replay");
+        } catch {
+          // ignore history errors
+        }
+      }
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(history.length / REPLAYS_PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedHistory = useMemo(() => {
+    const start = (safePage - 1) * REPLAYS_PER_PAGE;
+    return history.slice(start, start + REPLAYS_PER_PAGE);
+  }, [history, safePage]);
+
   if (!activeReplay) {
+    const startItem = history.length === 0 ? 0 : (safePage - 1) * REPLAYS_PER_PAGE + 1;
+    const endItem = Math.min(history.length, safePage * REPLAYS_PER_PAGE);
     return (
       <div className="min-h-dvh bg-[var(--surface-canvas)]">
         <input
@@ -447,7 +533,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
           data-testid="replay-library"
         >
           <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               <Link
                 href="/"
                 aria-label="HexScript Lobby"
@@ -464,56 +550,40 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
                   className="h-9 w-9 rounded-md border border-border bg-[var(--surface-panel)] p-0.5"
                 />
               </Link>
-              <div>
+              <div className="min-w-0">
                 <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                  <Film className="h-5 w-5 text-primary" aria-hidden="true" />
-                  Match Replay Theater
+                  <Film className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="truncate">Match Replay Theater</span>
                 </h1>
-                <p className="text-xs text-muted-foreground">
+                <p className="truncate text-xs text-muted-foreground">
                   Review saved matches turn by turn, inspect final scripts, or import exported JSON replays.
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                variant="outline"
-                className="font-mono text-xs tabular-nums text-muted-foreground"
+            <nav aria-label="Replay navigation" className="flex shrink-0 flex-wrap items-center gap-2">
+              <Link
+                href="/puzzles"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
               >
-                {history.length}/20 saved
-              </Badge>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => fileInputRef.current?.click()}
+                <Puzzle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                Puzzles
+              </Link>
+              <Link
+                href="/how-to-play"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
               >
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                Import Replay JSON
-              </Button>
-              <nav aria-label="Replay navigation" className="flex flex-wrap items-center gap-2">
-                <Link
-                  href="/puzzles"
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <Puzzle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Puzzles
-                </Link>
-                <Link
-                  href="/how-to-play"
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  How to Play
-                </Link>
-                <Link
-                  href="/"
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Back to Lobby
-                </Link>
-              </nav>
-            </div>
+                <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                How to Play
+              </Link>
+              <Link
+                href="/"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back to Lobby
+              </Link>
+            </nav>
           </header>
 
           {statusMessage && (
@@ -543,143 +613,192 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
             </div>
           )}
 
-          {history.length === 0 ? (
-            <div className="flex min-h-[360px] flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-border bg-[var(--surface-panel)] p-8 text-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-md border border-border bg-[var(--surface-elevated)] text-primary">
-                <History className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="max-w-sm space-y-1">
-                <p className="text-sm font-semibold text-foreground">
-                  No Match Replays Saved Yet
-                </p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Complete a match against the Bot or another player to cache its replay locally, or import an exported JSON replay.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
+          <section
+            aria-label="Saved replays"
+            className="flex flex-col gap-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-[var(--surface-panel)] px-4 py-3">
+              <div className="flex items-center gap-2.5">
+                <History className="h-4 w-4 text-primary" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-foreground">
+                  Saved Replays
+                </h2>
+                <Badge
+                  variant="outline"
+                  className="font-mono text-xs tabular-nums text-muted-foreground"
                 >
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  Import Replay JSON
-                </Button>
-                <Link
-                  href="/"
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Back to Lobby
-                </Link>
+                  {history.length}/20 saved
+                </Badge>
               </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                Import Replay JSON
+              </Button>
             </div>
-          ) : (
-            <div className="grid gap-3 md:grid-cols-2">
-              {history.map((item) => {
-                const itemKey = getReplayStorageKey(item);
-                const winnerName =
-                  item.winnerSeat != null
-                    ? item.players.find((p) => p.seatIndex === item.winnerSeat)
-                        ?.displayName?.trim() || `Seat ${item.winnerSeat + 1}`
-                    : null;
-                return (
-                  <div
-                    key={itemKey}
-                    data-testid={`replay-card-${item.roomId}`}
-                    className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-[var(--surface-panel)] p-4"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge
-                            variant="outline"
-                            className="font-mono text-xs tracking-wider"
-                          >
-                            {item.roomId}
-                          </Badge>
-                          <Badge variant="secondary" className="text-[11px]">
-                            {item.mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"}
-                          </Badge>
-                          {item.truncated && (
-                            <Badge
-                              variant="outline"
-                              className="border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-200"
-                            >
-                              Truncated
-                            </Badge>
-                          )}
+
+            {history.length === 0 ? (
+              <div className="flex min-h-[320px] flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-border bg-[var(--surface-panel)] p-8 text-center">
+                <div className="flex h-11 w-11 items-center justify-center rounded-md border border-border bg-[var(--surface-elevated)] text-primary">
+                  <History className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="max-w-sm space-y-1">
+                  <p className="text-sm font-semibold text-foreground">
+                    No Match Replays Saved Yet
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Complete a match against the Bot or another player to cache its replay locally, or use Import Replay JSON above.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {paginatedHistory.map((item) => {
+                    const itemKey = getReplayStorageKey(item);
+                    const winnerName =
+                      item.winnerSeat != null
+                        ? item.players.find((p) => p.seatIndex === item.winnerSeat)
+                            ?.displayName?.trim() || `Seat ${item.winnerSeat + 1}`
+                        : null;
+                    return (
+                      <div
+                        key={itemKey}
+                        data-testid={`replay-card-${item.roomId}`}
+                        className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-[var(--surface-panel)] p-4"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge
+                                variant="outline"
+                                className="font-mono text-xs tracking-wider"
+                              >
+                                {item.roomId}
+                              </Badge>
+                              <Badge variant="secondary" className="text-[11px]">
+                                {item.mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"}
+                              </Badge>
+                              {item.truncated && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-200"
+                                >
+                                  Truncated
+                                </Badge>
+                              )}
+                            </div>
+                            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                              {item.config.rows}×{item.config.cols} · {item.events.length} events
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            {winnerName && (
+                              <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                                <Crown className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                                {winnerName}
+                              </span>
+                            )}
+                            {item.winReason && (
+                              <span>· {formatWinReason(item.winReason)}</span>
+                            )}
+                          </div>
                         </div>
-                        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                          {item.config.rows}×{item.config.cols} · {item.events.length} events
-                        </span>
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        {winnerName && (
-                          <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                            <Crown className="h-3 w-3 text-amber-400" aria-hidden="true" />
-                            {winnerName}
-                          </span>
-                        )}
-                        {item.winReason && (
-                          <span>· {formatWinReason(item.winReason)}</span>
-                        )}
-                      </div>
-                    </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => handleExportJson(item)}
+                              aria-label={`Export ${item.roomId} JSON`}
+                              title="Export JSON"
+                            >
+                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => void handleCopyShareLink(item)}
+                              aria-label={`Copy share link for ${item.roomId}`}
+                              title="Copy Share Link"
+                            >
+                              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-muted-foreground hover:text-rose-300"
+                              onClick={() => {
+                                const next = deleteMatchReplay(itemKey);
+                                setHistory(next);
+                              }}
+                              aria-label={`Delete replay ${item.roomId}`}
+                              title="Delete replay"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
+                          </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
-                      <div className="flex items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => handleExportJson(item)}
-                          aria-label={`Export ${item.roomId} JSON`}
-                          title="Export JSON"
-                        >
-                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => void handleCopyShareLink(item)}
-                          aria-label={`Copy share link for ${item.roomId}`}
-                          title="Copy Share Link"
-                        >
-                          <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="text-muted-foreground hover:text-rose-300"
-                          onClick={() => {
-                            const next = deleteMatchReplay(itemKey);
-                            setHistory(next);
-                          }}
-                          aria-label={`Delete replay ${item.roomId}`}
-                          title="Delete replay"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => openReplay(item)}
+                          >
+                            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                            Watch Replay
+                          </Button>
+                        </div>
                       </div>
+                    );
+                  })}
+                </div>
 
+                {totalPages > 1 && (
+                  <div
+                    data-testid="replay-pagination"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-[var(--surface-panel)] px-4 py-2.5 text-xs"
+                  >
+                    <span className="font-mono tabular-nums text-muted-foreground">
+                      Showing {startItem}–{endItem} of {history.length} replays
+                    </span>
+                    <div className="flex items-center gap-2">
                       <Button
                         type="button"
+                        variant="outline"
                         size="sm"
-                        onClick={() => openReplay(item)}
+                        disabled={safePage <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
                       >
-                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        Watch Replay
+                        <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        Previous
+                      </Button>
+                      <span className="font-mono tabular-nums text-foreground">
+                        Page {safePage} / {totalPages}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      >
+                        Next
+                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </Button>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
+                )}
+              </>
+            )}
+          </section>
         </main>
       </div>
     );
@@ -721,10 +840,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               variant="ghost"
               size="toolbar"
               className="gap-1 px-2 text-muted-foreground hover:text-foreground"
-              onClick={() => {
-                setPlaying(false);
-                setActiveReplay(null);
-              }}
+              onClick={returnToLibrary}
               aria-label="All Replays"
               title="Back to Replay Library"
             >
@@ -736,21 +852,25 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
 
             <div
               data-testid="replay-history-selector"
-              className="inline-flex h-7 items-center gap-1.5 rounded border border-border/80 bg-[var(--surface-elevated)] px-2.5 text-xs font-medium"
+              className="inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-border/80 bg-[var(--surface-elevated)] px-2.5 text-xs font-medium"
             >
               <span className="font-mono text-foreground">{activeReplay.roomId}</span>
               <span className="text-muted-foreground">
-                · {activeReplay.mode === "ONE_PLAYER_BOT" ? "1P" : "2P"}
+                · {activeReplay.mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"}
               </span>
             </div>
 
             {activeReplay.winnerSeat != null && (
-              <Badge variant="secondary" className="h-5 px-2 text-[10px]">
+              <Badge
+                variant="secondary"
+                className="h-6 shrink-0 gap-1.5 whitespace-nowrap px-2.5 text-xs font-medium"
+              >
+                <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
                 Winner: {resolveReplayPlayerName(activeReplay, activeReplay.winnerSeat)}
               </Badge>
             )}
             {activeReplay?.winReason && (
-              <span className="hidden text-xs text-muted-foreground lg:inline">
+              <span className="hidden truncate text-xs text-muted-foreground lg:inline">
                 {formatWinReason(activeReplay.winReason)}
               </span>
             )}
@@ -758,7 +878,7 @@ export function ReplayWorkspace({ initialRoomId }: { initialRoomId?: string | nu
               <Badge
                 variant="outline"
                 data-testid="replay-truncated-badge"
-                className="h-5 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] text-amber-200"
+                className="h-6 shrink-0 border-amber-500/40 bg-amber-500/10 px-2 text-xs text-amber-200"
                 title="This match exceeded the server replay event cap; later events were omitted."
               >
                 Truncated

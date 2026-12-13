@@ -80,11 +80,11 @@ export interface MatchHeaderProps {
 }
 
 const PHASE_LABELS: Record<TurnPhase, string> = {
-  LOBBY: "Wait",
-  INIT_PLANNING: "Init",
-  REVISION: "Revise",
-  EXECUTING: "Exec",
-  GAME_OVER: "Over",
+  LOBBY: "Waiting",
+  INIT_PLANNING: "Initial Plan",
+  REVISION: "Revision",
+  EXECUTING: "Executing",
+  GAME_OVER: "Game Over",
 };
 
 function phaseBadgeVariant(phase: TurnPhase): BadgeProps["variant"] {
@@ -407,15 +407,18 @@ export function MatchHeader({
           </Button>
         </div>
 
-        <Badge variant="secondary" className="h-5 px-1.5 font-mono text-[10px]">
-          {mode === "ONE_PLAYER_BOT" ? "1P" : "2P"}
+        <Badge
+          variant="secondary"
+          className="h-5 shrink-0 whitespace-nowrap px-2 text-[11px] font-medium"
+        >
+          {mode === "ONE_PLAYER_BOT" ? "1P vs Bot" : "2P Online"}
         </Badge>
 
         <Badge
           variant={phaseBadgeVariant(phase)}
           data-testid="header-phase-badge"
           title={`Phase: ${phase}`}
-          className="h-5 px-2 text-[10px]"
+          className="h-5 shrink-0 whitespace-nowrap px-2 text-[11px]"
         >
           {PHASE_LABELS[phase]}
         </Badge>
@@ -444,7 +447,7 @@ export function MatchHeader({
 
       <div className="flex items-center gap-1.5">
         <div
-          className="inline-flex h-6 items-center rounded border border-border/80 bg-[var(--surface-elevated)] px-2 font-mono text-xs tabular-nums"
+          className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded border border-border/80 bg-[var(--surface-elevated)] px-2 font-mono text-xs tabular-nums"
           data-testid="header-turn-counters"
           title={
             maxTurns !== undefined
@@ -454,7 +457,7 @@ export function MatchHeader({
               : `Round ${realTurn} · Action turn ${totalTurn}`
           }
         >
-          <span className="font-semibold text-foreground">T{realTurn}</span>
+          <span className="font-semibold text-foreground">Turn {realTurn}</span>
           {maxTurns === undefined ? (
             <span className="text-muted-foreground">/{totalTurn}</span>
           ) : maxTurns > 0 ? (
@@ -697,7 +700,8 @@ export function MatchHeader({
                     type="button"
                     variant="secondary"
                     size="toolbar"
-                    className="gap-1 bg-amber-500/20 px-2 text-amber-100 hover:bg-amber-500/30"
+                    aria-label="Confirm resign"
+                    className="gap-1 bg-amber-500/20 px-2.5 text-amber-100 hover:bg-amber-500/30"
                     onClick={() => {
                       setConfirmingResignKey(null);
                       onResign();
@@ -705,13 +709,13 @@ export function MatchHeader({
                     disabled={resigning}
                   >
                     {resigning && <Loader2 className="h-3 w-3 animate-spin" />}
-                    Confirm Resign
+                    Confirm
                   </Button>
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="toolbar"
-                    className="px-2"
+                    className="border-border bg-[var(--surface-elevated)] px-2.5 text-foreground hover:bg-secondary"
                     onClick={() => setConfirmingResignKey(null)}
                     disabled={resigning}
                   >
@@ -762,7 +766,8 @@ export function MatchHeader({
                   type="button"
                   variant="destructive"
                   size="toolbar"
-                  className="gap-1 px-2"
+                  aria-label="Confirm close room"
+                  className="gap-1 px-2.5"
                   onClick={() => {
                     setConfirmingCloseKey(null);
                     onCloseRoom();
@@ -770,13 +775,13 @@ export function MatchHeader({
                   disabled={closingRoom}
                 >
                   {closingRoom && <Loader2 className="h-3 w-3 animate-spin" />}
-                  Confirm Close
+                  Confirm
                 </Button>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   size="toolbar"
-                  className="px-2"
+                  className="border-border bg-[var(--surface-elevated)] px-2.5 text-foreground hover:bg-secondary"
                   onClick={() => setConfirmingCloseKey(null)}
                   disabled={closingRoom}
                 >

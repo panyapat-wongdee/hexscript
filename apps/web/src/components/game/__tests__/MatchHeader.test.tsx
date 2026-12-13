@@ -30,11 +30,15 @@ describe("MatchHeader", () => {
     );
 
     expect(screen.getByText("HDR101")).toBeInTheDocument();
+    expect(screen.getByText("2P Online")).toBeInTheDocument();
+    expect(screen.getByTestId("header-phase-badge")).toHaveTextContent("Revision");
     expect(screen.getByText(/closes in/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^resign$/i }));
-    expect(screen.getByRole("button", { name: /confirm/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /confirm/i }));
+    const confirmResignBtn = screen.getByRole("button", { name: /confirm resign/i });
+    expect(confirmResignBtn).toHaveTextContent(/^Confirm$/);
+    expect(screen.getByRole("button", { name: /^cancel$/i })).toBeInTheDocument();
+    fireEvent.click(confirmResignBtn);
     expect(onResign).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: /quick emotes/i }));
@@ -118,7 +122,9 @@ describe("MatchHeader", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /close room/i }));
     expect(onCloseRoom).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /confirm close/i })).toBeInTheDocument();
+    const confirmCloseBtn = screen.getByRole("button", { name: /confirm close/i });
+    expect(confirmCloseBtn).toHaveTextContent(/^Confirm$/);
+    expect(screen.getByRole("button", { name: /^cancel$/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
     expect(onCloseRoom).not.toHaveBeenCalled();
@@ -194,7 +200,9 @@ describe("MatchHeader", () => {
         onSyncRoom={vi.fn()}
       />
     );
-    expect(screen.getByTestId("header-turn-counters")).toHaveTextContent("T3/45");
+    expect(screen.getByText("1P vs Bot")).toBeInTheDocument();
+    expect(screen.getByTestId("header-phase-badge")).toHaveTextContent("Revision");
+    expect(screen.getByTestId("header-turn-counters")).toHaveTextContent("Turn 3/45");
 
     rerender(
       <MatchHeader
@@ -210,7 +218,7 @@ describe("MatchHeader", () => {
         onSyncRoom={vi.fn()}
       />
     );
-    expect(screen.getByTestId("header-turn-counters")).toHaveTextContent("T3");
+    expect(screen.getByTestId("header-turn-counters")).toHaveTextContent("Turn 3");
     expect(screen.getByTestId("header-turn-counters")).not.toHaveTextContent("/");
   });
 });

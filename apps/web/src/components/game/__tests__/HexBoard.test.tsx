@@ -1059,4 +1059,40 @@ describe("TileInspector", () => {
     );
     expect(scrollToSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("uses stable viewport wrapper dimensions for Fit Height so scrollbar toggling cannot oscillate zoom", () => {
+    render(
+      <HexBoard
+        rows={14}
+        cols={14}
+        tiles={[]}
+        players={buildPlayers()}
+        viewerSeat={0}
+        activeSeatIndex={0}
+        selectedTile={null}
+        highlightedTile={null}
+        onSelectTile={vi.fn()}
+      />
+    );
+
+    const viewportEl = screen.getByTestId("hex-board-viewport");
+    const scrollEl = screen.getByTestId("hex-board-scroll-container");
+    Object.defineProperty(viewportEl, "clientWidth", { value: 700, configurable: true });
+    Object.defineProperty(viewportEl, "clientHeight", { value: 500, configurable: true });
+    // Simulate scrollbar narrowing scrollEl.clientWidth while viewportEl stays 700
+    Object.defineProperty(scrollEl, "clientWidth", { value: 685, configurable: true });
+    Object.defineProperty(scrollEl, "clientHeight", { value: 500, configurable: true });
+
+    fireEvent.click(screen.getByRole("button", { name: /^fit height$/i }));
+    const svg = screen.getByRole("group", { name: /HexScript 14 by 14 tactical board/i });
+    const fittedHeight = Number.parseInt(svg.style.height || "0", 10);
+    expect(fittedHeight).toBeGreaterThan(0);
+    expect(fittedHeight).toBeLessThanOrEqual(500);
+
+    // Second click with scrollEl.clientWidth widened to 700 must produce the exact same zoom
+    Object.defineProperty(scrollEl, "clientWidth", { value: 700, configurable: true });
+    const zoomFirst = svg.getAttribute("data-zoom");
+    fireEvent.click(screen.getByRole("button", { name: /^fit height$/i }));
+    expect(svg.getAttribute("data-zoom")).toBe(zoomFirst);
+  });
 });

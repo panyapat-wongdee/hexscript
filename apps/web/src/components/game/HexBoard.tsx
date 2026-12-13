@@ -595,12 +595,23 @@ function buildTileAriaLabel(
   return `Hex row ${tile.row}, col ${tile.col}, ${ownerLabel}, ${typeLabel}${depositLabel}${terrainSuffix}`;
 }
 
-function measureInnerDimensions(container: HTMLElement): {
+function measureInnerDimensions(
+  container: HTMLElement,
+  viewportWrapper?: HTMLElement | null
+): {
   width: number;
   height: number;
 } {
-  const hasWidth = container.clientWidth > 0;
-  const hasHeight = container.clientHeight > 0;
+  const rawWidth =
+    viewportWrapper && viewportWrapper.clientWidth > 0
+      ? viewportWrapper.clientWidth
+      : container.clientWidth;
+  const rawHeight =
+    viewportWrapper && viewportWrapper.clientHeight > 0
+      ? viewportWrapper.clientHeight
+      : container.clientHeight;
+  const hasWidth = rawWidth > 0;
+  const hasHeight = rawHeight > 0;
   if (!hasWidth && !hasHeight) {
     return { width: 0, height: 0 };
   }
@@ -616,8 +627,8 @@ function measureInnerDimensions(container: HTMLElement): {
       (Number.parseFloat(styles.paddingBottom) || 0);
   }
   return {
-    width: hasWidth ? Math.max(1, container.clientWidth - horizontalPadding) : 0,
-    height: hasHeight ? Math.max(1, container.clientHeight - verticalPadding) : 0,
+    width: hasWidth ? Math.max(1, rawWidth - horizontalPadding) : 0,
+    height: hasHeight ? Math.max(1, rawHeight - verticalPadding) : 0,
   };
 }
 
@@ -826,6 +837,7 @@ export function HexBoard({
   const [showCompassOverride, setShowCompass] = useState<boolean | null>(null);
   const showCoords = showCoordsOverride ?? (isClient ? loadBoardFlag(SHOW_COORDS_KEY) : false);
   const showCompass = showCompassOverride ?? (isClient ? loadBoardFlag(SHOW_COMPASS_KEY) : false);
+  const viewportWrapperRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchStartDistRef = useRef<number | null>(null);
@@ -849,11 +861,12 @@ export function HexBoard({
 
   useEffect(() => {
     const container = scrollContainerRef.current;
+    const viewportWrapper = viewportWrapperRef.current;
     if (!container) {
       return;
     }
     const updateDimensions = () => {
-      const dims = measureInnerDimensions(container);
+      const dims = measureInnerDimensions(container, viewportWrapper);
       if (dims.width > 0) {
         setContainerWidth(dims.width);
       }
@@ -862,11 +875,12 @@ export function HexBoard({
       }
     };
     updateDimensions();
+    const observeTarget = viewportWrapper ?? container;
     const ro =
       typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(() => updateDimensions())
         : null;
-    ro?.observe(container);
+    ro?.observe(observeTarget);
 
     const handleWheel = (event: WheelEvent) => {
       if ((!event.ctrlKey && !event.metaKey) || Math.abs(event.deltaY) === 0) {
@@ -995,7 +1009,7 @@ export function HexBoard({
     if (!container) {
       return { width: containerWidth, height: containerHeight };
     }
-    const dims = measureInnerDimensions(container);
+    const dims = measureInnerDimensions(container, viewportWrapperRef.current);
     if (dims.width > 0) {
       setContainerWidth(dims.width);
     }
@@ -1032,11 +1046,12 @@ export function HexBoard({
     const dims = syncContainerDimensions();
     const baseWidth = dims.width > 0 ? dims.width : metrics.width;
     const baseHeight = (baseWidth / Math.max(1, metrics.width)) * metrics.height;
+    const safeHeight = Math.max(1, dims.height - 2);
     const targetZoom =
       dims.height > 0 && baseHeight > 0
         ? Math.min(
             MAX_ZOOM,
-            Math.max(MIN_ZOOM, Number((dims.height / baseHeight).toFixed(2)))
+            Math.max(MIN_ZOOM, Math.floor((safeHeight / baseHeight) * 100) / 100)
           )
         : 1;
     setZoom(targetZoom);
@@ -1316,8 +1331,8 @@ export function HexBoard({
   );
 
   const fitBaseWidth = containerWidth > 0 ? containerWidth : metrics.width;
-  const scaledWidth = Math.round(fitBaseWidth * zoom);
-  const scaledHeight = Math.round((scaledWidth / Math.max(1, metrics.width)) * metrics.height);
+  const scaledWidth = Math.floor(fitBaseWidth * zoom);
+  const scaledHeight = Math.floor((scaledWidth / Math.max(1, metrics.width)) * metrics.height);
   const svgStyle =
     zoom === 1
       ? { width: "100%", height: "auto" }
@@ -1349,7 +1364,11 @@ export function HexBoard({
         </span>
       </div>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={viewportWrapperRef}
+        data-testid="hex-board-viewport"
+        className="relative min-h-0 flex-1 overflow-hidden"
+      >
       <div
         ref={scrollContainerRef}
         onPointerDown={handlePointerDown}

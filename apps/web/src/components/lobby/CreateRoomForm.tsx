@@ -7,7 +7,10 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Eye,
+  EyeOff,
   Loader2,
+  Mountain,
   SlidersHorizontal,
   Swords,
   Users,
@@ -745,18 +748,23 @@ export function CreateRoomForm({
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-[var(--surface-panel)] p-3">
-              <div className="space-y-0.5">
-                <Label htmlFor="enable-terrain-switch">
-                  Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower &amp; Ruins)
+            <div className="flex items-start justify-between gap-4 rounded-lg border border-border/70 bg-[var(--surface-panel)] p-3.5">
+              <div className="min-w-0 space-y-1">
+                <Label
+                  htmlFor="enable-terrain-switch"
+                  className="flex items-center gap-1.5 leading-snug"
+                >
+                  <Mountain className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  Map Terrain
                 </Label>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs leading-relaxed text-muted-foreground">
                   Adds symmetric Gold Veins, impassable Obstacles, Fortresses, Watchtowers, and Ruins.
                 </p>
               </div>
               <Switch
                 id="enable-terrain-switch"
-                aria-label="Map Terrain (Gold Veins, Obstacles, Fortress, Watchtower & Ruins)"
+                aria-label="Map Terrain"
+                className="mt-0.5 shrink-0"
                 checked={enableTerrain}
                 onCheckedChange={(checked) => {
                   setArchetype("custom");
@@ -769,16 +777,23 @@ export function CreateRoomForm({
       </div>
 
       <CollapsibleSection open={mode === "ONE_PLAYER_BOT"}>
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
-          <div className="space-y-0.5">
-            <Label htmlFor="fog-of-war-switch">Fog of War (Practice)</Label>
-            <p className="text-xs text-muted-foreground">
+        <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
+          <div className="min-w-0 space-y-1">
+            <Label
+              htmlFor="fog-of-war-switch"
+              className="flex items-center gap-1.5 leading-snug"
+            >
+              <EyeOff className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              Fog of War (Practice)
+            </Label>
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Mask unseen opponent tiles &amp; stats to practice 2P scouting solo.
             </p>
           </div>
           <Switch
             id="fog-of-war-switch"
             aria-label="Fog of War (Practice)"
+            className="mt-0.5 shrink-0"
             checked={fogOfWar}
             onCheckedChange={(checked) => {
               setArchetype("custom");
@@ -789,39 +804,47 @@ export function CreateRoomForm({
       </CollapsibleSection>
 
       <CollapsibleSection open={mode === "TWO_PLAYER_ONLINE"}>
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
-          <div className="space-y-0.5">
-            <Label htmlFor="allow-spectators-switch">Allow Spectators</Label>
-            <p className="text-xs text-muted-foreground">
+        <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
+          <div className="min-w-0 space-y-1">
+            <Label
+              htmlFor="allow-spectators-switch"
+              className="flex items-center gap-1.5 leading-snug"
+            >
+              <Eye className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              Allow Spectators
+            </Label>
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Off by default to keep Fog-of-War airtight. Spectators see the full un-fogged map.
             </p>
           </div>
           <Switch
             id="allow-spectators-switch"
             aria-label="Allow Spectators"
+            className="mt-0.5 shrink-0"
             checked={allowSpectators}
             onCheckedChange={setAllowSpectators}
           />
         </div>
       </CollapsibleSection>
 
-      <div className="mt-3.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3">
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-0.5">
+      <div className="mt-3.5 rounded-lg border border-border bg-[var(--surface-canvas)] p-3.5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1">
             <Label
               htmlFor="unlimited-timers-switch"
-              className="flex items-center gap-1.5"
+              className="flex items-center gap-1.5 leading-snug"
             >
-              <Clock className="h-3.5 w-3.5 text-primary" />
+              <Clock className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
               Unlimited Timers
             </Label>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Turn off to enable planning &amp; turn countdowns.
             </p>
           </div>
           <Switch
             id="unlimited-timers-switch"
             aria-label="Unlimited Timers"
+            className="mt-0.5 shrink-0"
             checked={unlimitedTimers}
             onCheckedChange={(checked) => {
               setArchetype("custom");
@@ -832,9 +855,9 @@ export function CreateRoomForm({
 
         <CollapsibleSection open={!unlimitedTimers} openMarginClass="mt-3">
           <div className="grid grid-cols-2 gap-3 border-t border-border/70 pt-3">
-            <div className="space-y-1.5">
+            <div className="flex flex-col justify-between gap-1.5">
               <Label htmlFor="config-init-plan-seconds">
-                Initial Plan (sec)
+                Initial Plan <span className="font-normal text-muted-foreground">(sec)</span>
               </Label>
               <Input
                 id="config-init-plan-seconds"
@@ -844,9 +867,9 @@ export function CreateRoomForm({
                 onChange={(e) => updateField("initPlanSeconds", e.target.value)}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="flex flex-col justify-between gap-1.5">
               <Label htmlFor="config-plan-rev-seconds">
-                Plan Revision (sec)
+                Plan Revision <span className="font-normal text-muted-foreground">(sec)</span>
               </Label>
               <Input
                 id="config-plan-rev-seconds"
@@ -888,8 +911,10 @@ export function CreateRoomForm({
                 Grid &amp; Spawns
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="config-rows">Rows (4-30)</Label>
+                <div className="flex flex-col justify-between gap-1.5">
+                  <Label htmlFor="config-rows">
+                    Rows <span className="font-normal text-muted-foreground">(4-30)</span>
+                  </Label>
                   <Input
                     id="config-rows"
                     type="number"
@@ -899,8 +924,10 @@ export function CreateRoomForm({
                     onChange={(e) => updateField("rows", e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="config-cols">Columns (4-30)</Label>
+                <div className="flex flex-col justify-between gap-1.5">
+                  <Label htmlFor="config-cols">
+                    Columns <span className="font-normal text-muted-foreground">(4-30)</span>
+                  </Label>
                   <Input
                     id="config-cols"
                     type="number"
@@ -910,11 +937,18 @@ export function CreateRoomForm({
                     onChange={(e) => updateField("cols", e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col justify-between gap-1.5">
                   <Label htmlFor="config-min-spawn-distance">
-                    {maxSpawnDistance !== undefined
-                      ? `Min Spawn Distance (1-${maxSpawnDistance})`
-                      : "Min Spawn Distance"}
+                    {maxSpawnDistance !== undefined ? (
+                      <>
+                        Min Spawn Distance{" "}
+                        <span className="font-normal text-muted-foreground">
+                          (1-{maxSpawnDistance})
+                        </span>
+                      </>
+                    ) : (
+                      "Min Spawn Distance"
+                    )}
                   </Label>
                   <Input
                     id="config-min-spawn-distance"
@@ -935,7 +969,7 @@ export function CreateRoomForm({
                 Economy
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
+                <div className="flex flex-col justify-between gap-1.5">
                   <Label htmlFor="config-init-budget">Initial Budget</Label>
                   <Input
                     id="config-init-budget"
@@ -945,7 +979,7 @@ export function CreateRoomForm({
                     onChange={(e) => updateField("initBudget", e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col justify-between gap-1.5">
                   <Label htmlFor="config-init-center-deposit">
                     Initial Center Deposit
                   </Label>
@@ -959,7 +993,7 @@ export function CreateRoomForm({
                     }
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col justify-between gap-1.5">
                   <Label htmlFor="config-rev-cost">Revision Cost</Label>
                   <Input
                     id="config-rev-cost"
@@ -969,7 +1003,7 @@ export function CreateRoomForm({
                     onChange={(e) => updateField("revCost", e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col justify-between gap-1.5">
                   <Label htmlFor="config-max-deposit">Max Deposit</Label>
                   <Input
                     id="config-max-deposit"
@@ -979,8 +1013,10 @@ export function CreateRoomForm({
                     onChange={(e) => updateField("maxDeposit", e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="config-interest-pct">Interest (%)</Label>
+                <div className="flex flex-col justify-between gap-1.5">
+                  <Label htmlFor="config-interest-pct">
+                    Interest <span className="font-normal text-muted-foreground">(%)</span>
+                  </Label>
                   <Input
                     id="config-interest-pct"
                     type="number"
@@ -989,9 +1025,10 @@ export function CreateRoomForm({
                     onChange={(e) => updateField("interestPct", e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col justify-between gap-1.5">
                   <Label htmlFor="config-p2-bonus">
-                    2nd-Player Budget Bonus (%)
+                    2nd-Player Budget Bonus{" "}
+                    <span className="font-normal text-muted-foreground">(%)</span>
                   </Label>
                   <Input
                     id="config-p2-bonus"
@@ -1012,7 +1049,7 @@ export function CreateRoomForm({
                 Limits &amp; Victory
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
+                <div className="flex flex-col justify-between gap-1.5">
                   <Label htmlFor="config-max-statements">
                     Max Statements / Turn
                   </Label>
@@ -1027,9 +1064,10 @@ export function CreateRoomForm({
                     }
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col justify-between gap-1.5">
                   <Label htmlFor="config-max-turns">
-                    Max Turns (0 = Unlimited)
+                    Max Turns{" "}
+                    <span className="font-normal text-muted-foreground">(0 = Unlimited)</span>
                   </Label>
                   <Input
                     id="config-max-turns"
@@ -1039,9 +1077,12 @@ export function CreateRoomForm({
                     onChange={(e) => updateField("maxTurns", e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col justify-between gap-1.5">
                   <Label htmlFor="config-territory-win">
-                    Territory Win % (0 = Off, {GAME_CONFIG_LIMITS.minTerritoryWinPercent}–{GAME_CONFIG_LIMITS.maxTerritoryWinPercent})
+                    Territory Win %{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (0 = Off, {GAME_CONFIG_LIMITS.minTerritoryWinPercent}–{GAME_CONFIG_LIMITS.maxTerritoryWinPercent})
+                    </span>
                   </Label>
                   <Input
                     id="config-territory-win"
@@ -1052,9 +1093,10 @@ export function CreateRoomForm({
                     onChange={(e) => updateField("territoryWinPercent", e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col justify-between gap-1.5">
                   <Label htmlFor="config-max-actions">
-                    Max Actions / Turn (0 = Unlimited)
+                    Max Actions / Turn{" "}
+                    <span className="font-normal text-muted-foreground">(0 = Unlimited)</span>
                   </Label>
                   <Input
                     id="config-max-actions"

@@ -80,13 +80,14 @@ describe("PuzzleWorkspace (/puzzles)", () => {
     expect(screen.getByTestId("viewport-notice")).toBeInTheDocument();
 
     // Switch to Mission 2 and back to Mission 1 via Next/Prev buttons
+    expect(screen.queryByTitle("Missions solved")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /next mission/i }));
     expect(screen.getByTestId("puzzle-mission-selector")).toHaveTextContent(
-      "M2/10"
+      "Mission 2 / 10"
     );
     fireEvent.click(screen.getByRole("button", { name: /previous mission/i }));
     expect(screen.getByTestId("puzzle-mission-selector")).toHaveTextContent(
-      "M1/10"
+      "Mission 1 / 10"
     );
     expect(screen.getByRole("link", { name: /all missions/i })).toHaveAttribute(
       "href",
@@ -176,7 +177,7 @@ describe("PuzzleWorkspace (/puzzles)", () => {
 
     // A11y checks
     expect(screen.getByTestId("puzzle-mission-selector")).toHaveTextContent(
-      "M1/10"
+      "Mission 1 / 10"
     );
     const hintBtn = screen.getByRole("button", { name: /show hint/i });
     expect(hintBtn).toHaveAttribute("aria-expanded", "false");

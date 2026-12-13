@@ -670,7 +670,7 @@ export function GameOverOverlay({
           </Button>
           {roomId && !forfeitedByDisconnect && (
             <Link
-              href={`/replay?roomId=${encodeURIComponent(roomId)}`}
+              href={`/replay/${encodeURIComponent(roomId)}`}
               className={cn(buttonVariants({ variant: "outline", size: "toolbar" }))}
             >
               <Film className="h-3.5 w-3.5" aria-hidden="true" />
@@ -983,7 +983,7 @@ export function GameOverOverlay({
             )}
             {roomId && !forfeitedByDisconnect && (
               <Link
-                href={`/replay?roomId=${encodeURIComponent(roomId)}`}
+                href={`/replay/${encodeURIComponent(roomId)}`}
                 className={cn(buttonVariants({ variant: "outline", size: "toolbar" }))}
               >
                 <Film className="h-3.5 w-3.5" aria-hidden="true" />
