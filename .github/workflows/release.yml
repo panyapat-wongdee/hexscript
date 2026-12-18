@@ -72,6 +72,8 @@ jobs:
           file: ./apps/server/Dockerfile
           load: true
           tags: hexscript-server:release-scan
+          build-args: |
+            APK_UPGRADE_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha,scope=release-server
           cache-to: type=gha,mode=max,scope=release-server
 
@@ -93,6 +95,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APK_UPGRADE_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha,scope=release-server
 
       - name: Attest SLSA build provenance
@@ -150,6 +154,8 @@ jobs:
           file: ./apps/web/Dockerfile
           load: true
           tags: hexscript-web:release-scan
+          build-args: |
+            APK_UPGRADE_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha,scope=release-web
           cache-to: type=gha,mode=max,scope=release-web
 
@@ -171,6 +177,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APK_UPGRADE_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha,scope=release-web
 
       - name: Attest SLSA build provenance
