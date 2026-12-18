@@ -136,6 +136,8 @@ jobs:
           file: ./apps/server/Dockerfile
           load: true
           tags: hexscript-server:latest
+          build-args: |
+            APK_UPGRADE_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha,scope=ci-server
           cache-to: type=gha,mode=max,scope=ci-server
 
@@ -150,6 +152,7 @@ jobs:
             NEXT_PUBLIC_API_URL=http://localhost:8080
             NEXT_PUBLIC_WS_URL=ws://localhost:8080/ws
             NEXT_PUBLIC_SITE_URL=http://localhost:3000
+            APK_UPGRADE_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha,scope=ci-web
           cache-to: type=gha,mode=max,scope=ci-web
 

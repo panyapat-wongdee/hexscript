@@ -28,7 +28,11 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
-RUN apk upgrade --no-cache \
+# Changing this value (CI passes the workflow run id) invalidates the cached
+# layer so Alpine security fixes are always pulled in.
+ARG APK_UPGRADE_CACHE_BUST=local
+RUN echo "apk upgrade cache bust: ${APK_UPGRADE_CACHE_BUST}" \
+    && apk upgrade --no-cache \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     && addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs nextjs
 
